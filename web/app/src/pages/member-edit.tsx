@@ -42,7 +42,7 @@ import {
 } from '@/lib/members';
 import { DETAIL_FIELDS, RIGHT_BIRTHDATE, type DetailField, type Details } from '@/lib/member-fields';
 import { useApiError } from '@/lib/use-api-error';
-import { useMembersScope, useMembersWriteScope } from './members';
+import { useMembersScope, useMembersWriteScope } from './people';
 import { wrapButtonClass } from '@/components/wrap-button';
 
 type PageState =

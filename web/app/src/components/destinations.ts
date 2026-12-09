@@ -63,6 +63,12 @@ export const STRUCTURE_SECTIONS: Destination[] = [
   { to: GROUPS_PATH, label: 'nav.groups', icon: UsersRound, anyOf: [RIGHT_GROUPS_READ], hint: 'admin.home.groups' },
 ];
 
+/** The list of people and the other access: one destination "People", a tile each on the start page. */
+export const PEOPLE_SECTIONS: Destination[] = [
+  { to: MEMBERS_PATH, label: 'nav.people', icon: Users, anyOf: [RIGHT_MEMBERS_READ], somewhere: true, hint: 'admin.home.people' },
+  { to: ACCOUNTS_PATH, label: 'nav.otherAccess', icon: KeyRound, anyOf: [RIGHT_ACCOUNTS_READ], hint: 'admin.home.otherAccess' },
+];
+
 /** The members' area: for every signed-in account. */
 export const MEMBER_DESTINATIONS: Destination[] = [
   { to: '/', label: 'nav.desk', icon: House },
@@ -82,7 +88,14 @@ export const MEMBER_DESTINATIONS: Destination[] = [
  */
 export const ADMIN_DESTINATIONS: Destination[] = [
   { to: ADMIN_PATH, label: 'nav.overview', icon: LayoutGrid },
-  { to: MEMBERS_PATH, label: 'nav.members', icon: Users, anyOf: [RIGHT_MEMBERS_READ], somewhere: true, hint: 'admin.home.members' },
+  {
+    to: MEMBERS_PATH,
+    label: 'nav.people',
+    icon: Users,
+    anyOf: PEOPLE_SECTIONS.flatMap((d) => d.anyOf ?? []),
+    somewhere: true,
+    sections: PEOPLE_SECTIONS,
+  },
   {
     to: DEPARTMENTS_PATH,
     label: 'nav.structure',
@@ -91,7 +104,6 @@ export const ADMIN_DESTINATIONS: Destination[] = [
     sections: STRUCTURE_SECTIONS,
   },
   { to: INBOX_ADMIN_PATH, label: 'nav.inbox', icon: Inbox, anyOf: [RIGHT_INBOX_MANAGE], hint: 'admin.home.inbox' },
-  { to: ACCOUNTS_PATH, label: 'nav.accounts', icon: KeyRound, anyOf: [RIGHT_ACCOUNTS_READ], hint: 'admin.home.accounts' },
   { to: CLUB_PATH, label: 'nav.club', icon: Building2, anyOf: [RIGHT_CLUB_WRITE, RIGHT_SYSTEM_READ, RIGHT_AI_MANAGE], hint: 'admin.home.club' },
   { to: ROLES_PATH, label: 'nav.roles', icon: ShieldCheck, anyOf: [RIGHT_ROLES_READ], hint: 'admin.home.roles' },
 ];

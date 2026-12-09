@@ -31,7 +31,7 @@ export const ADMIN = 'Erika Vorstand';
  */
 export const ADMIN_MEMBER = { given_name: 'Erika', family_name: 'Vorstand', joined_on: '2018-04-01' };
 
-/** Invented members; the flow mitglieder looks for these three. */
+/** Invented members; the flow personen looks for these three. */
 export const MEMBERS = [
   { given_name: 'Anna', family_name: 'Beispiel', joined_on: '2019-03-01' },
   { given_name: 'Bernd', family_name: 'Muster', joined_on: '2021-09-15' },
@@ -39,7 +39,7 @@ export const MEMBERS = [
 ];
 /**
  * Every optional member field, turned on by the set-up, and the invented
- * details of the first member; the flow mitglieder looks for them. The
+ * details of the first member; the flow personen looks for them. The
  * hint on member details stays open, so the member list shows it.
  */
 export const MEMBER_FIELDS = ['member_number', 'email', 'phone', 'street', 'postal_code', 'city', 'country', 'birth_date'];
@@ -56,7 +56,7 @@ export const MEMBER_DETAILS = {
 /**
  * Invented departments: Fußball with two fee types and Jugend below it,
  * and Turnen. The first member is in Fußball with the first fee type; the
- * flows abteilungen and mitglieder look for them.
+ * flows abteilungen and personen look for them.
  */
 export const DEPARTMENTS = [
   { name: 'Fußball', fees: ['Erwachsene', 'Kinder'], children: [{ name: 'Jugend', fees: [] as string[] }] },

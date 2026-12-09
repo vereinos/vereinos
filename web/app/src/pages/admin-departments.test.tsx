@@ -36,7 +36,7 @@ describe('departments page', () => {
     expect(m.querySelector('[aria-label="Beitragsarten von Fußball"]')?.textContent).toBe('ErwachseneKinder');
     const link = m.querySelector<HTMLAnchorElement>('a[aria-label="12 Mitglieder in Fußball anzeigen"]')!;
     expect(link.textContent).toBe('12 Mitglieder');
-    expect(link.getAttribute('href')).toBe(`/verwaltung/mitglieder?abteilung=${deptId(1)}&unter=0`);
+    expect(link.getAttribute('href')).toBe(`/verwaltung/personen?abteilung=${deptId(1)}&unter=0`);
   });
 
   it('adds a department and a sub-department', async () => {

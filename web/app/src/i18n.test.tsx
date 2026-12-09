@@ -349,9 +349,9 @@ describe('accounts and invitation translations', () => {
       });
       const accounts = await renderApp({ path: '/verwaltung/konten', settings, i18nOptions });
       await flush();
-      expect(accounts.text()).toContain(de ? 'Offene Einladungen' : 'Open invitations');
+      expect(accounts.text()).toContain(de ? 'Zugänge ohne Person' : 'Accounts without a person');
       unmountAll();
-      const memberPage = await renderApp({ path: `/verwaltung/mitglieder/${member.id}`, settings, i18nOptions });
+      const memberPage = await renderApp({ path: `/verwaltung/personen/${member.id}`, settings, i18nOptions });
       await flush();
       const newLink = [...memberPage.container.querySelectorAll('button')].find(
         (b) => b.textContent === (de ? 'Neuen Link erzeugen' : 'Create new link'),
@@ -419,7 +419,7 @@ describe('home notice translations', () => {
       expect(home.text()).toContain(de ? 'Handlungsbedarf' : 'Action needed');
       expect(home.text()).toContain(de ? 'ausgetreten ist oder austreten wird' : 'member who has left or is leaving');
       expect(home.text()).toContain(de ? 'gelöschten Mitglied' : 'member who was deleted');
-      expect(home.text()).toContain(de ? 'Zu den Zugängen' : 'Go to accounts');
+      expect(home.text()).toContain(de ? 'Zu den Personen' : 'Go to people');
     });
   }
 });

@@ -44,7 +44,7 @@ So bekommt eine Person ihre Kasse:
 
 1. In VereinOS unter **Verwaltung → Funktionen** eine Funktion anlegen, etwa „Abteilungskasse Fußball“ (siehe [Funktion anlegen](/hilfe/rollen#anlegen)). Der Vorschlag „Abteilungskassierer“ bringt das Recht aus Schritt 2 schon mit.
 2. Der Funktion bei der Vereinskasse das Recht **Nur zugeordnete Kassen führen** geben.
-3. Die Funktion unter **Verwaltung → Zugänge** der Person geben, die die Kasse führt.
+3. Die Funktion auf der Personenseite (**Verwaltung → Personen**) der Person geben, die die Kasse führt.
 4. Hier unter **Konten** beim Konto **Rollen zuordnen** tippen (so heißt die Schaltfläche in der Vereinskasse noch), die Funktion wählen und speichern.
 
 Den Weg zu den Funktionen zeigt auch der Dialog **Rollen zuordnen**. Eine neue Zuordnung wirkt spätestens nach einer Minute. Prüfe danach mit der Person, ob sie die Kasse sieht. Wer die Funktion hat, führt dieses Konto: Kassenbuch, Buchen, Storno und Zählen, keine Übersicht und kein Einrichten.

@@ -420,6 +420,47 @@ function toPrincipalScoped(body: unknown, principal: string): ScopedAssignment[]
   return toScoped(body, (o) => (isString(o.role) && isString(o.department) ? { role: o.role, principal, department: o.department } : null));
 }
 
+/** An account holding a role club-wide today, with where it comes from. */
+export interface Holder {
+  principal: string;
+  role: string;
+  direct: boolean;
+  /** Ids of the groups that give the role. */
+  groupIds: string[];
+}
+
+/** Every role with who holds it, club-wide and for a department, as GET /api/v1/roles?holders=1 answers. */
+export interface RoleHolders {
+  roles: Role[];
+  holders: Holder[];
+  scoped: ScopedAssignment[];
+}
+
+/**
+ * All roles and all their holders in one request (GET /api/v1/roles?holders=1):
+ * only ids, no names; for the list of people.
+ */
+export async function listHolders(signal?: AbortSignal): Promise<RoleHolders> {
+  const body = await apiCall('GET', `${BASE}?holders=1`, undefined, signal);
+  const raw = ((body ?? {}) as Record<string, unknown>).holders;
+  if (!Array.isArray(raw)) throw new ApiError(200, 'invalid_response');
+  const holders = raw.map((v: unknown): Holder => {
+    const o = (v ?? {}) as Record<string, unknown>;
+    if (!isString(o.principal) || !isString(o.role)) throw new ApiError(200, 'invalid_response');
+    const origins = toStrings(o, 'origins');
+    return {
+      principal: o.principal,
+      role: o.role,
+      direct: origins.includes(ORIGIN_DIRECT),
+      groupIds: origins.filter((x) => x.startsWith(ORIGIN_GROUP_PREFIX)).map((x) => x.slice(ORIGIN_GROUP_PREFIX.length)),
+    };
+  });
+  const scoped = toScoped(body, (o) =>
+    isString(o.principal) && isString(o.role) && isString(o.department) ? { role: o.role, principal: o.principal, department: o.department } : null,
+  );
+  return { roles: toRoles(body), holders, scoped };
+}
+
 /** Who holds the role for which department (GET /api/v1/roles/{id}/scoped). */
 export async function scopedOfRole(roleId: string, signal?: AbortSignal): Promise<ScopedAssignment[]> {
   const body = await apiCall('GET', `${rolePath(roleId)}/scoped`, undefined, signal);

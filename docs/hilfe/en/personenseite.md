@@ -1,6 +1,6 @@
 # Person page
 
-The **person page** shows everything about one person in one place: where they belong, which roles they have, what they may do with them, and their details. You open it from the member list with a click on the name, on the **Accounts** page with **To the person**, and from every list **Who else has this role?**.
+The **person page** shows everything about one person in one place: where they belong, which roles they have, what they may do with them, and their details. You open it from the list of [people](/hilfe/personen) with a click on the row, and from every list **Who else has this role?**.
 
 At the top is the name, below it since when the person is a member and their status. The sections follow in this order.
 

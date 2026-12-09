@@ -18,7 +18,7 @@ import { ReauthCancelled } from '@/components/reauth-dialog';
 import { ReachCancelled, useReachConfirm } from '@/components/reach-confirm-dialog';
 import { textLinkClass } from '@/components/text-link';
 import { wrapButtonClass } from '@/components/wrap-button';
-import { ACCOUNTS_PATH } from '@/lib/accounts';
+import { MEMBERS_PATH } from '@/lib/members';
 import { ApiError } from '@/lib/auth';
 import { useAuth } from '@/lib/auth-context';
 import { useReloadGrants } from '@/lib/grants-context';
@@ -221,7 +221,7 @@ export function RolesPage() {
         {templateNotice?.text}
       </div>
       {templateNotice?.created && (
-        <Link to={ACCOUNTS_PATH} data-template-notice="" className={cn(textLinkClass, 'self-start')}>
+        <Link to={MEMBERS_PATH} data-template-notice="" className={cn(textLinkClass, 'self-start')}>
           {t('roles.templates.toAccounts')}
         </Link>
       )}
@@ -307,7 +307,7 @@ export function RolesPage() {
           </ul>
           <p className="flex flex-wrap items-center gap-x-2 text-body-medium text-on-surface-variant">
             {t('roles.list.assignHint')}{' '}
-            <Link to={ACCOUNTS_PATH} className={textLinkClass}>
+            <Link to={MEMBERS_PATH} className={textLinkClass}>
               {t('roles.list.toAccounts')}
             </Link>
           </p>

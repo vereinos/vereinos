@@ -28,6 +28,8 @@ export interface ApiMember {
   birth_date?: string | null;
   /** Only for an account that writes members only within a scope (GET of one member). */
   editable?: boolean;
+  /** Today's departments; the stub sends them only with include=departments. */
+  departments?: string[];
 }
 
 /** State of the optional fields in stubMembersApi; changed by PUT …/fields and …/fields/wizard. */
@@ -121,7 +123,9 @@ export function stubMembersApi({
       const limit = Number(u.searchParams.get('limit') ?? 100);
       const offset = Number(u.searchParams.get('offset') ?? 0);
       const all = [...db.values()].filter((m) => filter === 'all' || m.status === filter);
-      return jsonResponse({ members: all.slice(offset, offset + limit), limit, offset });
+      const include = u.searchParams.get('include') === 'departments';
+      const page = all.slice(offset, offset + limit).map(({ departments, ...m }) => (include ? { ...m, departments: departments ?? [] } : m));
+      return jsonResponse({ members: page, limit, offset });
     }
     if (u.pathname === '/api/v1/members' && method === 'POST') {
       const b = body(init);
@@ -143,7 +147,10 @@ export function stubMembersApi({
     const match = /^\/api\/v1\/members\/([^/]+)(\/leave)?$/.exec(u.pathname);
     const m = match && db.get(match[1]!);
     if (!m) return jsonResponse({ error: 'not_found' }, 404);
-    if (method === 'GET' && !match[2]) return jsonResponse(m);
+    if (method === 'GET' && !match[2]) {
+      const { departments: _, ...one } = m;
+      return jsonResponse(one);
+    }
     if (method === 'PATCH' && !match[2]) {
       const b = body(init);
       const updated = withStatus({ ...m, ...b });
@@ -227,5 +234,5 @@ export function byText<T extends Element = HTMLElement>(root: Element, selector:
 
 /** Visible names of the list rows, in order. */
 export function rowNames(root: Element): string[] {
-  return [...root.querySelectorAll('main ul > li > a > span:first-child')].map((e) => e.textContent ?? '');
+  return [...root.querySelectorAll('main ul > li[data-person] [data-person-name]')].map((e) => e.textContent ?? '');
 }

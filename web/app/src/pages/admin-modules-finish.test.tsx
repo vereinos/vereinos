@@ -280,7 +280,7 @@ describe('the finish after adding a module', () => {
     expect(steps(finish)).toEqual(roles ? ['setup:false', 'roles:false', 'open:false'] : ['setup:false', 'open:false']);
     expect(finish.querySelector('[data-next-step="setup"] [data-setup-now] a')?.getAttribute('href')).toBe(WIZARD_URL);
     if (roles) {
-      expect(finish.querySelector('[data-next-accounts]')?.getAttribute('href')).toBe('/verwaltung/konten');
+      expect(finish.querySelector('[data-next-accounts]')?.getAttribute('href')).toBe('/verwaltung/personen');
       expect(finish.querySelector('[data-next-role="kasse-lesen"]')?.getAttribute('href')).toBe('/verwaltung/rollen/kasse-lesen');
       expect(finish.querySelector('[data-next-role]')?.textContent).toBe('Zur Funktion „Kasse ansehen“');
     }

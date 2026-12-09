@@ -279,7 +279,7 @@ describe('data access report on the member page', () => {
         [`GET ${MEMBER_API}`]: () => jsonResponse(READY),
       },
     });
-    const app = await renderApp({ path: '/verwaltung/mitglieder/m-1' });
+    const app = await renderApp({ path: '/verwaltung/personen/m-1' });
     await flush();
     await flush();
     const section = app.container.querySelector('[data-export-section]');
@@ -316,7 +316,7 @@ describe('data access report on the member page', () => {
         [`POST ${MEMBER_API}`]: () => (r.fresh() ? jsonResponse(job(), 202) : jsonResponse({ error: 'reauth_required' }, 403)),
       },
     });
-    const app = await renderApp({ path: '/verwaltung/mitglieder/m-1' });
+    const app = await renderApp({ path: '/verwaltung/personen/m-1' });
     await flush();
     await flush();
     await click(button(app.container.querySelector('[data-export-section]')!, 'Auskunft anfordern'));
@@ -344,7 +344,7 @@ describe('data access report on the member page', () => {
           r.fresh() ? new Response(null, { status: 204 }) : jsonResponse({ error: 'reauth_required' }, 403),
       },
     });
-    const app = await renderApp({ path: '/verwaltung/mitglieder/m-1' });
+    const app = await renderApp({ path: '/verwaltung/personen/m-1' });
     await flush();
     await flush();
     const section = app.container.querySelector('[data-export-section]')!;
@@ -371,7 +371,7 @@ describe('data access report on the member page', () => {
       rights: rightsOnly('core.members.read'),
       routes: { 'GET /api/v1/members/m-1': () => jsonResponse(MEMBER) },
     });
-    const app = await renderApp({ path: '/verwaltung/mitglieder/m-1' });
+    const app = await renderApp({ path: '/verwaltung/personen/m-1' });
     await flush();
     await flush();
     expect(app.container.querySelector('h1')?.textContent).toBeTruthy();

@@ -37,7 +37,7 @@ describe('navigation', () => {
     stubGroupsApi({ groups: [TRAINERS] });
     const app = await renderMembersApp({ path: PATH });
     await flush();
-    expect(navLabels(app.container)).toEqual(['Übersicht', 'Mitglieder', 'Struktur', 'Postfach', 'Zugänge', 'Verein', 'Funktionen']);
+    expect(navLabels(app.container)).toEqual(['Übersicht', 'Personen', 'Struktur', 'Postfach', 'Verein', 'Funktionen']);
     expect(app.container.querySelector('nav [aria-current="page"]')?.textContent).toBe('Struktur');
     const tabs = main(app.container).querySelector('nav[aria-label="Abteilungen und Gruppen"]')!;
     expect([...tabs.querySelectorAll('a')].map((a) => [a.textContent, a.getAttribute('href'), a.getAttribute('aria-current')])).toEqual([
@@ -52,14 +52,14 @@ describe('navigation', () => {
     await click(app.container.querySelector('nav a[href="/verwaltung"]'));
     await flush();
     const tiles = [...main(app.container).querySelectorAll('ul a')].map((a) => a.getAttribute('href'));
-    expect(tiles.slice(0, 3)).toEqual(['/verwaltung/mitglieder', '/verwaltung/abteilungen', '/verwaltung/gruppen']);
+    expect(tiles.slice(0, 4)).toEqual(['/verwaltung/personen', '/verwaltung/konten', '/verwaltung/abteilungen', '/verwaltung/gruppen']);
   });
 
   it('without core.groups.read: no tab, no tile, and the page is forbidden', async () => {
     const { mock } = stubGroupsApi({ groups: [TRAINERS], rights: rightsOnly('core.members.read') });
     const app = await renderMembersApp({ path: '/verwaltung/abteilungen' });
     await flush();
-    expect(navLabels(app.container)).toEqual(['Übersicht', 'Mitglieder', 'Struktur']);
+    expect(navLabels(app.container)).toEqual(['Übersicht', 'Personen', 'Struktur']);
     expect(main(app.container).querySelector('[data-structure-tabs]')).toBeNull();
     await click(app.container.querySelector('nav a[href="/verwaltung"]'));
     await flush();
@@ -90,7 +90,7 @@ describe('groups page', () => {
     expect(items[1]!.textContent).toContain('von Hand');
     const link = items[0]!.querySelector<HTMLAnchorElement>('a[aria-label="2 Mitglieder in Jugend Fußball in der Mitgliederliste anzeigen"]')!;
     expect(link.textContent).toBe('2 Mitglieder');
-    expect(link.getAttribute('href')).toBe(`/verwaltung/mitglieder?group=${YOUTH.id}`);
+    expect(link.getAttribute('href')).toBe(`/verwaltung/personen?gruppe=${YOUTH.id}`);
     expect(items[1]!.querySelector('h2 a')?.getAttribute('href')).toBe(`${PATH}/${TRAINERS.id}`);
     expect(main(app.container).querySelector('a[href*="Jugend"]')).toBeNull();
   });

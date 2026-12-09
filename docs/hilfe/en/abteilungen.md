@@ -8,7 +8,7 @@ While the club has no departments, the start page of the administration offers t
 
 ## Maintain departments {#pflegen}
 
-The page shows the departments as a tree, each with its fee types and the number of members in it today; selecting the number opens the member list with this filter. The menu of each department adds a **sub-department** or **fee type**, **renames**, **moves** or **deletes** it. There are at most five levels. Deleting is only possible while a department has no sub-departments, fee types and members; the menu names the reason. Change or delete a fee type through its chip. Amounts do not belong here but in the module Fees.
+The page shows the departments as a tree, each with its fee types and the number of members in it today; selecting the number opens the list of [people](/hilfe/personen#filter) with this filter. The menu of each department adds a **sub-department** or **fee type**, **renames**, **moves** or **deletes** it. There are at most five levels. Deleting is only possible while a department has no sub-departments, fee types and members; the menu names the reason. Change or delete a fee type through its chip. Amounts do not belong here but in the module Fees.
 
 ## Add members {#mitglieder}
 
@@ -34,7 +34,7 @@ If someone invites the member later and you entered the email address last, the 
 
 ## Filter, export and import {#export-import}
 
-The member list filters by department, with or without sub-departments. Under **Administration → Export** the departments and the memberships are kinds of data of their own, and the member list has a column “Departments”. The **import** of a member list takes the columns “Department” (name or path such as “Football / Youth”) and “Fee type”: new members, and members who have never been in the department, join it from their joining date. The import never adds departments; the preview shows an unknown department as an error with its line.
+The list of people filters by department, with or without sub-departments. Under **Administration → Export** the departments and the memberships are kinds of data of their own, and the member list has a column “Departments”. The **import** of a member list takes the columns “Department” (name or path such as “Football / Youth”) and “Fee type”: new members, and members who have never been in the department, join it from their joining date. The import never adds departments; the preview shows an unknown department as an error with its line.
 
 ## Data protection {#datenschutz}
 

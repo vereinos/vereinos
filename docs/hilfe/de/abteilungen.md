@@ -8,7 +8,7 @@ Hat der Verein noch keine Abteilungen, schlägt die Startseite der Verwaltung de
 
 ## Abteilungen pflegen {#pflegen}
 
-Die Seite zeigt die Abteilungen als Baum, je mit ihren Beitragsarten und der Zahl der Mitglieder, die heute darin sind; ein Klick auf die Zahl öffnet die Mitgliederliste mit diesem Filter. Das Menü jeder Abteilung legt eine **Unterabteilung** oder **Beitragsart** an, **benennt um**, **verschiebt** sie oder **löscht** sie. Es gibt höchstens fünf Ebenen. Löschen geht nur, solange eine Abteilung keine Unterabteilungen, Beitragsarten und Mitglieder hat; das Menü nennt den Grund. Eine Beitragsart änderst oder löschst du über ihren Chip. Beträge gehören nicht hierher, sondern ins Modul Beiträge.
+Die Seite zeigt die Abteilungen als Baum, je mit ihren Beitragsarten und der Zahl der Mitglieder, die heute darin sind; ein Klick auf die Zahl öffnet die Liste der [Personen](/hilfe/personen#filter) mit diesem Filter. Das Menü jeder Abteilung legt eine **Unterabteilung** oder **Beitragsart** an, **benennt um**, **verschiebt** sie oder **löscht** sie. Es gibt höchstens fünf Ebenen. Löschen geht nur, solange eine Abteilung keine Unterabteilungen, Beitragsarten und Mitglieder hat; das Menü nennt den Grund. Eine Beitragsart änderst oder löschst du über ihren Chip. Beträge gehören nicht hierher, sondern ins Modul Beiträge.
 
 ## Mitglieder eintragen {#mitglieder}
 
@@ -34,7 +34,7 @@ Lädt danach jemand das Mitglied ein und hast du die E-Mail-Adresse zuletzt eing
 
 ## Filtern, Export und Import {#export-import}
 
-Die Mitgliederliste filtert nach Abteilung, wahlweise mit Unterabteilungen. Unter **Verwaltung → Export** gibt es die Abteilungen und die Zugehörigkeiten als eigene Datenarten, die Mitgliederliste hat eine Spalte „Abteilungen“. Der **Import** einer Mitgliederliste nimmt die Spalten „Abteilung“ (Name oder Pfad wie „Fußball / Jugend“) und „Beitragsart“ mit: Neue Mitglieder und Mitglieder, die noch nie in der Abteilung waren, kommen ab ihrem Eintrittsdatum hinein. Abteilungen legt der Import nie an; eine unbekannte Abteilung zeigt die Vorschau als Fehler mit der Zeile.
+Die Liste der Personen filtert nach Abteilung, wahlweise mit Unterabteilungen. Unter **Verwaltung → Export** gibt es die Abteilungen und die Zugehörigkeiten als eigene Datenarten, die Mitgliederliste hat eine Spalte „Abteilungen“. Der **Import** einer Mitgliederliste nimmt die Spalten „Abteilung“ (Name oder Pfad wie „Fußball / Jugend“) und „Beitragsart“ mit: Neue Mitglieder und Mitglieder, die noch nie in der Abteilung waren, kommen ab ihrem Eintrittsdatum hinein. Abteilungen legt der Import nie an; eine unbekannte Abteilung zeigt die Vorschau als Fehler mit der Zeile.
 
 ## Datenschutz {#datenschutz}
 

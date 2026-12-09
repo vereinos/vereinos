@@ -52,7 +52,7 @@ describe('roles given for departments in the editor', () => {
     await unfold();
     const entries = [...section()!.querySelectorAll('[data-role-scoped-entry]')].map((e) => e.textContent);
     expect(entries).toEqual(['KlausFußball / Jugend']);
-    expect(section()!.querySelector('a[href="/verwaltung/konten"]')?.textContent).toBe('Zu den Zugängen');
+    expect(section()!.querySelector('a[href="/verwaltung/personen"]')?.textContent).toBe('Zu den Personen');
     expect(section()!.querySelector('a[href="/hilfe/rollen#abteilung"]')).not.toBeNull();
     expect(section()!.querySelectorAll('[data-role-scoped-entry] button')).toHaveLength(0);
     expect(requests(mock)).toContain('GET /api/v1/roles/leitung/scoped');

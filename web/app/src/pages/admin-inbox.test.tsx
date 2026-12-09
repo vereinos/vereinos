@@ -553,7 +553,7 @@ describe('wizard "Dokument zustellen"', () => {
 
 describe('member detail', () => {
   const member = apiMember('Erika', 'Muster');
-  const path = `/verwaltung/mitglieder/${member.id}`;
+  const path = `/verwaltung/personen/${member.id}`;
   const consentPath = `${ADMIN}/members/${member.id}/consent`;
 
   it('has no section "Digitale Zustellung" without core.inbox.manage', async () => {

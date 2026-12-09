@@ -32,7 +32,7 @@ Als Gast erreichst du **Mein Gastzugang** über den Knopf **Abmelden** oben rech
 
 ## Auskunft und Löschung durch die Verwaltung {#verwaltung}
 
-Kommt ein Gast nicht mehr an **Meine Daten**, etwa weil sein Zugang in der Frist von 7 Tagen gesperrt ist oder er sein Handy verloren hat, hilft die Verwaltung. Unter **Verwaltung → Zugänge** steht beim Gast **Auskunft**; mit dem Recht für Datenschutzanfragen forderst du dort die Auskunft an, bestätigst mit deinem Passkey und lädst die ZIP-Datei herunter. Gib sie dem Gast auf sicherem Weg, zum Beispiel persönlich; nach 24 Stunden löscht VereinOS sie von selbst. **Löschen** beim Gast (mit dem Recht, Zugänge zu löschen) löscht den Zugang endgültig: Seine Anmeldungen und Passkeys sind weg, die Zusammenarbeit mit allen Gastgebern endet und die Module löschen seine Daten. Brauchst du vorher eine Auskunft, erzeuge sie zuerst.
+Kommt ein Gast nicht mehr an **Meine Daten**, etwa weil sein Zugang in der Frist von 7 Tagen gesperrt ist oder er sein Handy verloren hat, hilft die Verwaltung. Unter **Verwaltung → Personen → Weitere Zugänge** (siehe [Personen](/hilfe/personen#weitere-zugaenge)) steht beim Gast **Auskunft**; mit dem Recht für Datenschutzanfragen forderst du dort die Auskunft an, bestätigst mit deinem Passkey und lädst die ZIP-Datei herunter. Gib sie dem Gast auf sicherem Weg, zum Beispiel persönlich; nach 24 Stunden löscht VereinOS sie von selbst. **Löschen** beim Gast (mit dem Recht, Zugänge zu löschen) löscht den Zugang endgültig: Seine Anmeldungen und Passkeys sind weg, die Zusammenarbeit mit allen Gastgebern endet und die Module löschen seine Daten. Brauchst du vorher eine Auskunft, erzeuge sie zuerst.
 
 ## Datenschutz {#datenschutz}
 

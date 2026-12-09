@@ -44,9 +44,9 @@ test('Einladung per E-Mail', async ({ page, vos }) => {
   );
 
   const anna = MEMBERS[0]!;
-  await page.goto('/verwaltung/mitglieder');
+  await page.goto('/verwaltung/personen');
   await page
-    .getByRole('list', { name: t('members.list.title') })
+    .getByRole('list', { name: t('people.list.title') })
     .getByRole('link', { name: t('members.list.name', { family: anna.family_name, given: anna.given_name }) })
     .click();
   await expect(page.getByRole('heading', { level: 1, name: `${anna.given_name} ${anna.family_name}` })).toBeVisible();

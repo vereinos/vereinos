@@ -131,7 +131,7 @@ describe('InviteDialog', () => {
     const alert = dialog().querySelector('[role="alert"]')!;
     expect(alert.textContent).toContain('keine E-Mail-Adresse eingetragen');
     expect(alert.textContent).toContain('Feld E-Mail ist für den Verein ausgeschaltet');
-    expect(alert.querySelector('a[href="/verwaltung/mitglieder/m1"]')?.textContent).toBe('Zum Mitglied');
+    expect(alert.querySelector('a[href="/verwaltung/personen/m1"]')?.textContent).toBe('Zum Mitglied');
   });
 
   it('says the password of the mailbox must be entered again', async () => {

@@ -7,8 +7,6 @@
   },
   "nav": {
     "label": "Main navigation",
-    "members": "Members",
-    "accounts": "Accounts",
     "roles": "Roles",
     "help": "Help",
     "desk": "Desk",
@@ -33,7 +31,10 @@
     "structureTabs": "Departments and groups",
     "system": "System",
     "backup": "Backup",
-    "broadcast": "Club mail"
+    "broadcast": "Club mail",
+    "people": "People",
+    "otherAccess": "Other accounts",
+    "peopleTabs": "People and other accounts"
   },
   "settings": {
     "title": "Settings",
@@ -89,9 +90,9 @@
     },
     "notice": {
       "title": "Action needed",
-      "memberLeft": "The only account with administration belongs to a member who has left or is leaving. Open the accounts and give another person the administration role. This account will then be locked from the leaving date.",
-      "memberErased": "The only account with administration belongs to a member who was deleted. Open the accounts and give another person the administration role. This account will then be locked and deleted.",
-      "toAccounts": "Go to accounts"
+      "memberLeft": "The only account with administration belongs to a member who has left or is leaving. Open “People” and give another person the administration role. This account will then be locked from the leaving date.",
+      "memberErased": "The only account with administration belongs to a member who was deleted. Open “People” and give another person the administration role. This account will then be locked and deleted.",
+      "toAccounts": "Go to people"
     },
     "titleClub": "Welcome to {{name}}"
   },
@@ -400,23 +401,9 @@
   },
   "members": {
     "list": {
-      "title": "Members",
-      "add": "Add member",
-      "addFirst": "Add first member",
-      "loading": "Loading members …",
-      "error": "The member list could not be loaded. Please check the connection and try again.",
       "retry": "Try again",
-      "empty": "This is where your member list will be. A member only needs a given name, family name and joining date.",
-      "emptyFilter": {
-        "active": "No active members.",
-        "left": "No members who have left.",
-        "all": "No members."
-      },
-      "count_one": "{{count}} member",
-      "count_other": "{{count}} members",
       "countPartial": "{{shown}} of {{total}}",
       "more": "Show more",
-      "truncated": "List incomplete: only the first {{n}} members are shown.",
       "name": "{{family}}, {{given}}"
     },
     "filter": {
@@ -537,21 +524,13 @@
   },
   "accounts": {
     "list": {
-      "title": "Accounts",
-      "intro": "Who can sign in to VereinOS, and which invitations are still open.",
+      "title": "Other accounts",
+      "intro": "Guests and accounts that belong to no person, such as the first account from the setup.",
       "loading": "Loading accounts …",
       "error": "The accounts could not be loaded. Please check the connection and try again.",
-      "accountsTitle": "Accounts",
-      "invitesTitle": "Open invitations",
+      "accountsTitle": "Accounts without a person",
       "noMember": "Not linked to a member",
-      "memberOf": "Member:",
-      "memberHidden": "Linked to a member",
-      "invitedMember": "Invited member",
       "created": "Created on {{date}}",
-      "validUntil": "Link valid until {{date}}",
-      "noInvites": "No open invitations.",
-      "inviteHint": "You can invite someone on a member's page under “Account”.",
-      "revokeLabel": "Revoke invitation for {{name}}",
       "disabledSince": "Locked since {{date}} ({{reason}})",
       "disabled": "Locked",
       "disabledBy": {
@@ -561,7 +540,10 @@
       },
       "guest": "Guest",
       "hosts_one": "{{count}} host",
-      "hosts_other": "{{count}} hosts"
+      "hosts_other": "{{count}} hosts",
+      "rolesOnPersonPage": "You give roles to people on their person page.",
+      "toPeople": "Go to people",
+      "none": "No other accounts."
     },
     "access": {
       "title": "Account",
@@ -765,14 +747,56 @@
       "needsAccess_one": "The role only takes effect once {{name}} has an account.",
       "needsAccess_other": "The roles only take effect once {{name}} has an account.",
       "loadError": "Which roles the group brings could not be loaded just now."
+    },
+    "list": {
+      "title": "People",
+      "add": "Set up a person",
+      "addFirst": "Set up the first person",
+      "loading": "Loading people …",
+      "error": "The list of people could not be loaded. Please check the connection and try again.",
+      "empty": "This is where your list of people will be. A person only needs a given name, family name and joining date.",
+      "count_one": "{{count}} person",
+      "count_other": "{{count}} people",
+      "truncated": "List incomplete: only the first {{n}} people are shown.",
+      "noMatch": "No person matches the search and filters.",
+      "admin": "Administration",
+      "scopedRole": "{{role}} · {{department}}",
+      "someDepartment": "a department",
+      "help": "More about the list of people",
+      "access": {
+        "yes": "Account: yes",
+        "invited": "Account: invited",
+        "none": "No account",
+        "locked": "Account: locked"
+      }
+    },
+    "search": {
+      "label": "Search by name"
+    },
+    "filter": {
+      "toggle": "Filters",
+      "toggleActive_one": "Filters ({{count}})",
+      "toggleActive_other": "Filters ({{count}})",
+      "role": "Role",
+      "allRoles": "All roles",
+      "roleGone": "Role no longer exists",
+      "access": "Account",
+      "allAccess": "All",
+      "reset": "Reset filters",
+      "accessOption": {
+        "yes": "Yes",
+        "invited": "Invited",
+        "none": "No account",
+        "locked": "Locked"
+      }
     }
   },
   "roles": {
     "scopeRule": "Only roles with nothing but “{{read}}” and “{{write}}” can be given for one department; every other right always applies to the whole club.",
     "list": {
       "title": "Roles",
-      "assignHint": "You give and take roles on the accounts page.",
-      "toAccounts": "Go to accounts",
+      "assignHint": "You give and take roles on the person page.",
+      "toAccounts": "Go to people",
       "loading": "Loading roles …",
       "error": "The roles could not be loaded. Please check the connection and try again.",
       "retry": "Try again",
@@ -1081,7 +1105,7 @@
       "retry": "Try again",
       "empty": "This role is not given for any department yet.",
       "accountHidden": "Account (not visible)",
-      "toAccounts": "To the accounts",
+      "toAccounts": "Go to people",
       "help": "Role for one department only"
     },
     "functions": {
@@ -1132,9 +1156,9 @@
       "scoped": "Applies to one department only. Give it on the accounts with “Only for one department”.",
       "escalation": "You lack rights for this: you can only create or complete roles whose rights you all hold yourself. Ask the administration to do it, or to give you the missing rights.",
       "builtin": "This role is built in and cannot be changed.",
-      "created": "Role “{{role}}” created. You can give it on the accounts.",
+      "created": "Role “{{role}}” created. You can give it on a person's page.",
       "extended": "Role “{{role}}” completed.",
-      "toAccounts": "To the accounts",
+      "toAccounts": "Go to people",
       "toModules": "To the modules",
       "moneyBook": "This is about money: give this role only to people the club has chosen for it. If the four-eyes principle is on in the cash book, a second person confirms approvals, such as someone with the role chair.",
       "moneyConfirm": "This is about money: with this role one confirms approvals of the cash book as the second person. Give it only to people the club has chosen for it.",
@@ -1238,7 +1262,7 @@
       "reserveLink": "Go to security",
       "adminTitle": "Invite a second person with administration",
       "adminText": "If only one person has administration and that person is unavailable, nobody can reach the administration area. Invite a second person and give them the administration role.",
-      "adminLink": "Go to accounts",
+      "adminLink": "Go to people",
       "backupTitle": "Set up backups",
       "backupText": "VereinOS backs up all data every night, encrypted, as soon as there is a key. Someone with access to the server creates it once, with this command in the terminal:",
       "backupKeep": "The command shows the secret key (the identity) only once. Keep it in the club's password manager and on paper with the board, never on the server. Without it, no backup can be opened.",
@@ -1754,8 +1778,6 @@
     "home": {
       "title": "Administration",
       "intro": "This is where you look after the club. You only see the areas you have a right for.",
-      "members": "Who is in the club, with joining and leaving.",
-      "accounts": "Who can sign in, invitations and locked accounts.",
       "roles": "Which role holds which rights.",
       "club": "Set up the club, domain and certificates.",
       "wizardTitle": "The club is not fully set up yet",
@@ -1790,7 +1812,9 @@
       "backupText": "The server backs up nothing while no backup key is set up. Setting it up only works on a computer.",
       "backupStart": "Set up backup",
       "backupNotNow": "Not now",
-      "broadcast": "Write to the members of a department or group, one mail per member."
+      "broadcast": "Write to the members of a department or group, one mail per member.",
+      "people": "Who is in the club, with department, role and account.",
+      "otherAccess": "Guests and accounts without a person: lock, delete, access report."
     },
     "club": {
       "title": "Club",
@@ -2677,8 +2701,8 @@
       },
       "done": "done",
       "todo": "open",
-      "rolesHint": "Choose the role on an account, or bind the role to a group.",
-      "toAccounts": "Go to accounts",
+      "rolesHint": "Give the role on a person's page, or bind the role to a group.",
+      "toAccounts": "Go to people",
       "viewRole": "Go to role “{{name}}”",
       "open": "Open {{name}}",
       "rolesPending": "The roles you chose are being created …",

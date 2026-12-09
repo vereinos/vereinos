@@ -84,7 +84,7 @@ describe('the access section on the member page', () => {
   it('is hidden without the right to read accounts', async () => {
     const m = apiMember('Erika', 'Mustermann');
     stub(m, { status: 403 });
-    const app = await renderMembersApp({ path: `/verwaltung/mitglieder/${m.id}` });
+    const app = await renderMembersApp({ path: `/verwaltung/personen/${m.id}` });
     await flush();
     expect(app.text()).toContain('Erika Mustermann');
     expect(section(app.container)).toBeNull();
@@ -93,7 +93,7 @@ describe('the access section on the member page', () => {
   it('invites a member and shows the link once', async () => {
     const m = apiMember('Klaus', 'Kasse');
     const { mock } = stub(m);
-    const app = await renderMembersApp({ path: `/verwaltung/mitglieder/${m.id}` });
+    const app = await renderMembersApp({ path: `/verwaltung/personen/${m.id}` });
     await flush();
     const s = section(app.container)!;
     expect(s.textContent).toContain('Zugang: keiner');
@@ -125,7 +125,7 @@ describe('the access section on the member page', () => {
   it('asks whether the link goes by mail and sends it with the language', async () => {
     const m = apiMember('Klaus', 'Kasse');
     const { mock } = stub(m, { mail: { available: true, reason: null } });
-    const app = await renderMembersApp({ path: `/verwaltung/mitglieder/${m.id}` });
+    const app = await renderMembersApp({ path: `/verwaltung/personen/${m.id}` });
     await flush();
     await click(button(section(app.container)!, 'Einladen'));
     await flush();
@@ -146,7 +146,7 @@ describe('the access section on the member page', () => {
   it('creates without mail when the switch is off', async () => {
     const m = apiMember('Klaus', 'Kasse');
     const { mock } = stub(m, { mail: { available: true, reason: null } });
-    const app = await renderMembersApp({ path: `/verwaltung/mitglieder/${m.id}` });
+    const app = await renderMembersApp({ path: `/verwaltung/personen/${m.id}` });
     await flush();
     await click(button(section(app.container)!, 'Einladen'));
     await flush();
@@ -164,7 +164,7 @@ describe('the access section on the member page', () => {
   ])('asks to check an address a department leader set (address_from_scope $from)', async ({ from, note, on }) => {
     const m = apiMember('Klaus', 'Kasse');
     const { mock } = stub(m, { mail: { available: true, reason: null, address_from_scope: from } });
-    const app = await renderMembersApp({ path: `/verwaltung/mitglieder/${m.id}` });
+    const app = await renderMembersApp({ path: `/verwaltung/personen/${m.id}` });
     await flush();
     await click(button(section(app.container)!, 'Einladen'));
     await flush();
@@ -184,7 +184,7 @@ describe('the access section on the member page', () => {
   it('keeps the link when the mail fails', async () => {
     const m = apiMember('Klaus', 'Kasse');
     stub(m, { mail: { available: true, reason: null }, mailResult: 'unreachable' });
-    const app = await renderMembersApp({ path: `/verwaltung/mitglieder/${m.id}` });
+    const app = await renderMembersApp({ path: `/verwaltung/personen/${m.id}` });
     await flush();
     await click(button(section(app.container)!, 'Einladen'));
     await flush();
@@ -202,7 +202,7 @@ describe('the access section on the member page', () => {
       vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
       const m = apiMember('Klaus', 'Kasse');
       const api = stub(m, { mail: { available: true, reason: null }, mailResult: 'queued', progress });
-      const app = await renderMembersApp({ path: `/verwaltung/mitglieder/${m.id}` });
+      const app = await renderMembersApp({ path: `/verwaltung/personen/${m.id}` });
       await flush();
       await click(button(section(app.container)!, 'Einladen'));
       await flush();
@@ -285,7 +285,7 @@ describe('the access section on the member page', () => {
   it('creates at once and names the missing address without a switch', async () => {
     const m = apiMember('Klaus', 'Kasse');
     const { mock } = stub(m, { mail: { available: false, reason: 'no_address' } });
-    const app = await renderMembersApp({ path: `/verwaltung/mitglieder/${m.id}` });
+    const app = await renderMembersApp({ path: `/verwaltung/personen/${m.id}` });
     await flush();
     await click(button(section(app.container)!, 'Einladen'));
     await flush();
@@ -300,7 +300,7 @@ describe('the access section on the member page', () => {
     const m = apiMember('Klaus', 'Kasse');
     const invite = { id: 'inv-0', member_id: m.id, created_at: '2026-10-20T09:00:00Z', expires_at: '2026-10-27T09:00:00Z' };
     const { mock } = stub(m, { invites: [invite] });
-    const app = await renderMembersApp({ path: `/verwaltung/mitglieder/${m.id}` });
+    const app = await renderMembersApp({ path: `/verwaltung/personen/${m.id}` });
     await flush();
     const s = section(app.container)!;
     expect(s.textContent).toContain('Zugang: eingeladen bis');
@@ -321,7 +321,7 @@ describe('the access section on the member page', () => {
   it('names the account of a member', async () => {
     const m = apiMember('Klaus', 'Kasse');
     stub(m, { accounts: [{ id: 'acc-2', display_name: 'Kassenwart', created_at: '2026-10-22T09:00:00Z', member_id: m.id, status: 'active', disabled_at: null, disabled_reason: null, locked_roles: [] }] });
-    const app = await renderMembersApp({ path: `/verwaltung/mitglieder/${m.id}` });
+    const app = await renderMembersApp({ path: `/verwaltung/personen/${m.id}` });
     await flush();
     const s = section(app.container)!;
     expect(s.textContent).toContain('Zugang: ja');
@@ -331,7 +331,7 @@ describe('the access section on the member page', () => {
   it('does not offer an invitation to a member who has left', async () => {
     const m = apiMember('Alt', 'Glied', { left_on: '2025-12-31' });
     stub(m);
-    const app = await renderMembersApp({ path: `/verwaltung/mitglieder/${m.id}` });
+    const app = await renderMembersApp({ path: `/verwaltung/personen/${m.id}` });
     await flush();
     const s = section(app.container)!;
     expect(s.textContent).toContain('Ausgetretene Mitglieder können nicht eingeladen werden.');
@@ -350,7 +350,7 @@ describe('the access section on the member page', () => {
             ),
     });
     const webauthn = stubWebAuthn();
-    const app = await renderMembersApp({ path: `/verwaltung/mitglieder/${m.id}` });
+    const app = await renderMembersApp({ path: `/verwaltung/personen/${m.id}` });
     await flush();
     await click(button(section(app.container)!, 'Einladen'));
     await flush();
@@ -366,7 +366,7 @@ describe('the access section on the member page', () => {
   it('explains a refusal of the core', async () => {
     const m = apiMember('Klaus', 'Kasse');
     stub(m, { create: () => jsonResponse({ error: 'has_account' }, 409) });
-    const app = await renderMembersApp({ path: `/verwaltung/mitglieder/${m.id}` });
+    const app = await renderMembersApp({ path: `/verwaltung/personen/${m.id}` });
     await flush();
     const s = section(app.container)!;
     await click(button(s, 'Einladen'));

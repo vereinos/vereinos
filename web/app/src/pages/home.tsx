@@ -8,7 +8,9 @@ import { DeskWizards } from '@/components/desk-wizards';
 import { HelperInviteReminder } from '@/components/helper-invite-reminder';
 import { SecondFactorReminder } from '@/components/second-factor-notice';
 import { wrapButtonClass } from '@/components/wrap-button';
-import { ACCOUNTS_PATH, listNotices, type Notice } from '@/lib/accounts';
+import { MEMBERS_PATH } from '@/lib/members';
+import { ACCESS_PARAM, ACCESS_VALUES } from '@/lib/people';
+import { listNotices, type Notice } from '@/lib/accounts';
 import { getDesk, getModules, mergeTiles, selfServiceTile, type Desk, type DeskModules } from '@/lib/desk';
 import { grantsHave, useGrants } from '@/lib/grants-context';
 import { fetchHealth, type Health } from '@/lib/health';
@@ -190,7 +192,7 @@ function Notices() {
         </p>
       ))}
       <Button asChild>
-        <Link to={ACCOUNTS_PATH}>{t('home.notice.toAccounts')}</Link>
+        <Link to={`${MEMBERS_PATH}?${ACCESS_PARAM}=${ACCESS_VALUES.locked}`}>{t('home.notice.toAccounts')}</Link>
       </Button>
     </section>
   );

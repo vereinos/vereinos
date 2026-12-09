@@ -32,7 +32,7 @@ As a guest you reach **My guest access** with the button **Sign out** at the top
 
 ## Access report and erasure by the administration {#verwaltung}
 
-If a guest can no longer reach **My data**, for example because the account is locked in its 7 days or the phone is lost, the administration helps. Under **Administration → Accounts** the guest has **Access report**; with the right to handle data protection requests you request the report there, confirm with your passkey and download the ZIP file. Pass it to the guest in a secure way, for example in person; VereinOS deletes it by itself after 24 hours. **Delete** at the guest (with the right to delete accounts) deletes the account permanently: its sign-ins and passkeys are gone, the collaboration with all hosts ends and the modules delete its data. If you need an access report, create it first.
+If a guest can no longer reach **My data**, for example because the account is locked in its 7 days or the phone is lost, the administration helps. Under **Administration → People → Other accounts** (see [People](/hilfe/personen#weitere-zugaenge)) the guest has **Access report**; with the right to handle data protection requests you request the report there, confirm with your passkey and download the ZIP file. Pass it to the guest in a secure way, for example in person; VereinOS deletes it by itself after 24 hours. **Delete** at the guest (with the right to delete accounts) deletes the account permanently: its sign-ins and passkeys are gone, the collaboration with all hosts ends and the modules delete its data. If you need an access report, create it first.
 
 ## Privacy {#datenschutz}
 

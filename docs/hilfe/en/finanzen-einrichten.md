@@ -44,7 +44,7 @@ How a person gets their cash box:
 
 1. Create a role in the role management of VereinOS (**Administration → Roles**), such as “Football cash box” (see [Create a role](/hilfe/rollen#anlegen)). The suggested role “Department treasurer” already brings the right of step 2.
 2. Give the role the right **Keep assigned cash boxes only** of the club treasury.
-3. Give the role to the person who keeps the cash box under **Administration → Accounts**.
+3. Give the role to the person who keeps the cash box on their person page (**Administration → People**).
 4. Here under **Accounts**, tap **Assign roles** at the account, choose the role and save.
 
 The dialog **Assign roles** shows the way to the role management too. A new assignment takes effect within a minute. Then check with the person whether they see the cash box. Whoever holds the role keeps this account: cash book, booking, reversal and counting, no overview and no setup.

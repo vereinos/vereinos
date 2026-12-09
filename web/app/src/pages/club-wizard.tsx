@@ -12,8 +12,8 @@ import { TextField } from '@/components/text-field';
 import { MemberStepFields, useMemberStep } from '@/components/wizard-member-step';
 import { wrapButtonClass } from '@/components/wrap-button';
 import { OFFERED, type Language } from '@/i18n';
+import { MEMBERS_PATH } from '@/lib/members';
 import { saveAccountLanguage } from '@/lib/account-language';
-import { ACCOUNTS_PATH } from '@/lib/accounts';
 import { ApiError } from '@/lib/auth';
 import { useAuth } from '@/lib/auth-context';
 import {
@@ -417,7 +417,7 @@ export function ClubWizardPage() {
             </h2>
             <p className="text-body-large">{t('clubWizard.security.adminText')}</p>
             <Button asChild variant="outline" className={wrapButtonClass}>
-              <Link to={ACCOUNTS_PATH} onClick={rememberLastStep}>
+              <Link to={MEMBERS_PATH} onClick={rememberLastStep}>
                 <UserPlus aria-hidden="true" />
                 {t('clubWizard.security.adminLink')}
               </Link>

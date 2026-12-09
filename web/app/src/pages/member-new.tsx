@@ -11,7 +11,7 @@ import { useGrants } from '@/lib/grants-context';
 import { helpHref } from '@/lib/help';
 import { formFields, getMemberFields, nextMemberNumber, type DetailField } from '@/lib/member-fields';
 import { createMember, MEMBERS_PATH, today, type MemberInput } from '@/lib/members';
-import { useMembersWriteScope, type MembersNotice } from './members';
+import { useMembersWriteScope, type MembersNotice } from './people';
 
 /**
  * One step, no wizard, see the spec. While the club has departments, a

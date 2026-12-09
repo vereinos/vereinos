@@ -21,7 +21,7 @@ test('the 404 of the access report is no longer left out', () => {
   const own = { kind: 'console' as const, page: '/konto/meine-daten', detail: 'Failed to load resource: the server responded with a status of 404 (Not Found) (/api/v1/data-export:0)' };
   const member = {
     kind: 'console' as const,
-    page: '/verwaltung/mitglieder/0eccff0e-aac1-4fb8-9bfc-d2588a99486d',
+    page: '/verwaltung/personen/0eccff0e-aac1-4fb8-9bfc-d2588a99486d',
     detail: 'Failed to load resource: the server responded with a status of 404 (Not Found) (/api/v1/data-export/members/0eccff0e-aac1-4fb8-9bfc-d2588a99486d:0)',
   };
   assert.equal(allowance(allow, own, 'core'), undefined);

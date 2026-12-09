@@ -279,7 +279,7 @@ describe('suggested roles when adding a module', () => {
       '1 Funktion ist angelegt – noch hat sie niemand. 1 Funktion hat mehr Rechte bekommen.',
     );
     const roles = finish.querySelector('[data-next-step="roles"]')!;
-    expect(roles.querySelector('[data-next-accounts]')?.getAttribute('href')).toBe('/verwaltung/konten');
+    expect(roles.querySelector('[data-next-accounts]')?.getAttribute('href')).toBe('/verwaltung/personen');
     expect([...roles.querySelectorAll('[data-next-role]')].map((a) => a.textContent)).toEqual([
       'Zur Funktion „Imkerei ansehen“',
       'Zur Funktion „Imkerinnen <b>&</b> Imker“',

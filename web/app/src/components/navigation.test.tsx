@@ -27,11 +27,11 @@ describe('hiddenInBar', () => {
 });
 
 describe('the navigation bar below 600px', () => {
-  it('shows four destinations and "Mehr" with seven, and "Mehr" lists the others', async () => {
+  it('shows four destinations and "Mehr" with six, and "Mehr" lists the others', async () => {
     stubApi({ rights: RIGHTS_ADMIN });
     const app = await renderApp({ path: '/verwaltung' });
     await flush();
-    expect(barLabels(app.container)).toEqual(['Übersicht', 'Mitglieder', 'Struktur', 'Postfach']);
+    expect(barLabels(app.container)).toEqual(['Übersicht', 'Personen', 'Struktur', 'Postfach']);
     const button = more(app.container)!;
     expect(button.textContent).toBe('Mehr');
     expect(button.getAttribute('aria-expanded')).toBe('false');
@@ -44,7 +44,6 @@ describe('the navigation bar below 600px', () => {
     const list = moreList(app.container)!;
     expect(button.getAttribute('aria-controls')).toBe(list.id);
     expect([...list.querySelectorAll('a')].map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
-      ['Zugänge', '/verwaltung/konten'],
       ['Verein', '/verwaltung/verein'],
       ['Funktionen', '/verwaltung/rollen'],
     ]);
@@ -77,9 +76,9 @@ describe('the navigation bar below 600px', () => {
     await flush();
     expect(more(app.container)!.hasAttribute('data-active')).toBe(true);
     expect(more(app.container)!.querySelector('span')?.className).toContain('bg-secondary-container');
-    expect(barLabels(app.container)).toEqual(['Übersicht', 'Mitglieder', 'Struktur', 'Postfach']);
+    expect(barLabels(app.container)).toEqual(['Übersicht', 'Personen', 'Struktur', 'Postfach']);
 
-    app = await renderApp({ path: '/verwaltung/mitglieder' });
+    app = await renderApp({ path: '/verwaltung/personen' });
     await flush();
     expect(more(app.container)!.hasAttribute('data-active')).toBe(false);
   });
@@ -93,6 +92,26 @@ describe('the navigation bar below 600px', () => {
       document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
     });
     expect(moreList(app.container)).toBeNull();
+  });
+
+  it('has one destination "Personen" instead of members and accounts; with only core.accounts.read it leads to "Weitere Zugänge"', async () => {
+    stubApi({ rights: RIGHTS_ADMIN });
+    const admin = await renderApp({ path: '/verwaltung/konten' });
+    await flush();
+    const labels = [...admin.container.querySelectorAll('nav[aria-label="Navigation der Verwaltung"] a')].map((a) => a.textContent);
+    expect(labels).toContain('Personen');
+    expect(labels).not.toContain('Mitglieder');
+    expect(labels).not.toContain('Zugänge');
+    const people = [...admin.container.querySelectorAll<HTMLAnchorElement>('nav a')].find((a) => a.textContent === 'Personen')!;
+    expect(people.getAttribute('href')).toBe('/verwaltung/personen');
+    // Current on both of its pages.
+    expect(people.getAttribute('aria-current')).toBe('page');
+
+    stubApi({ rights: rightsOnly('core.accounts.read') });
+    const accounts = await renderApp({ path: '/verwaltung' });
+    await flush();
+    const only = [...accounts.container.querySelectorAll<HTMLAnchorElement>('nav a')].find((a) => a.textContent === 'Personen');
+    expect(only?.getAttribute('href')).toBe('/verwaltung/konten');
   });
 
   it('has no "Mehr" with at most five destinations', async () => {

@@ -297,7 +297,7 @@ describe('module overview', () => {
     const app = await renderApp({ path: '/verwaltung' });
     await flush();
     expect(app.container.querySelector('main a[href="/verwaltung/module"]')).toBeNull();
-    expect(app.container.querySelector('main a[href="/verwaltung/mitglieder"]')).not.toBeNull();
+    expect(app.container.querySelector('main a[href="/verwaltung/personen"]')).not.toBeNull();
   });
 
   it('speaks English with locale numbers', async () => {

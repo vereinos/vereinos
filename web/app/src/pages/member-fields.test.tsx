@@ -21,7 +21,7 @@ const hint = () =>
 describe('member form with optional fields', () => {
   it('shows only the turned-on fields and fills in the suggested number', async () => {
     const { mock } = stubMembersApi({ fields: { fields: ['member_number', 'email', 'country'], nextNumber: '11' } });
-    await renderMembersApp({ path: '/verwaltung/mitglieder/neu' });
+    await renderMembersApp({ path: '/verwaltung/personen/neu' });
     await flush();
     await flush();
     expect(input('member_number')?.value).toBe('11');
@@ -44,7 +44,7 @@ describe('member form with optional fields', () => {
 
   it('leaves out the date of birth without its right and asks for no number without the field', async () => {
     const { mock } = stubMembersApi({ fields: { fields: ['email', 'birth_date'], birthDateAllowed: false } });
-    await renderMembersApp({ path: '/verwaltung/mitglieder/neu' });
+    await renderMembersApp({ path: '/verwaltung/personen/neu' });
     await flush();
     await flush();
     expect(input('email')).not.toBeNull();
@@ -64,7 +64,7 @@ describe('member form with optional fields', () => {
         return undefined;
       },
     });
-    await renderMembersApp({ path: `/verwaltung/mitglieder/${m.id}` });
+    await renderMembersApp({ path: `/verwaltung/personen/${m.id}` });
     await flush();
     expect(input('member_number')?.value).toBe('7');
     expect(input('email')?.value).toBe('ada@example.org');
@@ -181,7 +181,7 @@ describe('settings page "Angaben zu Mitgliedern"', () => {
 describe('hint on the member list', () => {
   it('offers to set up, and "Später" hides it until the next sign-in', async () => {
     const { fields } = stubMembersApi({ fields: { wizard: 'open' } });
-    await renderMembersApp({ path: '/verwaltung/mitglieder' });
+    await renderMembersApp({ path: '/verwaltung/personen' });
     await flush();
     const card = hint()!;
     expect(card.querySelector('a[href="/verwaltung/verein/angaben-mitglieder"]')?.textContent).toBe('Einrichten');
@@ -193,35 +193,35 @@ describe('hint on the member list', () => {
 
     // Reloaded in the same session: still hidden.
     unmountAll();
-    await renderMembersApp({ path: '/verwaltung/mitglieder' });
+    await renderMembersApp({ path: '/verwaltung/personen' });
     await flush();
     expect(hint()).toBeUndefined();
 
     // A new sign-in (new session storage) shows it again.
     window.sessionStorage.clear();
     unmountAll();
-    await renderMembersApp({ path: '/verwaltung/mitglieder' });
+    await renderMembersApp({ path: '/verwaltung/personen' });
     await flush();
     expect(hint()).toBeDefined();
   });
 
   it('"Jetzt nicht" hides it for good', async () => {
     const { fields } = stubMembersApi({ fields: { wizard: 'open' } });
-    await renderMembersApp({ path: '/verwaltung/mitglieder' });
+    await renderMembersApp({ path: '/verwaltung/personen' });
     await flush();
     await click(byText(hint()!, 'button', 'Jetzt nicht'));
     await flush();
     expect(fields.wizard).toBe('dismissed');
     window.sessionStorage.clear();
     unmountAll();
-    await renderMembersApp({ path: '/verwaltung/mitglieder' });
+    await renderMembersApp({ path: '/verwaltung/personen' });
     await flush();
     expect(hint()).toBeUndefined();
   });
 
   it('is not shown without the right to set up the club', async () => {
     const { mock } = stubMembersApi({ fields: { wizard: 'open' }, rights: rightsOnly('core.members.read', 'core.members.write') });
-    await renderMembersApp({ path: '/verwaltung/mitglieder' });
+    await renderMembersApp({ path: '/verwaltung/personen' });
     await flush();
     expect(hint()).toBeUndefined();
     expect(requests(mock)).not.toContain('GET /api/v1/members/fields/wizard');

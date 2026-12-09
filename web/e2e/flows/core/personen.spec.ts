@@ -1,35 +1,74 @@
+import type { Page } from '@playwright/test';
 import { expect, test } from '../../src/check.ts';
-import { DEPARTMENTS, MEMBER_DETAILS, MEMBERS } from '../../src/core.ts';
+import { ADMIN_MEMBER, DEPARTMENTS, MEMBER_DETAILS, MEMBERS } from '../../src/core.ts';
 import { texts } from '../../src/i18n.ts';
 
-// The member list with the members of the set-up, the hint on member
-// details and the department filter, one member page with its fields, the
+// The list of people (spec personen-liste) with the members of the set-up:
+// the chips of function and access, the search, the filters in the
+// address (department, access), the hint on member details, and the old
+// address that leads here. Then one person page with its fields, the
 // optional details, its departments and the dialog "Abteilung
 // hinzufügen", the club mail of the member (played: an objection of the
 // member itself, none with "Rundmails abbestellen" and its confirmation,
 // one of the administration with "Abbestellung aufheben"), and back; then
 // the page "Angaben zu Mitgliedern". Nothing is changed.
 const t = texts('app');
+const name = (m: { given_name: string; family_name: string }) => t('members.list.name', { family: m.family_name, given: m.given_name });
 
-test('Mitglieder', async ({ page, vos }) => {
+/** Below 600 px the filters sit behind "Filter": opens them, unless they are open. */
+async function showFilters(page: Page) {
+  const toggle = page.locator('[data-filter-toggle]');
+  if ((await toggle.isVisible()) && (await toggle.getAttribute('aria-expanded')) === 'false') await toggle.click();
+}
+
+test('Personen', async ({ page, vos }) => {
+  // The old address leads here.
   await page.goto('/verwaltung/mitglieder');
-  await expect(page.getByRole('heading', { level: 1, name: t('members.list.title') })).toBeVisible();
-  const list = page.getByRole('list', { name: t('members.list.title') });
-  for (const m of MEMBERS) {
-    await expect(list.getByRole('link', { name: t('members.list.name', { family: m.family_name, given: m.given_name }) })).toBeVisible();
-  }
+  await expect(page).toHaveURL(/\/verwaltung\/personen$/);
+  await expect(page.getByRole('heading', { level: 1, name: t('people.list.title') })).toBeVisible();
+  const list = page.getByRole('list', { name: t('people.list.title') });
+  for (const m of MEMBERS) await expect(list.getByRole('link', { name: name(m) })).toBeVisible();
   await expect(page.getByRole('heading', { level: 2, name: t('memberFields.hint.title') })).toBeVisible();
+  // The administrator: administration and access; the leader has an account; Anna has none.
+  const admin = list.getByRole('link', { name: name(ADMIN_MEMBER) });
+  await expect(admin.locator('[data-person-function]').filter({ hasText: t('people.list.admin') })).toBeVisible();
+  await expect(admin.locator('[data-person-access]')).toHaveText(t('people.list.access.yes'));
+  await expect(list.getByRole('link', { name: name(MEMBERS[2]!) }).locator('[data-person-access]')).toHaveText(t('people.list.access.yes'));
+  await expect(list.getByRole('link', { name: name(MEMBERS[0]!) }).locator('[data-person-access]')).toHaveText(t('people.list.access.none'));
+  await expect(list.getByRole('link', { name: name(MEMBERS[0]!) })).toContainText(DEPARTMENTS[0]!.name);
   await vos.check('Liste');
 
+  // The search: case and accents do not matter, the address stays as it is.
+  const search = page.getByLabel(t('people.search.label'), { exact: true });
+  await search.fill(MEMBERS[1]!.family_name.toUpperCase());
+  await expect(list.getByRole('link')).toHaveCount(1);
+  await expect(list.getByRole('link', { name: name(MEMBERS[1]!) })).toBeVisible();
+  await expect(page).toHaveURL(/\/verwaltung\/personen$/);
+  await vos.check('Suche');
+  await search.fill('');
+
+  await showFilters(page);
   await page.getByLabel(t('departments.filter.label'), { exact: true }).selectOption({ label: DEPARTMENTS[0]!.name });
   const anna0 = MEMBERS[0]!;
   await expect(list.getByRole('link')).toHaveCount(1);
-  await expect(list.getByRole('link', { name: t('members.list.name', { family: anna0.family_name, given: anna0.given_name }) })).toBeVisible();
+  await expect(list.getByRole('link', { name: name(anna0) })).toBeVisible();
   await expect(page.getByLabel(t('departments.filter.subtree'))).toBeChecked();
+  await expect(page).toHaveURL(/\?abteilung=[0-9a-f-]{36}$/);
   await vos.check('Filter Abteilung');
   await page.getByLabel(t('departments.filter.label'), { exact: true }).selectOption({ label: t('departments.filter.all') });
   // The three members and the administrator's own (ADMIN_MEMBER).
   await expect(list.getByRole('link')).toHaveCount(MEMBERS.length + 1);
+
+  // The filter "Zugang" from the address, as the notice on the start page links it.
+  await page.goto('/verwaltung/personen?zugang=ja');
+  await expect(list.getByRole('link', { name: name(ADMIN_MEMBER) })).toBeVisible();
+  await expect(list.getByRole('link', { name: name(MEMBERS[2]!) })).toBeVisible();
+  await expect(list.getByRole('link', { name: name(anna0) })).toHaveCount(0);
+  await showFilters(page);
+  await expect(page.getByLabel(t('people.filter.access'), { exact: true })).toHaveValue('yes');
+  await vos.check('Filter Zugang');
+  await page.getByLabel(t('people.filter.access'), { exact: true }).selectOption({ label: t('people.filter.allAccess') });
+  await expect(page).toHaveURL(/\/verwaltung\/personen$/);
 
   const anna = MEMBERS[0]!;
   // An objection to club mail, played: the hint at the member, with what
@@ -42,7 +81,7 @@ test('Mitglieder', async ({ page, vos }) => {
       ? route.fulfill({ json: { objection, can_set: true, can_withdraw: objection?.source === 'admin', has_account: true } })
       : route.fallback(),
   );
-  await list.getByRole('link', { name: t('members.list.name', { family: anna.family_name, given: anna.given_name }) }).click();
+  await list.getByRole('link', { name: name(anna) }).click();
   await expect(page.getByRole('heading', { level: 1, name: `${anna.given_name} ${anna.family_name}` })).toBeVisible();
   await expect(page.getByLabel(t('members.form.givenName'))).toHaveValue(anna.given_name);
   await expect(page.getByLabel(t('members.form.familyName'))).toHaveValue(anna.family_name);
@@ -84,8 +123,8 @@ test('Mitglieder', async ({ page, vos }) => {
   await vos.check('Abbestellung der Verwaltung');
 
   await page.goBack();
-  await expect(page).toHaveURL(/\/verwaltung\/mitglieder$/);
-  await expect(page.getByRole('heading', { level: 1, name: t('members.list.title') })).toBeVisible();
+  await expect(page).toHaveURL(/\/verwaltung\/personen$/);
+  await expect(page.getByRole('heading', { level: 1, name: t('people.list.title') })).toBeVisible();
   await vos.check('Zurück zur Liste');
 
   await page.goto('/verwaltung/verein/angaben-mitglieder');

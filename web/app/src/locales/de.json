@@ -7,8 +7,6 @@
   },
   "nav": {
     "label": "Hauptnavigation",
-    "members": "Mitglieder",
-    "accounts": "Zugänge",
     "roles": "Funktionen",
     "help": "Hilfe",
     "desk": "Schreibtisch",
@@ -33,7 +31,10 @@
     "structureTabs": "Abteilungen und Gruppen",
     "system": "System",
     "backup": "Backup",
-    "broadcast": "Rundmail"
+    "broadcast": "Rundmail",
+    "people": "Personen",
+    "otherAccess": "Weitere Zugänge",
+    "peopleTabs": "Personen und weitere Zugänge"
   },
   "settings": {
     "title": "Einstellungen",
@@ -89,9 +90,9 @@
     },
     "notice": {
       "title": "Handlungsbedarf",
-      "memberLeft": "Der einzige Zugang mit Administration gehört zu einem Mitglied, das ausgetreten ist oder austreten wird. Öffne die Zugänge und gib einer anderen Person die Funktion Administration. Ab dem Austritt wird dieser Zugang dann gesperrt.",
-      "memberErased": "Der einzige Zugang mit Administration gehört zu einem gelöschten Mitglied. Öffne die Zugänge und gib einer anderen Person die Funktion Administration. Danach wird dieser Zugang gesperrt und gelöscht.",
-      "toAccounts": "Zu den Zugängen"
+      "memberLeft": "Der einzige Zugang mit Administration gehört zu einem Mitglied, das ausgetreten ist oder austreten wird. Öffne „Personen“ und gib einer anderen Person die Funktion Administration. Ab dem Austritt wird dieser Zugang dann gesperrt.",
+      "memberErased": "Der einzige Zugang mit Administration gehört zu einem gelöschten Mitglied. Öffne „Personen“ und gib einer anderen Person die Funktion Administration. Danach wird dieser Zugang gesperrt und gelöscht.",
+      "toAccounts": "Zu den Personen"
     },
     "titleClub": "Willkommen bei {{name}}"
   },
@@ -400,23 +401,9 @@
   },
   "members": {
     "list": {
-      "title": "Mitglieder",
-      "add": "Mitglied anlegen",
-      "addFirst": "Erstes Mitglied anlegen",
-      "loading": "Mitglieder werden geladen …",
-      "error": "Die Mitgliederliste konnte nicht geladen werden. Bitte prüfe die Verbindung und versuche es erneut.",
       "retry": "Erneut versuchen",
-      "empty": "Hier steht bald die Mitgliederliste. Für ein Mitglied brauchst du nur Vorname, Nachname und Eintrittsdatum.",
-      "emptyFilter": {
-        "active": "Keine aktiven Mitglieder.",
-        "left": "Keine ausgetretenen Mitglieder.",
-        "all": "Keine Mitglieder."
-      },
-      "count_one": "{{count}} Mitglied",
-      "count_other": "{{count}} Mitglieder",
       "countPartial": "{{shown}} von {{total}}",
       "more": "Weitere anzeigen",
-      "truncated": "Liste unvollständig: Es werden nur die ersten {{n}} Mitglieder angezeigt.",
       "name": "{{family}}, {{given}}"
     },
     "filter": {
@@ -537,21 +524,13 @@
   },
   "accounts": {
     "list": {
-      "title": "Zugänge",
-      "intro": "Wer sich bei VereinOS anmelden kann, und welche Einladungen noch offen sind.",
+      "title": "Weitere Zugänge",
+      "intro": "Gäste und Zugänge, die zu keiner Person gehören, zum Beispiel der erste Zugang aus der Einrichtung.",
       "loading": "Zugänge werden geladen …",
       "error": "Die Zugänge konnten nicht geladen werden. Bitte prüfe die Verbindung und versuche es erneut.",
-      "accountsTitle": "Zugänge",
-      "invitesTitle": "Offene Einladungen",
+      "accountsTitle": "Zugänge ohne Person",
       "noMember": "Mit keinem Mitglied verknüpft",
-      "memberOf": "Mitglied:",
-      "memberHidden": "Mit einem Mitglied verknüpft",
-      "invitedMember": "Eingeladenes Mitglied",
       "created": "Angelegt am {{date}}",
-      "validUntil": "Link gültig bis {{date}}",
-      "noInvites": "Keine offenen Einladungen.",
-      "inviteHint": "Einladen kannst du auf der Seite eines Mitglieds unter „Zugang“.",
-      "revokeLabel": "Einladung für {{name}} widerrufen",
       "disabledSince": "Gesperrt seit {{date}} ({{reason}})",
       "disabled": "Gesperrt",
       "disabledBy": {
@@ -561,7 +540,10 @@
       },
       "guest": "Gast",
       "hosts_one": "{{count}} Gastgeber",
-      "hosts_other": "{{count}} Gastgeber"
+      "hosts_other": "{{count}} Gastgeber",
+      "rolesOnPersonPage": "Funktionen für Personen vergibst du auf der Personenseite.",
+      "toPeople": "Zu den Personen",
+      "none": "Keine weiteren Zugänge."
     },
     "access": {
       "title": "Zugang",
@@ -765,14 +747,56 @@
       "needsAccess_one": "Die Funktion wirkt erst, wenn {{name}} einen Zugang hat.",
       "needsAccess_other": "Die Funktionen wirken erst, wenn {{name}} einen Zugang hat.",
       "loadError": "Welche Funktionen die Gruppe mitbringt, ließ sich gerade nicht laden."
+    },
+    "list": {
+      "title": "Personen",
+      "add": "Person einrichten",
+      "addFirst": "Erste Person einrichten",
+      "loading": "Personen werden geladen …",
+      "error": "Die Liste der Personen konnte nicht geladen werden. Bitte prüfe die Verbindung und versuche es erneut.",
+      "empty": "Hier steht bald die Liste der Personen. Für eine Person brauchst du nur Vorname, Nachname und Eintrittsdatum.",
+      "count_one": "{{count}} Person",
+      "count_other": "{{count}} Personen",
+      "truncated": "Liste unvollständig: Es werden nur die ersten {{n}} Personen angezeigt.",
+      "noMatch": "Keine Person passt zu Suche und Filter.",
+      "admin": "Administration",
+      "scopedRole": "{{role}} · {{department}}",
+      "someDepartment": "eine Abteilung",
+      "help": "Mehr zur Liste der Personen",
+      "access": {
+        "yes": "Zugang: Ja",
+        "invited": "Zugang: Eingeladen",
+        "none": "Kein Zugang",
+        "locked": "Zugang: Gesperrt"
+      }
+    },
+    "search": {
+      "label": "Nach Namen suchen"
+    },
+    "filter": {
+      "toggle": "Filter",
+      "toggleActive_one": "Filter ({{count}})",
+      "toggleActive_other": "Filter ({{count}})",
+      "role": "Funktion",
+      "allRoles": "Alle Funktionen",
+      "roleGone": "Funktion nicht mehr vorhanden",
+      "access": "Zugang",
+      "allAccess": "Alle",
+      "reset": "Filter zurücksetzen",
+      "accessOption": {
+        "yes": "Ja",
+        "invited": "Eingeladen",
+        "none": "Kein Zugang",
+        "locked": "Gesperrt"
+      }
     }
   },
   "roles": {
     "scopeRule": "Für eine Abteilung lassen sich nur Funktionen vergeben, die nichts als „{{read}}“ und „{{write}}“ enthalten; alle anderen Rechte gelten immer für den ganzen Verein.",
     "list": {
       "title": "Funktionen",
-      "assignHint": "Vergeben und entziehen kannst du Funktionen bei den Zugängen.",
-      "toAccounts": "Zu den Zugängen",
+      "assignHint": "Vergeben und entziehen kannst du Funktionen auf der Personenseite.",
+      "toAccounts": "Zu den Personen",
       "loading": "Funktionen werden geladen …",
       "error": "Die Funktionen konnten nicht geladen werden. Bitte prüfe die Verbindung und versuche es erneut.",
       "retry": "Erneut versuchen",
@@ -1081,7 +1105,7 @@
       "retry": "Erneut versuchen",
       "empty": "Diese Funktion ist noch für keine Abteilung vergeben.",
       "accountHidden": "Zugang (nicht sichtbar)",
-      "toAccounts": "Zu den Zugängen",
+      "toAccounts": "Zu den Personen",
       "help": "Funktion für eine Abteilung"
     },
     "functions": {
@@ -1132,9 +1156,9 @@
       "scoped": "Gilt nur für eine Abteilung. Vergeben bei den Zugängen mit „Nur für eine Abteilung“.",
       "escalation": "Dafür fehlen dir Rechte: Du kannst nur Funktionen anlegen oder ergänzen, deren Rechte du alle selbst hast. Bitte die Administration, das zu tun, oder lass dir die fehlenden Rechte geben.",
       "builtin": "Diese Funktion ist eingebaut und lässt sich nicht ändern.",
-      "created": "Funktion „{{role}}“ angelegt. Vergeben kannst du sie bei den Zugängen.",
+      "created": "Funktion „{{role}}“ angelegt. Vergeben kannst du sie auf der Seite einer Person.",
       "extended": "Funktion „{{role}}“ ergänzt.",
-      "toAccounts": "Zu den Zugängen",
+      "toAccounts": "Zu den Personen",
       "toModules": "Zu den Modulen",
       "moneyBook": "Hier geht es um Geld: Vergib diese Funktion nur an Personen, die der Verein dafür bestimmt hat. Ist in der Kasse das Vier-Augen-Prinzip an, bestätigt eine zweite Person Freigaben, etwa jemand mit der Funktion Vorsitz.",
       "moneyConfirm": "Hier geht es um Geld: Mit dieser Funktion bestätigt man Freigaben der Kasse als zweite Person. Vergib sie nur an Personen, die der Verein dafür bestimmt hat.",
@@ -1238,7 +1262,7 @@
       "reserveLink": "Zur Sicherheit",
       "adminTitle": "Zweite Person mit Administration einladen",
       "adminText": "Hat nur eine Person die Administration und fällt sie aus, kommt niemand mehr an die Verwaltung. Lade eine zweite Person ein und gib ihr die Funktion Administration.",
-      "adminLink": "Zu den Zugängen",
+      "adminLink": "Zu den Personen",
       "backupTitle": "Backups einrichten",
       "backupText": "VereinOS sichert jede Nacht alle Daten verschlüsselt, sobald es einen Schlüssel gibt. Den legt einmal jemand mit Zugang zum Server an, mit diesem Befehl im Terminal:",
       "backupKeep": "Der Befehl zeigt den geheimen Schlüssel (die Identität) nur ein einziges Mal. Bewahre ihn im Passwortmanager des Vereins und auf Papier beim Vorstand auf, nie auf dem Server. Ohne ihn lässt sich kein Backup öffnen.",
@@ -1754,8 +1778,6 @@
     "home": {
       "title": "Verwaltung",
       "intro": "Hier kümmerst du dich um den Verein. Du siehst nur die Bereiche, für die du ein Recht hast.",
-      "members": "Wer im Verein ist, mit Eintritt und Austritt.",
-      "accounts": "Wer sich anmelden kann, Einladungen und gesperrte Zugänge.",
       "roles": "Welche Funktion welche Rechte hat.",
       "club": "Verein einrichten, Domain und Zertifikate.",
       "wizardTitle": "Der Verein ist noch nicht fertig eingerichtet",
@@ -1790,7 +1812,9 @@
       "backupText": "Der Server sichert nichts, solange kein Backup-Schlüssel eingerichtet ist. Das Einrichten geht nur am Computer.",
       "backupStart": "Backup einrichten",
       "backupNotNow": "Jetzt nicht",
-      "broadcast": "Den Mitgliedern einer Abteilung oder Gruppe schreiben, je Mitglied eine eigene E-Mail."
+      "broadcast": "Den Mitgliedern einer Abteilung oder Gruppe schreiben, je Mitglied eine eigene E-Mail.",
+      "people": "Wer im Verein ist, mit Abteilung, Funktion und Zugang.",
+      "otherAccess": "Gäste und Zugänge ohne Person: sperren, löschen, Auskunft."
     },
     "club": {
       "title": "Verein",
@@ -2677,8 +2701,8 @@
       },
       "done": "erledigt",
       "todo": "offen",
-      "rolesHint": "Vergib die Funktion bei einer Person unter „Zugänge“, oder verbinde die Funktion mit einer Gruppe.",
-      "toAccounts": "Zu den Zugängen",
+      "rolesHint": "Vergib die Funktion auf der Seite einer Person, oder verbinde die Funktion mit einer Gruppe.",
+      "toAccounts": "Zu den Personen",
       "viewRole": "Zur Funktion „{{name}}“",
       "open": "{{name}} öffnen",
       "rolesPending": "Die gewählten Funktionen werden angelegt …",

@@ -97,18 +97,18 @@ describe('an account without roles', () => {
 });
 
 describe('an account with only core.members.read', () => {
-  it('sees overview, members and structure, the tiles members, departments and export, and the list loads', async () => {
+  it('sees overview, people and structure, the tiles people, departments and export, and the list loads', async () => {
     stubMembersApi({ members: [apiMember('Anna', 'Aktiv')], rights: rightsOnly('core.members.read') });
     const app = await renderApp({ path: '/verwaltung' });
     await flush();
-    expect(navLabels(app.container)).toEqual(['Übersicht', 'Mitglieder', 'Struktur']);
+    expect(navLabels(app.container)).toEqual(['Übersicht', 'Personen', 'Struktur']);
     expect(app.container.querySelector('h1')?.textContent).toBe('Verwaltung');
     const tiles = [...app.container.querySelectorAll<HTMLAnchorElement>('main ul a')];
-    expect(tiles.map((a) => a.getAttribute('href'))).toEqual(['/verwaltung/mitglieder', '/verwaltung/abteilungen', '/verwaltung/export']);
+    expect(tiles.map((a) => a.getAttribute('href'))).toEqual(['/verwaltung/personen', '/verwaltung/abteilungen', '/verwaltung/export']);
     expect(app.text()).not.toContain('noch nicht fertig eingerichtet');
     await click(tiles[0]!);
     await flush();
-    expect(app.container.querySelector('h1')?.textContent).toBe('Mitglieder');
+    expect(app.container.querySelector('h1')?.textContent).toBe('Personen');
     expect(rowNames(app.container)).toEqual(['Aktiv, Anna']);
   });
 
@@ -131,11 +131,11 @@ describe('an account with only core.members.read', () => {
 });
 
 describe('admin', () => {
-  it('sees all seven targets, all three club links and the marked tile "Verwaltung"', async () => {
+  it('sees all six targets, all three club links and the marked tile "Verwaltung"', async () => {
     stubApi({ rights: RIGHTS_ADMIN, routes: { 'GET /api/v1/topbar': topbar(true) } });
     const app = await renderApp({ path: '/verwaltung' });
     await flush();
-    expect(navLabels(app.container)).toEqual(['Übersicht', 'Mitglieder', 'Struktur', 'Postfach', 'Zugänge', 'Verein', 'Funktionen']);
+    expect(navLabels(app.container)).toEqual(['Übersicht', 'Personen', 'Struktur', 'Postfach', 'Verein', 'Funktionen']);
     expect(app.container.querySelector('nav')?.getAttribute('aria-label')).toBe('Navigation der Verwaltung');
     expect(app.container.querySelector('nav [aria-current="page"]')?.textContent).toBe('Übersicht');
 
@@ -190,12 +190,12 @@ describe('the inbox in the navigation of the administration', () => {
     expect(app.container.querySelector('nav [aria-current="page"]')?.textContent).toBe('Postfach');
   });
 
-  it('has seven entries with every right, four of them and "Mehr" in the bar below 600px', async () => {
+  it('has six entries with every right, four of them and "Mehr" in the bar below 600px', async () => {
     stubApi({ rights: RIGHTS_ADMIN });
     const app = await renderApp({ path: '/verwaltung' });
     await flush();
-    expect(navLabels(app.container)).toHaveLength(7);
-    expect(barLabels(app.container)).toEqual(['Übersicht', 'Mitglieder', 'Struktur', 'Postfach']);
+    expect(navLabels(app.container)).toHaveLength(6);
+    expect(barLabels(app.container)).toEqual(['Übersicht', 'Personen', 'Struktur', 'Postfach']);
     expect(app.container.querySelector('nav [data-nav-more] button')?.textContent).toBe('Mehr');
   });
 });
@@ -210,7 +210,7 @@ describe('while the rights load or fail', () => {
     expect(app.container.querySelector('main [role="status"]')?.textContent).toBe('Wird geladen …');
     await act(async () => answer(jsonResponse(RIGHTS_ADMIN)));
     await flush();
-    expect(navLabels(app.container)).toHaveLength(7);
+    expect(navLabels(app.container)).toHaveLength(6);
   });
 
   it('lets the API decide when the rights cannot be loaded', async () => {
@@ -218,7 +218,7 @@ describe('while the rights load or fail', () => {
       members: [apiMember('Berta', 'Bauer')],
       override: (_, url) => (url === ME_RIGHTS ? jsonResponse({ error: 'internal' }, 500) : undefined),
     });
-    const app = await renderApp({ path: '/verwaltung/mitglieder' });
+    const app = await renderApp({ path: '/verwaltung/personen' });
     await flush();
     expect(rowNames(app.container)).toEqual(['Bauer, Berta']);
     expect(navLabels(app.container)).toEqual(['Übersicht']);
@@ -228,7 +228,7 @@ describe('while the rights load or fail', () => {
     stubMembersApi({
       override: (_, url) => (url.startsWith('/api/v1/members') ? jsonResponse({ error: 'forbidden' }, 403) : undefined),
     });
-    const app = await renderApp({ path: '/verwaltung/mitglieder' });
+    const app = await renderApp({ path: '/verwaltung/personen' });
     await flush();
     expectForbidden(app.container);
   });
@@ -262,7 +262,7 @@ describe('while the rights load or fail', () => {
     expect(app.container.querySelector('main [role="alert"]')).toBeNull();
     // Seven areas of the navigation (members, departments and groups under "Struktur", inbox, accounts, club, roles) and the tiles modules, backup, erasures, record of processing, export, club mail, import, system, terminal and transport.
     expect(app.container.querySelectorAll('main ul a')).toHaveLength(17);
-    expect(navLabels(app.container)).toHaveLength(7);
+    expect(navLabels(app.container)).toHaveLength(6);
   });
 
   it('says it in English', async () => {
@@ -294,7 +294,7 @@ describe('while the rights load or fail', () => {
     });
     const app = await renderApp({ path: '/verwaltung' });
     await flush();
-    expect(navLabels(app.container)).toEqual(['Übersicht', 'Mitglieder', 'Struktur']);
+    expect(navLabels(app.container)).toEqual(['Übersicht', 'Personen', 'Struktur']);
 
     const visible = async () => {
       await act(async () => document.dispatchEvent(new Event('visibilitychange')));
@@ -302,11 +302,11 @@ describe('while the rights load or fail', () => {
     };
     rights = RIGHTS_ADMIN;
     await visible();
-    expect(navLabels(app.container)).toEqual(['Übersicht', 'Mitglieder', 'Struktur', 'Postfach', 'Zugänge', 'Verein', 'Funktionen']);
+    expect(navLabels(app.container)).toEqual(['Übersicht', 'Personen', 'Struktur', 'Postfach', 'Verein', 'Funktionen']);
 
     fail = true;
     await visible();
-    expect(navLabels(app.container)).toHaveLength(7);
+    expect(navLabels(app.container)).toHaveLength(6);
     expect(app.container.querySelector('main [role="alert"]')).toBeNull();
   });
 
@@ -323,7 +323,7 @@ describe('while the rights load or fail', () => {
         return undefined;
       },
     });
-    const app = await renderApp({ path: '/verwaltung/mitglieder' });
+    const app = await renderApp({ path: '/verwaltung/personen' });
     await flush();
     await flush();
     expectForbidden(app.container);
@@ -343,7 +343,7 @@ describe('while the rights load or fail', () => {
         return undefined;
       },
     });
-    const app = await renderApp({ path: '/verwaltung/mitglieder' });
+    const app = await renderApp({ path: '/verwaltung/personen' });
     await flush();
     await flush();
     expectForbidden(app.container);
@@ -352,11 +352,11 @@ describe('while the rights load or fail', () => {
 });
 
 describe('the way back to the desk', () => {
-  it('the start page of the administration links to the desk, beside the seven targets', async () => {
+  it('the start page of the administration links to the desk, beside the six targets', async () => {
     stubApi();
     const app = await renderApp({ path: '/verwaltung' });
     await flush();
-    expect(navLabels(app.container)).toHaveLength(7);
+    expect(navLabels(app.container)).toHaveLength(6);
     const link = app.container.querySelector<HTMLAnchorElement>('main a[href="/"]');
     expect(link?.textContent).toBe('Zum Schreibtisch');
     await click(link);
@@ -390,9 +390,13 @@ describe('old paths', () => {
   const where = (l: Location) => `${l.pathname}${l.search}${l.hash}`;
 
   it.each([
-    ['/mitglieder', '/verwaltung/mitglieder'],
-    ['/mitglieder/abc?status=left', '/verwaltung/mitglieder/abc?status=left'],
-    ['/mitglieder/neu', '/verwaltung/mitglieder/neu'],
+    ['/mitglieder', '/verwaltung/personen'],
+    ['/mitglieder/abc?status=left', '/verwaltung/personen/abc?status=left'],
+    ['/mitglieder/neu', '/verwaltung/personen/neu'],
+    ['/verwaltung/mitglieder', '/verwaltung/personen'],
+    ['/verwaltung/mitglieder/abc?x=1#a', '/verwaltung/personen/abc?x=1#a'],
+    ['/verwaltung/mitglieder/neu', '/verwaltung/personen/neu'],
+    ['/verwaltung/mitglieder?abteilung=d1&unter=0', '/verwaltung/personen?abteilung=d1&unter=0'],
     ['/konten?x=1#einladungen', '/verwaltung/konten?x=1#einladungen'],
     ['/rollen', '/verwaltung/rollen'],
     ['/verein/einrichten', '/verwaltung/verein/einrichten'],
@@ -407,6 +411,14 @@ describe('old paths', () => {
     });
     await flush();
     expect(app.at().pathname).toBe('/benachrichtigungen');
+  });
+
+  it('keeps /verwaltung/konten as the address of "Weitere Zugänge"', async () => {
+    stubMembersApi({ override: (_, url) => (url === '/api/v1/accounts' ? jsonResponse({ accounts: [] }) : undefined) });
+    const app = await renderAt(['/verwaltung/konten']);
+    await flush();
+    expect(app.at().pathname).toBe('/verwaltung/konten');
+    expect(app.container.querySelector('h1')?.textContent).toBe('Weitere Zugänge');
   });
 
   it('keeps notification settings where they are', async () => {

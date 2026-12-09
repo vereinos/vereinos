@@ -85,7 +85,7 @@ function stub(options: Options = {}) {
 
 async function open(options: Options = {}, member = klaus) {
   const s = stub(options);
-  const app = await renderMembersApp({ path: `/verwaltung/mitglieder/${member.id}` });
+  const app = await renderMembersApp({ path: `/verwaltung/personen/${member.id}` });
   await flush();
   await flush();
   return { ...s, app };
@@ -232,6 +232,23 @@ describe('the person page', () => {
     expect(rights()).toBeNull();
   });
 
+  it('offers a new invitation when deleting the account (moved from the accounts page)', async () => {
+    await open({ held: { admin: [ME] } });
+    await click(button(access().querySelector('[data-more-actions]')!, 'Zugang von Klaus löschen'));
+    expect(openDialog().textContent).toContain('kann neu eingeladen werden');
+  });
+
+  it('offers no new invitation when deleting the account of a member who left', async () => {
+    await open({
+      held: { admin: [ME] },
+      accounts: [account(ME, 'Erika', null), account('acc-2', 'Klaus', klaus.id, { status: 'disabled', disabled_at: '2026-10-21T09:00:00Z', disabled_reason: 'member_left' })],
+    });
+    await click(button(access().querySelector('[data-more-actions]')!, 'Zugang von Klaus löschen'));
+    const text = openDialog().textContent ?? '';
+    expect(text).toContain('eine neue Einladung gibt es erst nach einer Neuaufnahme');
+    expect(text).not.toContain('neu eingeladen');
+  });
+
   it('says without an account that roles need one, and shows no rights', async () => {
     await open({ accounts: [account(ME, 'Erika', null)] }, sabine);
     expect(access().querySelector('[data-access-state]')?.textContent).toBe('Zugang: keiner');
@@ -323,7 +340,7 @@ describe('"What may <name> do?"', () => {
     await flush();
     await flush();
     const links = [...holders.querySelectorAll('a')].map((a) => [a.textContent, a.getAttribute('href')]);
-    expect(links).toEqual([['Sabine', `/verwaltung/mitglieder/${sabine.id}`]]);
+    expect(links).toEqual([['Sabine', `/verwaltung/personen/${sabine.id}`]]);
   });
 
   it('is gone without the right to read roles', async () => {

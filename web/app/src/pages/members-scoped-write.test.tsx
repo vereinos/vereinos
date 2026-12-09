@@ -71,10 +71,10 @@ function openDialog(): HTMLDialogElement {
 }
 
 describe('list and route "new member" within a scope', () => {
-  it('offers "Neues Mitglied" to whoever writes within a scope and opens the page', async () => {
-    const { app } = await open('/verwaltung/mitglieder');
-    const link = main(app.container).querySelector<HTMLAnchorElement>('a[href="/verwaltung/mitglieder/neu"]');
-    expect(link?.textContent).toContain('Mitglied anlegen');
+  it('offers "Person einrichten" to whoever writes within a scope and opens the page', async () => {
+    const { app } = await open('/verwaltung/personen');
+    const link = main(app.container).querySelector<HTMLAnchorElement>('a[href="/verwaltung/personen/neu"]');
+    expect(link?.textContent).toContain('Person einrichten');
     await click(link);
     await flush();
     expect(main(app.container).querySelector('[data-forbidden]')).toBeNull();
@@ -85,22 +85,22 @@ describe('list and route "new member" within a scope', () => {
     { who: 'reading within a scope', rights: READER },
     { who: 'reading club-wide', rights: CLUB_READER },
   ])('keeps the button and the page closed for whoever is $who only', async ({ rights }) => {
-    const { app } = await open('/verwaltung/mitglieder', rights);
-    expect(main(app.container).querySelector('a[href="/verwaltung/mitglieder/neu"]')).toBeNull();
+    const { app } = await open('/verwaltung/personen', rights);
+    expect(main(app.container).querySelector('a[href="/verwaltung/personen/neu"]')).toBeNull();
   });
 
   it.each([
     { who: 'reading within a scope', rights: READER },
     { who: 'reading club-wide', rights: CLUB_READER },
   ])('answers the page "new member" with Forbidden for whoever is $who only', async ({ rights }) => {
-    const { app } = await open('/verwaltung/mitglieder/neu', rights);
+    const { app } = await open('/verwaltung/personen/neu', rights);
     expectForbidden(app.container);
   });
 });
 
 describe('a new member within a scope', () => {
   it('needs a department of the write scope, right after the names, and asks for no number', async () => {
-    const { app, mock, refused } = await open('/verwaltung/mitglieder/neu');
+    const { app, mock, refused } = await open('/verwaltung/personen/neu');
     const form = main(app.container).querySelector('form')!;
     const select = form.querySelector<HTMLSelectElement>('select[name="department_id"]')!;
     expect(byText(form, 'label', 'Abteilung (Pflicht)')).toBeTruthy();
@@ -128,13 +128,13 @@ describe('a new member within a scope', () => {
     expect(writes(mock)).toEqual([
       `POST /api/v1/members {"given_name":"Nele","family_name":"Neu","joined_on":"${form.querySelector<HTMLInputElement>('input[name="joined_on"]')?.value ?? ''}","department_id":"${JUGEND}","fee_type_id":"${deptId(201)}"}`,
     ]);
-    expect(app.current().pathname).toMatch(/^\/verwaltung\/mitglieder\/[0-9a-f-]{36}$/);
+    expect(app.current().pathname).toMatch(/^\/verwaltung\/personen\/[0-9a-f-]{36}$/);
     expect(requests(mock).some((r) => r.includes('next-number'))).toBe(false);
     expect(refused).toEqual([]);
   });
 
   it('leaves the number free to fill in when the field is on', async () => {
-    const { app, mock } = await open('/verwaltung/mitglieder/neu', LEADER, (method, p) =>
+    const { app, mock } = await open('/verwaltung/personen/neu', LEADER, (method, p) =>
       method === 'GET' && p === '/api/v1/members/fields' ? jsonResponse({ fields: ['member_number'], birth_date_allowed: false }) : undefined,
     );
     const number = main(app.container).querySelector<HTMLInputElement>('input[name="member_number"]');
@@ -143,7 +143,7 @@ describe('a new member within a scope', () => {
   });
 
   it('preselects the only department of the scope', async () => {
-    const { app } = await open('/verwaltung/mitglieder/neu', {
+    const { app } = await open('/verwaltung/personen/neu', {
       admin: false,
       rights: [],
       scoped: { 'core.members.read': [TENNIS], 'core.members.write': [TENNIS] },
@@ -158,7 +158,7 @@ describe('a new member within a scope', () => {
     { what: 'the list has no department of the scope', answer: () => jsonResponse({ departments: [dept(3, 'Tennis')] }) },
   ])('says when $what and loads again with "Erneut versuchen"', async ({ answer }) => {
     let broken = true;
-    const { app } = await open('/verwaltung/mitglieder/neu', LEADER, (method, p) =>
+    const { app } = await open('/verwaltung/personen/neu', LEADER, (method, p) =>
       broken && method === 'GET' && p === '/api/v1/departments' ? answer() : undefined,
     );
     const page = main(app.container);
@@ -178,7 +178,7 @@ describe('a new member within a scope', () => {
 
   it('shows no such note while the departments load', async () => {
     let release = () => {};
-    const { app, mock } = await open('/verwaltung/mitglieder/neu', LEADER, (method, p) =>
+    const { app, mock } = await open('/verwaltung/personen/neu', LEADER, (method, p) =>
       method === 'GET' && p === '/api/v1/departments' ? jsonResponse({ error: 'internal' }, 500) : undefined,
     );
     const page = main(app.container);
@@ -205,7 +205,7 @@ describe('a new member within a scope', () => {
     { fields: { department_id: 'unknown' }, name: 'department_id', text: 'Das gibt es nicht mehr. Lade die Seite neu.' },
     { fields: { fee_type_id: 'other_department' }, name: 'fee_type_id', text: 'Die Beitragsart gehört zu einer anderen Abteilung.' },
   ])('shows $fields at the field', async ({ fields, name, text }) => {
-    const { app } = await open('/verwaltung/mitglieder/neu', LEADER, (method, p) =>
+    const { app } = await open('/verwaltung/personen/neu', LEADER, (method, p) =>
       method === 'POST' && p === '/api/v1/members' ? jsonResponse({ error: 'invalid', fields }, 400) : undefined,
     );
     const form = main(app.container).querySelector('form')!;
@@ -218,13 +218,13 @@ describe('a new member within a scope', () => {
     const field = form.querySelector<HTMLSelectElement>(`select[name="${name}"]`)!;
     expect(field.getAttribute('aria-invalid')).toBe('true');
     expect(document.getElementById(field.getAttribute('aria-describedby')!)?.textContent).toBe(text);
-    expect(app.current().pathname).toBe('/verwaltung/mitglieder/neu');
+    expect(app.current().pathname).toBe('/verwaltung/personen/neu');
   });
 });
 
 describe('a member within the write scope', () => {
   it('edits a member it may change and loads nothing club-wide', async () => {
-    const { app, mock, refused } = await open(`/verwaltung/mitglieder/${FRITZ.id}`);
+    const { app, mock, refused } = await open(`/verwaltung/personen/${FRITZ.id}`);
     const page = main(app.container);
     const form = page.querySelector('form')!;
     expect(page.querySelector('[data-member-read-only]')).toBeNull();
@@ -244,7 +244,7 @@ describe('a member within the write scope', () => {
   });
 
   it('shows a member it may not change read only, without a reason', async () => {
-    const { app, refused } = await open(`/verwaltung/mitglieder/${BODO.id}`);
+    const { app, refused } = await open(`/verwaltung/personen/${BODO.id}`);
     const page = main(app.container);
     expect(page.querySelector('input')).toBeNull();
     expect(page.querySelector('[data-member-read-only]')?.textContent).toContain(
@@ -271,7 +271,7 @@ describe('a member within the write scope', () => {
       text: 'Ein früheres Eintrittsdatum kann nur eintragen, wer auch Geburtsdaten sehen darf.',
     },
   ])('says who can change it when saving is refused ($body)', async ({ body, text }) => {
-    const { app } = await open(`/verwaltung/mitglieder/${FRITZ.id}`, LEADER, (method) =>
+    const { app } = await open(`/verwaltung/personen/${FRITZ.id}`, LEADER, (method) =>
       method === 'PATCH' ? jsonResponse(body, 403) : undefined,
     );
     const form = main(app.container).querySelector('form')!;
@@ -282,7 +282,7 @@ describe('a member within the write scope', () => {
   });
 
   it('adds, ends and changes the fee type of memberships, offering only departments of the write scope', async () => {
-    const { app, mock } = await open(`/verwaltung/mitglieder/${FRITZ.id}`);
+    const { app, mock } = await open(`/verwaltung/personen/${FRITZ.id}`);
     const section = main(app.container).querySelector<HTMLElement>('[data-departments-section]')!;
     await click(byText(section, 'button', 'Abteilung hinzufügen'));
     let dialog = openDialog();
@@ -308,7 +308,7 @@ describe('a member within the write scope', () => {
   });
 
   it('shows no buttons to change memberships to whoever reads within a scope only', async () => {
-    const { app } = await open(`/verwaltung/mitglieder/${FRITZ.id}`, READER);
+    const { app } = await open(`/verwaltung/personen/${FRITZ.id}`, READER);
     const section = main(app.container).querySelector('[data-departments-section]')!;
     expect(section.textContent).toContain('Fußball');
     expect([...section.querySelectorAll('button')]).toEqual([]);

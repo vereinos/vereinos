@@ -14,7 +14,7 @@ import { eraseMember, getErasePreview, type ErasePreview } from '@/lib/erasures'
 import { grantsHave, useGrants } from '@/lib/grants-context';
 import { MEMBERS_PATH } from '@/lib/members';
 import { useApiError } from '@/lib/use-api-error';
-import type { MembersNotice } from '@/pages/members';
+import type { MembersNotice } from '@/pages/people';
 
 /**
  * "Erase on request" (Art. 17 GDPR): erases the member, its account and
