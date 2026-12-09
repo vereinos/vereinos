@@ -58,7 +58,7 @@ const memberLink = (m: { given_name: string; family_name: string }) => t('member
  */
 async function addMember(page: Page) {
   let sent: Record<string, unknown> | undefined;
-  const list = (await (await page.request.get('/api/v1/members?status=all&limit=500')).json()) as { members: { id: string; given_name: string }[] };
+  const list = (await (await page.request.get('/api/v1/members?status=active&limit=500')).json()) as { members: { id: string; given_name: string }[] };
   const played = list.members.find((m) => m.given_name === anna.given_name)!.id;
   await page.route('**/api/v1/members', async (route) => {
     if (route.request().method() !== 'POST') return route.fallback();

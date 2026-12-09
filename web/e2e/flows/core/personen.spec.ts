@@ -92,7 +92,8 @@ test('Personen', async ({ page, vos }) => {
   await expect(page.getByLabel(t('memberFields.label.country'))).toHaveValue(MEMBER_DETAILS.country);
   await expect(page.getByLabel(t('memberFields.label.email'))).toHaveValue(MEMBER_DETAILS.email);
   const departments = page.getByRole('region', { name: t('departments.member.title') });
-  await expect(departments.getByRole('heading', { level: 3, name: DEPARTMENTS[0]!.name })).toBeVisible();
+  // On the person page the departments sit under "Zugehörigkeit": one level deeper.
+  await expect(departments.getByRole('heading', { level: 4, name: DEPARTMENTS[0]!.name })).toBeVisible();
   await expect(departments.getByText(t('departments.member.fee', { fee: DEPARTMENTS[0]!.fees[0]! }), { exact: false })).toBeVisible();
   await vos.check('Mitgliedsseite');
 
