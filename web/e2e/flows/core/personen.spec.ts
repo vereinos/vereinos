@@ -56,8 +56,9 @@ test('Personen', async ({ page, vos }) => {
   await expect(page).toHaveURL(/\?abteilung=[0-9a-f-]{36}$/);
   await vos.check('Filter Abteilung');
   await page.getByLabel(t('departments.filter.label'), { exact: true }).selectOption({ label: t('departments.filter.all') });
-  // The three members and the administrator's own (ADMIN_MEMBER).
-  await expect(list.getByRole('link')).toHaveCount(MEMBERS.length + 1);
+  // The three members and the administrator's own (ADMIN_MEMBER), each by
+  // name: other flows on the same core add people of their own.
+  for (const m of [...MEMBERS, ADMIN_MEMBER]) await expect(list.getByRole('link', { name: name(m) })).toBeVisible();
 
   // The filter "Zugang" from the address, as the notice on the start page links it.
   await page.goto('/verwaltung/personen?zugang=ja');
@@ -91,7 +92,8 @@ test('Personen', async ({ page, vos }) => {
   await expect(page.getByLabel(t('memberFields.label.country'))).toHaveValue(MEMBER_DETAILS.country);
   await expect(page.getByLabel(t('memberFields.label.email'))).toHaveValue(MEMBER_DETAILS.email);
   const departments = page.getByRole('region', { name: t('departments.member.title') });
-  await expect(departments.getByRole('heading', { level: 3, name: DEPARTMENTS[0]!.name })).toBeVisible();
+  // On the person page the departments sit under "Zugehörigkeit": one level deeper.
+  await expect(departments.getByRole('heading', { level: 4, name: DEPARTMENTS[0]!.name })).toBeVisible();
   await expect(departments.getByText(t('departments.member.fee', { fee: DEPARTMENTS[0]!.fees[0]! }), { exact: false })).toBeVisible();
   await vos.check('Mitgliedsseite');
 

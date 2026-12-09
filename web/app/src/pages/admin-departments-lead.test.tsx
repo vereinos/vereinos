@@ -3,7 +3,7 @@ import { dept, deptId, stubDepartmentsApi, writes, type Answer } from '@/test/de
 import { PHONE, setDevice } from '@/test/media';
 import { apiMember, byText, renderMembersApp, requests } from '@/test/members';
 import { click, flush, jsonResponse, rightsOnly } from '@/test/render';
-import { apiTemplate } from '@/test/roles';
+import { ADMIN, apiRole, apiTemplate } from '@/test/roles';
 
 // "Abteilungsleitung ernennen" at a department (part 3b-1). The
 // confirmation is a stand-in that counts how often it asks.
@@ -62,6 +62,9 @@ async function open({ rights, scoped = [{ principal: 'acc-anna', department: dep
       const failed = fail?.(method, path, body);
       if (failed) return failed;
       if (path === '/api/v1/accounts' && method === 'GET') return jsonResponse({ accounts: ACCOUNTS });
+      if (path === '/api/v1/roles' && method === 'GET') {
+        return jsonResponse({ roles: db.scoped ? [ADMIN, apiRole('abteilungsleitung', 'Abteilungsleitung', ['core.members.read'])] : [ADMIN] });
+      }
       if (path === LEAD && method === 'GET') return db.scoped ? jsonResponse({ scoped: db.scoped }) : jsonResponse({ error: 'not_found' }, 404);
       if (path === '/api/v1/role-templates' && method === 'GET') {
         return jsonResponse({ templates: [apiTemplate('abteilungsleitung', ['core.members.read', 'core.members.write'], { scoped: true })] });
@@ -151,6 +154,9 @@ describe('the lead of a department', () => {
   it('creates the role from the template first when the club has none', async () => {
     const { app, mock } = await open({ scoped: null });
     expect(line(app, 1)).toBe('Leitung: noch niemand');
+    // The list of roles says the role is missing: no request that ends in 404.
+    expect(requests(mock)).toContain('GET /api/v1/roles');
+    expect(requests(mock)).not.toContain(`GET ${LEAD}`);
     await openLead(app, 'Fußball');
     expect(dialog().textContent).toContain('VereinOS legt sie beim ersten Ernennen von selbst an.');
     expect(dialog().textContent).not.toContain('Vorlage');

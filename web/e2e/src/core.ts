@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { chmodSync, mkdirSync, readFileSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import type { CDPSession, Page } from '@playwright/test';
+import { expect, type CDPSession, type Locator, type Page } from '@playwright/test';
+import { texts } from './i18n.ts';
 
 // Helpers of the core flows (flows/core, scripts/browsercheck --core): a
 // virtual WebAuthn authenticator of Chromium (CDP), the passkeys of the
@@ -70,8 +71,12 @@ export const DEPARTMENTS = [
  */
 export const GROUPS = { manual: 'Übungsleiter', rule: 'Jugend Fußball' };
 
-/** The role next to admin; the flow rollen looks for it. */
-export const ROLE = { id: 'kassenpruefung', name: 'Kassenprüfung', rights: ['core.members.read'] };
+/**
+ * The role next to admin; the flow rollen looks for it. Its name is no
+ * template's ("Kassenprüfung" is one) and no prefix of a role the flows
+ * create per project, so a search by name finds only this role.
+ */
+export const ROLE = { id: 'kassenpruefung', name: 'Prüfrolle Testverein', rights: ['core.members.read'] };
 
 /**
  * The department leader of the flow abteilungsleitung: the set-up gives
@@ -444,4 +449,63 @@ export async function acceptInvite(page: Page, link: string, displayName: string
   } finally {
     await removeAuthenticator(a);
   }
+}
+
+/**
+ * Clicks action with the passkey of the administrator at hand, confirms
+ * with it when the page asks (the reauth dialog; another view may have
+ * confirmed the shared session a moment ago), then waits for result, or
+ * runs done instead when given.
+ */
+export async function withFreshConfirmation(page: Page, action: () => Promise<void>, result: Locator, done?: () => Promise<void>): Promise<void> {
+  // exact: the assistants have a button "Mit Passkey bestätigen und …" of their own.
+  const confirm = page.getByRole('button', { name: texts('app')('auth.security.reauth.passkey'), exact: true });
+  await withPasskey(page, async () => {
+    await action();
+    await expect(confirm.or(result).first()).toBeVisible();
+    if (await confirm.isVisible()) {
+      await pace(2);
+      await confirm.click();
+    }
+    if (done) await done();
+    else await expect(result).toBeVisible();
+  });
+}
+
+/**
+ * Runs fn with the passkey of the administrator at hand, one flow at a
+ * time, and keeps its signature counter afterwards, also when fn fails
+ * (usePasskey).
+ */
+export async function withPasskey<T>(page: Page, fn: () => Promise<T>): Promise<T> {
+  return withLock('passkey-admin', async () => {
+    const passkey = await usePasskey(page, 'admin');
+    try {
+      return await fn();
+    } finally {
+      // Also after a failure: a signature made before it raised the counter,
+      // and a stale counter would make the next flow's passkey look cloned.
+      try {
+        await savePasskey(passkey, 'admin');
+      } finally {
+        await removeAuthenticator(passkey);
+      }
+    }
+  });
+}
+
+/**
+ * Whether the club has the role id. Asks the list of roles: a GET of a
+ * role that is not there answers 404, which the browser logs as a console
+ * error, a finding of the check.
+ */
+export async function hasRole(page: Page, id: string): Promise<boolean> {
+  const { roles } = (await api(page, 'GET', '/api/v1/roles')) as { roles: { id: string }[] };
+  return roles.some((r) => r.id === id);
+}
+
+/** Creates role unless the club has it already (a second run finds it). */
+export async function ensureRole(page: Page, role: { id: string; name: string; rights: string[] }): Promise<void> {
+  if (await hasRole(page, role.id)) return;
+  await withPasskey(page, () => api(page, 'POST', '/api/v1/roles', role));
 }

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CHANGE_DRAFT_KEY } from '@/lib/person-change';
 import { reloadPage } from '@/lib/reload';
 import { dept, deptId } from '@/test/departments';
+import { PHONE, setDevice } from '@/test/media';
 import { apiMember, byText, renderMembersApp, requests, stubMembersApi } from '@/test/members';
 import { click, flush, jsonResponse, SIGNED_IN, unmountAll } from '@/test/render';
 import { ADMIN, apiRole, KASSE, LEITUNG, LESER, rolesApi } from '@/test/roles';
@@ -186,6 +187,25 @@ describe('opening', () => {
     await next(app);
     expect(input(app, '[data-role-card="leser"] input').checked).toBe(false);
     expect(main(app).querySelector('[data-role-card="leser"] [data-role-via]')).toBeNull();
+  });
+});
+
+describe('on a phone', () => {
+  it('"Trotzdem in der Desktop-Ansicht öffnen" in step 3 asks and stays on step 3, not "Weiter" of the form', async () => {
+    setDevice(PHONE);
+    const { app, mock } = await open();
+    await next(app);
+    expect(progress(app)).toBe('Schritt 3 von 5');
+    const line = main(app).querySelector('[data-desktop-only-line]')!;
+    const button = byText(line, 'button', 'Trotzdem in der Desktop-Ansicht öffnen');
+    expect(button.getAttribute('type')).toBe('button');
+    await click(button);
+    await flush();
+    expect(progress(app)).toBe('Schritt 3 von 5');
+    expect(heading(app)).toBe('Welche Funktion?');
+    const dialog = [...document.querySelectorAll('dialog')].find((d) => d.open);
+    expect(dialog?.textContent).toContain('Trotzdem öffnen?');
+    expect(writes(mock)).toEqual([]);
   });
 });
 

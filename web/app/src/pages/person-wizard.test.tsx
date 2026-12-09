@@ -385,6 +385,21 @@ describe('step 2 and 3', () => {
     expect(invite).toBeDefined();
     expect(invite).not.toContain('roles');
   });
+
+  it('on a phone "Trotzdem in der Desktop-Ansicht öffnen" in step 3 asks and stays on step 3', async () => {
+    setDevice(PHONE);
+    const { app } = await open();
+    await fillWho(app);
+    await next(app);
+    await next(app);
+    expect(progress(app)).toBe('Schritt 3 von 5');
+    const button = byText(main(app), '[data-desktop-only-line] button', 'Trotzdem in der Desktop-Ansicht öffnen');
+    expect(button.getAttribute('type')).toBe('button');
+    await click(button);
+    await flush();
+    expect(progress(app)).toBe('Schritt 3 von 5');
+    expect([...document.querySelectorAll('dialog')].find((d) => d.open)?.textContent).toContain('Trotzdem öffnen?');
+  });
 });
 
 describe('step 5 and saving', () => {

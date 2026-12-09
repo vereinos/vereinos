@@ -1,6 +1,5 @@
-import type { Locator, Page } from '@playwright/test';
 import { expect, test } from '../../src/check.ts';
-import { DEPARTMENTS, acceptInvite, api, pace, removeAuthenticator, request, savePasskey, usePasskey, withLock } from '../../src/core.ts';
+import { DEPARTMENTS, acceptInvite, api, ensureRole, withFreshConfirmation } from '../../src/core.ts';
 import { desktopView, onPhone } from '../../src/desktop.ts';
 import { baseURL } from '../../src/env.ts';
 import { texts } from '../../src/i18n.ts';
@@ -24,41 +23,6 @@ function kassenwart(project: string) {
   return { id: `kassenwart-${project}`, name: `Kassenwart ${project}`, rights: ['core.members.read'] };
 }
 
-/** Clicks action, confirms with the passkey of the administrator when the page asks, then waits for done. */
-async function withFreshConfirmation(page: Page, action: () => Promise<void>, done: Locator) {
-  await withLock('passkey-admin', async () => {
-    const passkey = await usePasskey(page, 'admin');
-    try {
-      await action();
-      const confirm = page.getByRole('button', { name: t('auth.security.reauth.passkey') });
-      await expect(confirm.or(done).first()).toBeVisible();
-      if (await confirm.isVisible()) {
-        await pace(2);
-        await confirm.click();
-      }
-      await expect(done).toBeVisible();
-      await savePasskey(passkey, 'admin');
-    } finally {
-      await removeAuthenticator(passkey);
-    }
-  });
-}
-
-/** The role of the project, created once (a second run finds it). */
-async function ensureRole(page: Page, role: ReturnType<typeof kassenwart>) {
-  const found = await request(page, 'GET', `/api/v1/roles/${encodeURIComponent(role.id)}`);
-  if (found.status === 200) return;
-  await withLock('passkey-admin', async () => {
-    const passkey = await usePasskey(page, 'admin');
-    try {
-      await api(page, 'POST', '/api/v1/roles', role);
-      await savePasskey(passkey, 'admin');
-    } finally {
-      await removeAuthenticator(passkey);
-    }
-  });
-}
-
 test('Person einrichten', async ({ page, vos, browser }, info) => {
   const project = info.project.name;
   const role = kassenwart(project);
@@ -74,6 +38,9 @@ test('Person einrichten', async ({ page, vos, browser }, info) => {
   await expect(page.getByRole('heading', { level: 1, name: t('personWizard.who.title') })).toBeFocused();
   await page.getByLabel(t('members.form.givenName'), { exact: true }).fill(given);
   await page.getByLabel(t('members.form.familyName'), { exact: true }).fill(family);
+  // The suggested member number is the same for every project running side
+  // by side; the first to save takes it ("member_number": "taken" for the rest).
+  await page.locator('input[name="member_number"]').fill('');
   await vos.check('Schritt 1 Wer');
   const next = page.getByRole('button', { name: t('personWizard.next'), exact: true });
   await next.click();
@@ -101,7 +68,9 @@ test('Person einrichten', async ({ page, vos, browser }, info) => {
   // has no mailbox of the club, so mail is off with its reason.
   await expect(page.getByRole('heading', { level: 1, name: t('personWizard.access.title') })).toBeVisible();
   await expect(next).toHaveAttribute('aria-disabled', 'true');
-  await next.click();
+  // force: Playwright waits for an enabled button, but a click on the
+  // aria-disabled "Weiter" is the way to its hint.
+  await next.click({ force: true });
   await expect(page.getByText(t('personWizard.access.choose'))).toBeVisible();
   await expect(page.getByRole('radio', { name: t('personWizard.access.mail') })).toBeDisabled();
   await page.getByRole('radio', { name: t('personWizard.access.link') }).check();

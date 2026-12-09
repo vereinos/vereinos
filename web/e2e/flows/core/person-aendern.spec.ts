@@ -1,6 +1,5 @@
-import type { Locator, Page } from '@playwright/test';
 import { expect, test } from '../../src/check.ts';
-import { DEPARTMENTS, acceptInvite, api, pace, removeAuthenticator, request, savePasskey, usePasskey, withLock } from '../../src/core.ts';
+import { DEPARTMENTS, acceptInvite, api, hasRole, withFreshConfirmation, withPasskey } from '../../src/core.ts';
 import { desktopView, onPhone } from '../../src/desktop.ts';
 import { baseURL } from '../../src/env.ts';
 import { texts } from '../../src/i18n.ts';
@@ -19,40 +18,6 @@ const turnen = DEPARTMENTS[1]!.name;
 
 const roleOf = (id: string, name: string) => ({ id, name, rights: ['core.members.read'] });
 
-/** Runs action with the passkey of the administrator, confirming when the page asks, then waits for done. */
-async function withFreshConfirmation(page: Page, action: () => Promise<void>, done: Locator) {
-  await withLock('passkey-admin', async () => {
-    const passkey = await usePasskey(page, 'admin');
-    try {
-      await action();
-      const confirm = page.getByRole('button', { name: t('auth.security.reauth.passkey') });
-      await expect(confirm.or(done).first()).toBeVisible();
-      if (await confirm.isVisible()) {
-        await pace(2);
-        await confirm.click();
-      }
-      await expect(done).toBeVisible();
-      await savePasskey(passkey, 'admin');
-    } finally {
-      await removeAuthenticator(passkey);
-    }
-  });
-}
-
-/** Calls the API with the passkey of the administrator at hand, for writes that need a fresh confirmation. */
-async function withPasskey<T>(page: Page, run: () => Promise<T>): Promise<T> {
-  return withLock('passkey-admin', async () => {
-    const passkey = await usePasskey(page, 'admin');
-    try {
-      const out = await run();
-      await savePasskey(passkey, 'admin');
-      return out;
-    } finally {
-      await removeAuthenticator(passkey);
-    }
-  });
-}
-
 test('Funktion und Zugang ändern', async ({ page, vos, browser }, info) => {
   const project = info.project.name;
   const kasse = roleOf(`kasse-${project}`, `Kassenwart ${project}`);
@@ -65,8 +30,7 @@ test('Funktion und Zugang ändern', async ({ page, vos, browser }, info) => {
   // Kai with an account and the role Kassenwart, set up through the API.
   const kai = await withPasskey(page, async () => {
     for (const role of [kasse, pruefung]) {
-      const found = await request(page, 'GET', `/api/v1/roles/${encodeURIComponent(role.id)}`);
-      if (found.status !== 200) await api(page, 'POST', '/api/v1/roles', role);
+      if (!(await hasRole(page, role.id))) await api(page, 'POST', '/api/v1/roles', role);
     }
     const { departments } = (await api(page, 'GET', '/api/v1/departments')) as { departments: { id: string; name: string }[] };
     const department = departments.find((d) => d.name === turnen)!.id;

@@ -27,7 +27,7 @@ test('Nur am Computer', async ({ page, vos }) => {
   await expect(notice.getByRole('link', { name: startsWith(t('desktopOnly.help')) })).toHaveAttribute('href', '/hilfe/am-computer');
   await expect(create).toHaveCount(0);
   // The roles stay readable, without buttons.
-  await expect(page.getByRole('region', { name: ROLE.name })).toBeVisible();
+  await expect(page.getByRole('region', { name: ROLE.name, exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: t('roles.functions.editLabel', { role: ROLE.name }) })).toHaveCount(0);
   await vos.check('Hinweis auf dem Handy');
 

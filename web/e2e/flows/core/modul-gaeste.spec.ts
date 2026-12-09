@@ -79,7 +79,9 @@ test('Gast-Rechte beim Hinzufügen', async ({ page, vos }) => {
   await expect(section).toBeVisible();
   await expect(section.getByText(t('modules.guestRights.intro'))).toBeVisible();
   await expect(section.getByText(GUEST_NAMES['imkerei.helfen'].de)).toBeVisible();
-  await expect(section.getByText('imkerei.ohne-namen')).toBeVisible();
+  // A right without a name: by what it is, its ID only under "Details" elsewhere in the dialog.
+  await expect(section.getByText(t('modules.wizard.otherRight'), { exact: true })).toBeVisible();
+  await expect(section.getByText('imkerei.ohne-namen')).toHaveCount(0);
   await section.scrollIntoViewIfNeeded();
   await vos.check('Hinzufügen mit Gast-Rechten');
 });
