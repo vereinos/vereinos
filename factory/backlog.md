@@ -12,6 +12,13 @@ Am 2026-12-02 hat der Maintainer die Fabrik angehalten und das Backlog neu schne
 - Kosmetischer Kleinkram und „Später“-Ideen aus Specs stehen in `factory/ideen.md`, nicht hier. Niedrige Review-Befunde behebt der Builder im selben Job oder sie entfallen (Entscheidung 2026-11-03); neue Backlog-Zeilen gibt es nur für falsche Zahlen, Sicherheit/Datenschutz oder Bedienblockaden.
 - Diesen Schnitt (was ist zwingend, was später, was raus) wiederholt der Orchestrator von selbst in vernünftigen Abständen und meldet das Ergebnis (Maintainer 2026-12-02).
 
+### Stapel 0 – vor der Veröffentlichung: Personen und Funktionen (Maintainer 2026-12-09)
+
+Anlass: Der Maintainer hält das Rechte- und Zugriffssystem für nicht benutzbar („keine Logik und Konsistenz“, Veröffentlichung erst nach Umbau). Recherche und Inventar am 2026-12-09 (Scratchpad des Orchestrators); Entscheidungen: Begriff **Funktion** statt „Rolle“ in der Oberfläche (CLI und Entwicklerdoku behalten „Rolle“), Konto → **Zugang**; Konten-Seite geht in einer **Personen-Liste** auf (bleibt nur für Gäste und Konten ohne Mitglied); **alle drei Wellen** vor der Veröffentlichung (neues Release 2026.12.4, Tag v2026.12.3 bleibt ungenutzt); **zuerst ein klickbares Modell**, Fabrik-Jobs starten erst nach seiner Freigabe durch den Maintainer. Umfang ist begrenzt auf das hier Genannte, keine Folgezeilen automatisch einreihen.
+- Welle 1 (Fundament): einheitliche Begriffe; Funktionsvorlagen im Kern (Vorsitz, Kassenwart, Schriftführung, Abteilungsleitung nur eigene Abteilung, Abteilungskassierer, Kassenprüfung; Module ergänzen über `role_hints`); Personenseite mit „Was darf <Name>?“ in Alltagssätzen samt Herkunft; Links zwischen Person, Abteilung, Gruppe, Funktion, Modul; Konten und Mitglieder in einer Liste mit Spalten Funktion und Zugang; technische Kennungen nur unter „Details“.
+- Welle 2 (Assistent): „Person einrichten“ (Wer, Wohin, Welche Funktion, Zugang, Zusammenfassung in Sätzen, eine Passkey-Bestätigung am Ende, „Später“/„Jetzt nicht“) und „Funktion und Zugang ändern“ (Vorher/Nachher in Sätzen).
+- Welle 3 (Übersichten): „Wer darf was?“ (Personen × Funktionen, nur lesen); „so wie bei Person X“; Funktionen an Abteilung (Abteilungsleitung ernennen), Gruppe (Funktion verbinden) und Modul („Wer arbeitet damit?“).
+
 ### Stapel 3 – nächstes Release: Community Store (Maintainer 2026-12-07)
 
 **Stapel 3 ist komplett gemergt (2026-12-07): Stufe 1 7b97d261, Rückbau b11c9d3c, Stufe 2 siehe unten.**
