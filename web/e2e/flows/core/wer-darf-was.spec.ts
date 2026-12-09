@@ -69,8 +69,11 @@ test('Wer darf was?', async ({ page, vos }) => {
     const list = page.locator('[data-overview-list]');
     await expect(list).toBeVisible();
     await expect(page.locator('[data-overview-table]')).toBeHidden();
-    await expect(list.getByText(t('whoMayWhat.listItem', { role: KASSE.name, origins: direct }))).toBeVisible();
-    await expect(list.getByText(t('whoMayWhat.listItem', { role: SCHRIFT.name, origins: viaGroup }))).toBeVisible();
+    await expect(list.locator(`[data-overview-list-role="${KASSE.id}"]`)).toContainText(direct);
+    await expect(list.locator(`[data-overview-list-role="${SCHRIFT.id}"]`)).toContainText(viaGroup);
+    // A tap on a function opens what it can do, on the phone too.
+    await list.getByRole('button', { name: KASSE.name }).first().click();
+    await expect(page.locator(`[data-overview-panel="${KASSE.id}"] h2`)).toBeFocused();
     await vos.check('Wer darf was? auf dem Handy');
   } else {
     const table = page.locator('[data-overview-table] table');

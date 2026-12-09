@@ -4,11 +4,20 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '@vereinos/ui/components/button';
 import { listAccounts, type AdminAccount } from '@/lib/accounts';
 import { ApiError } from '@/lib/auth';
-import { listDepartments, type Department } from '@/lib/departments';
-import { grantsHave, useGrants } from '@/lib/grants-context';
+import { listDepartments, RIGHT_DEPARTMENTS_WRITE, type Department } from '@/lib/departments';
+import { grantsHave, grantsHaveSomewhere, useGrants } from '@/lib/grants-context';
 import { listGroups, RIGHT_GROUPS_READ, type Group } from '@/lib/groups';
 import { makeRightSentences } from '@/lib/right-sentences';
-import { listHolders, listRightGroups, RIGHT_ACCOUNTS_READ, RIGHT_ROLES_READ, ROLES_PATH, type RightGroup, type RoleHolders } from '@/lib/roles';
+import {
+  listHolders,
+  listRightGroups,
+  RIGHT_ACCOUNTS_READ,
+  RIGHT_MEMBERS_READ,
+  RIGHT_ROLES_READ,
+  ROLES_PATH,
+  type RightGroup,
+  type RoleHolders,
+} from '@/lib/roles';
 import { modulePeople, originText, type ModuleFunction } from '@/lib/who-may-what';
 import { textLinkClass } from './text-link';
 import { wrapButtonClass } from './wrap-button';
@@ -25,6 +34,9 @@ interface Data {
 type Load = { state: 'loading' } | { state: 'ready'; data: Data } | { state: 'error' } | { state: 'gone' };
 
 const optional = <T,>(p: Promise<T>): Promise<T | null> => p.catch(() => null);
+
+/** How many sentences of a function stand in full; the rest is "and N more rights". */
+const SHOWN_RIGHTS = 3;
 
 /**
  * "Who works with it?" on the page of an installed module: the functions
@@ -51,6 +63,7 @@ export function ModulePeople({
   const rolesRead = grantsHave(grants, RIGHT_ROLES_READ);
   const accountsRead = grantsHave(grants, RIGHT_ACCOUNTS_READ);
   const groupsRead = grantsHave(grants, RIGHT_GROUPS_READ);
+  const departmentsRead = grantsHaveSomewhere(grants, RIGHT_MEMBERS_READ) || grantsHaveSomewhere(grants, RIGHT_DEPARTMENTS_WRITE);
   const [load, setLoad] = useState<Load>({ state: 'loading' });
   const [attempt, setAttempt] = useState(0);
 
@@ -63,7 +76,7 @@ export function ModulePeople({
       listHolders(signal),
       listRightGroups(signal),
       accountsRead ? optional(listAccounts(signal)) : null,
-      optional(listDepartments(signal)),
+      departmentsRead ? optional(listDepartments(signal)) : null,
       groupsRead ? optional(listGroups(signal)) : null,
     ]).then(
       ([holders, catalog, accounts, departments, groups]) =>
@@ -75,7 +88,7 @@ export function ModulePeople({
       },
     );
     return () => controller.abort();
-  }, [rolesRead, accountsRead, groupsRead, attempt]);
+  }, [rolesRead, accountsRead, groupsRead, departmentsRead, attempt]);
 
   const data = load.state === 'ready' ? load.data : null;
   const functions = useMemo(
@@ -129,6 +142,11 @@ export function ModulePeople({
   }
 
   const sentences = makeRightSentences(data.catalog, t, i18n.language);
+  const rightsText = (texts: string[]) => {
+    const list = texts.slice(0, SHOWN_RIGHTS).join(', ');
+    const more = texts.length - SHOWN_RIGHTS;
+    return more > 0 ? t('modulePeople.rightsMore', { list, count: more }) : list;
+  };
   return section(
     <div className="flex flex-col gap-3">
       <p className="text-body-medium text-on-surface-variant">{t('modulePeople.intro')}</p>
@@ -137,7 +155,7 @@ export function ModulePeople({
           <li key={f.role.id} className="flex flex-col gap-1 rounded-medium bg-surface-container-low p-3" data-module-function={f.role.id}>
             <span className="text-title-small wrap-anywhere">{f.admin ? t('modulePeople.admin') : f.role.name}</span>
             <span className="text-body-medium text-on-surface-variant wrap-anywhere" data-module-function-rights="">
-              {f.admin ? t('modulePeople.adminCan') : f.rights.map((r) => sentences.rightSentence(r).text).join(', ')}
+              {f.admin ? t('modulePeople.adminCan') : rightsText(f.rights.map((r) => sentences.rightSentence(r).text))}
             </span>
             <Holders fn={f} accounts={data.accounts} />
           </li>

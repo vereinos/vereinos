@@ -119,6 +119,23 @@ describe('Wer darf was?', () => {
     expect(count(mock, 'GET /api/v1/groups')).toBe(0);
   });
 
+  it('does not ask for departments without core.members.read or core.departments.write', async () => {
+    const mock = stub(rightsOnly('core.roles.read', 'core.accounts.read', 'core.groups.read'));
+    await open();
+    expect(rowNames()).toContain('Carl Clausen');
+    expect(count(mock, 'GET /api/v1/departments')).toBe(0);
+    expect(main().querySelector('select[name="department"]')).toBeNull();
+  });
+
+  it('lets the keyboard reach a table wider than the screen', async () => {
+    stub();
+    await open();
+    const wrap = main().querySelector('[data-overview-table]')!;
+    expect(wrap.getAttribute('role')).toBe('region');
+    expect(wrap.getAttribute('tabindex')).toBe('0');
+    expect(wrap.getAttribute('aria-label')).toBe('Funktionen je Person');
+  });
+
   it('without core.accounts.read shows Forbidden with its reason, no names and no ?holders=1 (AC 3)', async () => {
     const mock = stub(rightsOnly('core.roles.read', 'core.members.read'));
     await open();
@@ -146,7 +163,11 @@ describe('Wer darf was?', () => {
       expect(button.getAttribute('aria-expanded')).toBe('false');
       await click(button);
       expect(button.getAttribute('aria-expanded')).toBe('true');
-      expect(main().querySelector(`#${CSS.escape(button.getAttribute('aria-controls')!)}`)?.getAttribute('data-overview-panel')).toBe(id);
+      const panel = main().querySelector(`#${CSS.escape(button.getAttribute('aria-controls')!)}`)!;
+      expect(panel.getAttribute('data-overview-panel')).toBe(id);
+      // Seen and read out: the panel stands above the table and its heading takes the focus.
+      expect(panel.compareDocumentPosition(table()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(document.activeElement).toBe(panel.querySelector('h2'));
     }
     const panel = main().querySelector('[data-overview-panel="schrift"]')!;
     expect(panel.querySelector('h2')?.textContent).toBe('Schriftführung kann:');
@@ -161,6 +182,14 @@ describe('Wer darf was?', () => {
 
     await click(table().querySelector('th[data-overview-role="schrift"] button'));
     expect(main().querySelector('[data-overview-panel="schrift"]')).toBeNull();
+
+    // "Schließen" folds it up and returns to the head that opened it.
+    const kasse = table().querySelector<HTMLButtonElement>('th[data-overview-role="kassenwart"] button')!;
+    const close = [...main().querySelectorAll('[data-overview-panel="kassenwart"] button')].find((b) => b.textContent === 'Schließen')!;
+    await click(close);
+    expect(main().querySelector('[data-overview-panel="kassenwart"]')).toBeNull();
+    expect(kasse.getAttribute('aria-expanded')).toBe('false');
+    expect(document.activeElement).toBe(kasse);
   });
 
   it('with ?abteilung= shows only the functions for it and above it, and names it in the head (AC 5)', async () => {
@@ -191,7 +220,18 @@ describe('Wer darf was?', () => {
     const list = main().querySelector('[data-overview-list]')!;
     expect(list.className).toContain('medium:hidden');
     const anna = [...list.querySelectorAll(':scope > li')].find((li) => li.textContent?.startsWith('Anna Abel'))!;
-    expect([...anna.querySelectorAll('li')].map((li) => li.textContent)).toEqual(['Kassenwart: direkt']);
+    expect([...anna.querySelectorAll('li')].map((li) => [li.querySelector('button')?.textContent, li.querySelector('span')?.textContent])).toEqual([
+      ['Kassenwart', 'direkt'],
+    ]);
+
+    // On the phone too a tap on a function opens what it can do.
+    const button = anna.querySelector<HTMLButtonElement>('li button')!;
+    expect(button.getAttribute('aria-expanded')).toBe('false');
+    await click(button);
+    expect(button.getAttribute('aria-expanded')).toBe('true');
+    const panel = main().querySelector(`#${CSS.escape(button.getAttribute('aria-controls')!)}`)!;
+    expect(panel.getAttribute('data-overview-panel')).toBe('kassenwart');
+    expect(document.activeElement).toBe(panel.querySelector('h2'));
   });
 
   it('prints club, day, table and note, and nothing more about a person (AC 7)', async () => {
@@ -204,6 +244,10 @@ describe('Wer darf was?', () => {
     expect(head.className).toContain('print:block');
     expect(head.textContent).toMatch(/^SV Beispiel · Stand: \d{2}\.\d{2}\.\d{4}$/);
     expect(root.querySelector('[data-print-note]')?.textContent).toBe('Nur für den internen Gebrauch');
+    // The numbers on paper as one line, without names.
+    const counts = root.querySelector('[data-print-counts]')!;
+    expect(counts.className).toContain('print:block');
+    expect(counts.textContent).toBe('2 weitere Zugänge ohne besondere Funktion · 1 Gast');
     // On paper the heads are plain text, the buttons go.
     expect(table().querySelector('th button')?.className).toContain('print:hidden');
     expect(table().querySelector('th span.print\\:inline')?.textContent).toBe('Administration');

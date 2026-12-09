@@ -67,7 +67,12 @@ const HOLDERS = {
   scoped: [],
 };
 
-function stub({ rights, holders = HOLDERS, hints = [hint] }: { rights?: unknown; holders?: unknown; hints?: unknown[] } = {}) {
+function stub({
+  rights,
+  holders = HOLDERS,
+  hints = [hint],
+  catalog = CATALOG,
+}: { rights?: unknown; holders?: unknown; hints?: unknown[]; catalog?: typeof CATALOG } = {}) {
   return stubApi({
     rights,
     routes: {
@@ -78,7 +83,7 @@ function stub({ rights, holders = HOLDERS, hints = [hint] }: { rights?: unknown;
       'GET /api/v1/accounts': () => jsonResponse({ accounts: ACCOUNTS }),
       'GET /api/v1/departments': () => jsonResponse({ departments: [] }),
       'GET /api/v1/groups': () => jsonResponse({ groups: [{ id: GROUP, key: 'imker', name: 'Imkergruppe', kind: 'manual', rule: null, count: 1 }] }),
-      'GET /api/v1/roles/rights': () => jsonResponse({ rights: CATALOG.flatMap((g) => g.rights.map((r) => r.id)), groups: CATALOG }),
+      'GET /api/v1/roles/rights': () => jsonResponse({ rights: catalog.flatMap((g) => g.rights.map((r) => r.id)), groups: catalog }),
     },
   });
 }
@@ -118,6 +123,19 @@ describe('Wer arbeitet damit?', () => {
     expect(norm(fn('imker')?.querySelector('[data-module-function-count]')?.textContent)).toBe('1 Person');
     expect(section()?.textContent).not.toMatch(/Anna|Erika/);
     expect(calls(mock)).not.toContain('GET /api/v1/accounts');
+    // GET /departments needs core.members.read or core.departments.write: not asked without them.
+    expect(calls(mock)).not.toContain('GET /api/v1/departments');
+  });
+
+  it('names the first three rights of a function and counts the rest', async () => {
+    const more = ['a', 'b', 'c'].map((x) => ({ id: `imkerei.extra.${x}`, name: { de: `Extra ${x}`, en: `Extra ${x}` }, requires: [] }));
+    const catalog = CATALOG.map((g) => (g.module === 'imkerei' ? { ...g, rights: [...g.rights, ...more] } : g));
+    const many = apiRole('viel', 'Vieles', ['imkerei.staende.lesen', 'imkerei.staende.schreiben', ...more.map((r) => r.id)]);
+    stub({ catalog, holders: { ...HOLDERS, roles: [ADMIN, many] } });
+    await open();
+    expect(norm(fn('viel')?.querySelector('[data-module-function-rights]')?.textContent)).toBe(
+      'Stände und Völker ansehen, Stände pflegen, Extra a und 2 weitere Rechte',
+    );
   });
 
   it('is missing without core.roles.read and does not ask for ?holders=1 (AC 9)', async () => {
@@ -131,11 +149,16 @@ describe('Wer arbeitet damit?', () => {
   it('says nobody works with it yet and leads to the suggested functions (AC 10)', async () => {
     stub({ holders: { roles: [ADMIN, KASSE], holders: [], scoped: [] } });
     await open();
-    expect(section()?.querySelector('[data-module-people-empty] p')?.textContent).toBe('Noch niemand arbeitet mit diesem Modul.');
+    expect(section()?.querySelector('[data-module-people-empty] p')?.textContent).toBe(
+      'Noch keine Funktion hat Rechte in diesem Modul. Die Administration darf hier alles.',
+    );
     const link = section()!.querySelector<HTMLAnchorElement>('a[data-module-people-hints]')!;
     expect(link.textContent).toBe('Vorgeschlagene Funktionen ansehen');
     const target = document.getElementById(link.getAttribute('href')!.slice(1));
-    expect(target?.getAttribute('data-section')).toBe('roles');
+    // The heading of the section is the target: it takes the focus with a visible ring.
+    expect(target?.tagName).toBe('H2');
+    expect(target?.getAttribute('tabindex')).toBe('-1');
+    expect(target?.closest('section')?.getAttribute('data-section')).toBe('roles');
     await click(link);
   });
 

@@ -166,11 +166,17 @@ export function ModuleDetail({
   );
 }
 
+/** anchor: an id to jump to; the heading carries it and takes the focus, with a visible ring. */
 function Section({ title, data, id: anchor, children }: { title: string; data: string; id?: string; children: ReactNode }) {
-  const id = useId();
+  const generated = useId();
+  const id = anchor ?? generated;
   return (
-    <section id={anchor} tabIndex={anchor ? -1 : undefined} aria-labelledby={id} className="flex flex-col gap-3 focus:outline-hidden" data-section={data}>
-      <h2 id={id} className="text-title-large">
+    <section aria-labelledby={id} className="flex flex-col gap-3" data-section={data}>
+      <h2
+        id={id}
+        tabIndex={anchor ? -1 : undefined}
+        className="rounded-small text-title-large focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-ring"
+      >
         {title}
       </h2>
       {children}

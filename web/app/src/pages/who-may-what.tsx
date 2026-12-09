@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { Check, ChevronDown, Printer } from 'lucide-react';
@@ -12,13 +12,22 @@ import { PageHeading } from '@/components/page-heading';
 import { RightSentenceList } from '@/components/right-sentence-list';
 import { wrapButtonClass } from '@/components/wrap-button';
 import { listAccounts, type AdminAccount } from '@/lib/accounts';
-import { buildTree, DEPARTMENT_PARAM, flatten, listDepartments, pathText, type Department } from '@/lib/departments';
-import { grantsHave, useGrants } from '@/lib/grants-context';
+import { buildTree, DEPARTMENT_PARAM, flatten, listDepartments, pathText, RIGHT_DEPARTMENTS_WRITE, type Department } from '@/lib/departments';
+import { grantsHave, grantsHaveSomewhere, useGrants } from '@/lib/grants-context';
 import { listGroups, RIGHT_GROUPS_READ, type Group } from '@/lib/groups';
 import { helpHref } from '@/lib/help';
 import { formatDate, today } from '@/lib/members';
 import { makeRightSentences } from '@/lib/right-sentences';
-import { isAdminRole, listHolders, listRightGroups, RIGHT_ACCOUNTS_READ, type RightGroup, type Role, type RoleHolders } from '@/lib/roles';
+import {
+  isAdminRole,
+  listHolders,
+  listRightGroups,
+  RIGHT_ACCOUNTS_READ,
+  RIGHT_MEMBERS_READ,
+  type RightGroup,
+  type Role,
+  type RoleHolders,
+} from '@/lib/roles';
 import { useSettings } from '@/lib/settings-context';
 import { useApiError } from '@/lib/use-api-error';
 import { buildOverview, originText, type Origin, type Overview } from '@/lib/who-may-what';
@@ -40,6 +49,10 @@ type View = { state: 'loading' } | { state: 'ready'; data: Data; on: string } | 
 const optional = <T,>(p: Promise<T>): Promise<T | null> => p.catch(() => null);
 
 const cellClass = 'border border-outline-variant px-3 py-2 text-start align-top';
+/** Long names break on screen anywhere; on paper only words that do not fit. */
+const wrapClass = 'wrap-anywhere print:wrap-break-word';
+const toggleClass =
+  'inline-flex min-h-12 min-w-12 items-center gap-1 rounded-small text-start text-primary wrap-anywhere focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-ring';
 
 /**
  * "Who may do what?" (/verwaltung/wer-darf-was): every active account of a
@@ -60,12 +73,18 @@ export function WhoMayWhatPage() {
   const [view, setView] = useState<View>({ state: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
+  // The panel just opened gets the focus, so it is seen and read out; closing it returns to the button that opened it.
+  const [focusPanel, setFocusPanel] = useState<string | null>(null);
+  const openers = useRef(new Map<string, HTMLElement>());
   const baseId = useId();
   const panelId = (role: string) => `${baseId}-${role}`;
 
   // Without core.accounts.read there are no names: the page asks for nothing.
   const accountsMissing = grants.state === 'ready' && !grantsHave(grants, RIGHT_ACCOUNTS_READ);
   const groupsRead = grants.state !== 'ready' || grantsHave(grants, RIGHT_GROUPS_READ);
+  // GET /departments needs one of these; without them the departments stay unnamed and the filter is missing.
+  const departmentsRead =
+    grants.state !== 'ready' || grantsHaveSomewhere(grants, RIGHT_MEMBERS_READ) || grantsHaveSomewhere(grants, RIGHT_DEPARTMENTS_WRITE);
   const ready = grants.state !== 'loading' && !accountsMissing;
 
   useEffect(() => {
@@ -76,7 +95,7 @@ export function WhoMayWhatPage() {
     Promise.all([
       listHolders(signal),
       listAccounts(signal),
-      optional(listDepartments(signal)),
+      departmentsRead ? optional(listDepartments(signal)) : null,
       groupsRead ? optional(listGroups(signal)) : null,
       optional(listRightGroups(signal)).then((c) => c ?? []),
     ]).then(
@@ -90,7 +109,7 @@ export function WhoMayWhatPage() {
       },
     );
     return () => controller.abort();
-  }, [ready, groupsRead, attempt, handleError]);
+  }, [ready, groupsRead, departmentsRead, attempt, handleError]);
 
   const data = view.state === 'ready' ? view.data : null;
   const nodes = useMemo(() => (data?.departments ? flatten(buildTree(data.departments, i18n.language)) : []), [data, i18n.language]);
@@ -109,18 +128,31 @@ export function WhoMayWhatPage() {
     [data, department, i18n.language],
   );
 
+  useEffect(() => {
+    if (!focusPanel) return;
+    document.getElementById(`${baseId}-${focusPanel}-title`)?.focus();
+    setFocusPanel(null);
+  }, [focusPanel, baseId]);
+
   if (accountsMissing) return <Forbidden text={t('whoMayWhat.forbidden')} />;
   if (view.state === 'forbidden') return <Forbidden />;
 
   const selected = nodes.find((n) => n.department.id === department);
   const departmentName = department ? (selected ? pathText(selected.path) : t('whoMayWhat.departmentGone')) : '';
   const roleName = (r: Role) => (isAdminRole(r) ? t('whoMayWhat.admin') : r.name);
-  const toggle = (id: string) =>
-    setOpen((s) => {
-      const next = new Set(s);
-      if (!next.delete(id)) next.add(id);
-      return next;
-    });
+  const toggle = (id: string, opener: HTMLElement) => {
+    if (open.has(id)) {
+      setOpen((s) => new Set([...s].filter((x) => x !== id)));
+      return;
+    }
+    openers.current.set(id, opener);
+    setOpen((s) => new Set(s).add(id));
+    setFocusPanel(id);
+  };
+  const close = (id: string) => {
+    setOpen((s) => new Set([...s].filter((x) => x !== id)));
+    openers.current.get(id)?.focus();
+  };
 
   return (
     <div className="flex flex-col gap-6" data-print-overview="">
@@ -194,9 +226,15 @@ export function WhoMayWhatPage() {
             </p>
           ) : (
             <>
+              <RolePanels
+                roles={overview.columns.filter((r) => open.has(r.id))}
+                catalog={data.catalog}
+                roleName={roleName}
+                panelId={panelId}
+                onClose={close}
+              />
               <OverviewTable overview={overview} roleName={roleName} open={open} onToggle={toggle} panelId={panelId} />
-              <OverviewList overview={overview} roleName={roleName} />
-              <RolePanels roles={overview.columns.filter((r) => open.has(r.id))} catalog={data.catalog} roleName={roleName} panelId={panelId} />
+              <OverviewList overview={overview} roleName={roleName} open={open} onToggle={toggle} panelId={panelId} />
               <p className="hidden text-body-medium print:block" data-print-note="">
                 {t('whoMayWhat.internal')}
               </p>
@@ -204,10 +242,15 @@ export function WhoMayWhatPage() {
           )}
 
           {!department && (
-            <div className="flex flex-col gap-1 text-body-medium text-on-surface-variant print:hidden" data-overview-counts="">
-              <p>{t('whoMayWhat.others', { count: overview.others })}</p>
-              <p>{t('whoMayWhat.guests', { count: overview.guests })}</p>
-            </div>
+            <>
+              <div className="flex flex-col gap-1 text-body-medium text-on-surface-variant print:hidden" data-overview-counts="">
+                <p>{t('whoMayWhat.others', { count: overview.others })}</p>
+                <p>{t('whoMayWhat.guests', { count: overview.guests })}</p>
+              </div>
+              <p className="hidden text-body-medium print:block" data-print-counts="">
+                {[t('whoMayWhat.others', { count: overview.others }), t('whoMayWhat.guests', { count: overview.guests })].join(' · ')}
+              </p>
+            </>
           )}
         </>
       )}
@@ -225,7 +268,7 @@ function Origins({ origins }: { origins: readonly Origin[] }) {
   return (
     <span className="flex flex-col">
       {origins.map((o) => (
-        <span key={o.kind === 'direct' ? 'direct' : `${o.kind}:${o.id}`} data-origin={o.kind} className="wrap-anywhere">
+        <span key={o.kind === 'direct' ? 'direct' : `${o.kind}:${o.id}`} data-origin={o.kind} className={wrapClass}>
           {originText(t, o)}
         </span>
       ))}
@@ -248,13 +291,20 @@ function OverviewTable({
   overview: Overview;
   roleName: (r: Role) => string;
   open: ReadonlySet<string>;
-  onToggle: (id: string) => void;
-  /** The id of the panel of a function, below the table while it is open. */
+  onToggle: (id: string, opener: HTMLElement) => void;
+  /** The id of the panel of a function, above the table while it is open. */
   panelId: (role: string) => string;
 }) {
   const { t } = useTranslation();
   return (
-    <div className="hidden overflow-x-auto medium:block print:block print:overflow-visible" data-overview-table="">
+    // Wide tables scroll sideways: the region takes the focus, so the arrow keys reach the columns on the right.
+    <div
+      role="region"
+      aria-label={t('whoMayWhat.caption')}
+      tabIndex={0}
+      className="hidden overflow-x-auto rounded-small focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-ring medium:block print:block print:overflow-visible"
+      data-overview-table=""
+    >
       <table className="w-full border-collapse text-body-medium">
         <caption className="sr-only">{t('whoMayWhat.caption')}</caption>
         <thead>
@@ -268,21 +318,22 @@ function OverviewTable({
                   type="button"
                   aria-expanded={open.has(r.id)}
                   aria-controls={open.has(r.id) ? panelId(r.id) : undefined}
-                  onClick={() => onToggle(r.id)}
-                  className="inline-flex min-h-12 items-center gap-1 rounded-small text-start text-primary wrap-anywhere focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-ring print:hidden"
+                  onClick={(e) => onToggle(r.id, e.currentTarget)}
+                  className={cn(toggleClass, 'print:hidden')}
                 >
                   {roleName(r)}
                   <ChevronDown aria-hidden="true" className={cn('size-4 shrink-0 transition-transform', open.has(r.id) && 'rotate-180')} />
                 </button>
-                <span className="hidden print:inline">{roleName(r)}</span>
+                <span className={cn('hidden print:inline', wrapClass)}>{roleName(r)}</span>
               </th>
             ))}
           </tr>
         </thead>
         <tbody>
           {overview.rows.map((row) => (
-            <tr key={row.account} data-overview-row="">
-              <th scope="row" className={cn(cellClass, 'font-normal wrap-anywhere')}>
+            // Every other row lightly tinted, so an empty cell can still be followed along its row.
+            <tr key={row.account} className="even:bg-surface-container-low print:bg-transparent" data-overview-row="">
+              <th scope="row" className={cn(cellClass, 'font-normal', wrapClass)}>
                 {row.name}
               </th>
               {overview.columns.map((r) => {
@@ -308,8 +359,20 @@ function OverviewTable({
   );
 }
 
-/** On a phone: one entry per person, the functions with their origins as text. */
-function OverviewList({ overview, roleName }: { overview: Overview; roleName: (r: Role) => string }) {
+/** On a phone: one entry per person, the functions with their origins as text; a tap on a function opens what it can do. */
+function OverviewList({
+  overview,
+  roleName,
+  open,
+  onToggle,
+  panelId,
+}: {
+  overview: Overview;
+  roleName: (r: Role) => string;
+  open: ReadonlySet<string>;
+  onToggle: (id: string, opener: HTMLElement) => void;
+  panelId: (role: string) => string;
+}) {
   const { t } = useTranslation();
   return (
     <ul aria-label={t('whoMayWhat.caption')} className="flex flex-col medium:hidden print:hidden" data-overview-list="">
@@ -320,8 +383,18 @@ function OverviewList({ overview, roleName }: { overview: Overview; roleName: (r
             {overview.columns
               .filter((r) => row.cells[r.id])
               .map((r) => (
-                <li key={r.id} className="wrap-anywhere">
-                  {t('whoMayWhat.listItem', { role: roleName(r), origins: row.cells[r.id]!.map((o) => originText(t, o)).join(', ') })}
+                <li key={r.id} className="flex flex-col items-start" data-overview-list-role={r.id}>
+                  <button
+                    type="button"
+                    aria-expanded={open.has(r.id)}
+                    aria-controls={open.has(r.id) ? panelId(r.id) : undefined}
+                    onClick={(e) => onToggle(r.id, e.currentTarget)}
+                    className={cn(toggleClass, 'text-body-large')}
+                  >
+                    {roleName(r)}
+                    <ChevronDown aria-hidden="true" className={cn('size-4 shrink-0 transition-transform', open.has(r.id) && 'rotate-180')} />
+                  </button>
+                  <span className="wrap-anywhere">{row.cells[r.id]!.map((o) => originText(t, o)).join(', ')}</span>
                 </li>
               ))}
           </ul>
@@ -331,17 +404,19 @@ function OverviewList({ overview, roleName }: { overview: Overview; roleName: (r
   );
 }
 
-/** What the opened functions can do, sentence by sentence; the IDs only under "Details". Never on paper. */
+/** What the opened functions can do, sentence by sentence, above the table; the IDs only under "Details". Never on paper. */
 function RolePanels({
   roles,
   catalog,
   roleName,
   panelId,
+  onClose,
 }: {
   roles: Role[];
   catalog: RightGroup[];
   roleName: (r: Role) => string;
   panelId: (role: string) => string;
+  onClose: (id: string) => void;
 }) {
   const { t, i18n } = useTranslation();
   if (roles.length === 0) return null;
@@ -356,7 +431,11 @@ function RolePanels({
           className="flex flex-col gap-2 rounded-medium bg-surface-container-low p-4"
           data-overview-panel={r.id}
         >
-          <h2 id={`${panelId(r.id)}-title`} className="text-title-medium wrap-anywhere">
+          <h2
+            id={`${panelId(r.id)}-title`}
+            tabIndex={-1}
+            className="rounded-small text-title-medium wrap-anywhere focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-ring"
+          >
             {t('whoMayWhat.can', { role: roleName(r) })}
           </h2>
           {isAdminRole(r) ? (
@@ -367,6 +446,9 @@ function RolePanels({
           <IdDetails>
             <IdList ids={[r.id, ...r.rights]} />
           </IdDetails>
+          <Button variant="outline" className={cn('self-start', wrapButtonClass)} onClick={() => onClose(r.id)}>
+            {t('whoMayWhat.close')}
+          </Button>
         </section>
       ))}
     </div>

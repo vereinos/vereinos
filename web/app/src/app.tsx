@@ -7,7 +7,6 @@ import { RequireExport } from '@/components/export-access';
 import { RequireRight } from '@/components/require-right';
 import { ACCOUNTS_PATH } from '@/lib/accounts';
 import { ADMIN_PATH, CLUB_PATH } from '@/lib/admin';
-import { WHO_MAY_WHAT_PATH } from '@/lib/who-may-what';
 import { AI_PATH, RIGHT_AI_MANAGE } from '@/lib/ai';
 import { AuthProvider } from '@/lib/auth-context';
 import { CALENDAR_PATH } from '@/lib/calendar';
@@ -37,6 +36,7 @@ import { RIGHT_TERMINAL_USE, TERMINAL_PATH } from '@/lib/terminal';
 import { RIGHT_TRANSPORT_APPLY, TRANSPORT_PATH } from '@/lib/transport';
 import { SYSTEM_PATH } from '@/lib/system';
 import { RIGHT_ACCOUNTS_MANAGE, RIGHT_ACCOUNTS_READ, RIGHT_MEMBERS_READ, RIGHT_MEMBERS_WRITE, RIGHT_ROLES_READ, RIGHT_ROLES_WRITE, ROLE_NEW_PATH, ROLES_PATH } from '@/lib/roles';
+import { WHO_MAY_WHAT_PATH } from '@/lib/who-may-what';
 import { AccountDataPage } from '@/pages/account-data';
 import { AccountsPage } from '@/pages/accounts';
 import { AdminAiPage } from '@/pages/admin-ai';
@@ -47,7 +47,6 @@ import { AdminErasuresPage } from '@/pages/admin-erasures';
 import { AdminExportPage } from '@/pages/admin-export';
 import { AdminGroupPage } from '@/pages/admin-group';
 import { AdminGroupPrintPage } from '@/pages/admin-group-print';
-import { WhoMayWhatPage } from '@/pages/who-may-what';
 import { AdminGroupsPage } from '@/pages/admin-groups';
 import { AdminImportPage } from '@/pages/admin-import';
 import { AdminHomePage } from '@/pages/admin-home';
@@ -91,6 +90,7 @@ import { SECURITY_PATH, SecurityPage } from '@/pages/security';
 import { SetupPage } from '@/pages/setup';
 import { SignInPage } from '@/pages/sign-in';
 import { UnsubscribePage } from '@/pages/unsubscribe';
+import { WhoMayWhatPage } from '@/pages/who-may-what';
 
 // xterm is large and only for a few accounts: the terminal page and xterm
 // come in a chunk of their own, loaded when the page opens.

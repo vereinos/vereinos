@@ -51,6 +51,16 @@
   @page {
     margin: 15mm;
   }
+  /*
+   * "Who may do what?" has a column per function: landscape gives them room.
+   * On body, not on the overview itself, so no page break comes before it.
+   */
+  @page wide {
+    size: landscape;
+  }
+  body:has([data-print-overview]) {
+    page: wide;
+  }
   :root:has([data-print-list], [data-print-records], [data-print-group], [data-print-overview]) {
     color-scheme: light !important;
   }
