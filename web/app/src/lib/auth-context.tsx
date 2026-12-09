@@ -3,6 +3,7 @@ import { fetchStatus, signOut as apiSignOut, type AuthStatus } from './auth';
 import { forgetDesktopViews } from './desktop-only';
 import { fetchMe, type Me } from './guests';
 import { clearPendingInstall } from './module-next-steps';
+import { clearDraft as clearPersonDraft } from './person-wizard';
 import { clearPublisherDraft } from './publishers';
 import { clearLater, forgetAllDevices, forgetThisDevice } from './push';
 import { clearNotice } from './second-factor-notice';
@@ -55,10 +56,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const refresh = useCallback(async () => {
     try {
       const next = await load();
-      // A new sign-in: "Later" in the push hint and in the transport is over.
+      // A new sign-in: "Later" in the push hint and in the transport is over,
+      // and a draft of "Person einrichten" left by a session that ended
+      // without signing out may be another account's.
       if (next.state === 'ready' && next.status.authenticated && !signedIn.current) {
         clearLater();
         forgetTransport();
+        clearPersonDraft();
       }
       setAuth(next);
     } catch {
@@ -82,6 +86,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // no roles chosen with a running install are taken over for the next
     // account, and the next one does not resume this one's assistant.
     forgetDesktopViews();
+    clearPersonDraft();
     clearPendingInstall();
     clearPublisherDraft();
     // While the session still holds: this device gets no push any more;

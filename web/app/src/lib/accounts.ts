@@ -67,7 +67,18 @@ export interface Invite {
   createdAt: string;
   /** RFC 3339 */
   expiresAt: string;
+  /** Roles the new account gets on redemption; [] from an older core. */
+  roles: InviteRole[];
 }
+
+/** A role an invitation gives: club-wide, or with department for that department and its sub-departments. */
+export interface InviteRole {
+  role: string;
+  department?: string;
+}
+
+/** The most roles one invitation gives (auth.MaxInviteRoles). */
+export const MAX_INVITE_ROLES = 10;
 
 /** A new invitation; link and QR code are shown only this once. */
 export interface IssuedInvite extends Invite {
@@ -130,12 +141,24 @@ function toAccount(v: unknown): AdminAccount {
   };
 }
 
+function toInviteRole(v: unknown): InviteRole {
+  const r = (v ?? {}) as Record<string, unknown>;
+  if (!isString(r.role) || !(r.department === undefined || isString(r.department))) throw new ApiError(200, 'invalid_response');
+  return r.department ? { role: r.role, department: r.department } : { role: r.role };
+}
+
 function toInvite(v: unknown): Invite {
   const i = (v ?? {}) as Record<string, unknown>;
-  if (!isString(i.id) || !isString(i.member_id) || !isString(i.created_at) || !isString(i.expires_at)) {
+  if (!isString(i.id) || !isString(i.member_id) || !isString(i.created_at) || !isString(i.expires_at) || !(i.roles === undefined || Array.isArray(i.roles))) {
     throw new ApiError(200, 'invalid_response');
   }
-  return { id: i.id, memberId: i.member_id, createdAt: i.created_at, expiresAt: i.expires_at };
+  return {
+    id: i.id,
+    memberId: i.member_id,
+    createdAt: i.created_at,
+    expiresAt: i.expires_at,
+    roles: Array.isArray(i.roles) ? i.roles.map(toInviteRole) : [],
+  };
 }
 
 /** All accounts, oldest first. */
@@ -155,9 +178,12 @@ export async function listInvites(signal?: AbortSignal): Promise<Invite[]> {
 /**
  * Creates an invitation for a member; an open one of the same member stops
  * working. Needs a fresh confirmation (403 reauth_required, see useReauth).
+ * With roles the new account gets them on redemption; that needs
+ * core.roles.write and the right to give each role (403 otherwise).
  */
-export async function createInvite(memberId: string, mail?: { lang: string }): Promise<IssuedInvite> {
-  const req = mail ? { member_id: memberId, send_mail: true, lang: mail.lang } : { member_id: memberId };
+export async function createInvite(memberId: string, mail?: { lang: string }, roles?: readonly InviteRole[]): Promise<IssuedInvite> {
+  const req: Record<string, unknown> = mail ? { member_id: memberId, send_mail: true, lang: mail.lang } : { member_id: memberId };
+  if (roles && roles.length > 0) req.roles = roles;
   const body = (await apiCall('POST', `${BASE}/invites`, req)) as Record<string, unknown>;
   const invite = toInvite(body);
   const qr = body.qr as { size?: unknown; modules?: unknown } | undefined;
@@ -171,9 +197,14 @@ export async function createInvite(memberId: string, mail?: { lang: string }): P
   return issued;
 }
 
-/** Whether an invitation of the member can go by mail (core.accounts.invite). */
-export async function inviteMailStatus(memberId: string, signal?: AbortSignal): Promise<InviteMailStatus> {
-  const body = (await apiCall('GET', `${BASE}/invites/mail?member_id=${encodeURIComponent(memberId)}`, undefined, signal)) as Record<string, unknown>;
+/**
+ * Whether an invitation of the member can go by mail (core.accounts.invite).
+ * Without a member only whether the club's mailbox is ready: for a person
+ * not created yet, whose address the assistant asks for itself.
+ */
+export async function inviteMailStatus(memberId: string | null, signal?: AbortSignal): Promise<InviteMailStatus> {
+  const query = memberId ? `?member_id=${encodeURIComponent(memberId)}` : '';
+  const body = (await apiCall('GET', `${BASE}/invites/mail${query}`, undefined, signal)) as Record<string, unknown>;
   const reason = body.reason;
   if (typeof body.available !== 'boolean' || !(reason === null || reason === 'not_configured' || reason === 'password_missing' || reason === 'no_address')) {
     throw new ApiError(200, 'invalid_response');

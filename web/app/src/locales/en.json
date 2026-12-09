@@ -425,12 +425,6 @@
       "label": "Membership",
       "erase": "Kept until {{date}} inclusive, then erased automatically and permanently."
     },
-    "new": {
-      "title": "Add member",
-      "submit": "Add",
-      "scopeIntro": "You add new members in one of your departments.",
-      "noDepartment": "There is no department to choose for your area right now."
-    },
     "edit": {
       "title": "Edit member",
       "submit": "Save",
@@ -707,7 +701,12 @@
       "rolesLoading": "Loading roles …",
       "noRoles": "No particular role.",
       "onlyFor": "only for {{department}}",
-      "assign": "Give a role"
+      "assign": "Give a role",
+      "inviteRoles": "Gets with the account: {{roles}}",
+      "inviteRolesCount_one": "Gets {{count}} role with the account.",
+      "inviteRolesCount_other": "Gets {{count}} roles with the account.",
+      "newLinkDropsRoles": "A new link gives no roles any more. Someone with administration or the chair can invite with roles.",
+      "inviteRoleGone": "a deleted role"
     },
     "rights": {
       "title": "What may {{name}} do?",
@@ -4209,7 +4208,9 @@
         "removed": "The membership has been deleted."
       }
     },
-    "help": "Help on departments"
+    "help": "Help on departments",
+    "addPerson": "Set up a person",
+    "addPersonLabel": "Set up a person in {{name}}"
   },
   "departmentsWizard": {
     "progress": "Step {{step}} of {{total}}",
@@ -4771,7 +4772,8 @@
       "unknown": "Unknown role",
       "help": "Help: roles of a group",
       "lockedDelete": "Roles are connected to “{{name}}”. That is why it can only be deleted on a computer."
-    }
+    },
+    "addPerson": "Set up a new person"
   },
   "groupsWizard": {
     "progress": "Step {{step}} of {{total}}",
@@ -5489,5 +5491,124 @@
     "sentence": {
       "core_system_read": "View domain and certificates"
     }
+  },
+  "personWizard": {
+    "title": "Set up a person",
+    "progress": "Step {{step}} of {{total}}",
+    "help": "More on setting up a person",
+    "back": "Back",
+    "next": "Next",
+    "later": "Later",
+    "notNow": "Not now",
+    "skipHint": "“Later” keeps your entries in this tab until you sign out. “Not now” discards them.",
+    "saving": "Setting up …",
+    "memberExists": "The person has already been created. Change name and department on their person page afterwards.",
+    "who": {
+      "title": "Who?",
+      "intro": "Name and joining date of the new person.",
+      "exists": "Person already there? Search the list"
+    },
+    "where": {
+      "title": "Where?",
+      "intro": "Department and groups. Both are optional unless you only manage one department.",
+      "groups": "Groups",
+      "brings": "Comes with: {{roles}}",
+      "nothing": "The club has no departments and no groups kept by hand yet. You can go straight on.",
+      "scopeIntro": "You add new members in one of your departments.",
+      "noDepartment": "There is no department to choose for your area right now.",
+      "loadFailed": "Departments and groups could not be loaded just now.",
+      "groupsText": "You keep groups by hand yourselves, so only these are listed. Groups with a rule fill themselves, for example with everyone in a department."
+    },
+    "roles": {
+      "title": "Which role?",
+      "intro": "A role is a task in the club. Most people need none.",
+      "none": "No special role",
+      "noneText": "The person belongs, but manages nothing. Choosing a role ends this choice.",
+      "adminCan": "Can do everything in the club, including giving roles.",
+      "noDepartments": "This role is for one department, and the club has none yet.",
+      "full": "No more than {{count}} roles at once.",
+      "department": "For which department? ({{role}})",
+      "departmentMissing": "Choose a department for each role meant for one department.",
+      "phone": "Please give roles on a computer."
+    },
+    "access": {
+      "title": "Account?",
+      "intro": "With an account the person can sign in.",
+      "mail": "Send the invitation by email",
+      "mailText": "The person gets the link at their address.",
+      "link": "Create a link",
+      "linkText": "You pass the link on yourself, for example as a QR code.",
+      "none": "No account yet",
+      "noneText": "You can invite later on the person page.",
+      "mailBlocked": {
+        "no_address": "No email address is recorded for this person.",
+        "not_configured": "The club's mailbox is not set up yet.",
+        "password_missing": "The password of the club's mailbox is missing.",
+        "no_email_field": "Your club keeps no email addresses of people. Create a link.",
+        "unknown": "Whether an email can go cannot be checked right now. Create a link.",
+        "loading": "Checking …"
+      },
+      "email": "Email address",
+      "emailHint": "Saved with the person. The invitation goes through the club’s mailbox.",
+      "choose": "Please choose how the person gets an account.",
+      "chooseHint": "Choose one option first, then you can go on."
+    },
+    "check": {
+      "title": "Check",
+      "intro": "This is how the person will be set up.",
+      "confirmDetail": "You are setting up a person with an account or a role.",
+      "name": "Name",
+      "departmentFee": "{{department}}, {{fee}}",
+      "noDepartment": "None",
+      "noGroups": "None",
+      "roles": "Roles",
+      "roleScoped": "{{role}} (only {{department}})",
+      "access": "Account",
+      "money": "This role works with the club's money. Give it only to people the club has chosen for it.",
+      "mayThen": "{{name}} may then:",
+      "noAccess": "Without an account {{name}} cannot sign in and may do nothing in VereinOS.",
+      "rightsUnknown": "What the person may do cannot be shown right now.",
+      "submit": "Confirm with passkey and set up",
+      "submitPlain": "Set up",
+      "chooseAccess": "Choose an account",
+      "mailTo": "Invitation by email to {{email}}"
+    },
+    "skipped": {
+      "noRolesWrite": "Roles are given by someone with administration or the chair. This step is left out.",
+      "noInvite": "Inviting and giving roles is done by someone with administration or the chair. These steps are left out."
+    },
+    "error": {
+      "inviteForbidden": "You lack rights for this invitation. Nobody gives more than they have.",
+      "inviteRoles": "A chosen role or department no longer exists or does not fit. Go back to step 3."
+    },
+    "task": {
+      "template": "Create role {{role}}",
+      "member": "Create {{name}}",
+      "group": "Add to group {{group}}",
+      "invite": "Create invitation"
+    },
+    "failure": {
+      "title": "Not everything worked. What is done stays done.",
+      "done": "done",
+      "failed": "did not work",
+      "open": "still open",
+      "retry": "Try again",
+      "without": "Finish without this part"
+    },
+    "done": {
+      "title": "{{name}} is set up",
+      "noAccess": "You can invite the person later on their person page.",
+      "next": "Next steps",
+      "toPerson": "To the person page",
+      "another": "Set up another person",
+      "details": "Add details",
+      "linkOnce": "Please copy the link now or show the QR code. If the link gets lost, create a new one on the person page."
+    },
+    "resume": {
+      "text": "Continue setting up {{name}}",
+      "textNoName": "Continue the started setup",
+      "discard": "Discard"
+    },
+    "rolesWithoutAccess": "Without an account the person does not get {{roles}} now. Once they have an account, you give the role on their person page with “Give role”."
   }
 }

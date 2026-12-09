@@ -30,127 +30,6 @@ function live(root: Element) {
   return [...root.querySelectorAll('main [aria-live]')].map((e) => e.textContent).join(' ');
 }
 
-describe('new member', () => {
-  it('marks empty fields as required without asking the core', async () => {
-    const { mock } = stubMembersApi();
-    const app = await renderMembersApp({ path: '/verwaltung/personen/neu' });
-    await flush();
-    expect(document.activeElement).toBe(app.container.querySelector('h1'));
-    expect(input(app.container, 'joined_on').type).toBe('date');
-    await type(input(app.container, 'joined_on'), '');
-    await click(byText(app.container, 'button', 'Anlegen'));
-
-    for (const name of ['given_name', 'family_name', 'joined_on']) {
-      const el = input(app.container, name);
-      expect(el.required, name).toBe(true);
-      expect(el.getAttribute('aria-invalid'), name).toBe('true');
-      expect(describedBy(el), name).toBe('Bitte fülle dieses Feld aus.');
-    }
-    expect(document.activeElement).toBe(input(app.container, 'given_name'));
-    expect(live(app.container)).toContain('Bitte prüfe die markierten Felder.');
-    expect(memberRequests(mock)).toEqual([]);
-  });
-
-  it('keeps the browser from suggesting or storing names', async () => {
-    stubMembersApi();
-    const app = await renderMembersApp({ path: '/verwaltung/personen/neu' });
-    await flush();
-    for (const name of ['given_name', 'family_name']) {
-      expect(input(app.container, name).getAttribute('autocomplete')).toBe('off');
-      expect(input(app.container, name).getAttribute('spellcheck')).toBe('false');
-    }
-  });
-
-  it('shows the field error code of the core at the field and focuses it', async () => {
-    stubMembersApi({
-      override: (method, url) =>
-        method === 'POST' && url === '/api/v1/members'
-          ? jsonResponse({ error: 'invalid', fields: { family_name: 'invalid_chars' } }, 400)
-          : undefined,
-    });
-    const app = await renderMembersApp({ path: '/verwaltung/personen/neu' });
-    await flush();
-    await type(input(app.container, 'given_name'), 'Ada');
-    await type(input(app.container, 'family_name'), '​');
-    await click(byText(app.container, 'button', 'Anlegen'));
-    await flush();
-
-    const family = input(app.container, 'family_name');
-    expect(family.getAttribute('aria-invalid')).toBe('true');
-    expect(describedBy(family)).toBe(
-      'Der Name braucht mindestens einen Buchstaben. Hast du ihn aus anderem Text kopiert? Dann leere das Feld und tippe den Namen neu ein, damit keine unsichtbaren Zeichen mitkommen.',
-    );
-    expect(document.activeElement).toBe(family);
-    expect(input(app.container, 'given_name').getAttribute('aria-invalid')).toBeNull();
-    expect(input(app.container, 'given_name').value).toBe('Ada');
-  });
-
-  it.each([
-    ['too_long', 'Höchstens 100 Zeichen.'],
-    ['invalid_date', 'Bitte gib ein gültiges Datum ein.'],
-    ['after_left', 'Der Eintritt darf nicht nach dem Austritt liegen.'],
-    ['something_new', 'Bitte prüfe diese Eingabe.'],
-  ])('has a text for the field code %s', async (code, text) => {
-    stubMembersApi({
-      override: (method) =>
-        method === 'POST' ? jsonResponse({ error: 'invalid', fields: { joined_on: code } }, 400) : undefined,
-    });
-    const app = await renderMembersApp({ path: '/verwaltung/personen/neu' });
-    await flush();
-    await type(input(app.container, 'given_name'), 'Ada');
-    await type(input(app.container, 'family_name'), 'Lovelace');
-    await click(byText(app.container, 'button', 'Anlegen'));
-    await flush();
-    expect(describedBy(input(app.container, 'joined_on'))).toBe(text);
-  });
-
-  it('goes to the new person page and says "Mitglied angelegt"', async () => {
-    const { mock } = stubMembersApi();
-    const app = await renderMembersApp({ path: '/verwaltung/personen/neu' });
-    await flush();
-    await type(input(app.container, 'given_name'), 'Ada');
-    await type(input(app.container, 'family_name'), 'Lovelace');
-    await type(input(app.container, 'joined_on'), '2021-04-01');
-    await click(byText(app.container, 'button', 'Anlegen'));
-    await flush();
-    await flush();
-
-    expect(body(mock, 'POST', '/api/v1/members')).toEqual({
-      given_name: 'Ada',
-      family_name: 'Lovelace',
-      joined_on: '2021-04-01',
-    });
-    expect(app.current().pathname).toMatch(/^\/verwaltung\/personen\/[0-9a-f-]{36}$/);
-    expect(byText(app.container, '[role="status"]', 'Mitglied angelegt.')).toBeTruthy();
-    expect(app.container.querySelector('h1')?.textContent).toBe('Ada Lovelace');
-    expect(app.text()).toContain('Mitglied seit 01.04.2021');
-    // The notice is gone from the history entry, so a reload does not repeat it.
-    expect(app.current().state).toBeNull();
-  });
-
-  it('keeps the input on 403 and says why', async () => {
-    stubMembersApi({
-      override: (method) => (method === 'POST' ? jsonResponse({ error: 'forbidden' }, 403) : undefined),
-    });
-    const app = await renderMembersApp({ path: '/verwaltung/personen/neu' });
-    await flush();
-    await type(input(app.container, 'given_name'), 'Ada');
-    await type(input(app.container, 'family_name'), 'Lovelace');
-    await click(byText(app.container, 'button', 'Anlegen'));
-    await flush();
-    expect(live(app.container)).toContain('Keine Berechtigung zum Ändern');
-    expect(input(app.container, 'family_name').value).toBe('Lovelace');
-    expect(app.current().pathname).toBe('/verwaltung/personen/neu');
-  });
-
-  it('"Abbrechen" leads back to the list', async () => {
-    stubMembersApi();
-    const app = await renderMembersApp({ path: '/verwaltung/personen/neu' });
-    await flush();
-    expect(byText(app.container, 'main a', 'Abbrechen').getAttribute('href')).toBe('/verwaltung/personen');
-  });
-});
-
 describe('edit member', () => {
   it('sends only the changed fields; "Speichern" is disabled without a change', async () => {
     const m = apiMember('Ada', 'Lovelace', { joined_on: '2021-04-01' });
@@ -588,16 +467,25 @@ describe('privacy', () => {
     const app = await renderMembersApp({ path: '/verwaltung/personen' });
     await flush();
 
-    // Create
+    // Set up through the assistant, without department, role or access.
     await click(byText(app.container, 'main a', 'Person einrichten'));
     await flush();
     await type(input(app.container, 'given_name'), 'Ada');
     await type(input(app.container, 'family_name'), 'Lovelace');
     await type(input(app.container, 'joined_on'), '2021-04-01');
-    await click(byText(app.container, 'button', 'Anlegen'));
+    for (let i = 0; i < 3; i++) {
+      await click(app.container.querySelector('main button[data-wizard-next]'));
+      await flush();
+    }
+    await click(app.container.querySelector('main input[name="access"][value="none"]'));
+    await click(app.container.querySelector('main button[data-wizard-next]'));
+    await flush();
+    await click(byText(app.container, 'button', 'Einrichten'));
     await flush();
     await flush();
-    // From the new person page back to the list.
+    // From the person page back to the list.
+    await click(byText(app.container, 'main a', 'Zur Personenseite'));
+    await flush();
     await click(byText(app.container, 'main a', 'Abbrechen'));
     await flush();
     // Filter, edit, leave
@@ -640,11 +528,13 @@ describe('privacy', () => {
         '../components/page-heading.tsx',
         './member*.tsx',
         './people.tsx',
+        './person-wizard.tsx',
         '!./*.test.tsx',
       ],
       { query: '?raw', import: 'default', eager: true },
     ) as Record<string, string>;
     expect(Object.keys(sources)).toHaveLength(8);
+    // The assistant keeps its draft in lib/person-wizard.ts only (see its tests).
     for (const [file, content] of Object.entries(sources)) {
       expect(content, file).not.toMatch(/\bconsole\.|localStorage|sessionStorage|indexedDB|caches\./);
     }

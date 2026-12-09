@@ -265,10 +265,24 @@ type inviteJSON struct {
 	MemberID  string `json:"member_id"`
 	CreatedAt string `json:"created_at"`
 	ExpiresAt string `json:"expires_at"`
+	// Roles the new account gets on redemption; ids only.
+	Roles []inviteRoleJSON `json:"roles"`
+}
+
+// inviteRoleJSON is a role of an invitation; department only for a role
+// with a scope.
+type inviteRoleJSON struct {
+	Role       string `json:"role"`
+	Department string `json:"department,omitempty"`
 }
 
 func toInviteJSON(in Invite) inviteJSON {
-	return inviteJSON{ID: in.ID, MemberID: in.MemberID, CreatedAt: formatTime(in.CreatedAt), ExpiresAt: formatTime(in.ExpiresAt)}
+	j := inviteJSON{ID: in.ID, MemberID: in.MemberID, CreatedAt: formatTime(in.CreatedAt), ExpiresAt: formatTime(in.ExpiresAt),
+		Roles: make([]inviteRoleJSON, 0, len(in.Roles))}
+	for _, r := range in.Roles {
+		j.Roles = append(j.Roles, inviteRoleJSON{Role: r.RoleID, Department: r.DepartmentID})
+	}
+	return j
 }
 
 func (h *accountsHandler) invites(w http.ResponseWriter, r *http.Request) {
@@ -297,15 +311,33 @@ func (h *accountsHandler) createInvite(w http.ResponseWriter, r *http.Request) {
 		// once the invitation is stored; lang is the language of the mail.
 		SendMail bool   `json:"send_mail"`
 		Lang     string `json:"lang"`
+		// Roles the new account gets on redemption (MaxInviteRoles at
+		// most); giving them is assigning roles and needs
+		// access.RolesWrite besides access.AccountsInvite.
+		Roles []inviteRoleJSON `json:"roles"`
 	}
 	if !decode(w, r, &in) {
 		return
+	}
+	if len(in.Roles) > 0 {
+		if _, err := h.authz.Authorize(r, access.RolesWrite); err != nil {
+			if errors.Is(err, access.ErrForbidden) {
+				access.WriteForbidden(w, err)
+				return
+			}
+			h.internal(w, r, err)
+			return
+		}
+	}
+	roles := make([]InviteRole, 0, len(in.Roles))
+	for _, ro := range in.Roles {
+		roles = append(roles, InviteRole{RoleID: ro.Role, DepartmentID: ro.Department})
 	}
 	sess, ok := h.session(w, r)
 	if !ok {
 		return
 	}
-	issued, err := h.s.CreateInvite(r.Context(), sess, in.MemberID)
+	issued, err := h.s.CreateInviteWithRoles(r.Context(), sess, in.MemberID, roles)
 	var verr *ValidationError
 	switch {
 	case err == nil:
@@ -322,8 +354,9 @@ func (h *accountsHandler) createInvite(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "has_account", nil)
 		return
 	case errors.Is(err, access.ErrForbidden):
-		// The member reaches a role through groups the session may not
-		// assign: the bare refusal, no right named.
+		// The member reaches a role through groups, or the invitation
+		// gives one, the session may not assign: the bare refusal, no
+		// right named.
 		access.WriteForbidden(w, err)
 		return
 	default:
@@ -354,13 +387,11 @@ func (h *accountsHandler) createInvite(w http.ResponseWriter, r *http.Request) {
 // inviteMail answers GET …/invites/mail?member_id=<id>: whether an
 // invitation of the member can go by mail, and whether someone who writes
 // only in departments set its address last. It never shows the address.
+// Without member_id it tells only whether the club's mailbox is ready: the
+// assistant "Person einrichten" asks before the member exists.
 func (h *accountsHandler) inviteMail(w http.ResponseWriter, r *http.Request) {
 	id := r.URL.Query().Get("member_id")
-	switch {
-	case id == "":
-		writeError(w, http.StatusBadRequest, "invalid", map[string]string{"member_id": "required"})
-		return
-	case !validUUID(id):
+	if id != "" && !validUUID(id) {
 		writeError(w, http.StatusBadRequest, "invalid", map[string]string{"member_id": "invalid"})
 		return
 	}
@@ -369,10 +400,12 @@ func (h *accountsHandler) inviteMail(w http.ResponseWriter, r *http.Request) {
 		h.internal(w, r, err)
 		return
 	}
-	fromScope, err := h.s.AddressFromScope(r.Context(), id)
-	if err != nil {
-		h.internal(w, r, err)
-		return
+	fromScope := false
+	if id != "" {
+		if fromScope, err = h.s.AddressFromScope(r.Context(), id); err != nil {
+			h.internal(w, r, err)
+			return
+		}
 	}
 	out := struct {
 		Available bool    `json:"available"`

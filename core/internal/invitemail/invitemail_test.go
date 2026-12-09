@@ -622,11 +622,17 @@ func TestInviteMailStatus(t *testing.T) {
 		{"password missing", fakeAddresses{addr: address}, &fakeMailbox{settings: mail.Settings{Username: "u"}}, auth.InviteMailPasswordMissing, false},
 		{"mailbox error", fakeAddresses{addr: address}, &fakeMailbox{getErr: errors.New("db down")}, "", true},
 		{"address error", fakeAddresses{err: errors.New("db down")}, &fakeMailbox{}, "", true},
+		{"mailbox only", fakeAddresses{}, &fakeMailbox{}, "", false},
+		{"mailbox only, not configured", fakeAddresses{}, &fakeMailbox{getErr: mail.ErrNotConfigured}, auth.InviteMailNotConfigured, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			box := tc.box
 			f := newFixture(t, tc.addr, box)
-			got, err := f.m.InviteMailStatus(context.Background(), member)
+			id := member
+			if strings.HasPrefix(tc.name, "mailbox only") {
+				id = ""
+			}
+			got, err := f.m.InviteMailStatus(context.Background(), id)
 			if (err != nil) != tc.wantErr || got != tc.want {
 				t.Fatalf("InviteMailStatus = %q, %v; want %q (error %v)", got, err, tc.want, tc.wantErr)
 			}

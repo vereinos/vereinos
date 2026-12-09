@@ -845,6 +845,7 @@ func newCore(st *store.Store, cfg config.Config, key []byte, setupLog *slog.Logg
 	membersSvc.SetLeaveGuard(leaveGuard(authSvc, rolesSvc))
 	membersSvc.SetLeaveCheckTx(reach.CheckLeave)
 	authSvc.SetGroupRoleCheck(reach.CheckMember)
+	authSvc.SetInviteRoles(inviteRoles{rolesSvc})
 	membersSvc.SetAfterLeave(func(ctx context.Context, _ string) error {
 		_, err := authSvc.LockLeftMembers(ctx)
 		return err

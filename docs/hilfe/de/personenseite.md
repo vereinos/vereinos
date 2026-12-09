@@ -24,7 +24,7 @@ Ein Klick auf den Namen einer Funktion öffnet sie. Mit dem Recht „Funktionen 
 
 Unter **Weitere Aktionen** liegen der Link für eine Einladung, das Widerrufen der Einladung, das Sperren und Entsperren und das Löschen des Zugangs. Gefährliches fragt vorher noch einmal nach.
 
-Hat die Person keinen Zugang, steht dort **Funktionen wirken erst mit Zugang.** und der Knopf **Einladen**. Eine Funktion gehört zum Zugang, nicht zum Mitglied: Ohne Anmeldung kann niemand etwas tun, auch wenn eine Gruppe eine Funktion mitbringt.
+Hat die Person keinen Zugang, steht dort **Funktionen wirken erst mit Zugang.** und der Knopf **Einladen**. Ist sie eingeladen, steht dabei, welche Funktionen sie mit dem Zugang bekommt, etwa „Bekommt mit dem Zugang: Kassenwart“; neue Personen richtest du mit Funktion und Einladung in einem Zug ein, siehe [Person einrichten](/hilfe/person-einrichten). Eine Funktion gehört zum Zugang, nicht zum Mitglied: Ohne Anmeldung kann niemand etwas tun, auch wenn eine Gruppe eine Funktion mitbringt.
 
 Auf dem Handy siehst du alles, vergibst und entziehst aber nichts und sperrst oder löschst keinen Zugang. Das geht nur [am Computer](/hilfe/am-computer).
 

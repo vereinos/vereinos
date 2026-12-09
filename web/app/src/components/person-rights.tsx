@@ -77,14 +77,7 @@ export function PersonRights({
     [groups, person, scoped, groupName, left],
   );
   const sentences = useMemo(() => (groups ? makeRightSentences(groups, t, i18n.language) : null), [groups, t, i18n.language]);
-  const reasonText = useCallback(
-    (r: RightReason) => {
-      if (r.kind === 'role') return t('people.rights.reason.role', { role: r.role });
-      if (r.kind === 'group') return r.group === null ? t('people.rights.reason.someGroup') : t('people.rights.reason.group', { group: r.group });
-      return t('people.rights.reason.scoped', { role: r.role, department: r.department });
-    },
-    [t],
-  );
+  const reasonText = useReasonText();
   const mayOpenModules = grantsHave(grants, RIGHT_SYSTEM_READ) || grantsHave(grants, RIGHT_MODULES_MANAGE);
 
   // Every role once, for "Who else has this role?".
@@ -150,7 +143,25 @@ export function PersonRights({
   );
 }
 
-function RightsBody({
+/** Why the person holds a right, as the chips next to each sentence say it. */
+export function useReasonText(): (r: RightReason) => string {
+  const { t } = useTranslation();
+  return useCallback(
+    (r: RightReason) => {
+      if (r.kind === 'role') return t('people.rights.reason.role', { role: r.role });
+      if (r.kind === 'group') return r.group === null ? t('people.rights.reason.someGroup') : t('people.rights.reason.group', { group: r.group });
+      return t('people.rights.reason.scoped', { role: r.role, department: r.department });
+    },
+    [t],
+  );
+}
+
+/**
+ * The sentences of what a person may do by module, each with its reasons,
+ * then "Not: …" and the technical rights. Shared by the person's page and
+ * step 5 of the assistant "Person einrichten".
+ */
+export function RightsBody({
   rights,
   sentences,
   groups,

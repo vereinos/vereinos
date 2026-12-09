@@ -78,6 +78,8 @@ type Invite struct {
 	MemberID  string
 	CreatedAt time.Time
 	ExpiresAt time.Time
+	// Roles are the roles the new account gets on redemption.
+	Roles []InviteRole
 }
 
 // IssuedInvite is a new invitation with its link and the link as QR code.
@@ -178,6 +180,18 @@ func (s *Service) ListInvites(ctx context.Context) ([]Invite, error) {
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("auth: list invites: %w", err)
 	}
+	rows.Close()
+	roles, err := openInviteRoles(ctx, s.db, s.now())
+	if err != nil {
+		return nil, fmt.Errorf("auth: list invites: roles: %w", err)
+	}
+	for i := range out {
+		if r, ok := roles[out[i].ID]; ok {
+			out[i].Roles = r
+		} else {
+			out[i].Roles = []InviteRole{}
+		}
+	}
 	return out, nil
 }
 
@@ -190,6 +204,19 @@ func (s *Service) ListInvites(ctx context.Context) ([]Invite, error) {
 // if the member reaches a role through groups the inviting account may not
 // assign.
 func (s *Service) CreateInvite(ctx context.Context, sess Session, memberID string) (IssuedInvite, error) {
+	return s.CreateInviteWithRoles(ctx, sess, memberID, nil)
+}
+
+// CreateInviteWithRoles is CreateInvite for an invitation that gives the
+// new account roles (at most MaxInviteRoles). The inviting account must be
+// allowed to assign each of them now (InviteRoles.CheckTx, else
+// access.ErrForbidden or a ValidationError for field roles); the caller
+// checks access.RolesWrite. Without roles it is CreateInvite.
+func (s *Service) CreateInviteWithRoles(ctx context.Context, sess Session, memberID string, roles []InviteRole) (IssuedInvite, error) {
+	roles, err := normInviteRoles(roles)
+	if err != nil {
+		return IssuedInvite{}, err
+	}
 	switch {
 	case memberID == "":
 		return IssuedInvite{}, &ValidationError{Fields: map[string]string{"member_id": "required"}}
@@ -203,13 +230,16 @@ func (s *Service) CreateInvite(ctx context.Context, sess Session, memberID strin
 	_, _ = rand.Read(raw[:]) // never fails; crashes the program if the OS has no randomness
 	hash := sha256.Sum256(raw[:])
 	now := s.now().UTC().Truncate(time.Second)
-	in := Invite{ID: newID(), MemberID: memberID, CreatedAt: now, ExpiresAt: now.Add(InviteTTL)}
+	in := Invite{ID: newID(), MemberID: memberID, CreatedAt: now, ExpiresAt: now.Add(InviteTTL), Roles: roles}
 	by := audit.Actor{Type: audit.ActorUser, ID: sess.AccountID}
-	err := s.st.Tx(ctx, func(tx *sql.Tx) error {
+	err = s.st.Tx(ctx, func(tx *sql.Tx) error {
 		if err := s.checkMember(ctx, tx, memberID); err != nil {
 			return err
 		}
 		if err := s.checkGroupRoles(ctx, tx, by, memberID); err != nil {
+			return err
+		}
+		if err := s.checkInviteRoles(ctx, tx, by, roles); err != nil {
 			return err
 		}
 		var old string
@@ -235,7 +265,10 @@ func (s *Service) CreateInvite(ctx context.Context, sess Session, memberID strin
 			in.ID, hash[:], memberID, formatTime(in.CreatedAt), formatTime(in.ExpiresAt), sess.AccountID); err != nil {
 			return err
 		}
-		return s.recordInvite(ctx, tx, by, actionInviteCreate, memberID, in.ID, "")
+		if err := storeInviteRoles(ctx, tx, in.ID, roles); err != nil {
+			return err
+		}
+		return s.recordInviteRoles(ctx, tx, by, actionInviteCreate, memberID, in.ID, "", roles)
 	})
 	var verr *ValidationError
 	switch {
@@ -311,9 +344,18 @@ func (s *Service) RevokeInvite(ctx context.Context, by, id string) error {
 }
 
 func (s *Service) recordInvite(ctx context.Context, tx *sql.Tx, by audit.Actor, action, memberID, inviteID, reason string) error {
+	return s.recordInviteRoles(ctx, tx, by, action, memberID, inviteID, reason, nil)
+}
+
+// recordInviteRoles is recordInvite with the detail roles (ids only) if
+// there are any.
+func (s *Service) recordInviteRoles(ctx context.Context, tx *sql.Tx, by audit.Actor, action, memberID, inviteID, reason string, roles []InviteRole) error {
 	details := map[string]string{"invite": inviteID}
 	if reason != "" {
 		details["reason"] = reason
+	}
+	if len(roles) > 0 {
+		details["roles"] = inviteRolesDetail(roles)
 	}
 	_, err := s.log.AppendTx(ctx, tx, audit.Entry{
 		Actor:   by,
@@ -361,11 +403,12 @@ func (s *Service) InviteBegin(ctx context.Context, token, displayName string) (B
 // the invitation, checks that its member still exists and has not left,
 // creates the account linked to the member, stores the passkey and signs
 // the account in with a fresh session. The account gets no role of its
-// own. If the member reaches a role through groups that the inviting
-// account may not assign, or that account is gone, it fails with
-// ErrInviteRightsChanged and creates nothing: groups may have changed
-// since the invitation. Of two parallel calls with the same token only one
-// creates an account.
+// own besides those of the invitation (InviteRoles.GrantTx). If the member
+// reaches a role through groups, or the invitation gives a role, that the
+// inviting account may not assign (any more), or that account is gone, it
+// fails with ErrInviteRightsChanged and creates nothing: groups and rights
+// may have changed since the invitation. Of two parallel calls with the
+// same token only one creates an account.
 func (s *Service) InviteFinish(ctx context.Context, ceremonyID string, credential json.RawMessage) (SignIn, error) {
 	c, ok := s.ceremonies.take(ceremonyID, kindInvite, s.now())
 	if !ok {
@@ -386,6 +429,11 @@ func (s *Service) InviteFinish(ctx context.Context, ceremonyID string, credentia
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrInvalidToken
 		}
+		if err != nil {
+			return err
+		}
+		// Read before the invitation goes: deleting it deletes its roles.
+		roles, err := inviteRolesOf(ctx, tx, inviteID)
 		if err != nil {
 			return err
 		}
@@ -422,6 +470,9 @@ func (s *Service) InviteFinish(ctx context.Context, ceremonyID string, credentia
 			return err
 		}
 		if err := insertPasskey(ctx, tx, acc.ID, cred, "", now); err != nil {
+			return err
+		}
+		if err := s.grantInviteRoles(ctx, tx, inviter, acc.ID, inviteID, roles); err != nil {
 			return err
 		}
 		token, sess, err := s.issue(ctx, tx, acc.ID)

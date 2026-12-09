@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { Plus } from 'lucide-react';
+import { Plus, UserPlus } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
 import { ActionMenu, type MenuAction } from '@/components/action-menu';
 import { ChoiceList, ConfirmDialog, DialogButtons, DialogError, NameDialog, useDepartmentError } from '@/components/department-dialogs';
@@ -36,7 +36,7 @@ import {
 import { grantsHave, useGrants } from '@/lib/grants-context';
 import { helpHref } from '@/lib/help';
 import { MEMBERS_PATH } from '@/lib/members';
-import { RIGHT_MEMBERS_READ } from '@/lib/roles';
+import { RIGHT_MEMBERS_READ, RIGHT_MEMBERS_WRITE, scopeOf } from '@/lib/roles';
 import { useApiError } from '@/lib/use-api-error';
 
 type View = { state: 'loading' } | { state: 'ready'; list: Department[] } | { state: 'forbidden' } | { state: 'error' };
@@ -73,6 +73,11 @@ export function AdminDepartmentsPage() {
   const navigate = useNavigate();
   const write = grantsHave(grants, RIGHT_DEPARTMENTS_WRITE);
   const membersRead = grantsHave(grants, RIGHT_MEMBERS_READ);
+  // "Person einrichten" per department: club-wide, or within the scope of the account.
+  const addPerson = useCallback(
+    (id: string) => grantsHave(grants, RIGHT_MEMBERS_WRITE) || (grants.state === 'ready' && scopeOf(grants.grants, RIGHT_MEMBERS_WRITE).includes(id)),
+    [grants],
+  );
   const [view, setView] = useState<View>({ state: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const [open, setOpen] = useState<Open>(null);
@@ -182,7 +187,7 @@ export function AdminDepartmentsPage() {
               )}
             </section>
           ) : (
-            <Branch nodes={tree} write={write} membersRead={membersRead} onOpen={setOpen} />
+            <Branch nodes={tree} write={write} membersRead={membersRead} addPerson={addPerson} onOpen={setOpen} />
           )}
         </>
       )}
@@ -293,11 +298,13 @@ function Branch({
   nodes,
   write,
   membersRead,
+  addPerson,
   onOpen,
 }: {
   nodes: TreeNode[];
   write: boolean;
   membersRead: boolean;
+  addPerson: (id: string) => boolean;
   onOpen: (o: Open) => void;
 }) {
   const depth = nodes[0]?.depth ?? 1;
@@ -305,8 +312,8 @@ function Branch({
     <ul className={depth === 1 ? 'flex flex-col gap-3' : 'mt-2 flex flex-col gap-2 border-s-2 border-outline-variant ps-3 medium:ps-4'}>
       {nodes.map((n) => (
         <li key={n.department.id} className={depth === 1 ? 'rounded-large bg-surface-container-low p-3 medium:p-4' : undefined}>
-          <DepartmentItem node={n} write={write} membersRead={membersRead} onOpen={onOpen} />
-          {n.children.length > 0 && <Branch nodes={n.children} write={write} membersRead={membersRead} onOpen={onOpen} />}
+          <DepartmentItem node={n} write={write} membersRead={membersRead} addPerson={addPerson(n.department.id)} onOpen={onOpen} />
+          {n.children.length > 0 && <Branch nodes={n.children} write={write} membersRead={membersRead} addPerson={addPerson} onOpen={onOpen} />}
         </li>
       ))}
     </ul>
@@ -317,11 +324,14 @@ function DepartmentItem({
   node,
   write,
   membersRead,
+  addPerson,
   onOpen,
 }: {
   node: TreeNode;
   write: boolean;
   membersRead: boolean;
+  /** Offers "Person einrichten" prefilled with this department. */
+  addPerson: boolean;
   onOpen: (o: Open) => void;
 }) {
   const { t } = useTranslation();
@@ -383,6 +393,17 @@ function DepartmentItem({
             className="flex min-h-12 items-center rounded-small px-2 text-label-large text-primary underline-offset-4 hover:underline focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring"
           >
             {t('departments.members', { count })}
+          </Link>
+        )}
+        {addPerson && (
+          <Link
+            to={`${MEMBERS_PATH}/neu?${DEPARTMENT_PARAM}=${encodeURIComponent(d.id)}`}
+            aria-label={t('departments.addPersonLabel', { name: d.name })}
+            data-department-add-person=""
+            className="flex min-h-12 items-center gap-1 rounded-small px-2 text-label-large text-primary underline-offset-4 hover:underline focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring"
+          >
+            <UserPlus aria-hidden="true" className="size-4" />
+            {t('departments.addPerson')}
           </Link>
         )}
       </div>
