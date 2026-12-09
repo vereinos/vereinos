@@ -28,10 +28,11 @@ var forbiddenWords = map[string][]word{
 		{"rolle-admin", "die Funktion Administration", regexp.MustCompile(`Rolle admin`)},
 		{"vorstand", "Administration (wer Funktionen vergibt) oder Vorsitz", regexp.MustCompile(`Vorstand`)},
 		{"funktionen-fuer-euren", "Module für euren", regexp.MustCompile(`Funktionen für euren`)},
+		{"menuepfad", "Verwaltung → Funktionen bzw. Verwaltung → Zugänge", regexp.MustCompile(`Verwaltung → (?:Rollen|Konten)`)},
 	},
 	"en": {
 		{"access-administration", "account", regexp.MustCompile(`(?i)access to the administration`)},
-		{"admin", "the administration (role)", regexp.MustCompile(`(?i)\badmins?\b`)},
+		{"admin", "the administration (role)", regexp.MustCompile(`(?i)\badmin(?:istrator)?s?\b`)},
 		{"role-admin", "the administration role", regexp.MustCompile(`(?i)\brole admin\b`)},
 		{"board", "a person with administration", regexp.MustCompile(`(?i)\bboard\b`)},
 	},
@@ -41,9 +42,27 @@ var forbiddenWords = map[string][]word{
 // names as the surface shows them.
 var coreRightID = regexp.MustCompile(`\bcore\.[a-z]+\.[a-z_]+`)
 
-// Reasons why a page keeps a word: "lang/page" → word → reason. Kept words
-// of the modules (their labels, a bank account, the real board) go once
-// the modules use the new words (spec, "Später").
+// keptPhrases are labels the modules still show with an old word, quoted
+// word for word in the help, and the administrator of the server: lang → phrase
+// → reason. They are cut out of a page before its check, so the rest of
+// the page is still checked. They go once the modules use the new words
+// (spec, "Später").
+var keptPhrases = map[string]map[string]string{
+	"de": {
+		"Rolle für Benachrichtigungen":    "Beschriftung der Vereinskasse",
+		"Rollen zuordnen":                 "Schaltfläche der Vereinskasse",
+		"Speichern und Rolle beantragen":  "Schaltfläche der Vereinskasse",
+		"Rolle für Hinweise zum Bescheid": "Beschriftung der Spenden",
+	},
+	"en": {
+		"administrator of the server": "root on the server, not a function in the club",
+		"server's administrator":      "root on the server, not a function in the club",
+	},
+}
+
+// Reasons why a page keeps a word in another meaning: "lang/page" → word
+// → reason, e.g. a bank account or the real board. Labels of modules are
+// keptPhrases instead.
 var keptWords = map[string]map[string]string{
 	"de/backup":                            {"vorstand": "echter Vorstand verwahrt den Schlüssel auf Papier"},
 	"de/backup-ausser-haus":                {"konto": "Speicherkonto beim Anbieter"},
@@ -55,12 +74,11 @@ var keptWords = map[string]map[string]string{
 	"de/finanzen":                          {"konto": "Kassen- und Bankkonto"},
 	"de/finanzen-abschluss":                {"konto": "Kassen- und Bankkonto"},
 	"de/finanzen-auswertung":               {"konto": "Kassen- und Bankkonto", "vorstand": "echter Vorstand"},
-	"de/finanzen-eingangskorb":             {"rolle": "Beschriftung der Vereinskasse „Rolle für Benachrichtigungen“"},
 	"de/finanzen-eingangskorb-entscheiden": {"konto": "Kassen- und Bankkonto"},
 	"de/finanzen-eingangskorb-verknuepfen": {"konto": "Kassen- und Bankkonto"},
-	"de/finanzen-einrichten":               {"konto": "Kassen- und Bankkonto", "rolle": "Beschriftungen der Vereinskasse „Rolle für Benachrichtigungen“, „Rollen zuordnen“"},
+	"de/finanzen-einrichten":               {"konto": "Kassen- und Bankkonto"},
 	"de/finanzen-festkasse":                {"konto": "Kassen- und Bankkonto"},
-	"de/finanzen-freigaben":                {"konto": "Kassen- und Bankkonto", "rolle": "Beschriftung der Vereinskasse „Rolle für Benachrichtigungen“", "vorstand": "Vorgabe der Vereinskasse: Funktion „Vorstand“"},
+	"de/finanzen-freigaben":                {"konto": "Kassen- und Bankkonto", "vorstand": "Vorgabe der Vereinskasse: Funktion „Vorstand“"},
 	"de/finanzen-haushalt":                 {"vorstand": "echter Vorstand als Gremium"},
 	"de/finanzen-import":                   {"konto": "Kassen- und Bankkonto"},
 	"de/finanzen-import-zuordnen":          {"konto": "Kassen- und Bankkonto"},
@@ -68,13 +86,12 @@ var keptWords = map[string]map[string]string{
 	"de/finanzen-pruefung":                 {"konto": "Kassen- und Bankkonto", "vorstand": "Entlastung des echten Vorstands"},
 	"de/finanzen-ruecklagen":               {"konto": "Kassen- und Bankkonto", "vorstand": "echter Vorstand als Gremium"},
 	"de/finanzen-ruecklagen-verlauf":       {"vorstand": "echter Vorstand beschließt"},
-	"de/finanzen-teilkasse":                {"konto": "Kassen- und Bankkonto", "rolle": "Zuordnung von Funktionen zu Teilkassen in der Vereinskasse („Rollen zuordnen“)", "vorstand": "echter Vorstand"},
+	"de/finanzen-teilkasse":                {"konto": "Kassen- und Bankkonto", "vorstand": "echter Vorstand"},
 	"de/finanzen-uebertragskorrektur":      {"konto": "Kassen- und Bankkonto"},
-	"de/finanzen-vier-augen":               {"konto": "Kassen- und Bankkonto", "rolle": "Beschriftung der Vereinskasse „Rolle für Benachrichtigungen“"},
-	"de/finanzen-zaehlen":                  {"konto": "Kassen- und Bankkonto", "rolle": "Beschriftung der Vereinskasse „Rolle für Benachrichtigungen“"},
+	"de/finanzen-vier-augen":               {"konto": "Kassen- und Bankkonto"},
+	"de/finanzen-zaehlen":                  {"konto": "Kassen- und Bankkonto"},
 	"de/gruppen":                           {"vorstand": "echter Vorstand als Beispiel einer Gruppe"},
-	"de/imkerei":                           {"rolle": "Helfer-Rolle „Bearbeiten“ der Imkerei"},
-	"de/spenden":                           {"rolle": "Beschriftung „Rolle für Hinweise zum Bescheid“ der Spenden", "vorstand": "vorgeschlagene Funktion „Vorstand“ des Moduls"},
+	"de/spenden":                           {"vorstand": "vorgeschlagene Funktion „Vorstand“ des Moduls"},
 	"de/verarbeitungsverzeichnis":          {"vorstand": "echter Vorstand nach § 26 BGB"},
 	"en/backup":                            {"board": "the real board keeps the key on paper"},
 	"en/beitraege":                         {"board": "the module's suggested role “Board” and the real board"},
@@ -99,7 +116,7 @@ func pageText(src []byte) string {
 }
 
 // vocabularyProblems checks every page of the source languages in fsys.
-func vocabularyProblems(fsys fs.FS, kept map[string]map[string]string) []string {
+func vocabularyProblems(fsys fs.FS, phrases, kept map[string]map[string]string) []string {
 	var problems []string
 	used := map[string]bool{}
 	for lang, words := range forbiddenWords {
@@ -112,6 +129,12 @@ func vocabularyProblems(fsys fs.FS, kept map[string]map[string]string) []string 
 			}
 			page := strings.TrimSuffix(f, ".md")
 			text := pageText(src)
+			for phrase := range phrases[lang] {
+				if strings.Contains(text, phrase) {
+					used[lang+" "+phrase] = true
+					text = strings.ReplaceAll(text, phrase, " ")
+				}
+			}
 			for _, w := range words {
 				if !w.re.MatchString(text) {
 					continue
@@ -120,10 +143,20 @@ func vocabularyProblems(fsys fs.FS, kept map[string]map[string]string) []string 
 					used[page+" "+w.name] = true
 					continue
 				}
-				problems = append(problems, page+": "+w.name+" ("+w.re.FindString(text)+"), use "+w.use)
+				problems = append(problems, page+": "+w.name+" ("+strings.TrimSpace(w.re.FindString(text))+"), use "+w.use)
 			}
 			if id := coreRightID.FindString(text); id != "" {
 				problems = append(problems, page+": "+id+", name the right as the surface does")
+			}
+		}
+	}
+	for _, lang := range slices.Sorted(maps.Keys(phrases)) {
+		for _, phrase := range slices.Sorted(maps.Keys(phrases[lang])) {
+			if phrases[lang][phrase] == "" {
+				problems = append(problems, lang+": "+phrase+" kept without a reason")
+			}
+			if !used[lang+" "+phrase] {
+				problems = append(problems, lang+": "+phrase+" is kept but no longer used")
 			}
 		}
 	}
@@ -142,7 +175,7 @@ func vocabularyProblems(fsys fs.FS, kept map[string]map[string]string) []string 
 }
 
 func TestVocabularyOfTheRepository(t *testing.T) {
-	for _, p := range vocabularyProblems(content, keptWords) {
+	for _, p := range vocabularyProblems(content, keptPhrases, keptWords) {
 		t.Error(p)
 	}
 }
@@ -150,11 +183,15 @@ func TestVocabularyOfTheRepository(t *testing.T) {
 func TestVocabularyProblems(t *testing.T) {
 	fsys := fstest.MapFS{
 		"de/a.md": {Data: []byte("# Rollen\n\nDie Kontrolle bleibt. Siehe [Hilfe](/hilfe/rollen).\n\n## Titel {#rollen}\n")},
+		"de/e.md": {Data: []byte("# E\n\nTippe **Rollen zuordnen** unter **Verwaltung → Konten**.\n")},
+		"de/f.md": {Data: []byte("# F\n\nTippe **Rollen zuordnen**, dann wähle die Rolle.\n")},
 		"de/b.md": {Data: []byte("# B\n\nDein Konto beim Vorstand, Recht `core.members.read`.\n")},
 		"de/c.md": {Data: []byte("# C\n\nDein Zugang.\n")},
-		"en/d.md": {Data: []byte("# D\n\nAsk the board.\n")},
+		"en/d.md": {Data: []byte("# D\n\nAsk the board or the administrators.\n")},
 	}
 	got := vocabularyProblems(fsys, map[string]map[string]string{
+		"de": {"Rollen zuordnen": "Schaltfläche", "Rolle für Benachrichtigungen": "Beschriftung"},
+	}, map[string]map[string]string{
 		"de/b": {"konto": "Bankkonto"},
 		"de/c": {"vorstand": "gone"},
 	})
@@ -163,6 +200,11 @@ func TestVocabularyProblems(t *testing.T) {
 		"de/b: core.members.read, name the right as the surface does",
 		"de/b: vorstand (Vorstand), use Administration (wer Funktionen vergibt) oder Vorsitz",
 		"de/c: vorstand is kept but no longer used",
+		"de/e: konto (Konten), use Zugang (oder Person)",
+		"de/e: menuepfad (Verwaltung → Konten), use Verwaltung → Funktionen bzw. Verwaltung → Zugänge",
+		"de/f: rolle (Rolle), use Funktion",
+		"de: Rolle für Benachrichtigungen is kept but no longer used",
+		"en/d: admin (administrators), use the administration (role)",
 		"en/d: board (board), use a person with administration",
 	}
 	if !slices.Equal(got, want) {

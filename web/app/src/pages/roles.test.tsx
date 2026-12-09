@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { SOURCE_LANGUAGES } from '@/i18n';
 import { click, expectForbidden, flush, idsOutsideDetails, jsonResponse } from '@/test/render';
 import { renderMembersApp, stubMembersApi } from '@/test/members';
-import { ADMIN, apiRole, KASSE, rolesApi } from '@/test/roles';
+import { ADMIN, apiRole, CHAT, GROUPS, KASSE, rolesApi } from '@/test/roles';
 
 const MODULE = apiRole('imker', 'Imker', ['core.members.read', 'imkerei.staende.lesen', 'imkerei.nachweise.drucken', 'kasse.buchen']);
 const EMPTY = apiRole('neu', 'Neu');
@@ -10,6 +10,13 @@ const EMPTY = apiRole('neu', 'Neu');
 function stub(list?: number) {
   const api = rolesApi({ roles: [ADMIN, KASSE, MODULE, EMPTY], list });
   return stubMembersApi({ override: (method, url) => api.handle(method, url) }).mock;
+}
+
+/** The text of an element without its "Details". */
+function withoutDetails(e: Element | undefined): string {
+  const c = e?.cloneNode(true) as Element | undefined;
+  c?.querySelectorAll('details').forEach((d) => d.remove());
+  return c?.textContent ?? '';
 }
 
 function card(root: Element, name: string): HTMLElement {
@@ -49,11 +56,14 @@ describe('roles page', () => {
     const rights = [...module.querySelectorAll('[data-rights] > li')];
     expect(rights[0]?.textContent).toBe('Mitglieder lesen');
     // A module right by its name from the manifest with the module below; without a name, and for
-    // a removed module, "Another right". No ID outside the folded "Details".
+    // a removed module, "Another right" with its own folded "Details" holding its ID.
     expect(rights[1]?.textContent).toBe('Stände und Völker ansehenImkerei');
-    expect(rights[2]?.textContent).toBe('Ein weiteres Recht (unter „Details“)');
-    expect(rights[3]?.textContent).toBe('Ein weiteres Recht (unter „Details“)');
-    expect(module.querySelector('[data-rights] code')).toBeNull();
+    expect(withoutDetails(rights[2])).toBe('Weiteres Recht aus „Imkerei“ (Kennung unter „Details“)');
+    expect(withoutDetails(rights[3])).toBe('Ein weiteres Recht (unter „Details“)');
+    expect([...module.querySelectorAll('[data-rights] details')].map((d) => [(d as HTMLDetailsElement).open, d.querySelector('code')?.textContent])).toEqual([
+      [false, 'imkerei.nachweise.drucken'],
+      [false, 'kasse.buchen'],
+    ]);
     const ids = module.querySelector<HTMLDetailsElement>('details[data-role-ids]')!;
     expect(ids.open).toBe(false);
     expect(ids.querySelector('summary')?.textContent).toBe('Details');
@@ -74,6 +84,18 @@ describe('roles page', () => {
     // Read only without core.roles.write: nothing to press, only links.
     expect(app.container.querySelectorAll('main button')).toHaveLength(0);
     expect(app.container.querySelector('main a[href="/hilfe/rollen"]')?.textContent).toContain('Hilfe: Funktionen anlegen und Rechte wählen');
+  });
+
+  it('tells two rights without a name apart, each with its own ID', async () => {
+    const api = rolesApi({ roles: [ADMIN, apiRole('chat', 'Chat', ['chat.lesen', 'chat.schreiben'])], groups: [...GROUPS, CHAT] });
+    stubMembersApi({ override: (method, url) => api.handle(method, url) });
+    const app = await renderMembersApp({ path: '/verwaltung/rollen' });
+    await flush();
+    const rights = [...card(app.container, 'Chat').querySelectorAll('[data-rights] > li')];
+    expect(rights.map((li) => [withoutDetails(li), li.querySelector('details[data-right-id] code')?.textContent])).toEqual([
+      ['Weiteres Recht 1 von 2 aus „Chat“ (Kennung unter „Details“)', 'chat.lesen'],
+      ['Weiteres Recht 2 von 2 aus „Chat“ (Kennung unter „Details“)', 'chat.schreiben'],
+    ]);
   });
 
   it('says so without the right to read roles', async () => {

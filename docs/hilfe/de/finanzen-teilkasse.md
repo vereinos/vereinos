@@ -1,6 +1,6 @@
 # Teilkasse führen
 
-Eine **Teilkasse** ist eine Kasse der [Vereinskasse](/hilfe/finanzen), die jemand anderes führt als der Kassenwart: die Kasse einer Abteilung, die Festkasse oder die Theke. Wer nur das Recht **Nur zugeordnete Kassen führen** hat, sieht und führt genau die Kassen, die der Kassenwart einer seiner Rollen zugeordnet hat – sonst nichts.
+Eine **Teilkasse** ist eine Kasse der [Vereinskasse](/hilfe/finanzen), die jemand anderes führt als der Kassenwart: die Kasse einer Abteilung, die Festkasse oder die Theke. Wer nur das Recht **Nur zugeordnete Kassen führen** hat, sieht und führt genau die Kassen, die der Kassenwart einer seiner Funktionen zugeordnet hat – sonst nichts.
 
 ## Kassenbuch {#kassenbuch}
 
@@ -20,7 +20,7 @@ Die **Übersicht** und das **Einrichten** zeigen Summen, Ampeln und Konten des g
 
 ## Keine Kasse zugeordnet {#zuordnung}
 
-Steht da „Dir ist noch keine Kasse zugeordnet“, hat der Kassenwart deiner Rolle noch keine Kasse gegeben. Er macht das unter **Einrichten → Konten** mit **Rollen zuordnen** (siehe [Teilkassen einrichten](/hilfe/finanzen-einrichten#teilkassen)). Eine neue Zuordnung braucht bis zu einer Minute; tippe danach **Erneut prüfen**.
+Steht da „Dir ist noch keine Kasse zugeordnet“, hat der Kassenwart deiner Funktion noch keine Kasse gegeben. Er macht das in der Vereinskasse unter **Einrichten → Konten** mit **Rollen zuordnen** (siehe [Teilkassen einrichten](/hilfe/finanzen-einrichten#teilkassen)). Eine neue Zuordnung braucht bis zu einer Minute; tippe danach **Erneut prüfen**.
 
 Steht da „Deine Kassen lassen sich gerade nicht laden“, antwortet VereinOS nicht. Deine Buchungen sind nicht verloren. Ohne Antwort zeigt die Kasse lieber keine als zu viele Kassen. Tippe nach einem Moment **Erneut versuchen**.
 
@@ -42,4 +42,4 @@ Liegen beide Hälften auf deinen Kassen, steht an der Umbuchung **Stornieren** w
 
 Ist so eine Umbuchung falsch, sag dem Kassenwart Bescheid. Nenn ihm die Belegnummer, wie sie im Kassenbuch steht (zum Beispiel L2-2026-0001), und was falsch ist; er storniert sie. Bis dahin musst du nichts weiter tun.
 
-Hat sich deine Rolle gerade geändert, kann der Knopf noch kurz zu sehen sein. Stornierst du dann, sagt dir eine Meldung, dass die Gegenbuchung auf einer Kasse liegt, die du nicht führst; storniert wird nichts.
+Hat sich deine Funktion gerade geändert, kann der Knopf noch kurz zu sehen sein. Stornierst du dann, sagt dir eine Meldung, dass die Gegenbuchung auf einer Kasse liegt, die du nicht führst; storniert wird nichts.

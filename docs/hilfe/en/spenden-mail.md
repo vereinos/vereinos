@@ -12,13 +12,13 @@ The email is only sent for receipts issued after switching it on; older ones get
 
 ## Requirement {#voraussetzung}
 
-The administrators must have set up [sending email in VereinOS](/hilfe/e-mail). Otherwise no email goes out, even with the switch on.
+The administration must have set up [sending email in VereinOS](/hilfe/e-mail). Otherwise no email goes out, even with the switch on.
 
 ## What you see {#stand}
 
 Below the switch it says how many emails are **waiting**, **handed to VereinOS**, **left out** (member without an account, receipt withdrawn) or **failed**. Handed to VereinOS means VereinOS took the email for sending.
 
-Whether a single email really went out or arrived is not shown here yet. If in doubt, or if any failed, ask the administrators.
+Whether a single email really went out or arrived is not shown here yet. If in doubt, or if any failed, ask the administration.
 
 ## Revocation {#widerruf}
 

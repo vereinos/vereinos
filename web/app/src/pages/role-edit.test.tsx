@@ -3,7 +3,7 @@ import { SOURCE_LANGUAGES } from '@/i18n';
 import { click, flush, idsOutsideDetails, jsonResponse } from '@/test/render';
 import { PHONE, setDevice } from '@/test/media';
 import { renderMembersApp, requests, stubMembersApi, type } from '@/test/members';
-import { ADMIN, apiRole, GROUPS, IMKER, KASSE, LESER, rolesApi, ROLLEN } from '@/test/roles';
+import { ADMIN, apiRole, CHAT, GROUPS, IMKER, KASSE, LESER, rolesApi, ROLLEN } from '@/test/roles';
 import type { RightGroup } from '@/lib/roles';
 
 const ME = 'acc-1';
@@ -202,10 +202,11 @@ describe('role editor page: create', () => {
       const reasons = box(right).getAttribute('aria-describedby')!.split(' ').map((id) => document.getElementById(id)?.textContent);
       expect(reasons).toContain('Du hast dieses Recht selbst nicht. Niemand vergibt mehr, als er selbst hat.');
     }
-    // A module right shows its name, one without a name "Another right"; the IDs stand under
-    // "Details" of the group, folded at first.
+    // A module right shows its name, one without a name "Another right" with its own "Details";
+    // all IDs stand under "Details" of the group, folded at first.
     expect(row('imkerei.staende.lesen').textContent).toBe('Stände und Völker ansehen');
-    expect(row('imkerei.nachweise.drucken').querySelector('label')?.textContent).toBe('Ein weiteres Recht (unter „Details“)');
+    expect(row('imkerei.nachweise.drucken').querySelector('label')?.textContent).toBe('Weiteres Recht aus „Imkerei“ (Kennung unter „Details“)');
+    expect(row('imkerei.nachweise.drucken').querySelector('details[data-right-id] code')?.textContent).toBe('imkerei.nachweise.drucken');
     const ids = group('imkerei').querySelector<HTMLDetailsElement>('details[data-right-ids="imkerei"]')!;
     expect(ids.open).toBe(false);
     expect([...ids.querySelectorAll('code')].map((c) => c.textContent)).toEqual([
@@ -364,9 +365,9 @@ describe('role editor page: edit', () => {
     const { mock } = await open({ roles: [ADMIN, OLD], held: { admin: [ME] }, path: '/verwaltung/rollen/kasse' });
     await next();
     const removed = [...main().querySelectorAll('section')].find((s) => s.querySelector('h3')?.textContent === 'Rechte entfernter Module');
-    expect(removed?.querySelector('li')?.textContent).toBe('Ein weiteres Recht (unter „Details“)');
-    expect(removed?.querySelector<HTMLDetailsElement>('details[data-removed-ids]')?.open).toBe(false);
-    expect(removed?.querySelector('details code')?.textContent).toBe('kasse.buchen');
+    expect(removed?.querySelector('li > span')?.textContent).toBe('Ein weiteres Recht (unter „Details“)');
+    expect(removed?.querySelector<HTMLDetailsElement>('li details[data-right-id="kasse.buchen"]')?.open).toBe(false);
+    expect(removed?.querySelector('li details code')?.textContent).toBe('kasse.buchen');
     expect(idsOutsideDetails(main(), ['kasse.buchen'])).toEqual([]);
     expect(removed?.querySelector('input')).toBeNull();
     await unfold('core');
@@ -374,6 +375,43 @@ describe('role editor page: edit', () => {
     await next();
     await next('Speichern');
     expect(body(mock, 'PUT')).toEqual({ rights: ['core.members.read', 'core.club.write', 'kasse.buchen'] });
+  });
+
+  it('tells two rights without a name apart in rows, notes and questions', async () => {
+    const OLD = apiRole('alt', 'Alt', ['chat.schreiben']);
+    await open({ roles: [ADMIN, OLD], held: { admin: [ME] }, groups: [...GROUPS, CHAT], path: '/verwaltung/rollen/alt' });
+    await next();
+    const one = 'Weiteres Recht 1 von 2 aus „Chat“ (Kennung unter „Details“)';
+    const two = 'Weiteres Recht 2 von 2 aus „Chat“ (Kennung unter „Details“)';
+    // The gap filled in names the right by its number.
+    expect(main().querySelector('[data-role-gaps]')?.textContent).toContain(one);
+    await unfold('chat');
+    // Each box is tied to exactly its ID by its own folded "Details".
+    for (const [right, text] of [
+      ['chat.lesen', one],
+      ['chat.schreiben', two],
+    ] as const) {
+      expect(row(right).querySelector('label')?.textContent).toBe(text);
+      const details = row(right).querySelectorAll<HTMLDetailsElement>('details[data-right-id]');
+      expect(details).toHaveLength(1);
+      expect(details[0]!.open).toBe(false);
+      expect([...details[0]!.querySelectorAll('code')].map((c) => c.textContent)).toEqual([right]);
+    }
+    expect(row('chat.schreiben').textContent).toContain(`Benötigt: ${one}`);
+    // Dropping the first asks about the second, by its own number.
+    await click(box('chat.lesen'));
+    await flush();
+    expect(openDialog().textContent).toContain(two);
+    await click(button(openDialog(), 'Abbrechen'));
+    await flush();
+    // Choosing the second again after dropping both says the first came with it.
+    await click(box('chat.schreiben'));
+    await click(box('chat.lesen'));
+    await click(box('chat.schreiben'));
+    expect(announced()).toContain(one);
+    await next();
+    expect(main().querySelector('[data-summary-right="chat.lesen"]')?.textContent).toContain(one);
+    expect(main().querySelector('[data-summary-right="chat.lesen"] details[data-right-id] code')?.textContent).toBe('chat.lesen');
   });
 
   it('loads the catalogue again after unknown_right', async () => {

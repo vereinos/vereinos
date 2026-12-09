@@ -11,7 +11,7 @@ import { IdDetails, IdList } from '@/components/id-details';
 import { PageHeading } from '@/components/page-heading';
 import { useReauth } from '@/components/reauth-dialog';
 import { DeleteRoleDialog, RenameRoleDialog } from '@/components/role-dialogs';
-import { RightLabel } from '@/components/role-editor';
+import { RightLabel, rightGroup } from '@/components/role-editor';
 import { wrapButtonClass } from '@/components/wrap-button';
 import { ACCOUNTS_PATH } from '@/lib/accounts';
 import { useAuth } from '@/lib/auth-context';
@@ -298,7 +298,7 @@ function RoleCard({
           <ul className="flex list-disc flex-col gap-1 pl-5 text-body-medium" data-rights="">
             {role.rights.map((right) => (
               <li key={right}>
-                <RightLabel right={right} groups={groups} />
+                <RightLabel right={right} groups={groups} pool={role.rights.filter((r) => !rightGroup(r, groups))} />
               </li>
             ))}
           </ul>

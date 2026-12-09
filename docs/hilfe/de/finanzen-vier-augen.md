@@ -9,7 +9,7 @@ Ist das [Vier-Augen-Prinzip](/hilfe/finanzen-einrichten#vier-augen) eingeschalte
   - ein Konto deaktivieren,
   - ein Konto wieder aktivieren, auch eine geschlossene Kasse,
   - die Kassenart ändern,
-  - Rollen einer Teilkasse zuordnen,
+  - Funktionen einer Teilkasse zuordnen,
   - den Anfangsbestand von Hand setzen.
 - **Wirkt sofort, ohne zweite Person:** Buchungen (manche davon listet die Kassenprüfung [zur Durchsicht](/hilfe/finanzen-pruefhinweise)), Zählungen ohne Differenz, jede Zählung einer Theke (offene Ladenkasse) samt Tageslosung, Name, Bereich und IBAN-Ziffern eines Kontos, Kategorien, Kostenstellen, der Haushaltsplan, die Frage zum Kleinunternehmer, die Vorlage der Kategorien und das Einschalten des Prinzips.
 
@@ -26,9 +26,9 @@ Zählst du eine Kasse, in der jede Buchung einzeln steht, und weicht das Geld vo
 
 ## Rolle für Benachrichtigungen {#rolle}
 
-An dieser Rolle hängen die Nachrichten „Freigabe wartet“, die Erinnerungen ans Zählen, Störungsmeldungen und der Monatsstand. Stünde sie auf einer Rolle, die niemand liest, fielen Anträge keiner zweiten Person mehr auf.
+An dieser Einstellung hängen die Nachrichten „Freigabe wartet“, die Erinnerungen ans Zählen, Störungsmeldungen und der Monatsstand. Stünde sie auf einer Funktion, die niemand liest, fielen Anträge keiner zweiten Person mehr auf.
 
-Darum heißt der Knopf unter **Einrichten → Einstellungen** bei einer anderen Rolle **Speichern und Rolle beantragen**: Die Frage zum Kleinunternehmer ist dann gespeichert, die Rolle wartet auf eine zweite Person mit **Bestätigen** oder **Kasse einrichten**. Die Nachricht über den Antrag geht noch an die bisherige Rolle; erreicht sie niemanden, sag der zweiten Person Bescheid – unter Freigaben steht der Antrag trotzdem. Leer und `vorstand` sind dieselbe Rolle und brauchen keinen Antrag. Gibt es die neue Rolle beim Bestätigen nicht mehr, wirkt nichts.
+Darum heißt der Knopf unter **Einrichten → Einstellungen** bei einer anderen Funktion **Speichern und Rolle beantragen** (so heißt der Knopf in der Vereinskasse noch): Die Frage zum Kleinunternehmer ist dann gespeichert, die Funktion wartet auf eine zweite Person mit **Bestätigen** oder **Kasse einrichten**. Die Nachricht über den Antrag geht noch an die bisherige Funktion; erreicht sie niemanden, sag der zweiten Person Bescheid – unter Freigaben steht der Antrag trotzdem. Leer und `vorstand` sind dieselbe Funktion und brauchen keinen Antrag. Gibt es die neue Funktion beim Bestätigen nicht mehr, wirkt nichts.
 
 ## Reihenfolge beim Einrichten {#reihenfolge}
 
@@ -38,7 +38,7 @@ Darum heißt der Knopf unter **Einrichten → Einstellungen** bei einer anderen 
 
 ## Nur eine Person darf bestätigen? {#eine-person}
 
-Die Kasse prüft nicht, ob es eine zweite Person gibt. Darf außer dir niemand bestätigen, kannst du das Prinzip nicht allein ausschalten, und deine Anträge verfallen nach 7 Tagen. Das ist Absicht: So kann niemand die Kontrolle allein umgehen. Der Weg: Wer in VereinOS Rollen verwaltet (meist die Administration), gibt unter **Verwaltung → Rollen** einer Rolle das Recht „Freigaben als zweite Person bestätigen“ (kurz **Bestätigen**) und vergibt sie unter **Verwaltung → Konten** einem zweiten Konto ([Rollen](/hilfe/rollen)). Danach stellst du den Antrag zum Ausschalten, und die Person mit dem zweiten Konto bestätigt ihn unter **Freigaben**.
+Die Kasse prüft nicht, ob es eine zweite Person gibt. Darf außer dir niemand bestätigen, kannst du das Prinzip nicht allein ausschalten, und deine Anträge verfallen nach 7 Tagen. Das ist Absicht: So kann niemand die Kontrolle allein umgehen. Der Weg: Wer in VereinOS Funktionen verwaltet (meist die Administration), gibt unter **Verwaltung → Funktionen** einer Funktion das Recht „Freigaben als zweite Person bestätigen“ (kurz **Bestätigen**) und gibt sie unter **Verwaltung → Zugänge** einer zweiten Person ([Funktionen](/hilfe/rollen)). Danach stellst du den Antrag zum Ausschalten, und die zweite Person bestätigt ihn unter **Freigaben**.
 
 ## Wer entscheiden darf {#wer-entscheidet}
 
@@ -46,5 +46,5 @@ Bestätigen und ablehnen darf nur, wer das passende Recht ([Tabelle](/hilfe/fina
 
 - **Fehlt dir das Leserecht,** zeigt die Kasse nur, wie viele Freigaben auf dich warten, und welches Recht fehlt. Ohne dieses Recht lässt sich auch dein eigener Antrag nicht zurückziehen; er läuft nach 7 Tagen ab. Mit dem Leserecht geht es unter **Freigaben**.
 - **So behebst du es:** Wer im Verein Funktionen verwalten darf, öffnet die Funktion unter **Verwaltung → Funktionen** und speichert sie; das System trägt das Leserecht dabei von selbst ein.
-- **Ist die einzige zweite Person** eine Rolle mit „Bestätigen“ ohne Leserecht, bleiben alle Anträge offen, bis die Rolle das Leserecht hat. Das kann auch die beantragende Person nachtragen, wenn sie Funktionen verwalten darf. Abgelaufene Anträge stellst du neu.
+- **Ist die einzige zweite Person** eine Funktion mit „Bestätigen“ ohne Leserecht, bleiben alle Anträge offen, bis die Funktion das Leserecht hat. Das kann auch die beantragende Person nachtragen, wenn sie Funktionen verwalten darf. Abgelaufene Anträge stellst du neu.
 - **Ausschalten hilft nicht:** Auch das Ausschalten des Prinzips ist eine Freigabe. Das ist gewollt.

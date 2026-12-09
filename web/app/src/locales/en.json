@@ -465,7 +465,7 @@
       "hint": "From this day on, the person counts as having left. After that the data is only kept until the retention period ends, then it is erased automatically and permanently. You can change the date later. The leaving can only be undone until the day before.",
       "submit": "Record leaving",
       "change": "Change leaving date",
-      "forbidden": "Leaving not saved: this person's account holds roles you may not withdraw, such as administration. Ask an administrator to record the leaving.",
+      "forbidden": "Leaving not saved: this person's account holds roles you may not withdraw, such as administration. Ask a person with administration to record the leaving.",
       "lastAdmin": "Leaving not possible: this person's account is the last one with administration. Give administration to another account first.",
       "cancel": "Undo leaving",
       "cancelTitle": "Undo leaving?",
@@ -473,7 +473,7 @@
       "cancelTextAccount": "The leaving on {{date}} will be removed. The person stays a member; their account stays active and can get roles again.",
       "cancelConfirm": "Undo",
       "cancelDone": "Leaving undone. The person stays a member.",
-      "cancelForbidden": "Leaving not undone: this person's account holds roles you may not withdraw, such as administration. Ask an administrator to undo the leaving.",
+      "cancelForbidden": "Leaving not undone: this person's account holds roles you may not withdraw, such as administration. Ask a person with administration to undo the leaving.",
       "cancelLeft": "The leaving has already taken effect and can no longer be undone. The details are now up to date."
     },
     "fieldErrors": {
@@ -879,6 +879,10 @@
       "countAnnounce": "{{group}}: {{count}} of {{total}} chosen",
       "needs": "Needs: {{rights}}",
       "addedWith": "Chosen as well, because needed: {{rights}}",
+      "idLabel": "Identifier:",
+      "otherRightOf": "Further right from “{{module}}” (ID under “Details”)",
+      "otherRightOfN": "Further right {{n}} of {{count}} from “{{module}}” (ID under “Details”)",
+      "otherRightN": "Further right {{n}} of {{count}} (ID under “Details”)",
       "auto": "added automatically",
       "gapsTitle": "Missing rights added",
       "gapsText": "Some rights of this role need other rights it lacked. The editor has added them: {{rights}}. Saving takes them over.",
@@ -1101,7 +1105,7 @@
     "loading": "Loading the domain …",
     "error": "That did not work. Please try again.",
     "retry": "Try again",
-    "forbiddenWizard": "Only administrators see the domain and certificates (right “View and check the domain and certificates”). You can go on with “Next”; the administration takes care of the records.",
+    "forbiddenWizard": "Only the administration sees the domain and certificates (right “View and check the domain and certificates”). You can go on with “Next”; the administration takes care of the records.",
     "newTab": "opens in a new tab",
     "ip": {
       "title": "A domain is still missing",
@@ -3856,7 +3860,7 @@
       "group_kind_differs": "If needed, create a new group with another key.",
       "key_missing": "Turn on “Bring departments and fee types” above or create it under “Administration → Structure”.",
       "binding_only_current": "If it should go, remove it under “Administration → Roles”.",
-      "binding_admin": "If needed, give the administration directly to single people under “Administration → Accounts”.",
+      "binding_admin": "If needed, give the administration role directly to individual people under “Administration → Accounts”.",
       "binding_role_missing": "Check the roles in the file of the other installation."
     }
   },

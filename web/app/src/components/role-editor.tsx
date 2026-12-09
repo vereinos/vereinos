@@ -4,6 +4,7 @@
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import { ApiError } from '@/lib/auth';
+import { IdDetails, IdList } from './id-details';
 import {
   CORE_GROUP,
   localText,
@@ -122,15 +123,53 @@ export function rightGroup(right: string, groups: readonly RightGroup[]): RightG
 }
 
 /**
- * A right as text; one without a name (or of a module no longer installed)
- * as "Another right (under Details)", its ID stands there. A module right
- * shows its module below it, so a module cannot pass its right off as one
- * of the core.
+ * A right without a name as text that still tells it from the others:
+ * numbered among the unnamed rights of its module (or of pool, for rights
+ * of modules no longer installed). Its ID stands under its own "Details".
  */
-export function RightLabel({ right, groups }: { right: string; groups: readonly RightGroup[] }) {
+export function otherRightText(right: string, groups: readonly RightGroup[], t: TFunction, lang: string, pool: readonly string[] = []): string {
+  const group = rightGroup(right, groups);
+  if (group) {
+    const unnamed = group.rights.map((r) => r.id).filter((id) => rightName(id, groups, t, lang) === null);
+    const module = localText(group.name, lang) ?? group.module;
+    if (unnamed.length < 2) return t('roles.editor.otherRightOf', { module });
+    return t('roles.editor.otherRightOfN', { module, n: unnamed.indexOf(right) + 1, count: unnamed.length });
+  }
+  if (pool.length < 2 || !pool.includes(right)) return t('modules.wizard.otherRight');
+  return t('roles.editor.otherRightN', { n: pool.indexOf(right) + 1, count: pool.length });
+}
+
+/** The name of a right, or for one without a name otherRightText. */
+export function rightText(right: string, groups: readonly RightGroup[], t: TFunction, lang: string, pool?: readonly string[]): string {
+  return rightName(right, groups, t, lang) ?? otherRightText(right, groups, t, lang, pool);
+}
+
+/** "Details" with the ID of just this one right. */
+export function RightIdDetails({ right, className }: { right: string; className?: string }) {
+  return (
+    <IdDetails className={className} data-right-id={right}>
+      <IdList ids={[right]} />
+    </IdDetails>
+  );
+}
+
+/**
+ * A right as text; one without a name (or of a module no longer installed)
+ * as otherRightText with its own "Details" holding its ID. A named module
+ * right shows its module below it, so a module cannot pass its right off
+ * as one of the core.
+ */
+export function RightLabel({ right, groups, pool }: { right: string; groups: readonly RightGroup[]; pool?: readonly string[] }) {
   const { t, i18n } = useTranslation();
   const name = rightName(right, groups, t, i18n.language);
-  if (name === null) return t('modules.wizard.otherRight');
+  if (name === null) {
+    return (
+      <span className="inline-flex min-w-0 flex-col">
+        <span className="wrap-anywhere">{otherRightText(right, groups, t, i18n.language, pool)}</span>
+        <RightIdDetails right={right} />
+      </span>
+    );
+  }
   if (rightShortKey(right)) return name;
   const group = rightGroup(right, groups);
   return (

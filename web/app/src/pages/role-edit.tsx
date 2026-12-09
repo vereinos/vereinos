@@ -17,7 +17,7 @@ import { useReachConfirm } from '@/components/reach-confirm-dialog';
 import { useReauth } from '@/components/reauth-dialog';
 import { RoleGroupsSection } from '@/components/role-groups';
 import { RoleScopedSection } from '@/components/role-scoped';
-import { checkRoleFields, groupTitle, rightName, useRoleWrite, type RoleField } from '@/components/role-editor';
+import { checkRoleFields, groupTitle, RightIdDetails, rightName, rightText, useRoleWrite, type RoleField } from '@/components/role-editor';
 import { wrapButtonClass } from '@/components/wrap-button';
 import { useAuth } from '@/lib/auth-context';
 import { useReloadGrants } from '@/lib/grants-context';
@@ -224,7 +224,8 @@ function RoleForm({
     stepHeading.current?.focus();
   }, [step]);
 
-  const label = (right: string) => rightName(right, groups, t, i18n.language) ?? t('modules.wizard.otherRight');
+  const label = (right: string) => rightText(right, groups, t, i18n.language, removed);
+  const unnamed = (right: string) => rightName(right, groups, t, i18n.language) === null;
   // The ID field stands under "Details": open them before it gets the focus.
   const focusId = () => {
     if (idDetails.current) idDetails.current.open = true;
@@ -455,6 +456,7 @@ function RoleForm({
                 chosen={chosen}
                 grantable={(r) => rightsGrantable(grants, r)}
                 label={label}
+                unnamed={unnamed}
                 onToggle={toggle}
               />
             ))}
@@ -472,14 +474,14 @@ function RoleForm({
             {withGroups && (
               <RoleScopedSection role={role} open={open.has(SCOPED_SECTION)} onToggleOpen={() => toggleGroup(SCOPED_SECTION)} />
             )}
-            {removed.length > 0 && <Removed rights={removed} />}
+            {removed.length > 0 && <Removed rights={removed} label={label} />}
             <HelpLink href={helpHref('rollen', 'voraussetzungen')}>{t('roles.editor.helpRequires')}</HelpLink>
             <HelpLink href={helpHref('rollen', 'ausweitung')}>{t('roles.editor.helpEscalation')}</HelpLink>
           </div>
         )}
 
         {step === 2 && (
-          <Summary role={role} name={name.trim()} id={id} groups={groups} chosen={chosen} auto={auto} removed={removed} label={label} />
+          <Summary role={role} name={name.trim()} id={id} groups={groups} chosen={chosen} auto={auto} removed={removed} label={label} unnamed={unnamed} />
         )}
 
         <DialogError message={message} />
@@ -542,6 +544,7 @@ function GroupBox({
   chosen,
   grantable,
   label,
+  unnamed,
   onToggle,
 }: {
   group: RightGroup;
@@ -552,6 +555,7 @@ function GroupBox({
   chosen: ReadonlySet<string>;
   grantable: (right: string) => boolean;
   label: (right: string) => string;
+  unnamed: (right: string) => boolean;
   onToggle: (right: string) => void;
 }) {
   const panel = useId();
@@ -571,7 +575,7 @@ function GroupBox({
       <fieldset id={panel} hidden={!open} className="flex flex-col gap-1 px-2 pb-2">
         <legend className="sr-only">{title}</legend>
         {group.rights.map((r) => (
-          <RightRow key={r.id} right={r} chosen={chosen.has(r.id)} allowed={grantable(r.id)} label={label} onToggle={onToggle} />
+          <RightRow key={r.id} right={r} chosen={chosen.has(r.id)} allowed={grantable(r.id)} label={label} withId={unnamed(r.id)} onToggle={onToggle} />
         ))}
         {group.rights.length > 0 && (
           <IdDetails className="px-2" data-right-ids={group.module}>
@@ -589,12 +593,15 @@ function RightRow({
   chosen,
   allowed,
   label,
+  withId,
   onToggle,
 }: {
   right: CatalogRight;
   chosen: boolean;
   allowed: boolean;
   label: (right: string) => string;
+  /** A right without a name: its ID under its own "Details". */
+  withId: boolean;
   onToggle: (right: string) => void;
 }) {
   const { t } = useTranslation();
@@ -641,12 +648,13 @@ function RightRow({
             {t('roles.editor.missing')}
           </p>
         )}
+        {withId && <RightIdDetails right={right.id} />}
       </div>
     </div>
   );
 }
 
-function Removed({ rights }: { rights: readonly string[] }) {
+function Removed({ rights, label }: { rights: readonly string[]; label: (right: string) => string }) {
   const { t } = useTranslation();
   const heading = useId();
   return (
@@ -657,12 +665,12 @@ function Removed({ rights }: { rights: readonly string[] }) {
       <p className="text-body-small text-on-surface-variant">{t('roles.editor.removedText')}</p>
       <ul className="flex list-disc flex-col gap-1 pl-5 text-body-medium">
         {rights.map((r) => (
-          <li key={r}>{t('modules.wizard.otherRight')}</li>
+          <li key={r} data-removed-right={r}>
+            <span className="wrap-anywhere">{label(r)}</span>
+            <RightIdDetails right={r} />
+          </li>
         ))}
       </ul>
-      <IdDetails data-removed-ids="">
-        <IdList ids={rights} />
-      </IdDetails>
     </section>
   );
 }
@@ -677,6 +685,7 @@ function Summary({
   auto,
   removed,
   label,
+  unnamed,
 }: {
   role: Role | null;
   name: string;
@@ -686,6 +695,7 @@ function Summary({
   auto: ReadonlySet<string>;
   removed: readonly string[];
   label: (right: string) => string;
+  unnamed: (right: string) => boolean;
 }) {
   const { t, i18n } = useTranslation();
   const used = groups.filter((g) => g.rights.some((r) => chosen.has(r.id)));
@@ -698,7 +708,7 @@ function Summary({
       </dl>
       <IdDetails data-summary-ids="">
         <p>
-          {t('roles.editor.id')}:{' '}
+          {t('roles.editor.idLabel')}{' '}
           <code translate="no" className="font-mono wrap-anywhere">
             {role?.id ?? id}
           </code>
@@ -720,12 +730,13 @@ function Summary({
                       {t('roles.editor.auto')}
                     </span>
                   )}
+                  {unnamed(r.id) && <RightIdDetails right={r.id} />}
                 </li>
               ))}
           </ul>
         </section>
       ))}
-      {removed.length > 0 && <Removed rights={removed} />}
+      {removed.length > 0 && <Removed rights={removed} label={label} />}
     </div>
   );
 }
