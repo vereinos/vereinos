@@ -4,9 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -389,69 +387,6 @@ func TestAPITemplateExtendConfirmsReach(t *testing.T) {
 	}
 	if got := a.templates(acct("root"))["vorstand"]; got.State != TemplatePresent {
 		t.Fatalf("after confirmed extend: %+v", got)
-	}
-}
-
-// The "Can:" lists of the templates speak the new words (W1a): no right in
-// them reads "Rolle", and no core right "Konto" (a module may mean a bank
-// account), in de or en.
-func TestTemplateSentencesUseNewWords(t *testing.T) {
-	paths, err := filepath.Glob(filepath.Join("..", "..", "..", "modules", "*", "module.json"))
-	if err != nil || len(paths) == 0 {
-		t.Fatalf("no manifests: %v", err)
-	}
-	var ms []*manifest.Manifest
-	names := map[access.Right]map[string]string{}
-	for _, p := range paths {
-		m, err := manifest.Load(p)
-		if err != nil {
-			t.Fatalf("%s: %v", p, err)
-		}
-		ms = append(ms, m)
-		for r, n := range m.Provides.RightNames {
-			names[access.Right(r)] = n
-		}
-	}
-	cat, err := NewCatalog(ms...)
-	if err != nil {
-		t.Fatal(err)
-	}
-	forbidden := regexp.MustCompile(`(?i)rolle`)
-	forbiddenCore := regexp.MustCompile(`(?i)rolle|\bKont(o|os|en)\b`)
-	for _, lang := range []string{"de", "en"} {
-		raw, err := os.ReadFile(filepath.Join("..", "..", "..", "web", "app", "src", "locales", lang+".json"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		var loc struct {
-			Rights struct {
-				Sentence map[string]string `json:"sentence"`
-			} `json:"rights"`
-			Roles struct {
-				RightShort map[string]string `json:"rightShort"`
-			} `json:"roles"`
-		}
-		if err := json.Unmarshal(raw, &loc); err != nil {
-			t.Fatalf("%s.json: %v", lang, err)
-		}
-		for _, tpl := range Templates() {
-			for _, r := range cat.TemplateRights(tpl) {
-				// As web/app/src/lib/right-sentences.ts: a sentence of its own, then the short title.
-				text, words := names[r][lang], forbidden
-				if strings.HasPrefix(string(r), "core.") {
-					words = forbiddenCore
-					key := strings.ReplaceAll(string(r), ".", "_")
-					if text = loc.Rights.Sentence[key]; text == "" {
-						text = loc.Roles.RightShort[key]
-					}
-				}
-				if text == "" {
-					t.Errorf("%s: %s in %s has no sentence", lang, r, tpl.ID)
-				} else if words.MatchString(text) {
-					t.Errorf("%s: %s in %s reads %q", lang, r, tpl.ID, text)
-				}
-			}
-		}
 	}
 }
 

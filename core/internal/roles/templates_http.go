@@ -133,8 +133,9 @@ func (h *handler) templates(w http.ResponseWriter, r *http.Request) {
 // "from_rights"}, what the page showed of the role; the name stays, and
 // "confirm_reach" confirms the reach the core named in its last 409
 // confirmation_required (a new sensitive right on a role bound to a rule
-// group, as PUT /roles/{id}/rights). Everything else (escalation rules, reach of rule groups, audit) is
-// ApplyDefinitionsFrom with the source SourceCoreTemplate.
+// group, as PUT /roles/{id}/rights). Everything else (escalation rules,
+// reach of rule groups, audit) is ApplyDefinitionsFrom with the source
+// SourceCoreTemplate.
 func (h *handler) applyTemplate(w http.ResponseWriter, r *http.Request) {
 	t, ok := templateByID(r.PathValue("id"))
 	if !ok {
