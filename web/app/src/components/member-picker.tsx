@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@vereinos/ui/components/button';
 import { TextField } from '@/components/text-field';
@@ -42,7 +42,8 @@ export function matchMembers(members: readonly Member[], query: string, language
  * Search among the active members: a search field and the first PICKER_MAX
  * matches. With onPick each match is a button that picks it; with
  * selected/onToggle each is a checkbox, for choosing several. exclude
- * leaves out members already chosen elsewhere.
+ * leaves out members already chosen elsewhere; blocked shows a member
+ * with onPick as not choosable, with the reason it returns.
  */
 export function MemberPicker({
   members,
@@ -51,6 +52,7 @@ export function MemberPicker({
   onPick,
   selected,
   onToggle,
+  blocked,
 }: {
   members: ActiveMembers;
   onRetry: () => void;
@@ -58,6 +60,7 @@ export function MemberPicker({
   onPick?: (m: Member) => void;
   selected?: ReadonlySet<string>;
   onToggle?: (m: Member, on: boolean) => void;
+  blocked?: (m: Member) => ReactNode | null;
 }) {
   const { t, i18n } = useTranslation();
   const [query, setQuery] = useState('');
@@ -109,9 +112,16 @@ export function MemberPicker({
       </p>
       {shown.length > 0 && (
         <ul className="flex flex-col" aria-label={t('groups.picker.results')}>
-          {shown.map((m) => (
+          {shown.map((m) => {
+            const reason = onPick && blocked ? blocked(m) : null;
+            return (
             <li key={m.id} className="border-b border-outline-variant last:border-b-0">
-              {onPick ? (
+              {reason ? (
+                <div className="flex min-h-12 flex-col justify-center px-3 py-2" data-picker-blocked={m.id}>
+                  <span className="text-body-large text-on-surface-variant wrap-anywhere">{name(m)}</span>
+                  <span className="text-body-small text-on-surface-variant">{reason}</span>
+                </div>
+              ) : onPick ? (
                 <button
                   type="button"
                   onClick={() => onPick(m)}
@@ -131,7 +141,8 @@ export function MemberPicker({
                 </label>
               )}
             </li>
-          ))}
+            );
+          })}
         </ul>
       )}
     </div>

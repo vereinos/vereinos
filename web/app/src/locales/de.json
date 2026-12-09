@@ -4771,7 +4771,26 @@
       "loadError": "Die Funktionen konnten nicht geladen werden.",
       "unknown": "Unbekannte Funktion",
       "help": "Hilfe: Funktionen einer Gruppe",
-      "lockedDelete": "An „{{name}}“ hängen Funktionen. Löschen geht deshalb nur am Computer."
+      "lockedDelete": "An „{{name}}“ hängen Funktionen. Löschen geht deshalb nur am Computer.",
+      "bind": {
+        "intro": "Wer in der Gruppe ist und Zugang hat, hat diese Funktionen. Verbinden und Lösen gelten sofort.",
+        "none": "Mit dieser Gruppe ist noch keine Funktion verbunden.",
+        "open": "Funktion verbinden",
+        "title": "Funktion verbinden",
+        "choose": "Welche Funktion soll die Gruppe geben?",
+        "chooseRequired": "Wähle eine Funktion.",
+        "reach_one": "Das {{count}} Mitglied dieser Gruppe bekommt dann diese Funktion, sobald es einen Zugang hat.",
+        "reach_other": "Alle {{count}} Mitglieder dieser Gruppe bekommen dann diese Funktion, sobald sie einen Zugang haben.",
+        "reachRule": "Weil die Gruppe einer Regel folgt, auch alle, die künftig dazukommen.",
+        "submit": "Verbinden",
+        "noCandidates": "Es gibt keine weitere Funktion, die du mit dieser Gruppe verbinden kannst. Die Administration geht nie über Gruppen.",
+        "release": "Lösen",
+        "releaseTitle": "„{{role}}“ von der Gruppe lösen?",
+        "releaseText_one": "{{count}} Mitglied der Gruppe „{{group}}“ verliert die Funktion „{{role}}“ sofort, wenn es sie nicht auch anders hat.",
+        "releaseText_other": "{{count}} Mitglieder der Gruppe „{{group}}“ verlieren die Funktion „{{role}}“ sofort, wenn sie sie nicht auch anders haben.",
+        "bound": "„{{role}}“ ist mit der Gruppe verbunden.",
+        "released": "„{{role}}“ ist von der Gruppe gelöst."
+      }
     },
     "addPerson": "Neue Person einrichten"
   },
@@ -5610,5 +5629,75 @@
       "discard": "Verwerfen"
     },
     "rolesWithoutAccess": "Ohne Zugang bekommt die Person {{roles}} jetzt nicht. Sobald sie einen Zugang hat, vergibst du die Funktion auf ihrer Personenseite mit „Funktion vergeben“."
+  },
+  "departmentLead": {
+    "action": "Abteilungsleitung ernennen",
+    "line": "Leitung: {{names}}",
+    "lineNone": "Leitung: noch niemand",
+    "inherited": "{{name}} (über {{department}})",
+    "unknown": "Unbekannter Zugang",
+    "title": "Abteilungsleitung von {{department}}",
+    "intro": "Die Funktion Abteilungsleitung gilt nur für diese Abteilung und ihre Unterabteilungen. Mehrere Personen sind möglich, etwa als Stellvertretung.",
+    "current": "Leitung jetzt",
+    "currentNone": "Noch niemand leitet diese Abteilung.",
+    "revoke": "Entziehen",
+    "choose": "Person ernennen",
+    "loading": "Wird geladen …",
+    "noAccess": "Hat noch keinen Zugang.",
+    "toPerson": "Zur Personenseite",
+    "createsRole": "Die Funktion Abteilungsleitung gibt es noch nicht. Sie wird beim Ernennen aus der Vorlage angelegt.",
+    "noTemplate": "Die Funktion Abteilungsleitung gibt es noch nicht, und die Vorlage dafür fehlt. Lege die Funktion unter „Funktionen“ an.",
+    "templateError": "Die Vorlage für die Abteilungsleitung ließ sich nicht laden. Versuche es später noch einmal.",
+    "confirmAppoint": "{{name}} wird Abteilungsleitung von {{department}}.",
+    "confirmRevoke": "{{name}} verliert die Abteilungsleitung von {{department}}.",
+    "appointed": "{{name}} leitet jetzt {{department}}.",
+    "revoked": "{{name}} leitet {{department}} nicht mehr.",
+    "close": "Schließen",
+    "error": {
+      "forbidden": "Das darfst du nicht: Niemand vergibt oder entzieht mehr, als er selbst darf. Es hat sich nichts geändert.",
+      "notFound": "Diese Abteilung oder Funktion gibt es nicht mehr. Lade die Seite neu.",
+      "memberLeft": "Die Person ist ausgetreten und bekommt keine neue Funktion.",
+      "general": "Das hat nicht geklappt. Prüfe die Verbindung und versuche es noch einmal."
+    }
+  },
+  "personCopy": {
+    "open": "Wie bei einer anderen Person einrichten",
+    "title": "Wie bei einer anderen Person einrichten",
+    "intro": "Wähle eine Person mit Zugang. Du siehst dann, welche Funktionen und Gruppen übernommen werden und welche nicht.",
+    "loading": "Personen mit Zugang werden geladen …",
+    "loadError": "Die Personen mit Zugang ließen sich nicht laden.",
+    "retry": "Erneut versuchen",
+    "search": "Person suchen",
+    "results": "Personen mit Zugang",
+    "none": "Keine Person mit Zugang gefunden.",
+    "count_one": "{{count}} Person gefunden",
+    "count_other": "{{count}} Personen gefunden",
+    "from": "Wie bei {{name}}",
+    "loadingPerson": "Funktionen und Gruppen werden geladen …",
+    "loadPersonError": "Funktionen und Gruppen dieser Person ließen sich nicht laden.",
+    "taken": "Wird übernommen",
+    "takenNone": "Nichts: Diese Person hat keine Funktion und keine Gruppe, die du hier vergeben kannst.",
+    "skipped": "Nicht übernommen",
+    "group": "Gruppe „{{name}}“",
+    "unknownRole": "Unbekannte Funktion",
+    "replaces": "„Übernehmen“ ersetzt die gewählten Funktionen in Schritt 3 und ergänzt die Gruppen in Schritt 2. Du kannst danach alles noch ändern. Von der anderen Person wird nichts gespeichert.",
+    "other": "Andere Person wählen",
+    "cancel": "Abbrechen",
+    "apply": "Übernehmen",
+    "applied": "Übernommen. Funktionen: {{roles}}, Gruppen: {{groups}}. Du kannst die Wahl noch ändern.",
+    "reason": {
+      "admin": "Die Administration wird nur einzeln vergeben, auf der Seite der Person.",
+      "notGrantable": "Diese Funktion kannst du nicht vergeben.",
+      "ruleGroup": "Kommt über eine Gruppe mit Regel und wirkt von selbst, sobald die Person zur Regel passt.",
+      "viaGroup": "Kommt über eine Gruppe, nicht als eigene Funktion.",
+      "notOffered": "Diese Funktion bietet der Assistent nicht an.",
+      "scopeMismatch": "Die Person hat sie anders, als der Assistent sie vergibt (für den ganzen Verein oder nur eine Abteilung). Vergib sie später auf der Personenseite.",
+      "duplicate": "Schon übernommen. Eine weitere Abteilung vergibst du später auf der Personenseite.",
+      "limit": "Mehr als {{count}} Funktionen gehen nicht auf einmal."
+    },
+    "groupReason": {
+      "rule": "Gruppe nach Regel: Wer zur Regel passt, ist von selbst drin.",
+      "notOffered": "Diese Gruppe kannst du hier nicht zuordnen."
+    }
   }
 }

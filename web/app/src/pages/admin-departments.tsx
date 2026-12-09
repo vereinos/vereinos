@@ -5,6 +5,7 @@ import { Plus, UserPlus } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
 import { ActionMenu, type MenuAction } from '@/components/action-menu';
 import { ChoiceList, ConfirmDialog, DialogButtons, DialogError, NameDialog, useDepartmentError } from '@/components/department-dialogs';
+import { DepartmentLeadDialog, LEAD_ROLE, leadsOf, type DepartmentLeads } from '@/components/department-lead-dialog';
 import { Dialog } from '@/components/dialog';
 import { Forbidden } from '@/components/forbidden';
 import { HelpLink } from '@/components/help-link';
@@ -36,7 +37,18 @@ import {
 import { grantsHave, useGrants } from '@/lib/grants-context';
 import { helpHref } from '@/lib/help';
 import { MEMBERS_PATH } from '@/lib/members';
-import { RIGHT_MEMBERS_READ, RIGHT_MEMBERS_WRITE, scopeOf } from '@/lib/roles';
+import { listAccounts, type AdminAccount } from '@/lib/accounts';
+import { ApiError } from '@/lib/auth';
+import {
+  RIGHT_ACCOUNTS_READ,
+  RIGHT_MEMBERS_READ,
+  RIGHT_MEMBERS_WRITE,
+  RIGHT_ROLES_READ,
+  RIGHT_ROLES_WRITE,
+  scopedOfRole,
+  scopeOf,
+  type ScopedAssignment,
+} from '@/lib/roles';
 import { useApiError } from '@/lib/use-api-error';
 
 type View = { state: 'loading' } | { state: 'ready'; list: Department[] } | { state: 'forbidden' } | { state: 'error' };
@@ -49,7 +61,25 @@ type Open =
   | { kind: 'feeCreate'; node: TreeNode }
   | { kind: 'feeEdit'; node: TreeNode; fee: FeeType }
   | { kind: 'feeDelete'; node: TreeNode; fee: FeeType }
+  | { kind: 'lead'; node: TreeNode }
   | null;
+
+/** The leads of all departments: who holds "Abteilungsleitung" where, and the names of the accounts. */
+type Leads =
+  | { state: 'off' }
+  | { state: 'loading' }
+  | { state: 'error' }
+  | { state: 'ready'; assignments: ScopedAssignment[]; accounts: AdminAccount[]; roleExists: boolean };
+
+/** The assignments of the lead role; null while the club has no such role. */
+async function loadLeadAssignments(signal?: AbortSignal): Promise<ScopedAssignment[] | null> {
+  try {
+    return await scopedOfRole(LEAD_ROLE, signal);
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 404) return null;
+    throw err;
+  }
+}
 
 /** Router state of a link here: a notice of the assistant. */
 export interface DepartmentsState {
@@ -82,6 +112,31 @@ export function AdminDepartmentsPage() {
   const [attempt, setAttempt] = useState(0);
   const [open, setOpen] = useState<Open>(null);
   const [notice, setNotice] = useState('');
+  // The line "Leitung: …" needs the roles and the names of the accounts; appointing also the members to choose from.
+  const showLeads = grantsHave(grants, RIGHT_ROLES_READ) && grantsHave(grants, RIGHT_ACCOUNTS_READ);
+  const mayLead = showLeads && grantsHave(grants, RIGHT_ROLES_WRITE) && membersRead;
+  const [leads, setLeads] = useState<Leads>({ state: 'off' });
+
+  const fetchLeads = useCallback(async (signal?: AbortSignal): Promise<Leads> => {
+    try {
+      const [assignments, accounts] = await Promise.all([loadLeadAssignments(signal), listAccounts(signal)]);
+      return { state: 'ready', assignments: assignments ?? [], accounts, roleExists: assignments !== null };
+    } catch (err) {
+      handleError(err);
+      return { state: 'error' };
+    }
+  }, [handleError]);
+
+  useEffect(() => {
+    if (!showLeads) {
+      setLeads({ state: 'off' });
+      return;
+    }
+    const controller = new AbortController();
+    setLeads({ state: 'loading' });
+    void fetchLeads(controller.signal).then((l) => !controller.signal.aborted && setLeads(l));
+    return () => controller.abort();
+  }, [showLeads, fetchLeads]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -107,6 +162,15 @@ export function AdminDepartmentsPage() {
 
   const tree = useMemo(() => (view.state === 'ready' ? buildTree(view.list, i18n.language) : []), [view, i18n.language]);
   const all = useMemo(() => flatten(tree), [tree]);
+  const leadsFor = useCallback(
+    (id: string): DepartmentLeads | null =>
+      leads.state === 'ready' && view.state === 'ready' ? leadsOf(id, leads.assignments, view.list) : null,
+    [leads, view],
+  );
+  const leadName = useCallback(
+    (principal: string) => (leads.state === 'ready' && leads.accounts.find((a) => a.id === principal)?.displayName) || t('departmentLead.unknown'),
+    [leads, t],
+  );
 
   const reload = useCallback(async () => {
     try {
@@ -187,7 +251,14 @@ export function AdminDepartmentsPage() {
               )}
             </section>
           ) : (
-            <Branch nodes={tree} write={write} membersRead={membersRead} addPerson={addPerson} onOpen={setOpen} />
+            <Branch
+              nodes={tree}
+              write={write}
+              membersRead={membersRead}
+              addPerson={addPerson}
+              lead={{ of: leadsFor, name: leadName, may: mayLead }}
+              onOpen={setOpen}
+            />
           )}
         </>
       )}
@@ -277,6 +348,16 @@ export function AdminDepartmentsPage() {
         onClose={() => setOpen(null)}
         onMove={(node, parentId) => change(() => updateDepartment(node.department.id, { parentId }), t('departments.notice.moved'))}
       />
+      {mayLead && leads.state === 'ready' && (
+        <DepartmentLeadDialog
+          node={open?.kind === 'lead' ? open.node : null}
+          own={open?.kind === 'lead' ? leads.assignments.filter((a) => a.department === open.node.department.id).map((a) => a.principal) : []}
+          accounts={leads.accounts}
+          roleExists={leads.roleExists}
+          onClose={() => setOpen(null)}
+          onChanged={async () => setLeads(await fetchLeads())}
+        />
+      )}
       <ConfirmDialog
         open={open?.kind === 'delete'}
         title={open?.kind === 'delete' ? t('departments.dialog.delete', { name: open.node.department.name }) : ''}
@@ -294,17 +375,27 @@ export function AdminDepartmentsPage() {
 }
 
 /** One level of the tree as a list; each department heads its sub-departments. */
+/** The leads of the departments for the tree: the line, and whether "Abteilungsleitung ernennen" is offered. */
+interface LeadProps {
+  /** null while they are not known (no right, loading). */
+  of: (id: string) => DepartmentLeads | null;
+  name: (principal: string) => string;
+  may: boolean;
+}
+
 function Branch({
   nodes,
   write,
   membersRead,
   addPerson,
+  lead,
   onOpen,
 }: {
   nodes: TreeNode[];
   write: boolean;
   membersRead: boolean;
   addPerson: (id: string) => boolean;
+  lead: LeadProps;
   onOpen: (o: Open) => void;
 }) {
   const depth = nodes[0]?.depth ?? 1;
@@ -312,8 +403,10 @@ function Branch({
     <ul className={depth === 1 ? 'flex flex-col gap-3' : 'mt-2 flex flex-col gap-2 border-s-2 border-outline-variant ps-3 medium:ps-4'}>
       {nodes.map((n) => (
         <li key={n.department.id} className={depth === 1 ? 'rounded-large bg-surface-container-low p-3 medium:p-4' : undefined}>
-          <DepartmentItem node={n} write={write} membersRead={membersRead} addPerson={addPerson(n.department.id)} onOpen={onOpen} />
-          {n.children.length > 0 && <Branch nodes={n.children} write={write} membersRead={membersRead} addPerson={addPerson} onOpen={onOpen} />}
+          <DepartmentItem node={n} write={write} membersRead={membersRead} addPerson={addPerson(n.department.id)} lead={lead} onOpen={onOpen} />
+          {n.children.length > 0 && (
+            <Branch nodes={n.children} write={write} membersRead={membersRead} addPerson={addPerson} lead={lead} onOpen={onOpen} />
+          )}
         </li>
       ))}
     </ul>
@@ -325,6 +418,7 @@ function DepartmentItem({
   write,
   membersRead,
   addPerson,
+  lead,
   onOpen,
 }: {
   node: TreeNode;
@@ -332,6 +426,7 @@ function DepartmentItem({
   membersRead: boolean;
   /** Offers "Person einrichten" prefilled with this department. */
   addPerson: boolean;
+  lead: LeadProps;
   onOpen: (o: Open) => void;
 }) {
   const { t } = useTranslation();
@@ -340,7 +435,14 @@ function DepartmentItem({
   const Heading = `h${Math.min(node.depth + 1, 6)}` as 'h2';
   const blocker = deleteBlocker(node);
   const count = d.currentMembers ?? 0;
-  const actions: MenuAction[] = [
+  const leads = lead.of(d.id);
+  const leadNames = leads
+    ? [
+        ...leads.own.map(lead.name),
+        ...leads.inherited.map((x) => t('departmentLead.inherited', { name: lead.name(x.principal), department: x.via.name })),
+      ]
+    : [];
+  const departmentActions: MenuAction[] = [
     {
       label: t('departments.action.sub'),
       onSelect: () => onOpen({ kind: 'create', parent: node }),
@@ -355,12 +457,21 @@ function DepartmentItem({
       blocked: blocker ? t(`departments.blocked.${blocker}`) : undefined,
     },
   ];
+  const actions: MenuAction[] = [
+    ...(write ? departmentActions : []),
+    ...(lead.may && leads ? [{ label: t('departmentLead.action'), onSelect: () => onOpen({ kind: 'lead', node }) }] : []),
+  ];
   return (
     <div className="flex flex-col gap-1" data-department={d.id}>
       <div className="flex items-center justify-between gap-2">
         <Heading className="min-w-0 text-title-medium wrap-anywhere">{d.name}</Heading>
-        {write && <ActionMenu label={t('departments.menuFor', { name: d.name })} actions={actions} />}
+        {actions.length > 0 && <ActionMenu label={t('departments.menuFor', { name: d.name })} actions={actions} />}
       </div>
+      {leads && (
+        <p className="text-body-medium text-on-surface-variant wrap-anywhere" data-department-lead-line={d.id}>
+          {leadNames.length > 0 ? t('departmentLead.line', { names: leadNames.join(', ') }) : t('departmentLead.lineNone')}
+        </p>
+      )}
       <div className="flex flex-wrap items-center gap-2">
         {d.feeTypes.length === 0 ? (
           <span className="text-body-medium text-on-surface-variant">{t('departments.noFeeTypes')}</span>

@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useId, useMemo, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { ArrowLeft, UserPlus } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
 import { ActionMenu, type MenuAction } from '@/components/action-menu';
-import { ConfirmDialog, DialogError } from '@/components/department-dialogs';
+import { ConfirmDialog, DialogButtons, DialogError } from '@/components/department-dialogs';
 import { useDesktopOnly } from '@/components/desktop-only';
 import { Dialog } from '@/components/dialog';
 import { Forbidden } from '@/components/forbidden';
@@ -13,8 +13,14 @@ import { draftLine, GroupRuleEditor, lineErrors, PreviewLine, ruleOf, useRulePre
 import { HelpLink } from '@/components/help-link';
 import { MemberPicker, useActiveMembers } from '@/components/member-picker';
 import { PageHeading } from '@/components/page-heading';
+import { cardClass, choiceInputClass } from '@/components/person-wizard/card';
+import { useReachConfirm } from '@/components/reach-confirm-dialog';
+import { useReauth } from '@/components/reauth-dialog';
+import { RightSentenceList } from '@/components/right-sentence-list';
+import { useBindErrorText } from '@/components/role-groups';
 import { wrapButtonClass } from '@/components/wrap-button';
 import { ApiError } from '@/lib/auth';
+import { useAuth } from '@/lib/auth-context';
 import { buildTree, flatten, listDepartments, pathText, type Department } from '@/lib/departments';
 import { grantsHave, grantsHaveSomewhere, useGrants } from '@/lib/grants-context';
 import {
@@ -27,6 +33,7 @@ import {
   groupPrintPath,
   listGroupMembers,
   removeGroupMember,
+  RIGHT_GROUPS_READ,
   RIGHT_GROUPS_WRITE,
   updateGroup,
   useGroupErrorText,
@@ -36,7 +43,20 @@ import {
 } from '@/lib/groups';
 import { helpHref } from '@/lib/help';
 import { MEMBERS_PATH, type Member } from '@/lib/members';
-import { listRoles, RIGHT_MEMBERS_WRITE, RIGHT_ROLES_READ, RIGHT_ROLES_WRITE, roleEditPath, ROLES_PATH } from '@/lib/roles';
+import { useRightSentences } from '@/lib/right-sentences';
+import {
+  bindGroup,
+  isAdminRole,
+  listRoles,
+  mayManage,
+  RIGHT_MEMBERS_WRITE,
+  RIGHT_ROLES_READ,
+  RIGHT_ROLES_WRITE,
+  roleEditPath,
+  ROLES_PATH,
+  unbindGroup,
+  type Role,
+} from '@/lib/roles';
 import { useApiError } from '@/lib/use-api-error';
 import { KindChip, type GroupsState } from './admin-groups';
 
@@ -170,6 +190,8 @@ export function AdminGroupPage() {
   // A group with a role moves rights: on a phone only behind the notice.
   const locked = desktop.blocked && g.roleIds.length > 0;
   const change = write && !locked;
+  // Binding a role moves rights: with the right to give roles and the names of groups, and not on a phone.
+  const bindRight = grantsHave(grants, RIGHT_ROLES_WRITE) && grantsHave(grants, RIGHT_GROUPS_READ);
   const name = (m: { givenName: string; familyName: string }) => t('members.list.name', { family: m.familyName, given: m.givenName });
 
   async function remove(m: GroupMember) {
@@ -235,7 +257,19 @@ export function AdminGroupPage() {
       <DialogError message={problem} />
       {locked && desktop.notice}
 
-      {g.roleIds.length > 0 && <GroupRolesSection roleIds={g.roleIds} />}
+      {(g.roleIds.length > 0 || bindRight) && (
+        <GroupRolesSection
+          group={g}
+          memberCount={members.length}
+          bindable={bindRight && !desktop.blocked}
+          // A group with a role has the notice at the top already; one without says it here.
+          phoneLine={bindRight && !locked ? desktop.line : null}
+          onChanged={async (text) => {
+            await reload();
+            setNotice(text);
+          }}
+        />
+      )}
 
       {g.kind === 'rule' && (
         <RuleSection
@@ -483,28 +517,54 @@ function RuleSection({
   );
 }
 
-type RoleNames = { state: 'loading' } | { state: 'error' } | { state: 'ready'; names: Map<string, string> };
+
+type RolesOfClub = { state: 'loading' } | { state: 'error' } | { state: 'ready'; roles: Role[] };
 
 /**
- * "Roles of this group": read only, binding happens on the page of the
- * role. With core.roles.read the names, linked; without only how many.
+ * "Roles of this group". With core.roles.read the names, linked; without
+ * only how many. With core.roles.write and core.groups.read (and not on a
+ * phone) "Funktion verbinden" and "Lösen" each, with the confirmation of
+ * the person and, when the core asks for it, of the reach; the core
+ * decides (admin never, only roles whose rights one holds).
  */
-function GroupRolesSection({ roleIds }: { roleIds: string[] }) {
+function GroupRolesSection({
+  group,
+  memberCount,
+  bindable,
+  phoneLine,
+  onChanged,
+}: {
+  group: GroupDetail;
+  memberCount: number;
+  bindable: boolean;
+  /** On a phone: the line of "only on a computer" in place of "Funktion verbinden". */
+  phoneLine: ReactNode;
+  /** Loads the group again and announces text. */
+  onChanged: (text: string) => Promise<void>;
+}) {
   const { t } = useTranslation();
   const grants = useGrants();
   const handleError = useApiError();
+  const errorText = useBindErrorText();
+  const { auth } = useAuth();
+  const totp = auth.state === 'ready' && auth.status.account?.factors?.totp === true;
+  const { withReauth, dialog: reauthDialog } = useReauth(totp);
+  const { withReach, dialog: reachDialog } = useReachConfirm();
   const titleId = useId();
   const read = grantsHave(grants, RIGHT_ROLES_READ);
   const edit = grantsHave(grants, RIGHT_ROLES_WRITE);
-  const [roles, setRoles] = useState<RoleNames>({ state: 'loading' });
+  const [roles, setRoles] = useState<RolesOfClub>({ state: 'loading' });
   const [attempt, setAttempt] = useState(0);
+  const [binding, setBinding] = useState(false);
+  const [releasing, setReleasing] = useState<Role | null>(null);
+  const roleIds = group.roleIds;
 
   useEffect(() => {
     if (!read) return;
     const controller = new AbortController();
     setRoles({ state: 'loading' });
     listRoles(controller.signal).then(
-      (list) => !controller.signal.aborted && setRoles({ state: 'ready', names: new Map(list.map((r) => [r.id, r.name])) }),
+      (list) => !controller.signal.aborted && setRoles({ state: 'ready', roles: list }),
       (err: unknown) => {
         if (controller.signal.aborted) return;
         handleError(err);
@@ -514,12 +574,38 @@ function GroupRolesSection({ roleIds }: { roleIds: string[] }) {
     return () => controller.abort();
   }, [read, attempt, handleError]);
 
+  const byId = roles.state === 'ready' ? new Map(roles.roles.map((r) => [r.id, r])) : new Map<string, Role>();
+  const canBind = bindable && read && roles.state === 'ready';
+  const candidates = roles.state === 'ready' ? roles.roles.filter((r) => !isAdminRole(r) && !roleIds.includes(r.id)) : [];
+
+  async function bind(role: Role): Promise<string> {
+    try {
+      await withReauth(() => withReach((n) => bindGroup(role.id, group.id, n)));
+    } catch (err) {
+      return errorText(err);
+    }
+    setBinding(false);
+    await onChanged(t('groups.roles.bind.bound', { role: role.name }));
+    return '';
+  }
+
+  async function release(role: Role): Promise<string> {
+    try {
+      await withReauth(() => unbindGroup(role.id, group.id));
+    } catch (err) {
+      return errorText(err);
+    }
+    setReleasing(null);
+    await onChanged(t('groups.roles.bind.released', { role: role.name }));
+    return '';
+  }
+
   return (
     <section aria-labelledby={titleId} className="flex flex-col gap-3 rounded-large bg-surface-container-low p-4" data-group-roles="">
       <h2 id={titleId} className="text-title-large">
         {t('groups.roles.title')}
       </h2>
-      <p className="text-body-medium text-on-surface-variant">{t('groups.roles.intro')}</p>
+      <p className="text-body-medium text-on-surface-variant">{t(bindable ? 'groups.roles.bind.intro' : 'groups.roles.intro')}</p>
       {!read ? (
         <p className="text-body-large" data-group-roles-count="">
           {t('groups.roles.count', { count: roleIds.length })}
@@ -537,31 +623,181 @@ function GroupRolesSection({ roleIds }: { roleIds: string[] }) {
             {t('groups.retry')}
           </Button>
         </div>
+      ) : roleIds.length === 0 ? (
+        <p className="text-body-large" data-group-roles-none="">
+          {t('groups.roles.bind.none')}
+        </p>
       ) : (
         <ul className="flex flex-col">
           {roleIds.map((id) => {
-            const name = roles.names.get(id);
+            const role = byId.get(id);
             return (
-              <li key={id} className="border-b border-outline-variant last:border-b-0">
-                {name === undefined ? (
+              <li key={id} className="flex flex-wrap items-center justify-between gap-2 border-b border-outline-variant last:border-b-0">
+                {role === undefined ? (
                   <span className="flex min-h-12 items-center text-body-large text-on-surface-variant" data-group-role={id}>
                     {t('groups.roles.unknown')}
                   </span>
                 ) : (
                   <Link
                     to={edit ? roleEditPath(id) : ROLES_PATH}
+                    id={`group-role-${id}`}
                     className="flex min-h-12 items-center rounded-small text-body-large text-primary wrap-anywhere underline-offset-4 hover:underline focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring"
                     data-group-role={id}
                   >
-                    {name}
+                    {role.name}
                   </Link>
+                )}
+                {canBind && role && (
+                  <Button type="button" variant="ghost" className={wrapButtonClass} aria-describedby={`group-role-${id}`} onClick={() => setReleasing(role)}>
+                    {t('groups.roles.bind.release')}
+                  </Button>
                 )}
               </li>
             );
           })}
         </ul>
       )}
+      {canBind && (
+        <Button type="button" variant="outline" className={`self-start ${wrapButtonClass}`} onClick={() => setBinding(true)} data-group-bind="">
+          {t('groups.roles.bind.open')}
+        </Button>
+      )}
+      {phoneLine}
       <HelpLink href={helpHref('gruppen', 'rollen')}>{t('groups.roles.help')}</HelpLink>
+      <BindRoleDialog
+        open={binding}
+        candidates={candidates}
+        mayBind={(r) => grants.state === 'ready' && mayManage(grants.grants, r)}
+        memberCount={memberCount}
+        rule={group.kind === 'rule'}
+        onClose={() => setBinding(false)}
+        onBind={bind}
+      />
+      <ConfirmDialog
+        open={releasing !== null}
+        title={releasing ? t('groups.roles.bind.releaseTitle', { role: releasing.name }) : ''}
+        text={releasing ? t('groups.roles.bind.releaseText', { count: memberCount, role: releasing.name, group: group.name }) : ''}
+        confirmLabel={t('groups.roles.bind.release')}
+        onClose={() => setReleasing(null)}
+        onConfirm={() => (releasing ? release(releasing) : Promise.resolve(''))}
+      />
+      {reauthDialog}
+      {reachDialog}
     </section>
+  );
+}
+
+/**
+ * "Funktion verbinden": the roles of the club as cards with what they let
+ * someone do, without administration and without those bound already. A
+ * role the account may not give says why and cannot be chosen.
+ */
+function BindRoleDialog({
+  open,
+  candidates,
+  mayBind,
+  memberCount,
+  rule,
+  onClose,
+  onBind,
+}: {
+  open: boolean;
+  candidates: Role[];
+  mayBind: (r: Role) => boolean;
+  memberCount: number;
+  rule: boolean;
+  onClose: () => void;
+  onBind: (r: Role) => Promise<string>;
+}) {
+  const { t } = useTranslation();
+  const sentences = useRightSentences();
+  const name = useId();
+  const [chosen, setChosen] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (open) {
+      setChosen('');
+      setError('');
+    }
+  }, [open]);
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if (busy) return;
+    const role = candidates.find((r) => r.id === chosen);
+    if (!role) {
+      setError(t('groups.roles.bind.chooseRequired'));
+      return;
+    }
+    setBusy(true);
+    try {
+      setError(await onBind(role));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Dialog open={open} title={t('groups.roles.bind.title')} onClose={onClose}>
+      {candidates.length === 0 ? (
+        <div className="flex flex-col gap-4">
+          <p className="text-body-medium">{t('groups.roles.bind.noCandidates')}</p>
+          <div className="flex justify-end">
+            <Button type="button" variant="ghost" className={wrapButtonClass} onClick={onClose}>
+              {t('departments.dialog.cancel')}
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <form noValidate onSubmit={(e) => void submit(e)} className="flex flex-col gap-4" data-bind-role="">
+          <fieldset className="flex flex-col gap-3">
+            <legend className="mb-2 text-body-medium">{t('groups.roles.bind.choose')}</legend>
+            {candidates.map((r) => {
+              const allowed = mayBind(r);
+              const reasonId = `${name}-${r.id}-reason`;
+              return (
+                <label key={r.id} className={cardClass(chosen === r.id, !allowed)} data-bind-card={r.id}>
+                  <input
+                    type="radio"
+                    name={name}
+                    value={r.id}
+                    checked={chosen === r.id}
+                    disabled={!allowed}
+                    aria-describedby={allowed ? undefined : reasonId}
+                    onChange={() => {
+                      setChosen(r.id);
+                      setError('');
+                    }}
+                    className={choiceInputClass}
+                  />
+                  <span className="flex min-w-0 flex-col gap-1">
+                    <span className={`text-title-medium wrap-anywhere ${allowed ? '' : 'opacity-38'}`}>{r.name}</span>
+                    {r.rights.length > 0 && (
+                      <span className="flex flex-col gap-1">
+                        <span className="text-label-large text-on-surface-variant">{t('roles.functions.can')}</span>
+                        <RightSentenceList groups={sentences.groupedSentences(r.rights)} />
+                      </span>
+                    )}
+                    {!allowed && (
+                      <span id={reasonId} className="text-body-small text-on-surface-variant">
+                        {t('roles.reason.missingRights')}
+                      </span>
+                    )}
+                  </span>
+                </label>
+              );
+            })}
+          </fieldset>
+          <p className="text-body-medium" data-bind-reach="">
+            {t('groups.roles.bind.reach', { count: memberCount })}
+            {rule && ` ${t('groups.roles.bind.reachRule')}`}
+          </p>
+          <DialogError message={error} />
+          <DialogButtons submitLabel={t('groups.roles.bind.submit')} onCancel={onClose} busy={busy} />
+        </form>
+      )}
+    </Dialog>
   );
 }
