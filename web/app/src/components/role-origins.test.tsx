@@ -125,7 +125,7 @@ describe('where the roles of an account come from', () => {
     await renderMembersApp({ path: `/verwaltung/mitglieder/${member.id}`, language });
     await flush();
     await flush();
-    const origin = document.querySelector<HTMLElement>('main [data-role-origins="acc-2"] [data-origin-role="kassenwart"] [data-origin="group:g1"]')!;
+    const origin = document.querySelector<HTMLElement>('main [data-person-role="kassenwart"] [data-origin="group:g1"]')!;
     expect(origin.textContent).toBe(`${prefix}Übungsleiter`);
     const link = origin.querySelector('a')!;
     expect([link.textContent, link.getAttribute('href')]).toEqual(['Übungsleiter', '/verwaltung/gruppen/g1']);
@@ -152,15 +152,15 @@ describe('where the roles of an account come from', () => {
     expect(origin.querySelector('b')).toBeNull();
   });
 
-  it('shows on the member page open, for the account of the member', async () => {
+  it('shows on the person page as chips, for the account of the member', async () => {
     const mock = stub(BOTH);
     await renderMembersApp({ path: `/verwaltung/mitglieder/${member.id}` });
     await flush();
     await flush();
-    const origins = document.querySelector<HTMLElement>('main [data-role-origins="acc-2"]')!;
-    expect(origins.querySelector('h3')?.textContent).toBe('Warum hat Klaus diese Funktionen?');
-    expect(origins.querySelector('button[aria-expanded]')).toBeNull();
-    expect(originsOf(origins, 'kassenwart')?.textContent).toContain('über Gruppe Übungsleiter');
+    const chip = document.querySelector<HTMLElement>('main [data-person-access] [data-person-role="kassenwart"]')!;
+    expect(chip.querySelector('[data-origin="direct"]')?.textContent).toBe('direkt');
+    expect(chip.textContent).toContain('über Gruppe Übungsleiter');
+    expect(document.querySelector('main [data-person-role="leser"]')?.textContent).toContain('über Gruppe Übungsleiter');
     expect(principalRequests(mock)).toEqual(['GET /api/v1/roles?principal=acc-2']);
   });
 
@@ -169,8 +169,9 @@ describe('where the roles of an account come from', () => {
     await renderMembersApp({ path: `/verwaltung/mitglieder/${member.id}` });
     await flush();
     await flush();
-    expect(document.body.textContent).toContain('Hat Zugang: Klaus');
-    expect(document.querySelector('[data-role-origins]')).toBeNull();
+    expect(document.body.textContent).toContain('Zugang: ja');
+    expect(document.querySelector('[data-person-role]')).toBeNull();
+    expect(document.querySelector('[data-person-rights]')).toBeNull();
     expect(principalRequests(mock)).toEqual([]);
   });
 });

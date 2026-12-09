@@ -67,7 +67,7 @@ function stub(member: ApiMember, a: Accounts = {}) {
 }
 
 function section(root: Element): HTMLElement | null {
-  return [...root.querySelectorAll<HTMLElement>('section')].find((s) => s.querySelector('h2')?.textContent === 'Zugang') ?? null;
+  return [...root.querySelectorAll<HTMLElement>('section')].find((s) => s.querySelector('h2')?.textContent === 'Funktion und Zugang') ?? null;
 }
 
 function button(root: ParentNode, text: string) {
@@ -86,7 +86,7 @@ describe('the access section on the member page', () => {
     stub(m, { status: 403 });
     const app = await renderMembersApp({ path: `/verwaltung/mitglieder/${m.id}` });
     await flush();
-    expect(app.text()).toContain('Mitglied bearbeiten');
+    expect(app.text()).toContain('Erika Mustermann');
     expect(section(app.container)).toBeNull();
   });
 
@@ -96,7 +96,7 @@ describe('the access section on the member page', () => {
     const app = await renderMembersApp({ path: `/verwaltung/mitglieder/${m.id}` });
     await flush();
     const s = section(app.container)!;
-    expect(s.textContent).toContain('Hat keinen Zugang.');
+    expect(s.textContent).toContain('Zugang: keiner');
     await click(button(s, 'Einladen'));
     await flush();
     expect(requests(mock)).toContain('POST /api/v1/accounts/invites');
@@ -116,7 +116,7 @@ describe('the access section on the member page', () => {
     await click(button(dialog, 'Fertig'));
     expect(openDialog()).toBeUndefined();
     expect(app.text()).not.toContain('secret-token');
-    expect(s.textContent).toContain('Eingeladen. Der Link gilt bis');
+    expect(s.textContent).toContain('Zugang: eingeladen bis');
     expect(button(s, 'Neuen Link erzeugen')).toBeDefined();
     // The token never reaches a URL.
     expect(requests(mock).join('\n')).not.toContain('secret-token');
@@ -303,7 +303,7 @@ describe('the access section on the member page', () => {
     const app = await renderMembersApp({ path: `/verwaltung/mitglieder/${m.id}` });
     await flush();
     const s = section(app.container)!;
-    expect(s.textContent).toContain('Eingeladen. Der Link gilt bis');
+    expect(s.textContent).toContain('Zugang: eingeladen bis');
     expect(s.textContent).toContain('27.10.2026');
 
     await click(button(s, 'Neuen Link erzeugen'));
@@ -314,7 +314,7 @@ describe('the access section on the member page', () => {
     await click(button(s, 'Widerrufen'));
     await flush();
     expect(requests(mock)).toContain('DELETE /api/v1/accounts/invites/inv-1');
-    expect(s.textContent).toContain('Hat keinen Zugang.');
+    expect(s.textContent).toContain('Zugang: keiner');
     expect(s.textContent).toContain('Einladung widerrufen.');
   });
 
@@ -324,7 +324,7 @@ describe('the access section on the member page', () => {
     const app = await renderMembersApp({ path: `/verwaltung/mitglieder/${m.id}` });
     await flush();
     const s = section(app.container)!;
-    expect(s.textContent).toContain('Hat Zugang: Kassenwart');
+    expect(s.textContent).toContain('Zugang: ja');
     expect([...s.querySelectorAll('button')].filter((b) => !b.closest('[data-role-origins]'))).toHaveLength(0);
   });
 

@@ -49,7 +49,7 @@ test('Einladung per E-Mail', async ({ page, vos }) => {
     .getByRole('list', { name: t('members.list.title') })
     .getByRole('link', { name: t('members.list.name', { family: anna.family_name, given: anna.given_name }) })
     .click();
-  await expect(page.getByRole('heading', { level: 1, name: t('members.edit.title') })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: `${anna.given_name} ${anna.family_name}` })).toBeVisible();
 
   await page.getByRole('button', { name: t('accounts.access.invite'), exact: true }).click();
   const ask = page.getByRole('dialog', { name: t('accounts.inviteDialog.askTitle') });
@@ -71,6 +71,8 @@ test('Einladung per E-Mail', async ({ page, vos }) => {
 
   // The address came from a department leader: a note, and the switch is off.
   fromScope = true;
+  // With an open invitation, a new link is under "More actions".
+  await page.locator('[data-more-actions] summary').click();
   await page.getByRole('button', { name: t('accounts.access.newLink'), exact: true }).click();
   await expect(ask.getByText(t('accounts.inviteDialog.addressFromScope'))).toBeVisible();
   await expect(ask.getByRole('switch', { name: t('accounts.inviteDialog.sendMail') })).not.toBeChecked();

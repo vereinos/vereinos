@@ -128,7 +128,7 @@ describe('a new member within a scope', () => {
     expect(writes(mock)).toEqual([
       `POST /api/v1/members {"given_name":"Nele","family_name":"Neu","joined_on":"${form.querySelector<HTMLInputElement>('input[name="joined_on"]')?.value ?? ''}","department_id":"${JUGEND}","fee_type_id":"${deptId(201)}"}`,
     ]);
-    expect(app.current().pathname).toBe('/verwaltung/mitglieder');
+    expect(app.current().pathname).toMatch(/^\/verwaltung\/mitglieder\/[0-9a-f-]{36}$/);
     expect(requests(mock).some((r) => r.includes('next-number'))).toBe(false);
     expect(refused).toEqual([]);
   });

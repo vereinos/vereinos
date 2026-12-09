@@ -70,13 +70,15 @@ export function MemberNewPage() {
   }, [scoped, tree]);
 
   async function save(values: MemberInput) {
+    let created;
     try {
-      await createMember(values, department ? { departmentId: department, feeTypeId: fee || null } : undefined);
+      created = await createMember(values, department ? { departmentId: department, feeTypeId: fee || null } : undefined);
     } catch (err) {
       return submitError(err).result;
     }
+    // Straight on to the new person's page, where access and roles follow.
     const notice: MembersNotice = 'created';
-    navigate(MEMBERS_PATH, { state: { notice } });
+    navigate(`${MEMBERS_PATH}/${encodeURIComponent(created.id)}`, { state: { notice } });
   }
 
   function departmentError(code: string | undefined): string | undefined {

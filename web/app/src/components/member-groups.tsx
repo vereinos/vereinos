@@ -10,6 +10,7 @@ import { wrapButtonClass } from '@/components/wrap-button';
 import { grantsHave, useGrants } from '@/lib/grants-context';
 import {
   addGroupMember,
+  getGroup,
   GROUPS_PATH,
   listGroups,
   listMemberGroups,
@@ -21,27 +22,65 @@ import {
   type MemberGroup,
 } from '@/lib/groups';
 import { type Member } from '@/lib/members';
+import { listRoles, RIGHT_ROLES_READ } from '@/lib/roles';
 import { useApiError } from '@/lib/use-api-error';
 
 /**
  * "Groups" of a member, only with core.groups.read (without it, nothing is
  * asked of the core): the groups the member is in today, rule groups
  * marked "by rule" without a remove button. With core.groups.write: add to
- * a manual group, remove from one.
+ * a manual group, remove from one. Before adding, the dialog says which
+ * roles the group brings (by name with core.roles.read, else how many).
+ * nested: part of "Membership" on the person page, one heading level lower.
  */
-export function MemberGroupsSection({ member }: { member: Member }) {
+export function MemberGroupsSection({
+  member,
+  name,
+  nested = false,
+  withoutAccess = false,
+}: {
+  member: Member;
+  name?: string;
+  nested?: boolean;
+  /** Known to have no account: the roles a group brings take effect only with one. */
+  withoutAccess?: boolean;
+}) {
   const grants = useGrants();
   if (!grantsHave(grants, RIGHT_GROUPS_READ)) return null;
-  return <Section member={member} write={grantsHave(grants, RIGHT_GROUPS_WRITE)} />;
+  return (
+    <Section
+      member={member}
+      name={name ?? `${member.givenName} ${member.familyName}`}
+      nested={nested}
+      withoutAccess={withoutAccess}
+      write={grantsHave(grants, RIGHT_GROUPS_WRITE)}
+      readRoles={grantsHave(grants, RIGHT_ROLES_READ)}
+    />
+  );
 }
 
 type Load = { state: 'loading' } | { state: 'hidden' } | { state: 'error' } | { state: 'ready'; groups: MemberGroup[] };
 
-function Section({ member, write }: { member: Member; write: boolean }) {
+function Section({
+  member,
+  name,
+  nested,
+  withoutAccess,
+  write,
+  readRoles,
+}: {
+  member: Member;
+  name: string;
+  nested: boolean;
+  withoutAccess: boolean;
+  write: boolean;
+  readRoles: boolean;
+}) {
   const { t } = useTranslation();
   const handleError = useApiError();
   const errorText = useGroupErrorText();
   const titleId = useId();
+  const Title = nested ? 'h3' : 'h2';
   const [load, setLoad] = useState<Load>({ state: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const [adding, setAdding] = useState(false);
@@ -86,9 +125,9 @@ function Section({ member, write }: { member: Member; write: boolean }) {
 
   return (
     <section aria-labelledby={titleId} className="flex flex-col gap-4 rounded-large bg-surface-container-low p-4" data-groups-section="">
-      <h2 id={titleId} className="text-title-large">
+      <Title id={titleId} className={nested ? 'text-title-medium' : 'text-title-large'}>
         {t('groups.member.title')}
-      </h2>
+      </Title>
       <p role="status" aria-live="polite" className="text-body-medium empty:sr-only">
         {notice}
       </p>
@@ -147,6 +186,9 @@ function Section({ member, write }: { member: Member; write: boolean }) {
       )}
       <AddToGroupDialog
         open={adding}
+        name={name}
+        withoutAccess={withoutAccess}
+        readRoles={readRoles}
         current={groups}
         onClose={() => setAdding(false)}
         onAdd={async (g) => {
@@ -169,11 +211,18 @@ function Section({ member, write }: { member: Member; write: boolean }) {
 /** "Add to group": the manual groups the member is not in yet. */
 function AddToGroupDialog({
   open,
+  name,
+  withoutAccess,
+  readRoles,
   current,
   onClose,
   onAdd,
 }: {
   open: boolean;
+  /** The member's name, for what the group brings. */
+  name: string;
+  withoutAccess: boolean;
+  readRoles: boolean;
   current: MemberGroup[];
   onClose: () => void;
   onAdd: (g: Group) => Promise<string>;
@@ -199,6 +248,9 @@ function AddToGroupDialog({
   }, [open, errorText]);
 
   const options = (groups ?? []).filter((g) => !current.some((c) => c.id === g.id));
+  const [rolesAttempt, setRolesAttempt] = useState(0);
+  const brings = useGroupRoles(open ? value : '', readRoles, rolesAttempt);
+  const failed = brings !== null && 'failed' in brings;
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -235,10 +287,60 @@ function AddToGroupDialog({
             ))}
           </SelectField>
         )}
+        <div role="status" className="empty:hidden">
+          {failed && (
+            <p className="text-body-medium" data-group-brings-error="">
+              {t('people.groups.loadError')}
+            </p>
+          )}
+          {brings && 'count' in brings && brings.count > 0 && (
+            <p className="rounded-medium bg-secondary-container p-3 text-body-medium text-on-secondary-container" data-group-brings="">
+              {brings.names
+                ? t('people.groups.brings', { count: brings.names.length, name, roles: brings.names.join(', ') })
+                : t('people.groups.bringsCount', { count: brings.count, name })}
+              {withoutAccess && ` ${t('people.groups.needsAccess', { count: brings.count, name })}`}
+            </p>
+          )}
+        </div>
+        {failed && (
+          <Button type="button" variant="outline" className="self-start" onClick={() => setRolesAttempt((n) => n + 1)}>
+            {t('members.list.retry')}
+          </Button>
+        )}
         <p className="text-body-small text-on-surface-variant">{t('groups.member.manualOnly')}</p>
         <DialogError message={error} />
         <DialogButtons submitLabel={t('groups.member.addSubmit')} onCancel={onClose} busy={busy} />
       </form>
     </Dialog>
   );
+}
+
+type Brings = { count: number; names: string[] | null } | { failed: true };
+
+/**
+ * The roles a group brings (GET /api/v1/groups/{id}): their names with
+ * core.roles.read, else only how many; failed when the group could not be
+ * read. null while nothing is chosen or loading.
+ */
+function useGroupRoles(groupId: string, readRoles: boolean, attempt: number): Brings | null {
+  const [brings, setBrings] = useState<({ id: string; attempt: number } & Brings) | null>(null);
+  useEffect(() => {
+    if (!groupId) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    (async () => {
+      const group = await getGroup(groupId, signal);
+      let names: string[] | null = null;
+      if (readRoles && group.roleIds.length > 0) {
+        const roles = await listRoles(signal).catch(() => null);
+        names = roles && group.roleIds.map((id) => roles.find((r) => r.id === id)?.name ?? '').filter((n) => n !== '');
+        if (names && names.length !== group.roleIds.length) names = null;
+      }
+      if (!signal.aborted) setBrings({ id: groupId, attempt, count: group.roleIds.length, names });
+    })().catch(() => {
+      if (!signal.aborted) setBrings({ id: groupId, attempt, failed: true });
+    });
+    return () => controller.abort();
+  }, [groupId, readRoles, attempt]);
+  return brings && brings.id === groupId && brings.attempt === attempt ? brings : null;
 }

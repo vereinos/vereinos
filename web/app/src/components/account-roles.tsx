@@ -12,7 +12,9 @@ import { RIGHT_GROUPS_READ } from '@/lib/groups';
 import { helpHref } from '@/lib/help';
 import { formatDate } from '@/lib/members';
 import { reloadPage } from '@/lib/reload';
+import { useRightSentences } from '@/lib/right-sentences';
 import {
+  ADMIN_ROLE,
   assignRole,
   assignScoped,
   effectiveGrants,
@@ -20,6 +22,7 @@ import {
   isAdminRole,
   listRoles,
   mayManage,
+  personRoles,
   principalsOf,
   RIGHT_MEMBERS_READ,
   RIGHT_MEMBERS_WRITE,
@@ -30,6 +33,7 @@ import {
   unassignRole,
   unassignScoped,
   type Grants,
+  type PersonRoles,
   type Role,
   type ScopedAssignment,
 } from '@/lib/roles';
@@ -63,6 +67,8 @@ type View =
       scoped: ScopedAssignment[];
       /** null when the departments cannot be read (403) or no role is scopable. */
       departments: Department[] | null;
+      /** For one account only: its roles with their origins, as the core counts them. */
+      person?: PersonRoles;
     };
 
 /** department set: the role for that department and its sub-departments only. */
@@ -146,6 +152,27 @@ async function loadView(me: string | undefined, signal: AbortSignal): Promise<Vi
   return { state: 'ready', roles, held, own, scoped: scopedLists.flat(), departments };
 }
 
+/**
+ * The same view for one account: its roles with their origins in one
+ * request instead of the holders of every role. held also names the
+ * holders of admin, so the actions can tell the only administration.
+ */
+async function loadPersonView(me: string | undefined, principal: string, signal: AbortSignal): Promise<View> {
+  const [roles, own, person, admins] = await Promise.all([
+    listRoles(signal),
+    me ? rolesOf(me, signal) : Promise.resolve([]),
+    personRoles(principal, signal),
+    principalsOf(ADMIN_ROLE, signal),
+  ]);
+  const departments = roles.some((r) => r.scopable) ? await readableDepartments(signal) : null;
+  const held = new Map<string, string[]>(admins.map((p) => [p, [ADMIN_ROLE]]));
+  held.set(
+    principal,
+    person.roles.filter((r) => r.direct).map((r) => r.id),
+  );
+  return { state: 'ready', roles, held, own, scoped: person.scoped, departments, person };
+}
+
 /** The departments in reading order with their paths ("Fußball / Jugend"). */
 export function useDepartmentNodes(departments: Department[] | null): TreeNode[] | null {
   const { i18n } = useTranslation();
@@ -162,9 +189,15 @@ export function departmentLabel(nodes: readonly TreeNode[] | null, id: string, h
  * Roles of the accounts on a page, with assigning and unassigning. Every
  * change runs through useReauth, so a fresh confirmation the core may ask
  * for later needs no change here. `onAccountsStale` reloads the page's
- * account list when the core says an account is gone.
+ * account list when the core says an account is gone. With `principal`
+ * it reads only that account (the person page) and reads it again after
+ * every change, so its origins stay right. enabled false asks nothing
+ * (no core.roles.read): the view stays hidden.
  */
-export function useRoleAssignments(onAccountsStale?: () => void): RoleAssignments {
+export function useRoleAssignments(
+  onAccountsStale?: () => void,
+  { principal, enabled = true }: { principal?: string; enabled?: boolean } = {},
+): RoleAssignments {
   const { t } = useTranslation();
   const { auth } = useAuth();
   const handleError = useApiError();
@@ -188,9 +221,13 @@ export function useRoleAssignments(onAccountsStale?: () => void): RoleAssignment
   stale.current = onAccountsStale;
 
   useEffect(() => {
+    if (!enabled) {
+      setView({ state: 'hidden' });
+      return;
+    }
     const controller = new AbortController();
     const { signal } = controller;
-    loadView(me, signal).then(
+    (principal === undefined ? loadView(me, signal) : loadPersonView(me, principal, signal)).then(
       (v) => !signal.aborted && setView(v),
       (err: unknown) => {
         if (signal.aborted) return;
@@ -199,7 +236,7 @@ export function useRoleAssignments(onAccountsStale?: () => void): RoleAssignment
       },
     );
     return () => controller.abort();
-  }, [me, attempt, handleError]);
+  }, [me, principal, enabled, attempt, handleError]);
 
   const reload = useCallback(() => setAttempt((n) => n + 1), []);
   const grants = useMemo(() => (view.state === 'ready' ? effectiveGrants(view.own) : null), [view]);
@@ -272,6 +309,7 @@ export function useRoleAssignments(onAccountsStale?: () => void): RoleAssignment
       });
       changed(action);
       setOriginsRefresh((n) => n + 1);
+      if (principal !== undefined) reload();
       if (department === undefined) {
         const vars = { role: role.name, name: account.displayName };
         setStatus(t(kind === 'assign' ? 'roles.notice.assigned' : 'roles.notice.unassigned', vars));
@@ -700,6 +738,7 @@ function AssignDialog({
               {t('roles.assign.adminHint')}
             </p>
           )}
+          {role && !isAdminRole(role) && <RoleCan rights={role.rights} />}
           <div aria-live="assertive" aria-atomic="true" className="text-body-medium text-error empty:hidden">
             {message}
           </div>
@@ -712,6 +751,34 @@ function AssignDialog({
         </form>
       )}
     </Dialog>
+  );
+}
+
+/** How many sentences "Can: …" shows before "and N more". */
+const CAN_MAX = 5;
+
+/** "Can: …": what the chosen role lets someone do, in at most CAN_MAX sentences. */
+function RoleCan({ rights }: { rights: readonly string[] }) {
+  const { t } = useTranslation();
+  const { groupedSentences } = useRightSentences();
+  const sentences = groupedSentences(rights).flatMap((g) => g.sentences);
+  const more = sentences.length - CAN_MAX;
+  return (
+    <div className="flex flex-col gap-1 rounded-medium bg-surface-container-high p-3 text-body-medium" data-role-can="">
+      <p className="text-label-large">{t('people.assign.can')}</p>
+      {sentences.length === 0 ? (
+        <p>{t('people.assign.nothing')}</p>
+      ) : (
+        <ul className="flex list-disc flex-col gap-1 pl-5">
+          {sentences.slice(0, CAN_MAX).map((s) => (
+            <li key={s.right} className="wrap-anywhere">
+              {s.text}
+            </li>
+          ))}
+          {more > 0 && <li>{t('people.assign.more', { count: more })}</li>}
+        </ul>
+      )}
+    </div>
   );
 }
 

@@ -59,6 +59,11 @@ describe('accounts page', () => {
     expect(rows[1]).toContain('Mitglied: Kasse, Klaus');
     const memberLink = [...accounts.querySelectorAll('a')].find((a) => a.textContent === 'Kasse, Klaus');
     expect(memberLink?.getAttribute('href')).toBe(`/verwaltung/mitglieder/${kasse.id}`);
+    // "To the person" only for an account with a member.
+    const toPerson = [...accounts.querySelectorAll<HTMLAnchorElement>('[data-to-person]')];
+    expect(toPerson.map((a) => [a.textContent, a.getAttribute('aria-label'), a.getAttribute('href')])).toEqual([
+      ['Zur Person', 'Zur Person Kasse, Klaus', `/verwaltung/mitglieder/${kasse.id}`],
+    ]);
 
     const invites = section(app.container, 'Offene Einladungen');
     expect(invites.textContent).toContain('Schrift, Sabine');
@@ -86,6 +91,7 @@ describe('accounts page', () => {
     expect(section(app.container, 'Zugänge').textContent).toContain('Mit einem Mitglied verknüpft');
     expect(section(app.container, 'Offene Einladungen').textContent).toContain('Eingeladenes Mitglied');
     expect(app.text()).not.toContain('Kasse, Klaus');
+    expect(app.container.querySelector('[data-to-person]')).toBeNull();
   });
 
   it('says so without the right to read accounts', async () => {

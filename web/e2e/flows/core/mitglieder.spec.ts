@@ -43,7 +43,7 @@ test('Mitglieder', async ({ page, vos }) => {
       : route.fallback(),
   );
   await list.getByRole('link', { name: t('members.list.name', { family: anna.family_name, given: anna.given_name }) }).click();
-  await expect(page.getByRole('heading', { level: 1, name: t('members.edit.title') })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: `${anna.given_name} ${anna.family_name}` })).toBeVisible();
   await expect(page.getByLabel(t('members.form.givenName'))).toHaveValue(anna.given_name);
   await expect(page.getByLabel(t('members.form.familyName'))).toHaveValue(anna.family_name);
   await expect(page.getByLabel(t('members.form.joinedOn'))).toHaveValue(anna.joined_on);

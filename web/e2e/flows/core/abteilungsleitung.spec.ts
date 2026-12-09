@@ -67,15 +67,21 @@ const jugend = DEPARTMENTS[0]!.children[0]!.name;
 const [anna, bernd] = [MEMBERS[0]!, MEMBERS[1]!];
 const memberLink = (m: { given_name: string; family_name: string }) => t('members.list.name', { family: m.family_name, given: m.given_name });
 
-/** Adds a member in "Fußball / Jugend" as the leader; the core's answer to the POST is played. */
+/**
+ * Adds a member in "Fußball / Jugend" as the leader; the core's answer to
+ * the POST is played. It names Anna's ID, so the page that follows (the
+ * new member) is one the core really has, in the leader's scope.
+ */
 async function addMember(page: Page) {
   let sent: Record<string, unknown> | undefined;
+  const list = (await (await page.request.get('/api/v1/members?status=all&limit=500')).json()) as { members: { id: string; given_name: string }[] };
+  const played = list.members.find((m) => m.given_name === anna.given_name)!.id;
   await page.route('**/api/v1/members', async (route) => {
     if (route.request().method() !== 'POST') return route.fallback();
     sent = route.request().postDataJSON() as Record<string, unknown>;
     return route.fulfill({
       status: 201,
-      json: { id: '00000000-0000-4000-8000-0000000000f1', given_name: 'Nele', family_name: 'Neu', joined_on: sent.joined_on, left_on: null, status: 'active' },
+      json: { id: played, given_name: 'Nele', family_name: 'Neu', joined_on: sent.joined_on, left_on: null, status: 'active' },
     });
   });
   await page.goto('/verwaltung/mitglieder');
@@ -89,7 +95,9 @@ async function addMember(page: Page) {
   await expect(department).toHaveAttribute('aria-invalid', 'true');
   await department.selectOption({ label: `${fussball} / ${jugend}` });
   await page.getByRole('button', { name: t('members.new.submit') }).click();
-  await expect(page.getByRole('heading', { level: 1, name: t('members.list.title') })).toBeVisible();
+  // Straight on to the page of the new member.
+  await expect(page).toHaveURL(new RegExp(`/verwaltung/mitglieder/${played}$`));
+  await expect(page.getByRole('heading', { level: 1, name: t('members.edit.title') })).toBeVisible();
   await expect(page.getByText(t('members.notice.created'))).toBeVisible();
   expect(sent?.department_id, 'the department goes with the new member').toBeTruthy();
   await page.unroute('**/api/v1/members');
@@ -102,6 +110,7 @@ async function changeAnna(page: Page) {
     const current = await page.request.get(route.request().url());
     return route.fulfill({ json: { ...(await current.json()), ...(route.request().postDataJSON() as object) } });
   });
+  await page.goto('/verwaltung/mitglieder');
   await page.getByRole('list', { name: t('members.list.title') }).getByRole('link', { name: memberLink(anna) }).click();
   const given = page.getByLabel(t('members.form.givenName'), { exact: true });
   await expect(given).toHaveValue(anna.given_name);
