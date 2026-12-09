@@ -8,11 +8,11 @@ Hat der Verein noch keine Abteilungen, schlägt die Startseite der Verwaltung de
 
 ## Abteilungen pflegen {#pflegen}
 
-Die Seite zeigt die Abteilungen als Baum, je mit ihren Beitragsarten und der Zahl der Mitglieder, die heute darin sind; ein Klick auf die Zahl öffnet die Mitgliederliste mit diesem Filter. Das Menü jeder Abteilung legt eine **Unterabteilung** oder **Beitragsart** an, **benennt um**, **verschiebt** sie oder **löscht** sie. Es gibt höchstens fünf Ebenen. Löschen geht nur, solange eine Abteilung keine Unterabteilungen, Beitragsarten und Mitglieder hat; das Menü nennt den Grund. Eine Beitragsart änderst oder löschst du über ihren Chip. Beträge gehören nicht hierher, sondern ins Modul Beiträge.
+Die Seite zeigt die Abteilungen als Baum, je mit ihren Beitragsarten und der Zahl der Mitglieder, die heute darin sind; ein Klick auf die Zahl öffnet die Liste der [Personen](/hilfe/personen#filter) mit diesem Filter. Das Menü jeder Abteilung legt eine **Unterabteilung** oder **Beitragsart** an, **benennt um**, **verschiebt** sie oder **löscht** sie. Es gibt höchstens fünf Ebenen. Löschen geht nur, solange eine Abteilung keine Unterabteilungen, Beitragsarten und Mitglieder hat; das Menü nennt den Grund. Eine Beitragsart änderst oder löschst du über ihren Chip. Beträge gehören nicht hierher, sondern ins Modul Beiträge.
 
 ## Mitglieder eintragen {#mitglieder}
 
-Auf der Seite eines Mitglieds steht der Abschnitt **Abteilungen**. Dort fügst du eine Abteilung mit Beitragsart und Beginn hinzu. Bei „Mitglied anlegen“ kannst du die Abteilung gleich mit auswählen; sie gilt dann ab dem Eintrittsdatum.
+Auf der Seite eines Mitglieds steht der Abschnitt **Abteilungen**. Dort fügst du eine Abteilung mit Beitragsart und Beginn hinzu. Bei **Person einrichten** kannst du die Abteilung gleich mit auswählen; sie gilt dann ab dem Eintrittsdatum.
 - **Beitragsart wechseln:** Die bisherige Zugehörigkeit endet am Vortag, ab dem gewählten Tag gilt die neue. Beides bleibt als Nachweis erhalten.
 - **Beenden:** wenn jemand die Abteilung verlässt.
 - **Korrigieren:** nur für Tippfehler, etwa einen falschen Beginn.
@@ -23,7 +23,7 @@ Tritt ein Mitglied aus dem Verein aus, enden seine Zugehörigkeiten am Austritts
 ## Als Abteilungsleitung {#abteilungsleitung}
 
 Hast du eine Funktion mit „Mitglieder ändern“ nur für eine Abteilung (siehe [Funktion für eine Abteilung](/hilfe/rollen#abteilung)), pflegst du die Mitglieder deiner Abteilungen selbst:
-- **Mitglieder anlegen:** Unter **Mitglieder → Mitglied anlegen** wählst du gleich nach dem Namen eine deiner Abteilungen; sie ist Pflicht. Hast du nur eine, ist sie schon gewählt. Die Mitgliedsnummer trägst du selbst ein, einen Vorschlag gibt es hier nicht.
+- **Mitglieder anlegen:** Unter **Verwaltung → Personen → Person einrichten** wählst du gleich nach dem Namen eine deiner Abteilungen; sie ist Pflicht. Hast du nur eine, ist sie schon gewählt. Die Mitgliedsnummer trägst du selbst ein, einen Vorschlag gibt es hier nicht.
 - **Mitglied ändern:** Name, Eintrittsdatum und die übrigen Angaben änderst du auf der Seite des Mitglieds, ebenso seine Zugehörigkeiten zu deinen Abteilungen.
 
 Nicht für dich gedacht sind Austritt, Gruppen, Zugang und Einladung, Zustellung, Auskunft, Löschen, Import und Export: Das macht, wer das Recht für den ganzen Verein hat.
@@ -34,7 +34,7 @@ Lädt danach jemand das Mitglied ein und hast du die E-Mail-Adresse zuletzt eing
 
 ## Filtern, Export und Import {#export-import}
 
-Die Mitgliederliste filtert nach Abteilung, wahlweise mit Unterabteilungen. Unter **Verwaltung → Export** gibt es die Abteilungen und die Zugehörigkeiten als eigene Datenarten, die Mitgliederliste hat eine Spalte „Abteilungen“. Der **Import** einer Mitgliederliste nimmt die Spalten „Abteilung“ (Name oder Pfad wie „Fußball / Jugend“) und „Beitragsart“ mit: Neue Mitglieder und Mitglieder, die noch nie in der Abteilung waren, kommen ab ihrem Eintrittsdatum hinein. Abteilungen legt der Import nie an; eine unbekannte Abteilung zeigt die Vorschau als Fehler mit der Zeile.
+Die Liste der Personen filtert nach Abteilung, wahlweise mit Unterabteilungen. Unter **Verwaltung → Export** gibt es die Abteilungen und die Zugehörigkeiten als eigene Datenarten, die Mitgliederliste hat eine Spalte „Abteilungen“. Der **Import** einer Mitgliederliste nimmt die Spalten „Abteilung“ (Name oder Pfad wie „Fußball / Jugend“) und „Beitragsart“ mit: Neue Mitglieder und Mitglieder, die noch nie in der Abteilung waren, kommen ab ihrem Eintrittsdatum hinein. Abteilungen legt der Import nie an; eine unbekannte Abteilung zeigt die Vorschau als Fehler mit der Zeile.
 
 ## Datenschutz {#datenschutz}
 

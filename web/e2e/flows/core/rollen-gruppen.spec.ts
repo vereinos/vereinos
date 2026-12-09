@@ -7,7 +7,7 @@ import { texts } from '../../src/i18n.ts';
 // Roles through groups (docs/rollen.md, "Rollen über Gruppen"): the
 // section "Groups" of the role editor with connecting and the highlighted
 // confirmation of the reach, the roles of a group with the lock on a
-// phone, and where the roles of an account come from. The flow plays the
+// phone, and where the roles of a person come from. The flow plays the
 // bindings with page.route on top of the real core: binding for real
 // would change what the other flows and the four projects read.
 const t = texts('app');
@@ -99,25 +99,25 @@ test('Gruppe mit Rolle', async ({ page, vos }) => {
 });
 
 test('Herkunft der Rollen', async ({ page, vos }) => {
-  await page.goto('/verwaltung/konten');
+  await page.goto('/verwaltung/personen');
   const ids = await groupIds(page);
   const role = await api(page, 'GET', `/api/v1/roles/${ROLE.id}`);
+  // The administrator's account belongs to a person: its roles are on the person page.
+  const { accounts } = (await api(page, 'GET', '/api/v1/accounts')) as { accounts: { display_name: string; member_id: string | null }[] };
+  const member = accounts.find((a) => a.display_name === ADMIN && a.member_id)?.member_id;
+  if (!member) throw new Error('set-up incomplete: the administrator is no member');
   // The administrator holds admin directly and, played, the test role through the group by hand.
   await page.route(
     (url) => url.pathname === '/api/v1/roles' && url.searchParams.has('principal'),
     async (route) => {
       const res = await route.fetch();
       const body = (await res.json()) as { roles: Record<string, unknown>[] };
-      route.fulfill({ response: res, json: { roles: [...body.roles, { ...(role as object), origins: [`group:${ids.manual}`] }] } });
+      route.fulfill({ response: res, json: { ...body, roles: [...body.roles, { ...(role as object), origins: [`group:${ids.manual}`] }] } });
     },
   );
-  await page.reload();
-  const origins = page.locator('[data-role-origins]').filter({ hasText: t('roles.origins.title', { name: ADMIN }) });
-  const toggle = origins.getByRole('button', { name: t('roles.origins.title', { name: ADMIN }) });
-  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
-  await vos.check('Konten mit Herkunft zugeklappt');
-  await toggle.click();
-  await expect(origins.locator('[data-origin-role="admin"] [data-origin="direct"]')).toHaveText(t('roles.origins.direct'));
-  await expect(origins.locator(`[data-origin-role="${ROLE.id}"]`).getByRole('link', { name: GROUPS.manual })).toBeVisible();
-  await vos.check('Konten mit Herkunft');
+  await page.goto(`/verwaltung/personen/${member}`);
+  const access = page.locator('[data-person-access]');
+  await expect(access.locator('[data-person-role="admin"] [data-origin="direct"]')).toHaveText(t('roles.origins.direct'));
+  await expect(access.locator(`[data-person-role="${ROLE.id}"] [data-origin="group:${ids.manual}"]`).getByRole('link', { name: GROUPS.manual })).toBeVisible();
+  await vos.check('Person mit Herkunft');
 });

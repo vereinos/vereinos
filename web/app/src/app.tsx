@@ -76,7 +76,7 @@ import { InboxPage } from '@/pages/inbox';
 import { INVITE_PATH, InvitePage } from '@/pages/invite';
 import { MemberEditPage } from '@/pages/member-edit';
 import { MemberNewPage } from '@/pages/member-new';
-import { MembersPage } from '@/pages/members';
+import { PeoplePage } from '@/pages/people';
 import { MyDataPage } from '@/pages/my-data';
 import { MyHelpersPage } from '@/pages/my-helpers';
 import { NotFoundPage } from '@/pages/not-found';
@@ -132,6 +132,7 @@ function Moved({ from, to }: { from: string; to: string }) {
 /** Old path → new path; /mitglieder takes its subpages along. */
 const MOVED: { path: string; from: string; to: string }[] = [
   { path: '/mitglieder/*', from: '/mitglieder', to: MEMBERS_PATH },
+  { path: `${ADMIN_PATH}/mitglieder/*`, from: `${ADMIN_PATH}/mitglieder`, to: MEMBERS_PATH },
   { path: '/konten', from: '/konten', to: ACCOUNTS_PATH },
   { path: '/rollen', from: '/rollen', to: ROLES_PATH },
   { path: '/verein/einrichten', from: '/verein/einrichten', to: CLUB_WIZARD_PATH },
@@ -184,7 +185,7 @@ export function App() {
               </Route>
               {/* Also within a scope: the core shows the members of its departments only (docs/rollen.md). */}
               <Route element={<RequireRight anyOf={[RIGHT_MEMBERS_READ]} somewhere />}>
-                <Route path={MEMBERS_PATH} element={<MembersPage />} />
+                <Route path={MEMBERS_PATH} element={<PeoplePage />} />
                 <Route path={`${MEMBERS_PATH}/:id`} element={<MemberEditPage />} />
               </Route>
               {/* Within a scope too: the new member needs a department of it. */}

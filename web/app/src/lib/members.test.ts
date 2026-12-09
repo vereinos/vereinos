@@ -67,6 +67,13 @@ describe('listAllMembers', () => {
     expect(list.members).toHaveLength(10_000);
   });
 
+  it('asks for the departments of today only when wanted', async () => {
+    const mock = stubFetch(() => jsonResponse({ members: [{ ...api(1), departments: ['d1', 'd2'] }, { ...api(2), departments: [] }] }));
+    const list = await listAllMembers(undefined, 'active', { departments: true });
+    expect(mock.mock.calls.map(([u]) => u)).toEqual(['/api/v1/members?status=active&include=departments&limit=500&offset=0']);
+    expect(list.members.map((m) => m.departments)).toEqual([['d1', 'd2'], []]);
+  });
+
   it('needs one request for an empty register', async () => {
     const mock = stubFetch(() => jsonResponse({ members: [], limit: 500, offset: 0 }));
     expect(await listAllMembers()).toEqual({ members: [], truncated: false });
@@ -78,6 +85,7 @@ describe('listAllMembers', () => {
     ['a member without name', { members: [{ ...api(1), family_name: undefined }] }],
     ['an unknown status', { members: [{ ...api(1), status: 'paused' }] }],
     ['a malformed date', { members: [{ ...api(1), joined_on: '1.1.2020' }] }],
+    ['departments that are not strings', { members: [{ ...api(1), departments: [1] }] }],
   ])('rejects an answer with %s', async (_, body) => {
     stubFetch(() => jsonResponse(body));
     await expect(listAllMembers()).rejects.toMatchObject({ code: 'invalid_response' });

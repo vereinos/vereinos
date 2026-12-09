@@ -213,7 +213,7 @@ test('Vorgeschlagene Rollen beim Hinzufügen', async ({ page, vos }) => {
   await expect(dialog.locator('[data-finish-roles="applied"]')).toHaveText(t('modules.finish.rolesCreated_one', { count: 1 }));
   expect(core.hintBodies[1]).toEqual({ lang: 'de', apply: [{ role: 'imkerei-lesen', rights: ['imkerei.staende.lesen'] }] });
   const roles = dialog.locator('[data-next-step="roles"]');
-  await expect(roles.getByRole('link', { name: t('modules.finish.toAccounts') })).toHaveAttribute('href', '/verwaltung/konten');
+  await expect(roles.getByRole('link', { name: t('modules.finish.toAccounts') })).toHaveAttribute('href', '/verwaltung/personen');
   await expect(roles).toHaveAttribute('data-done', 'false');
   await vos.check('Rollen übernommen');
 });

@@ -16,15 +16,17 @@ const account = (id: string, name: string, memberId: string | null = null) => ({
   locked_roles: [],
 });
 const ACCOUNTS = [account(ME, 'Vorstand'), account('acc-2', 'Klaus', member.id), account('acc-3', 'Sabine')];
+// "Weitere Zugänge" shows only accounts without a person: there Klaus has none.
+const OTHER = ACCOUNTS.map((a) => ({ ...a, member_id: null }));
 const GROUPS = [{ id: 'g1', key: 'uebungsleiter', name: 'Übungsleiter', kind: 'manual', rule: null, count: 1 }];
 
-function stub(options: Parameters<typeof rolesApi>[0] & { rights?: unknown } = {}) {
+function stub(options: Parameters<typeof rolesApi>[0] & { rights?: unknown; accounts?: typeof ACCOUNTS } = {}) {
   const api = rolesApi(options);
   return stubMembersApi({
     members: [member],
     rights: options.rights,
     override: (method, url) => {
-      if (url === '/api/v1/accounts') return jsonResponse({ accounts: ACCOUNTS });
+      if (url === '/api/v1/accounts') return jsonResponse({ accounts: options.accounts ?? ACCOUNTS });
       if (url === '/api/v1/accounts/invites') return jsonResponse({ invites: [] });
       if (url === '/api/v1/groups') return jsonResponse({ groups: GROUPS });
       return api.handle(method, url);
@@ -47,7 +49,7 @@ const principalRequests = (mock: ReturnType<typeof stub>) => requests(mock).filt
 
 describe('where the roles of an account come from', () => {
   it('loads on the accounts page only when opened and names direct and group', async () => {
-    const mock = stub(BOTH);
+    const mock = stub({ ...BOTH, accounts: OTHER });
     await renderMembersApp({ path: '/verwaltung/konten' });
     await flush();
     // One disclosure per account, no request per account before it opens.
@@ -80,7 +82,7 @@ describe('where the roles of an account come from', () => {
   });
 
   it('says only "through a group" without the right to read groups', async () => {
-    const mock = stub({ ...BOTH, held: { leser: [ME], kassenwart: ['acc-2'] }, rights: rightsOnly('core.roles.read', 'core.accounts.read') });
+    const mock = stub({ ...BOTH, held: { leser: [ME], kassenwart: ['acc-2'] }, accounts: OTHER, rights: rightsOnly('core.roles.read', 'core.accounts.read') });
     await renderMembersApp({ path: '/verwaltung/konten' });
     await flush();
     const klaus = row('Klaus');
@@ -95,7 +97,7 @@ describe('where the roles of an account come from', () => {
   });
 
   it('says before taking a role that it stays through the group', async () => {
-    stub(BOTH);
+    stub({ ...BOTH, accounts: OTHER });
     await renderMembersApp({ path: '/verwaltung/konten' });
     await flush();
     const klaus = row('Klaus');
@@ -109,7 +111,7 @@ describe('where the roles of an account come from', () => {
   });
 
   it('asks without that sentence when the origins were not loaded or the role is only direct', async () => {
-    stub({ ...BOTH, viaGroups: {} });
+    stub({ ...BOTH, viaGroups: {}, accounts: OTHER });
     await renderMembersApp({ path: '/verwaltung/konten' });
     await flush();
     const klaus = row('Klaus');
@@ -122,7 +124,7 @@ describe('where the roles of an account come from', () => {
     ['en', 'through group '],
   ] as const)('renders "through group" with the group as link from one sentence (%s)', async (language, prefix) => {
     stub(BOTH);
-    await renderMembersApp({ path: `/verwaltung/mitglieder/${member.id}`, language });
+    await renderMembersApp({ path: `/verwaltung/personen/${member.id}`, language });
     await flush();
     await flush();
     const origin = document.querySelector<HTMLElement>('main [data-person-role="kassenwart"] [data-origin="group:g1"]')!;
@@ -144,7 +146,7 @@ describe('where the roles of an account come from', () => {
         return api.handle(method, url);
       },
     });
-    await renderMembersApp({ path: `/verwaltung/mitglieder/${member.id}` });
+    await renderMembersApp({ path: `/verwaltung/personen/${member.id}` });
     await flush();
     await flush();
     const origin = document.querySelector<HTMLElement>('main [data-origin="group:g2"]')!;
@@ -154,7 +156,7 @@ describe('where the roles of an account come from', () => {
 
   it('shows on the person page as chips, for the account of the member', async () => {
     const mock = stub(BOTH);
-    await renderMembersApp({ path: `/verwaltung/mitglieder/${member.id}` });
+    await renderMembersApp({ path: `/verwaltung/personen/${member.id}` });
     await flush();
     await flush();
     const chip = document.querySelector<HTMLElement>('main [data-person-access] [data-person-role="kassenwart"]')!;
@@ -166,7 +168,7 @@ describe('where the roles of an account come from', () => {
 
   it('is not on the member page without the right to read roles', async () => {
     const mock = stub({ ...BOTH, rights: rightsOnly('core.members.read', 'core.accounts.read') });
-    await renderMembersApp({ path: `/verwaltung/mitglieder/${member.id}` });
+    await renderMembersApp({ path: `/verwaltung/personen/${member.id}` });
     await flush();
     await flush();
     expect(document.body.textContent).toContain('Zugang: ja');

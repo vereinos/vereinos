@@ -1,7 +1,7 @@
 import { act } from 'react';
 import { describe, expect, it } from 'vitest';
 import { click, flush, jsonResponse, rightsOnly } from '@/test/render';
-import { apiMember, byText, renderMembersApp, type } from '@/test/members';
+import { apiMember, byText, renderMembersApp, rowNames, type } from '@/test/members';
 import { dept, deptId, stubDepartmentsApi, writes, type ApiMembership } from '@/test/departments';
 import { today, type Member } from '@/lib/members';
 import { defaultStart } from './member-departments';
@@ -47,7 +47,7 @@ async function choose(select: HTMLSelectElement | null, value: string) {
 
 async function render(memberships: ApiMembership[] = [FOOTBALL, GYM_PAST], more: Parameters<typeof stubDepartmentsApi>[0] = {}) {
   const stub = stubDepartmentsApi({ departments: TREE, members: [anna], memberships: { [anna.id]: memberships }, ...more });
-  const app = await renderMembersApp({ path: `/verwaltung/mitglieder/${anna.id}` });
+  const app = await renderMembersApp({ path: `/verwaltung/personen/${anna.id}` });
   await flush();
   return { ...stub, app };
 }
@@ -161,7 +161,7 @@ describe('departments of a member', () => {
 
   it('stays away while the club has no departments', async () => {
     stubDepartmentsApi({ members: [anna] });
-    const app = await renderMembersApp({ path: `/verwaltung/mitglieder/${anna.id}` });
+    const app = await renderMembersApp({ path: `/verwaltung/personen/${anna.id}` });
     await flush();
     expect(app.container.querySelector('[data-departments-section]')).toBeNull();
   });
@@ -176,18 +176,15 @@ describe('defaultStart', () => {
 });
 
 describe('member list and new member', () => {
-  it('filters the list by department, with sub-departments unless unchecked', async () => {
-    const bert = apiMember('Bert', 'Becker');
+  it('filters the list by department, with sub-departments unless unchecked, in the browser', async () => {
+    // Departments come with the list (include=departments): no request per filter.
+    const abel = apiMember('Anna', 'Abel', { departments: [deptId(1)] });
+    const bert = apiMember('Bert', 'Becker', { departments: [deptId(2)] });
     const carl = apiMember('Carl', 'Cramer');
-    const { mock } = stubDepartmentsApi({
-      departments: TREE,
-      members: [anna, bert, carl],
-      inDepartment: { [deptId(1)]: [anna.id, bert.id] },
-    });
-    const app = await renderMembersApp({ path: `/verwaltung/mitglieder?abteilung=${deptId(1)}` });
+    const { mock } = stubDepartmentsApi({ departments: TREE, members: [abel, bert, carl] });
+    const app = await renderMembersApp({ path: `/verwaltung/personen?abteilung=${deptId(1)}` });
     await flush();
-    const names = () => [...app.container.querySelectorAll('main ul > li > a > span:first-child')].map((e) => e.textContent);
-    expect(names()).toEqual(['Abel, Anna', 'Becker, Bert']);
+    expect(rowNames(app.container)).toEqual(['Abel, Anna', 'Becker, Bert']);
     const select = app.container.querySelector<HTMLSelectElement>('main select[name="department"]')!;
     expect([...select.options].map((o) => o.textContent)).toEqual(['Alle Abteilungen', 'Fußball', 'Fußball / Jugend', 'Turnen']);
     const subtree = byText(app.container.querySelector('main')!, 'label', 'Mit Unterabteilungen').querySelector('input')!;
@@ -195,24 +192,22 @@ describe('member list and new member', () => {
     await click(subtree);
     await flush();
     expect(app.current().search).toBe(`?abteilung=${deptId(1)}&unter=0`);
-    const asked = mock.mock.calls.map(([u]) => String(u)).filter((u) => u.includes('department='));
-    expect(asked).toEqual([
-      `/api/v1/members?status=all&department=${deptId(1)}&limit=500&offset=0&subtree=1`,
-      `/api/v1/members?status=all&department=${deptId(1)}&limit=500&offset=0`,
-    ]);
+    expect(rowNames(app.container)).toEqual(['Abel, Anna']);
     await choose(select, deptId(3));
     await flush();
-    expect(names()).toEqual([]);
-    expect(app.text()).toContain('Keine Mitglieder mit diesem Filter.');
+    expect(rowNames(app.container)).toEqual([]);
+    expect(app.text()).toContain('Keine Person passt zu Suche und Filter.');
     await choose(select, '');
     await flush();
     expect(app.current().search).toBe('');
-    expect(names()).toHaveLength(3);
+    expect(rowNames(app.container)).toHaveLength(3);
+    const lists = mock.mock.calls.map(([u]) => String(u)).filter((u) => u.startsWith('/api/v1/members?'));
+    expect(lists).toEqual(['/api/v1/members?status=all&include=departments&limit=500&offset=0']);
   });
 
   it('sends the department of a new member with the same request, from the joining day', async () => {
     const { mock } = stubDepartmentsApi({ departments: [dept(3, 'Turnen', null, ['Erwachsene'])] });
-    const app = await renderMembersApp({ path: '/verwaltung/mitglieder/neu' });
+    const app = await renderMembersApp({ path: '/verwaltung/personen/neu' });
     await flush();
     const form = app.container.querySelector('main form')!;
     expect(byText(form, 'label', 'Abteilung (freiwillig)')).toBeTruthy();
@@ -227,7 +222,7 @@ describe('member list and new member', () => {
     expect(writes(mock)).toEqual([
       `POST /api/v1/members {"given_name":"Dora","family_name":"Dahl","joined_on":"2026-03-01","department_id":"${deptId(3)}","fee_type_id":"${deptId(301)}"}`,
     ]);
-    expect(app.current().pathname).toMatch(/^\/verwaltung\/mitglieder\/[0-9a-f-]{36}$/);
+    expect(app.current().pathname).toMatch(/^\/verwaltung\/personen\/[0-9a-f-]{36}$/);
   });
 
   it('creates a member without a department club-wide, and shows a refused department at the field', async () => {
@@ -238,7 +233,7 @@ describe('member list and new member', () => {
           ? jsonResponse({ error: 'invalid', fields: { department_id: 'unknown' } }, 400)
           : undefined,
     });
-    const app = await renderMembersApp({ path: '/verwaltung/mitglieder/neu' });
+    const app = await renderMembersApp({ path: '/verwaltung/personen/neu' });
     await flush();
     const form = app.container.querySelector('main form')!;
     await type(form.querySelector('input[name="given_name"]'), 'Dora');
@@ -250,7 +245,7 @@ describe('member list and new member', () => {
     expect(select.getAttribute('aria-invalid')).toBe('true');
     expect(document.getElementById(select.getAttribute('aria-describedby')!)?.textContent).toBe('Das gibt es nicht mehr. Lade die Seite neu.');
     expect(document.activeElement).toBe(select);
-    expect(app.current().pathname).toBe('/verwaltung/mitglieder/neu');
+    expect(app.current().pathname).toBe('/verwaltung/personen/neu');
 
     await choose(select, '');
     expect(select.hasAttribute('aria-invalid')).toBe(false);
@@ -260,6 +255,6 @@ describe('member list and new member', () => {
     expect(posts).toHaveLength(2);
     expect(posts[1]).not.toContain('department_id');
     expect(posts.some((p) => p.includes('/departments'))).toBe(false);
-    expect(app.current().pathname).toMatch(/^\/verwaltung\/mitglieder\/[0-9a-f-]{36}$/);
+    expect(app.current().pathname).toMatch(/^\/verwaltung\/personen\/[0-9a-f-]{36}$/);
   });
 });

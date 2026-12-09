@@ -7,16 +7,16 @@ import { texts } from '../../src/i18n.ts';
 
 // A role for one department (part 4-ii, docs/rollen.md): the administrator
 // gives the department leader of the set-up (Clara Probe) the role of this
-// project only for Fußball on the accounts page, with a fresh
+// project only for Fußball on her person page, with a fresh
 // confirmation. The leader, signed in in a browser context of its own,
-// finds "Mitglieder" the way a person would (app grid → Verwaltung →
-// Mitglieder), sees there only the members of Fußball (Anna Beispiel) and
+// finds "Personen" the way a person would (app grid → Verwaltung →
+// Personen), sees there only the members of Fußball (Anna Beispiel) and
 // no answer 403; the same view is checked in the watched page with the
 // cookies of the leader. The role also writes members (part 4-iv): the
 // leader adds a member in "Fußball / Jugend" and changes Anna Beispiel.
 // page.route answers both writes, and a second look at Anna with
 // "editable": false, as the core answers for a member also in another
-// department: a real new member would change what the flows mitglieder
+// department: a real new member would change what the flows personen
 // and gruppen count. Then the administrator takes the role away again.
 // Every project has a role of its own (leadRole), so the projects running
 // side by side never take away each other's assignment.
@@ -53,10 +53,11 @@ async function withFreshConfirmation(page: Page, action: () => Promise<void>, re
   });
 }
 
-/** The accounts page with the exception for phones, unless the tab has it already. */
-async function openAccounts(page: Page) {
-  await page.goto('/verwaltung/konten');
-  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+/** The person page of the leader, from the list of people, with the exception for phones unless the tab has it already. */
+async function openLeader(page: Page) {
+  await page.goto('/verwaltung/personen');
+  await page.getByRole('list', { name: t('people.list.title') }).getByRole('link', { name: memberLink(MEMBERS[2]!) }).click();
+  await expect(page.getByRole('heading', { level: 1, name: LEAD })).toBeVisible();
   await page.waitForLoadState('networkidle');
   const notice = page.locator('[data-desktop-only="accounts"]');
   if (!onPhone() || (await notice.count()) > 0) await desktopView(page, 'accounts');
@@ -84,8 +85,8 @@ async function addMember(page: Page) {
       json: { id: played, given_name: 'Nele', family_name: 'Neu', joined_on: sent.joined_on, left_on: null, status: 'active' },
     });
   });
-  await page.goto('/verwaltung/mitglieder');
-  await page.getByRole('link', { name: t('members.list.add') }).click();
+  await page.goto('/verwaltung/personen');
+  await page.getByRole('link', { name: t('people.list.add') }).click();
   await expect(page.getByRole('heading', { level: 1, name: t('members.new.title') })).toBeVisible();
   const department = page.getByLabel(t('departments.member.departmentRequired'), { exact: true });
   await expect(department.locator('option')).toHaveText([t('departments.member.chooseDepartment'), fussball, `${fussball} / ${jugend}`]);
@@ -96,7 +97,7 @@ async function addMember(page: Page) {
   await department.selectOption({ label: `${fussball} / ${jugend}` });
   await page.getByRole('button', { name: t('members.new.submit') }).click();
   // Straight on to the page of the new member.
-  await expect(page).toHaveURL(new RegExp(`/verwaltung/mitglieder/${played}$`));
+  await expect(page).toHaveURL(new RegExp(`/verwaltung/personen/${played}$`));
   await expect(page.getByRole('heading', { level: 1, name: t('members.edit.title') })).toBeVisible();
   await expect(page.getByText(t('members.notice.created'))).toBeVisible();
   expect(sent?.department_id, 'the department goes with the new member').toBeTruthy();
@@ -110,8 +111,8 @@ async function changeAnna(page: Page) {
     const current = await page.request.get(route.request().url());
     return route.fulfill({ json: { ...(await current.json()), ...(route.request().postDataJSON() as object) } });
   });
-  await page.goto('/verwaltung/mitglieder');
-  await page.getByRole('list', { name: t('members.list.title') }).getByRole('link', { name: memberLink(anna) }).click();
+  await page.goto('/verwaltung/personen');
+  await page.getByRole('list', { name: t('people.list.title') }).getByRole('link', { name: memberLink(anna) }).click();
   const given = page.getByLabel(t('members.form.givenName'), { exact: true });
   await expect(given).toHaveValue(anna.given_name);
   await given.fill('Annika');
@@ -124,10 +125,10 @@ test('Abteilungsleitung', async ({ page, vos, browser }, info) => {
   const role = leadRole(info.project.name);
   const scopedName = t('roles.account.scopedName', { role: role.name, department: fussball });
 
-  // 1. Give the role for Fußball only.
-  await openAccounts(page);
-  const account = page.getByRole('listitem').filter({ hasText: LEAD }).first();
-  await account.getByRole('button', { name: t('roles.account.assignLabel', { name: LEAD }) }).click();
+  // 1. Give the role for Fußball only, on the person page of the leader.
+  await openLeader(page);
+  const access = page.locator('[data-person-access]');
+  await access.getByRole('button', { name: t('people.access.assign') }).click();
   const dialog = page.getByRole('dialog', { name: t('roles.assign.title') });
   await dialog.getByRole('radio', { name: role.name, exact: true }).check();
   await expect(dialog.getByRole('radio', { name: t('roles.assign.scopeClub') })).toBeChecked();
@@ -135,9 +136,14 @@ test('Abteilungsleitung', async ({ page, vos, browser }, info) => {
   await dialog.getByLabel(t('roles.assign.department'), { exact: true }).selectOption({ label: fussball });
   await expect(dialog.getByText(t('roles.assign.departmentHint'))).toBeVisible();
   await vos.check('Rolle nur für eine Abteilung');
-  const chip = account.getByText(scopedName, { exact: true });
+  const chip = access.locator(`[data-person-role="${role.id}"][data-scoped]`);
   await withFreshConfirmation(page, () => dialog.getByRole('button', { name: t('roles.assign.confirm') }).click(), chip);
-  await vos.check('Rolle · Abteilung am Konto');
+  await expect(chip.locator('[data-origin="scoped"]')).toHaveText(t('people.access.onlyFor', { department: fussball }));
+  await vos.check('Rolle · Abteilung an der Person');
+  // The list of people names the role with its department.
+  await page.goto('/verwaltung/personen');
+  const row = page.getByRole('list', { name: t('people.list.title') }).getByRole('listitem').filter({ hasText: LEAD });
+  await expect(row.locator('[data-person-function]').filter({ hasText: t('people.list.scopedRole', { role: role.name, department: fussball }) })).toBeVisible();
 
   // 2. The leader in a browser context of its own: only Fußball, no 403.
   const use = info.project.use;
@@ -161,14 +167,14 @@ test('Abteilungsleitung', async ({ page, vos, browser }, info) => {
     p.on('response', (resp) => {
       if (resp.status() >= 400) problems.push(`${resp.request().method()} ${new URL(resp.url()).pathname}: ${resp.status()}`);
     });
-    // The way in: app grid of the bar → tile "Verwaltung" → "Mitglieder".
+    // The way in: app grid of the bar → tile "Verwaltung" → "Personen".
     await p.goto('/');
     await p.getByRole('button', { name: bar('apps'), exact: true }).click();
     await p.getByRole('dialog', { name: bar('apps') }).getByRole('link', { name: bar('admin') }).click();
-    await p.getByRole('navigation', { name: t('nav.adminLabel') }).getByRole('link', { name: t('nav.members') }).click();
-    await expect(p.getByRole('heading', { level: 1, name: t('members.list.title') })).toBeVisible();
+    await p.getByRole('navigation', { name: t('nav.adminLabel') }).getByRole('link', { name: t('nav.people') }).click();
+    await expect(p.getByRole('heading', { level: 1, name: t('people.list.title') })).toBeVisible();
     await expect(p.locator('[data-members-scope]')).toContainText(fussball);
-    const list = p.getByRole('list', { name: t('members.list.title') });
+    const list = p.getByRole('list', { name: t('people.list.title') });
     await expect(list.getByRole('link', { name: memberLink(anna) })).toBeVisible();
     await expect(list.getByRole('link', { name: memberLink(bernd) })).toHaveCount(0);
     await expect(p.getByRole('radiogroup', { name: t('members.filter.label') })).toHaveCount(0);
@@ -178,7 +184,7 @@ test('Abteilungsleitung', async ({ page, vos, browser }, info) => {
     // The same view in the watched page, for screenshots, axe and the console.
     const admin = await swapCookies(page, await lead.cookies());
     try {
-      await page.goto('/verwaltung/mitglieder');
+      await page.goto('/verwaltung/personen');
       await expect(page.locator('[data-members-scope]')).toContainText(fussball);
       await vos.check('Mitglieder als Abteilungsleitung');
       await addMember(page);
@@ -190,8 +196,8 @@ test('Abteilungsleitung', async ({ page, vos, browser }, info) => {
         const answer = await route.fetch();
         return route.fulfill({ response: answer, json: { ...(await answer.json()), editable: false } });
       });
-      await page.goto('/verwaltung/mitglieder');
-      await page.getByRole('list', { name: t('members.list.title') }).getByRole('link', { name: memberLink(anna) }).click();
+      await page.goto('/verwaltung/personen');
+      await page.getByRole('list', { name: t('people.list.title') }).getByRole('link', { name: memberLink(anna) }).click();
       await expect(page.locator('[data-member-read-only]')).toContainText(t('members.scope.notEditable'));
       await expect(page.getByRole('textbox')).toHaveCount(0);
       await vos.check('Mitglied nur lesend');
@@ -204,8 +210,8 @@ test('Abteilungsleitung', async ({ page, vos, browser }, info) => {
   }
 
   // 3. Take the role away again, after asking.
-  await openAccounts(page);
-  await account.getByRole('button', { name: t('roles.account.unassignLabel', { role: scopedName, name: LEAD }) }).click();
+  await openLeader(page);
+  await chip.getByRole('button', { name: t('roles.account.unassignLabel', { role: scopedName, name: LEAD }) }).click();
   const ask = page.getByRole('dialog', { name: t('roles.unassign.title') });
   await expect(ask.getByRole('button', { name: t('auth.cancel') })).toBeFocused();
   await vos.check('Rolle für die Abteilung entziehen?');

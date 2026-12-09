@@ -446,7 +446,7 @@ describe('wizard "Dokument zustellen"', () => {
     await next(app.container);
     await type(app.container.querySelector('main input[name="title"]'), 'Einladung');
     await next(app.container);
-    expect(app.text()).toContain('Für ein einzelnes Mitglied öffne das Mitglied');
+    expect(app.text()).toContain('Für ein einzelnes Mitglied öffne die Person unter „Verwaltung → Personen“');
   });
 
   it.each([
@@ -553,7 +553,7 @@ describe('wizard "Dokument zustellen"', () => {
 
 describe('member detail', () => {
   const member = apiMember('Erika', 'Muster');
-  const path = `/verwaltung/mitglieder/${member.id}`;
+  const path = `/verwaltung/personen/${member.id}`;
   const consentPath = `${ADMIN}/members/${member.id}/consent`;
 
   it('has no section "Digitale Zustellung" without core.inbox.manage', async () => {

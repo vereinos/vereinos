@@ -123,11 +123,19 @@ async function withFreshConfirmation(page: Page, action: () => Promise<void>, re
 }
 
 test('Personenseite: Bereiche, Herkunft und Was darf', async ({ page, vos }, info) => {
-  await page.goto('/verwaltung/mitglieder');
+  await page.goto('/verwaltung/personen');
   const id = await ids(page);
   const lead = leadRole(info.project.name);
   await playRoles(page, vos, id, { direct: new Set(), viaGroup: new Set([ROLE.id]), scoped: new Map([[lead.id, new Set([id.department])]]) });
-  await page.goto(`/verwaltung/mitglieder/${id.member}`);
+  // From the list of people: the row names the administration and the access.
+  await page.reload();
+  const row = page
+    .getByRole('list', { name: t('people.list.title') })
+    .getByRole('link', { name: t('members.list.name', { family: ADMIN_MEMBER.family_name, given: ADMIN_MEMBER.given_name }) });
+  await expect(row.locator('[data-person-function]').filter({ hasText: t('people.list.admin') })).toBeVisible();
+  await expect(row.locator('[data-person-access]')).toHaveText(t('people.list.access.yes'));
+  await row.click();
+  await expect(page).toHaveURL(new RegExp(`/verwaltung/personen/${id.member}$`));
 
   await expect(page.getByRole('heading', { level: 1, name: NAME })).toBeVisible();
   const rights = page.locator('[data-person-rights]');
@@ -177,7 +185,7 @@ test('Personenseite: Bereiche, Herkunft und Was darf', async ({ page, vos }, inf
 });
 
 test('Personenseite: vergeben und entziehen', async ({ page, vos }, info) => {
-  await page.goto('/verwaltung/mitglieder');
+  await page.goto('/verwaltung/personen');
   const id = await ids(page);
   const lead = leadRole(info.project.name);
   const played: Played = { direct: new Set(), viaGroup: new Set(), scoped: new Map() };
@@ -191,11 +199,11 @@ test('Personenseite: vergeben und entziehen', async ({ page, vos }, info) => {
     const sent = route.request().postDataJSON() as Record<string, unknown>;
     return route.fulfill({ status: 201, json: { id: id.member, ...ADMIN_MEMBER, joined_on: sent.joined_on, left_on: null, status: 'active' } });
   });
-  await page.goto('/verwaltung/mitglieder/neu');
+  await page.goto('/verwaltung/personen/neu');
   await page.getByLabel(t('members.form.givenName'), { exact: true }).fill('Paula');
   await page.getByLabel(t('members.form.familyName'), { exact: true }).fill('Person');
   await page.getByRole('button', { name: t('members.new.submit') }).click();
-  await expect(page).toHaveURL(new RegExp(`/verwaltung/mitglieder/${id.member}$`));
+  await expect(page).toHaveURL(new RegExp(`/verwaltung/personen/${id.member}$`));
   await expect(page.getByText(t('members.notice.created'))).toBeVisible();
   await expect(page.getByRole('heading', { level: 1, name: NAME })).toBeVisible();
 

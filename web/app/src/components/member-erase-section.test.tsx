@@ -32,7 +32,7 @@ function reauth() {
 }
 
 async function openPage() {
-  const app = await renderApp({ path: '/verwaltung/mitglieder/m-1' });
+  const app = await renderApp({ path: '/verwaltung/personen/m-1' });
   await flush();
   await flush();
   return app;
@@ -144,7 +144,7 @@ describe('erase on request', () => {
     await flush();
     await flush();
     expect(calls(mock).filter((c) => c === ERASE)).toHaveLength(2);
-    expect(app.container.querySelector('h1')?.textContent).toBe('Mitglieder');
+    expect(app.container.querySelector('h1')?.textContent).toBe('Personen');
     expect(app.container.textContent).toContain('Mitglied gelöscht.');
   });
 

@@ -142,10 +142,35 @@ func toRights(ss []string) []access.Right {
 func (h *handler) list(w http.ResponseWriter, r *http.Request) {
 	out := struct {
 		Roles []roleJSON `json:"roles"`
-		// Scoped are, for one principal, its roles assigned with a scope.
+		// Scoped are, for one principal, its roles assigned with a scope;
+		// with holders=1 those of every principal.
 		Scoped *[]principalScopedJSON `json:"scoped,omitempty"`
+		// Holders are, with holders=1, the roles every principal holds
+		// without a scope today, with their origins.
+		Holders *[]holderJSON `json:"holders,omitempty"`
 	}{}
-	if q := r.URL.Query(); q.Has("principal") {
+	q := r.URL.Query()
+	if q.Has("holders") {
+		if q.Has("principal") || q.Get("holders") != "1" {
+			writeError(w, http.StatusBadRequest, "invalid", nil)
+			return
+		}
+		holders, scoped, err := h.svc.Holders(r.Context())
+		if err != nil {
+			h.fail(w, r, err)
+			return
+		}
+		hl := make([]holderJSON, 0, len(holders))
+		for _, x := range holders {
+			hl = append(hl, holderJSON(x))
+		}
+		sl := make([]principalScopedJSON, 0, len(scoped))
+		for _, a := range scoped {
+			sl = append(sl, principalScopedJSON{Principal: a.Principal, Role: a.RoleID, Department: a.DepartmentID})
+		}
+		out.Holders, out.Scoped = &hl, &sl
+	}
+	if q.Has("principal") {
 		principal := q.Get("principal")
 		held, err := h.svc.RolesWithOrigins(r.Context(), principal)
 		if err != nil {
@@ -370,10 +395,20 @@ type scopedJSON struct {
 }
 
 // principalScopedJSON is a role an account holds with a scope: the role
-// and the department at the top of the scope.
+// and the department at the top of the scope; the account only in the list
+// of all holders.
 type principalScopedJSON struct {
+	Principal  string `json:"principal,omitempty"`
 	Role       string `json:"role"`
 	Department string `json:"department"`
+}
+
+// holderJSON is a role an account holds without a scope today, with its
+// origins (OriginDirect, OriginGroupPrefix).
+type holderJSON struct {
+	Principal string   `json:"principal"`
+	Role      string   `json:"role"`
+	Origins   []string `json:"origins"`
 }
 
 func (h *handler) scoped(w http.ResponseWriter, r *http.Request) {

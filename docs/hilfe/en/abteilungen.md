@@ -8,11 +8,11 @@ While the club has no departments, the start page of the administration offers t
 
 ## Maintain departments {#pflegen}
 
-The page shows the departments as a tree, each with its fee types and the number of members in it today; selecting the number opens the member list with this filter. The menu of each department adds a **sub-department** or **fee type**, **renames**, **moves** or **deletes** it. There are at most five levels. Deleting is only possible while a department has no sub-departments, fee types and members; the menu names the reason. Change or delete a fee type through its chip. Amounts do not belong here but in the module Fees.
+The page shows the departments as a tree, each with its fee types and the number of members in it today; selecting the number opens the list of [people](/hilfe/personen#filter) with this filter. The menu of each department adds a **sub-department** or **fee type**, **renames**, **moves** or **deletes** it. There are at most five levels. Deleting is only possible while a department has no sub-departments, fee types and members; the menu names the reason. Change or delete a fee type through its chip. Amounts do not belong here but in the module Fees.
 
 ## Add members {#mitglieder}
 
-The page of a member has the section **Departments**. Add a department with fee type and start there. With “Add member” you can choose the department right away; it then applies from the joining date.
+The page of a member has the section **Departments**. Add a department with fee type and start there. With **Set up a person** you can choose the department right away; it then applies from the joining date.
 - **Change fee type:** the current membership ends the day before, the new one applies from the chosen day. Both stay as a record.
 - **End:** when someone leaves the department.
 - **Correct:** for typing mistakes only, such as a wrong start.
@@ -23,7 +23,7 @@ When a member leaves the club, their memberships end on the leaving day by thems
 ## As a department leader {#abteilungsleitung}
 
 If you hold a role with “Edit members” for one department only (see [Role for one department only](/hilfe/rollen#abteilung)), you look after the members of your departments yourself:
-- **Adding members:** Under **Members → Add member** you choose one of your departments right after the name; it is required. If you have only one, it is already chosen. You enter the membership number yourself; there is no suggestion here.
+- **Adding members:** Under **Administration → People → Set up a person** you choose one of your departments right after the name; it is required. If you have only one, it is already chosen. You enter the membership number yourself; there is no suggestion here.
 - **Edit a member:** You change name, joining date and the other details on the member’s page, and also their memberships in your departments.
 
 Leaving, groups, access and invitation, delivery, access report, erasure, import and export are not for you: whoever holds the right for the whole club does that.
@@ -34,7 +34,7 @@ If someone invites the member later and you entered the email address last, the 
 
 ## Filter, export and import {#export-import}
 
-The member list filters by department, with or without sub-departments. Under **Administration → Export** the departments and the memberships are kinds of data of their own, and the member list has a column “Departments”. The **import** of a member list takes the columns “Department” (name or path such as “Football / Youth”) and “Fee type”: new members, and members who have never been in the department, join it from their joining date. The import never adds departments; the preview shows an unknown department as an error with its line.
+The list of people filters by department, with or without sub-departments. Under **Administration → Export** the departments and the memberships are kinds of data of their own, and the member list has a column “Departments”. The **import** of a member list takes the columns “Department” (name or path such as “Football / Youth”) and “Fee type”: new members, and members who have never been in the department, join it from their joining date. The import never adds departments; the preview shows an unknown department as an error with its line.
 
 ## Data protection {#datenschutz}
 

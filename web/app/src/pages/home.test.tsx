@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { ACCOUNTS_PATH } from '@/lib/accounts';
+import { MEMBERS_PATH } from '@/lib/members';
+import { noticeTarget } from './home';
 import { calls, click, flush, healthResponse, jsonResponse, renderApp, rightsOnly, stubApi } from '@/test/render';
 
 describe('home page', () => {
@@ -50,11 +51,11 @@ describe('home page notices', () => {
     jsonResponse({ notices: [{ id: 'last_admin_left', account_id: 'acc-1', reason }] });
 
   it.each([
-    ['de', 'member_left', 'gehört zu einem Mitglied, das ausgetreten ist oder austreten wird', 'Zu den Zugängen'],
-    ['de', 'member_erased', 'gib einer anderen Person die Funktion Administration. Danach wird dieser Zugang gesperrt und gelöscht', 'Zu den Zugängen'],
-    ['en', 'member_left', 'belongs to a member who has left or is leaving', 'Go to accounts'],
-    ['en', 'member_erased', 'give another person the administration role. This account will then be locked and deleted', 'Go to accounts'],
-  ] as const)('shows the %s text for %s with a link to the accounts', async (language, reason, text, link) => {
+    ['de', 'member_left', 'gehört zu einem Mitglied, das ausgetreten ist oder austreten wird', 'Zu den Personen'],
+    ['de', 'member_erased', 'gib einer anderen Person die Funktion Administration. Danach wird dieser Zugang gesperrt und gelöscht', 'Zu den Personen'],
+    ['en', 'member_left', 'belongs to a member who has left or is leaving', 'Go to people'],
+    ['en', 'member_erased', 'give another person the administration role. This account will then be locked and deleted', 'Go to people'],
+  ] as const)('shows the %s text for %s with a link to the list of people', async (language, reason, text, link) => {
     stubApi({ routes: { 'GET /api/v1/accounts/notices': notice(reason) } });
     const app = await renderApp({ settings: { scheme: 'system', language } });
     await flush();
@@ -63,7 +64,7 @@ describe('home page notices', () => {
     expect(alert?.textContent).toContain(language === 'de' ? 'gib einer anderen Person die Funktion Administration' : 'give another person the administration role');
     const a = alert?.querySelector('a');
     expect(a?.textContent).toBe(link);
-    expect(a?.getAttribute('href')).toBe(ACCOUNTS_PATH);
+    expect(a?.getAttribute('href')).toBe(reason === 'member_left' ? `${MEMBERS_PATH}?funktion=admin&status=all` : MEMBERS_PATH);
     // Button-sized target (48 px) and focus ring from @vereinos/ui, not a bare text link.
     expect(a?.className).toContain('min-h-12');
     expect(a?.className).toContain('focus-visible:outline-offset-2');
@@ -83,8 +84,16 @@ describe('home page notices', () => {
     await flush();
     expect(calls(fetchMock)).toContain('GET /api/v1/accounts/notices');
     expect(app.container.querySelector('[role="alert"]')).toBeNull();
-    expect(app.text()).not.toContain('Zu den Zugängen');
+    expect(app.text()).not.toContain('Zu den Personen');
     expect(app.text()).toContain('Der Kern läuft');
+  });
+
+  it.each([
+    [['member_left'], `${MEMBERS_PATH}?funktion=admin&status=all`],
+    [['member_erased', 'member_left'], `${MEMBERS_PATH}?funktion=admin&status=all`],
+    [['member_erased'], MEMBERS_PATH],
+  ] as const)('leads for %j to %s', (reasons, target) => {
+    expect(noticeTarget(reasons.map((reason) => ({ id: 'last_admin_left', accountId: 'a', reason })))).toBe(target);
   });
 
   it('does not ask without the right to read accounts', async () => {

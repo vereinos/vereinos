@@ -19,6 +19,7 @@ import {
   unassignScoped,
   listRightGroups,
   listRights,
+  listHolders,
   listRoles,
   localText,
   mayManage,
@@ -246,6 +247,32 @@ describe('scoped rights', () => {
     await expect(scopedOfRole('leitung')).rejects.toMatchObject({ code: 'invalid_response' });
     stubFetch(() => jsonResponse({}));
     await expect(scopedOfRole('leitung')).rejects.toMatchObject({ code: 'invalid_response' });
+  });
+
+  it('reads all holders with the roles in one request (?holders=1)', async () => {
+    const mock = stubFetch(() =>
+      jsonResponse({
+        roles: [apiRole(LEER)],
+        holders: [
+          { principal: 'acc-1', role: 'leer', origins: ['direct', 'group:g1'] },
+          { principal: 'acc-2', role: 'leer', origins: ['group:g2'] },
+        ],
+        scoped: [{ principal: 'acc-2', role: 'leitung', department: 'd1' }],
+      }),
+    );
+    const got = await listHolders();
+    expect(mock.mock.calls.map(([u]) => String(u))).toEqual(['/api/v1/roles?holders=1']);
+    expect(got.roles.map((r) => r.id)).toEqual(['leer']);
+    expect(got.holders).toEqual([
+      { principal: 'acc-1', role: 'leer', direct: true, groupIds: ['g1'] },
+      { principal: 'acc-2', role: 'leer', direct: false, groupIds: ['g2'] },
+    ]);
+    expect(got.scoped).toEqual([{ role: 'leitung', principal: 'acc-2', department: 'd1' }]);
+
+    stubFetch(() => jsonResponse({ roles: [] }));
+    await expect(listHolders()).rejects.toMatchObject({ code: 'invalid_response' });
+    stubFetch(() => jsonResponse({ roles: [], holders: [{ principal: 1, role: 'x' }] }));
+    await expect(listHolders()).rejects.toMatchObject({ code: 'invalid_response' });
   });
 
   it('reads scopable of a role', async () => {

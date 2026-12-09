@@ -5,7 +5,7 @@ Some changes in the administration affect the whole club. A slip of the finger o
 ## What is locked {#gesperrt}
 
 - **Roles:** create, edit, rename and delete.
-- **Accounts:** lock, unlock, delete and give or take away roles.
+- **Person page and other accounts:** lock, unlock, delete and give or take away roles.
 - **Modules:** add, update, remove, start, stop, back up, suggested roles and rights of guests.
 - **Transport and core update:** start and release.
 - **Domain and certificates:** set up and change.

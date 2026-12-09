@@ -45,7 +45,7 @@ describe('auth guard', () => {
   it('sends to /einrichten while there is no account, and focuses the heading', async () => {
     stubApi({ status: NO_ACCOUNT });
     stubWebAuthn();
-    const { container } = await renderApp({ path: '/verwaltung/mitglieder' });
+    const { container } = await renderApp({ path: '/verwaltung/personen' });
     await flush();
     expect(heading(container)?.textContent).toBe('VereinOS einrichten');
     expect(document.activeElement).toBe(heading(container));

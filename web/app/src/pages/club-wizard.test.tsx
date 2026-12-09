@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { buildTheme, DEFAULT_SEED, SEED_SUGGESTIONS } from '@vereinos/ui/theme';
 import { OFFERED } from '@/i18n';
 import { CLUB_STORAGE_KEY, CLUB_WIZARD_PATH, type Club, type Wizard } from '@/lib/club';
-import { ACCOUNTS_PATH } from '@/lib/accounts';
+import { MEMBERS_PATH } from '@/lib/members';
 import { CLUB_PATH } from '@/lib/admin';
 import { SECURITY_PATH } from '@/pages/security';
 import { calls, click, expectForbidden, flush, jsonResponse, NO_ACCOUNT, renderApp, rightsOnly, SIGNED_IN, stubApi, settingsButton } from '@/test/render';
@@ -424,9 +424,9 @@ describe('club wizard', () => {
 
   it.each([
     ['open', 'Zur Sicherheit', SECURITY_PATH, 'later'],
-    ['later', 'Zu den Zugängen', ACCOUNTS_PATH, 'later'],
+    ['later', 'Zu den Personen', MEMBERS_PATH, 'later'],
     ['dismissed', 'Zur Sicherheit', SECURITY_PATH, 'later'],
-    ['done', 'Zu den Zugängen', ACCOUNTS_PATH, 'done'],
+    ['done', 'Zu den Personen', MEMBERS_PATH, 'done'],
   ] as const)('a link in step 5 (from %s) remembers the step: %s', async (from, link, path, state) => {
     const api = clubApi({ club: { name: 'TSV', color: null }, wizard: { state: from, step: 4 } });
     stubApi({ routes: api.routes });
@@ -504,9 +504,9 @@ describe('club wizard', () => {
     await flush();
     const main = app.container.querySelector('main')!;
     const security = main.querySelector(`a[href="${SECURITY_PATH}"]`);
-    const accounts = main.querySelector(`a[href="${ACCOUNTS_PATH}"]`);
+    const accounts = main.querySelector(`a[href="${MEMBERS_PATH}"]`);
     expect(security?.textContent).toBe('Zur Sicherheit');
-    expect(accounts?.textContent).toBe('Zu den Zugängen');
+    expect(accounts?.textContent).toBe('Zu den Personen');
     expect(app.container.textContent).toContain('Zweite Anmeldemöglichkeit einrichten');
     expect(app.container.textContent).toContain('mit einem Code aus einer Authenticator-App');
     expect(app.container.textContent).not.toMatch(/TOTP|Reserve-Faktor/);

@@ -38,7 +38,7 @@ So under **Set up → Settings** the button reads **Save and request the role** 
 
 ## Only one person may confirm? {#eine-person}
 
-The treasury does not check whether there is a second person. If nobody but you may confirm, you cannot switch the principle off alone, and your requests expire after 7 days. This is on purpose: nobody can get around the control alone. The way: whoever manages roles in VereinOS (usually the administration) gives a role the right “Confirm approvals as the second person” (**Confirm** for short) under **Administration → Roles** and assigns it to a second account under **Administration → Accounts** ([Roles](/hilfe/rollen)). Then you request switching off, and the person with the second account confirms it under **Approvals**.
+The treasury does not check whether there is a second person. If nobody but you may confirm, you cannot switch the principle off alone, and your requests expire after 7 days. This is on purpose: nobody can get around the control alone. The way: whoever manages roles in VereinOS (usually the administration) gives a role the right “Confirm approvals as the second person” (**Confirm** for short) under **Administration → Roles** and gives it to a second person on their page under **Administration → People** ([Roles](/hilfe/rollen)). Then you request switching off, and the person with the second account confirms it under **Approvals**.
 
 ## Who may decide {#wer-entscheidet}
 

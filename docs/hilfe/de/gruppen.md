@@ -23,9 +23,9 @@ Eine Regel hat bis zu 20 Zeilen. Jede Zeile nennt eine Abteilung, auf Wunsch **m
 
 Eine Abteilung oder Beitragsart, die eine Regel nennt, lässt sich nicht löschen. Ändere vorher die Regel.
 
-## Mitgliederliste {#filter}
+## Liste der Personen {#filter}
 
-Die Zahl neben einer Gruppe öffnet die Mitgliederliste mit dem Filter **Gruppe**. Der Filter lässt sich mit dem Status (aktiv, ausgetreten, alle) kombinieren, aber nicht mit dem Filter nach Abteilung: Wählst du das eine, fällt das andere weg.
+Die Zahl neben einer Gruppe öffnet die Liste der [Personen](/hilfe/personen#filter) mit dem Filter **Gruppe**. Der Filter lässt sich mit allen anderen Filtern kombinieren.
 
 ## Drucken und exportieren {#drucken}
 

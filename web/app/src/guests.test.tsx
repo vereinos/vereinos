@@ -983,7 +983,7 @@ describe('administration', () => {
     const toggle = app.container.querySelector<HTMLInputElement>('input[role="switch"]');
     expect(toggle?.checked).toBe(false);
     expect(app.text()).toContain('Gäste zulassen');
-    expect(app.text()).toContain('Auskunft und Löschung je Gast erledigt die Verwaltung unter „Zugänge“.');
+    expect(app.text()).toContain('Auskunft und Löschung je Gast erledigt die Verwaltung unter „Personen → Weitere Zugänge“.');
     expect(app.text()).not.toContain('späteren Version');
     await click(toggle);
     await flush();

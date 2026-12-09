@@ -104,7 +104,7 @@ describe('notification list', () => {
     await click(withLink!);
     await flush();
     expect(calls(fetchMock)).toContain(`POST ${LIST}/a/read`);
-    expect(app.container.querySelector('h1')?.textContent).toBe('Mitglieder');
+    expect(app.container.querySelector('h1')?.textContent).toBe('Personen');
   });
 
   it('drops links the core would not send', () => {

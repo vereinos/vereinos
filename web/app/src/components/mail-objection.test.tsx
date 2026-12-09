@@ -152,7 +152,7 @@ describe('objection on the member page', () => {
         'GET /api/v1/mail/objections/m-1': answer,
       },
     });
-    await renderApp({ path: '/verwaltung/mitglieder/m-1' });
+    await renderApp({ path: '/verwaltung/personen/m-1' });
     await flush();
     await flush();
     return mock;
@@ -253,7 +253,7 @@ describe('objection recorded by the administration', () => {
         },
       },
     });
-    await renderApp({ path: '/verwaltung/mitglieder/m-1', ...(language ? { settings: { scheme: 'system' as const, language } } : {}) });
+    await renderApp({ path: '/verwaltung/personen/m-1', ...(language ? { settings: { scheme: 'system' as const, language } } : {}) });
     await flush();
     await flush();
     return mock;

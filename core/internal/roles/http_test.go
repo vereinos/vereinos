@@ -664,3 +664,75 @@ func TestAPIRightGroups(t *testing.T) {
 		t.Fatalf("GET rights without right = %d", rec.Code)
 	}
 }
+
+// GET /roles?holders=1 lists the direct, group and scoped holders of every
+// role at once; a locked account holds none through groups (direct ones
+// are withdrawn before locking); together with principal= it is refused (W1d, AC 11).
+func TestAPIRoleHolders(t *testing.T) {
+	a := newScopeAPI(t)
+	a.add("a", person{start: "2020-01-01", manual: true, direct: "lesen"})
+	a.add("d", person{start: "2020-01-01", manual: true, disabled: true})
+
+	type holder struct {
+		Principal string   `json:"principal"`
+		Role      string   `json:"role"`
+		Origins   []string `json:"origins"`
+	}
+	type scoped struct {
+		Principal  string `json:"principal"`
+		Role       string `json:"role"`
+		Department string `json:"department"`
+	}
+	type body struct {
+		Roles   []struct{ ID string } `json:"roles"`
+		Holders []holder              `json:"holders"`
+		Scoped  []scoped              `json:"scoped"`
+	}
+	rec := a.do(acct("reader"), "GET", Prefix+"?holders=1", "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET ?holders=1 = %d %s", rec.Code, rec.Body)
+	}
+	got := decodeBody[body](t, rec)
+	if len(got.Roles) == 0 {
+		t.Fatalf("no roles: %s", rec.Body)
+	}
+	of := func(principal string) []holder {
+		out := []holder{}
+		for _, h := range got.Holders {
+			if h.Principal == principal {
+				out = append(out, h)
+			}
+		}
+		return out
+	}
+	tests := []struct {
+		name, principal string
+		want            []holder
+	}{
+		{"direct and through groups", acct("a"), []holder{
+			{acct("a"), "lesen", []string{OriginDirect, OriginGroupPrefix + manGroup}},
+			{acct("a"), "trainer", []string{OriginGroupPrefix + ruleGroup}},
+		}},
+		{"locked: none through groups", acct("d"), []holder{}},
+		{"admin", acct("root"), []holder{{acct("root"), AdminRole, []string{OriginDirect}}}},
+		{"only scoped", acct("x"), []holder{}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if h := of(tt.principal); !reflect.DeepEqual(h, tt.want) {
+				t.Fatalf("holders of %s = %+v, want %+v", tt.name, h, tt.want)
+			}
+		})
+	}
+	if want := []scoped{{acct("x"), "leitung", depFB}}; !reflect.DeepEqual(got.Scoped, want) {
+		t.Fatalf("scoped = %+v, want %+v", got.Scoped, want)
+	}
+
+	a.wantMissing(a.do(acct("p1"), "GET", Prefix+"?holders=1", ""), access.RolesRead)
+	a.wantError(a.do(acct("reader"), "GET", Prefix+"?holders=1&principal="+acct("a"), ""), http.StatusBadRequest, "invalid", nil)
+	a.wantError(a.do(acct("reader"), "GET", Prefix+"?holders=yes", ""), http.StatusBadRequest, "invalid", nil)
+	// Without holders=1 the list stays as it was.
+	if rec := a.do(acct("reader"), "GET", Prefix, ""); strings.Contains(rec.Body.String(), "holders") || strings.Contains(rec.Body.String(), "scoped\"") {
+		t.Fatalf("plain list changed: %s", rec.Body)
+	}
+}

@@ -8,11 +8,13 @@ import { DeskWizards } from '@/components/desk-wizards';
 import { HelperInviteReminder } from '@/components/helper-invite-reminder';
 import { SecondFactorReminder } from '@/components/second-factor-notice';
 import { wrapButtonClass } from '@/components/wrap-button';
-import { ACCOUNTS_PATH, listNotices, type Notice } from '@/lib/accounts';
+import { MEMBERS_PATH } from '@/lib/members';
+import { ROLE_PARAM } from '@/lib/people';
+import { listNotices, type Notice } from '@/lib/accounts';
 import { getDesk, getModules, mergeTiles, selfServiceTile, type Desk, type DeskModules } from '@/lib/desk';
 import { grantsHave, useGrants } from '@/lib/grants-context';
 import { fetchHealth, type Health } from '@/lib/health';
-import { RIGHT_ACCOUNTS_READ } from '@/lib/roles';
+import { ADMIN_ROLE, RIGHT_ACCOUNTS_READ } from '@/lib/roles';
 import { useSettings } from '@/lib/settings-context';
 
 /**
@@ -190,8 +192,18 @@ function Notices() {
         </p>
       ))}
       <Button asChild>
-        <Link to={ACCOUNTS_PATH}>{t('home.notice.toAccounts')}</Link>
+        <Link to={noticeTarget(notices)}>{t('home.notice.toAccounts')}</Link>
       </Button>
     </section>
   );
+}
+
+/**
+ * Where the notice leads: the holders of the administration, former members
+ * included, so the person whose account it is shows up. An erased member is
+ * no person any more: then the plain list, to pick another one.
+ */
+export function noticeTarget(notices: Notice[]): string {
+  if (notices.every((n) => n.reason === 'member_erased')) return MEMBERS_PATH;
+  return `${MEMBERS_PATH}?${ROLE_PARAM}=${ADMIN_ROLE}&status=all`;
 }

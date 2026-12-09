@@ -19,7 +19,8 @@ export const groupPrintPath = (id: string) => `${GROUPS_PATH}/${encodeURICompone
 export const RIGHT_GROUPS_READ = 'core.groups.read';
 export const RIGHT_GROUPS_WRITE = 'core.groups.write';
 /** Search parameter of the member list: the group. */
-export const GROUP_PARAM = 'group';
+/** The group filter of the list of people in its URL. */
+export const GROUP_PARAM = 'gruppe';
 /** Lines of a rule (groups.MaxRuleLines). */
 export const MAX_RULE_LINES = 20;
 /** Length of names and keys (departments.MaxNameLen, MaxKeyLen). */
@@ -179,7 +180,7 @@ const MAX_PAGES = 20;
 export async function memberIdsInGroup(groupId: string, signal?: AbortSignal): Promise<Set<string>> {
   const ids = new Set<string>();
   for (let page = 0; page < MAX_PAGES; page++) {
-    const query = new URLSearchParams({ status: 'all', [GROUP_PARAM]: groupId, limit: String(PAGE), offset: String(page * PAGE) });
+    const query = new URLSearchParams({ status: 'all', group: groupId, limit: String(PAGE), offset: String(page * PAGE) });
     const body = await apiCall('GET', `/api/v1/members?${query.toString()}`, undefined, signal);
     if (!isRecord(body) || !Array.isArray(body.members)) throw invalid();
     for (const m of body.members) if (isRecord(m) && isString(m.id)) ids.add(m.id);

@@ -1,7 +1,7 @@
 import { act } from 'react';
 import { describe, expect, it } from 'vitest';
 import { click, flush, jsonResponse, rightsOnly } from '@/test/render';
-import { apiMember, byText, renderMembersApp } from '@/test/members';
+import { apiMember, byText, renderMembersApp, rowNames } from '@/test/members';
 import { dept, deptId, writes } from '@/test/departments';
 import { manualGroup, ruleGroup, stubGroupsApi } from '@/test/groups';
 
@@ -33,7 +33,7 @@ async function renderMember(more: Parameters<typeof stubGroupsApi>[0] = {}) {
     members: [anna, bert],
     ...more,
   });
-  const app = await renderMembersApp({ path: `/verwaltung/mitglieder/${anna.id}` });
+  const app = await renderMembersApp({ path: `/verwaltung/personen/${anna.id}` });
   await flush();
   return { ...stub, app };
 }
@@ -181,19 +181,20 @@ describe('groups of a member', () => {
   });
 });
 
-describe('the member list', () => {
-  const names = (root: HTMLElement) => [...root.querySelectorAll('main ul > li > a > span:first-child')].map((e) => e.textContent);
+describe('the list of people', () => {
+  const names = (root: HTMLElement) => rowNames(root);
 
-  it('takes ?group= from the address, shows the filter, and one filter drops the other', async () => {
+  it('takes ?gruppe= (or the old ?group=) from the address and combines it with a department', async () => {
+    const inFootball = apiMember('Carl', 'Cramer', { departments: [deptId(1)] });
     const { mock } = stubGroupsApi({
       groups: GROUPS,
-      entries: { [TRAINERS.id]: [bert.id] },
+      entries: { [TRAINERS.id]: [bert.id, inFootball.id] },
       departments: [dept(1, 'Fußball')],
-      members: [anna, bert],
+      members: [anna, bert, inFootball],
     });
-    const app = await renderMembersApp({ path: `/verwaltung/mitglieder?group=${TRAINERS.id}` });
+    const app = await renderMembersApp({ path: `/verwaltung/personen?gruppe=${TRAINERS.id}` });
     await flush();
-    expect(names(app.container)).toEqual(['Becker, Bert']);
+    expect(names(app.container)).toEqual(['Becker, Bert', 'Cramer, Carl']);
     const group = app.container.querySelector<HTMLSelectElement>('main select[name="group"]')!;
     expect(group.value).toBe(TRAINERS.id);
     expect([...group.options].map((o) => o.textContent)).toEqual(['Alle Gruppen', 'Jugend Fußball', 'Übungsleiter', 'Vorstand']);
@@ -201,26 +202,30 @@ describe('the member list', () => {
       `/api/v1/members?status=all&group=${TRAINERS.id}&limit=500&offset=0`,
     ]);
 
-    // A department drops the group, and the other way round.
+    // Both filters apply together.
     const department = app.container.querySelector<HTMLSelectElement>('main select[name="department"]')!;
     await choose(department, deptId(1));
     await flush();
-    expect(app.current().search).toBe(`?abteilung=${deptId(1)}`);
-    expect(app.container.querySelector<HTMLSelectElement>('main select[name="group"]')!.value).toBe('');
+    expect(app.current().search).toBe(`?gruppe=${TRAINERS.id}&abteilung=${deptId(1)}`);
+    expect(names(app.container)).toEqual(['Cramer, Carl']);
     await choose(app.container.querySelector<HTMLSelectElement>('main select[name="group"]'), BOARD.id);
     await flush();
-    expect(app.current().search).toBe(`?group=${BOARD.id}`);
-    expect(app.container.querySelector<HTMLSelectElement>('main select[name="department"]')!.value).toBe('');
-    expect(app.text()).toContain('Keine Mitglieder mit diesem Filter.');
+    expect(app.current().search).toBe(`?gruppe=${BOARD.id}&abteilung=${deptId(1)}`);
+    expect(app.text()).toContain('Keine Person passt zu Suche und Filter.');
     await choose(app.container.querySelector<HTMLSelectElement>('main select[name="group"]'), '');
+    await choose(app.container.querySelector<HTMLSelectElement>('main select[name="department"]'), '');
     await flush();
     expect(app.current().search).toBe('');
-    expect(names(app.container)).toHaveLength(2);
+    expect(names(app.container)).toHaveLength(3);
+
+    const old = await renderMembersApp({ path: `/verwaltung/personen?group=${TRAINERS.id}` });
+    await flush();
+    expect(names(old.container)).toEqual(['Becker, Bert', 'Cramer, Carl']);
   });
 
-  it('has no group filter without core.groups.read and ignores ?group=', async () => {
+  it('has no group filter without core.groups.read and ignores ?gruppe=', async () => {
     const { mock } = stubGroupsApi({ groups: GROUPS, members: [anna, bert], rights: rightsOnly('core.members.read') });
-    const app = await renderMembersApp({ path: `/verwaltung/mitglieder?group=${TRAINERS.id}` });
+    const app = await renderMembersApp({ path: `/verwaltung/personen?gruppe=${TRAINERS.id}` });
     await flush();
     expect(app.container.querySelector('main select[name="group"]')).toBeNull();
     expect(names(app.container)).toEqual(['Abel, Anna', 'Becker, Bert']);

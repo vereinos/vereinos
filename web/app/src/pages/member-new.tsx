@@ -11,7 +11,7 @@ import { useGrants } from '@/lib/grants-context';
 import { helpHref } from '@/lib/help';
 import { formFields, getMemberFields, nextMemberNumber, type DetailField } from '@/lib/member-fields';
 import { createMember, MEMBERS_PATH, today, type MemberInput } from '@/lib/members';
-import { useMembersWriteScope, type MembersNotice } from './members';
+import { usePeopleWriteScope, type PeopleNotice } from './people';
 
 /**
  * One step, no wizard, see the spec. While the club has departments, a
@@ -25,7 +25,7 @@ export function MemberNewPage() {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const submitError = useSubmitError();
-  const scope = useMembersWriteScope(useGrants());
+  const scope = usePeopleWriteScope(useGrants());
   const scoped = scope.length > 0;
   const details = useDetailFields(!scoped);
   const initial = useMemo<MemberInput | undefined>(
@@ -77,7 +77,7 @@ export function MemberNewPage() {
       return submitError(err).result;
     }
     // Straight on to the new person's page, where access and roles follow.
-    const notice: MembersNotice = 'created';
+    const notice: PeopleNotice = 'created';
     navigate(`${MEMBERS_PATH}/${encodeURIComponent(created.id)}`, { state: { notice } });
   }
 

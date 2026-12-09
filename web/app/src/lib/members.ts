@@ -7,7 +7,8 @@ import { DETAIL_FIELDS, type DetailField, type Details } from './member-fields';
 
 const BASE = '/api/v1/members';
 
-export const MEMBERS_PATH = `${ADMIN_PATH}/mitglieder`;
+/** The list of people (members with their functions and access); /:id is the person page. */
+export const MEMBERS_PATH = `${ADMIN_PATH}/personen`;
 /** Largest page the API serves. */
 export const PAGE_SIZE = 500;
 /** listAllMembers stops after this many pages (10 000 members). */
@@ -39,6 +40,11 @@ export interface Member {
    * it may change this member (GET of one member). The core gives no reason.
    */
   editable?: boolean;
+  /**
+   * Only when asked for (include=departments): the departments the member
+   * is in today; within a scope only those of the scope.
+   */
+  departments?: string[];
 }
 
 export interface MemberInput {
@@ -86,7 +92,8 @@ function toMember(v: unknown): Member {
     !(m.left_on === null || m.left_on === undefined || isDate(m.left_on)) ||
     (m.status !== 'active' && m.status !== 'left') ||
     !(m.erase_after === undefined || isDate(m.erase_after)) ||
-    !(m.editable === undefined || typeof m.editable === 'boolean')
+    !(m.editable === undefined || typeof m.editable === 'boolean') ||
+    !(m.departments === undefined || (Array.isArray(m.departments) && m.departments.every((d) => typeof d === 'string')))
   ) {
     throw new ApiError(200, 'invalid_response');
   }
@@ -101,6 +108,7 @@ function toMember(v: unknown): Member {
   };
   if (m.erase_after !== undefined) member.eraseAfter = m.erase_after;
   if (m.editable !== undefined) member.editable = m.editable;
+  if (m.departments !== undefined) member.departments = m.departments as string[];
   for (const f of DETAIL_FIELDS) {
     const v = m[f];
     if (v === undefined) continue;
@@ -128,12 +136,17 @@ function detailsBody(details: Details | undefined, erase: boolean): Record<strin
  * MAX_PAGES and reports truncated then. Filtering and sorting happen in the
  * UI (see sortMembers), because the API has neither a total nor a collation.
  */
-export async function listAllMembers(signal?: AbortSignal, status: 'all' | 'active' = 'all'): Promise<MemberList> {
+export async function listAllMembers(
+  signal?: AbortSignal,
+  status: 'all' | 'active' = 'all',
+  options: { departments?: boolean } = {},
+): Promise<MemberList> {
   const members: Member[] = [];
+  const include = options.departments ? '&include=departments' : '';
   for (let page = 0; page < MAX_PAGES; page++) {
     const body = (await call(
       'GET',
-      `?status=${status}&limit=${PAGE_SIZE}&offset=${page * PAGE_SIZE}`,
+      `?status=${status}${include}&limit=${PAGE_SIZE}&offset=${page * PAGE_SIZE}`,
       undefined,
       signal,
     )) as { members?: unknown };

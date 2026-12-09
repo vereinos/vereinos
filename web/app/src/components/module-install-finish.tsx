@@ -4,7 +4,7 @@ import { Link } from 'react-router';
 import { Circle, CircleCheck, ExternalLink } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
-import { ACCOUNTS_PATH } from '@/lib/accounts';
+import { MEMBERS_PATH } from '@/lib/members';
 import { nextSteps, type NextStepsEntry } from '@/lib/module-next-steps';
 import type { ModuleInfo } from '@/lib/modules';
 import { roleEditPath, ROLES_PATH } from '@/lib/roles';
@@ -63,7 +63,7 @@ export function NextStepsList({
               {s.kind === 'roles' && (
                 <>
                   {!s.done && <p className="text-body-medium text-on-surface-variant">{t('modules.finish.rolesHint')}</p>}
-                  <Link to={ACCOUNTS_PATH} className={linkClass} data-next-accounts="">
+                  <Link to={MEMBERS_PATH} className={linkClass} data-next-accounts="">
                     {t('modules.finish.toAccounts')}
                   </Link>
                   {entry.roles.map((r) => (

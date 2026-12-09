@@ -6,7 +6,8 @@ import { Button } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
 import { HelpLink } from '@/components/help-link';
 import { wrapButtonClass } from '@/components/wrap-button';
-import { ACCOUNTS_PATH, listAccounts, type AdminAccount } from '@/lib/accounts';
+import { MEMBERS_PATH } from '@/lib/members';
+import { listAccounts, type AdminAccount } from '@/lib/accounts';
 import { ApiError } from '@/lib/auth';
 import { listDepartments, type Department } from '@/lib/departments';
 import { helpHref } from '@/lib/help';
@@ -138,7 +139,7 @@ export function RoleScopedSection({ role, open, onToggleOpen }: { role: Role; op
                   ))}
                 </ul>
               ))}
-            <Link to={ACCOUNTS_PATH} className={cn(linkClass, 'self-start')}>
+            <Link to={MEMBERS_PATH} className={cn(linkClass, 'self-start')}>
               {t('roles.scoped.toAccounts')}
             </Link>
           </>

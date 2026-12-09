@@ -42,7 +42,7 @@ import {
 } from '@/lib/members';
 import { DETAIL_FIELDS, RIGHT_BIRTHDATE, type DetailField, type Details } from '@/lib/member-fields';
 import { useApiError } from '@/lib/use-api-error';
-import { useMembersScope, useMembersWriteScope } from './members';
+import { usePeopleScope, usePeopleWriteScope } from './people';
 import { wrapButtonClass } from '@/components/wrap-button';
 
 type PageState =
@@ -70,8 +70,8 @@ export function MemberEditPage() {
   // Writing there needs the member only in the scope and without an account:
   // the core says so in editable, without a reason.
   const grants = useGrants();
-  const writeScoped = useMembersWriteScope(grants).length > 0;
-  const scoped = useMembersScope(grants).length > 0 || writeScoped;
+  const writeScoped = usePeopleWriteScope(grants).length > 0;
+  const scoped = usePeopleScope(grants).length > 0 || writeScoped;
 
   // Back to the list with the filter the person came from.
   const from = (location.state as { status?: unknown } | null)?.status;

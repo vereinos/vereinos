@@ -38,7 +38,7 @@ Darum heißt der Knopf unter **Einrichten → Einstellungen** bei einer anderen 
 
 ## Nur eine Person darf bestätigen? {#eine-person}
 
-Die Kasse prüft nicht, ob es eine zweite Person gibt. Darf außer dir niemand bestätigen, kannst du das Prinzip nicht allein ausschalten, und deine Anträge verfallen nach 7 Tagen. Das ist Absicht: So kann niemand die Kontrolle allein umgehen. Der Weg: Wer in VereinOS Funktionen verwaltet (meist die Administration), gibt unter **Verwaltung → Funktionen** einer Funktion das Recht „Freigaben als zweite Person bestätigen“ (kurz **Bestätigen**) und gibt sie unter **Verwaltung → Zugänge** einer zweiten Person ([Funktionen](/hilfe/rollen)). Danach stellst du den Antrag zum Ausschalten, und die zweite Person bestätigt ihn unter **Freigaben**.
+Die Kasse prüft nicht, ob es eine zweite Person gibt. Darf außer dir niemand bestätigen, kannst du das Prinzip nicht allein ausschalten, und deine Anträge verfallen nach 7 Tagen. Das ist Absicht: So kann niemand die Kontrolle allein umgehen. Der Weg: Wer in VereinOS Funktionen verwaltet (meist die Administration), gibt unter **Verwaltung → Funktionen** einer Funktion das Recht „Freigaben als zweite Person bestätigen“ (kurz **Bestätigen**) und gibt sie einer zweiten Person auf deren Seite unter **Verwaltung → Personen** ([Funktionen](/hilfe/rollen)). Danach stellst du den Antrag zum Ausschalten, und die zweite Person bestätigt ihn unter **Freigaben**.
 
 ## Wer entscheiden darf {#wer-entscheidet}
 

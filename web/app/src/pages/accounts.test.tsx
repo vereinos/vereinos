@@ -8,26 +8,21 @@ import { stubWebAuthn } from '@/test/webauthn';
 
 const kasse = apiMember('Klaus', 'Kasse');
 const schrift = apiMember('Sabine', 'Schrift');
+const GUEST = { id: 'acc-9', display_name: 'Gert', created_at: '2026-10-21T08:00:00Z', member_id: null, status: 'active', disabled_at: null, disabled_reason: null, locked_roles: [], kind: 'guest', host_count: 1 };
 const ACCOUNTS = [
   { id: 'acc-1', display_name: 'Vorstand', created_at: '2026-10-01T08:00:00Z', member_id: null, status: 'active', disabled_at: null, disabled_reason: null, locked_roles: [] },
   { id: 'acc-2', display_name: 'Kassenwart', created_at: '2026-10-20T08:00:00Z', member_id: kasse.id, status: 'active', disabled_at: null, disabled_reason: null, locked_roles: [] },
+  GUEST,
 ];
-const INVITES = [{ id: 'inv-1', member_id: schrift.id, created_at: '2026-10-21T08:00:00Z', expires_at: '2026-10-28T08:00:00Z' }];
 
-function stub({ accounts = 200, members = true }: { accounts?: number; members?: boolean } = {}) {
-  let invites = [...INVITES];
+function stub({ accounts = 200 }: { accounts?: number } = {}) {
   return stubMembersApi({
     members: [kasse, schrift],
     override: (method, url) => {
-      if (url.startsWith('/api/v1/members') && !members) return jsonResponse({ error: 'forbidden' }, 403);
       if (!url.startsWith('/api/v1/accounts')) return undefined;
       if (accounts !== 200) return jsonResponse({ error: 'forbidden' }, accounts);
       if (method === 'GET' && url === '/api/v1/accounts') return jsonResponse({ accounts: ACCOUNTS });
-      if (method === 'GET' && url === '/api/v1/accounts/invites') return jsonResponse({ invites });
-      if (method === 'DELETE' && url === '/api/v1/accounts/invites/inv-1') {
-        invites = [];
-        return new Response(null, { status: 204 });
-      }
+      if (method === 'GET' && url === '/api/v1/accounts/invites') return jsonResponse({ invites: [] });
       return jsonResponse({ error: 'not_found' }, 404);
     },
   }).mock;
@@ -39,59 +34,62 @@ function section(root: Element, title: string): HTMLElement {
   return s;
 }
 
-describe('accounts page', () => {
-  it('is in the navigation and lists accounts and invitations with member names', async () => {
-    stub();
+describe('other accounts', () => {
+  it('is a tab of "Personen" and lists only guests and accounts without a person, without invitations', async () => {
+    const mock = stub();
     const app = await renderMembersApp({ path: '/verwaltung' });
     await flush();
-    const nav = [...app.container.querySelectorAll('nav a')].find((a) => a.textContent === 'Zugänge');
-    expect(nav?.getAttribute('href')).toBe('/verwaltung/konten');
+    const nav = [...app.container.querySelectorAll('nav a')].find((a) => a.textContent === 'Personen');
+    expect(nav?.getAttribute('href')).toBe('/verwaltung/personen');
     await click(nav!);
     await flush();
-    expect(app.container.querySelector('h1')?.textContent).toBe('Zugänge');
-    expect(document.title).toBe('Zugänge – VereinOS');
+    const tab = [...app.container.querySelectorAll<HTMLAnchorElement>('[data-people-tabs] a')].find((a) => a.textContent === 'Weitere Zugänge');
+    expect(tab?.getAttribute('href')).toBe('/verwaltung/konten');
+    await click(tab!);
+    await flush();
+    expect(app.container.querySelector('h1')?.textContent).toBe('Weitere Zugänge');
+    expect(document.title).toBe('Weitere Zugänge – VereinOS');
+    expect(app.container.querySelector('[data-people-tabs] [aria-current="page"]')?.textContent).toBe('Weitere Zugänge');
 
-    const accounts = section(app.container, 'Zugänge');
-    const rows = [...accounts.querySelectorAll('li')].map((li) => li.textContent);
+    const accounts = section(app.container, 'Zugänge ohne Person');
+    const rows = [...accounts.querySelectorAll(':scope > ul > li')].map((li) => li.textContent);
+    expect(rows).toHaveLength(2);
     expect(rows[0]).toContain('Vorstand');
-    expect(rows[0]).toContain('Mit keinem Mitglied verknüpft');
-    expect(rows[1]).toContain('Kassenwart');
-    expect(rows[1]).toContain('Mitglied: Kasse, Klaus');
-    const memberLink = [...accounts.querySelectorAll('a')].find((a) => a.textContent === 'Kasse, Klaus');
-    expect(memberLink?.getAttribute('href')).toBe(`/verwaltung/mitglieder/${kasse.id}`);
-    // "To the person" only for an account with a member.
-    const toPerson = [...accounts.querySelectorAll<HTMLAnchorElement>('[data-to-person]')];
-    expect(toPerson.map((a) => [a.textContent, a.getAttribute('aria-label'), a.getAttribute('href')])).toEqual([
-      ['Zur Person', 'Zur Person Kasse, Klaus', `/verwaltung/mitglieder/${kasse.id}`],
-    ]);
-
-    const invites = section(app.container, 'Offene Einladungen');
-    expect(invites.textContent).toContain('Schrift, Sabine');
-    expect(invites.textContent).toContain('Link gültig bis 28.10.2026');
+    expect(rows[0]).toContain('Mit keiner Person verknüpft');
+    expect(rows[1]).toContain('Gert');
+    expect(rows[1]).toContain('Gast');
+    expect(app.text()).not.toContain('Kassenwart');
+    expect(app.text()).not.toContain('Offene Einladungen');
+    const toPeople = app.container.querySelector('[data-to-people] a');
+    expect(app.container.querySelector('[data-to-people]')?.textContent).toContain('Funktionen vergibst du auf der Seite der Person.');
+    // No open invitations: no line about them.
+    expect(app.container.querySelector('[data-open-invites]')).toBeNull();
+    expect(toPeople?.getAttribute('href')).toBe('/verwaltung/personen');
+    // The list of people before it read the invitations once, this page reads only their number.
+    expect(requests(mock).filter((r) => r.includes('/api/v1/accounts/invites') && r.startsWith('GET')).length).toBeLessThanOrEqual(2);
   });
 
-  it('revokes an invitation', async () => {
-    const mock = stub();
+  it.each([
+    ['with', ['core.accounts.read', 'core.members.read'], '2 Einladungen sind noch offen.', '/verwaltung/personen?zugang=eingeladen'],
+    ['without', ['core.accounts.read'], '2 Einladungen sind noch offen. Ansehen und widerrufen kann sie nur, wer das Recht „Mitglieder lesen“ hat.', null],
+  ])('names the number of open invitations, without names, %s core.members.read', async (_, rights, text, href) => {
+    stubMembersApi({
+      rights: rightsOnly(...rights),
+      override: (method, url) => {
+        if (method === 'GET' && url === '/api/v1/accounts') return jsonResponse({ accounts: ACCOUNTS });
+        if (method === 'GET' && url === '/api/v1/accounts/invites') {
+          const invite = (id: string, memberId: string) => ({ id, member_id: memberId, created_at: '2026-10-21T08:00:00Z', expires_at: '2026-10-28T08:00:00Z' });
+          return jsonResponse({ invites: [invite('i1', kasse.id), invite('i2', schrift.id)] });
+        }
+        return undefined;
+      },
+    });
     const app = await renderMembersApp({ path: '/verwaltung/konten' });
     await flush();
-    const invites = section(app.container, 'Offene Einladungen');
-    const revoke = invites.querySelector('button')!;
-    expect(revoke.getAttribute('aria-label')).toBe('Einladung für Schrift, Sabine widerrufen');
-    await click(revoke);
-    await flush();
-    expect(requests(mock)).toContain('DELETE /api/v1/accounts/invites/inv-1');
-    expect(invites.textContent).toContain('Keine offenen Einladungen.');
-    expect(app.text()).toContain('Einladung widerrufen.');
-  });
-
-  it('shows no names without the right to read members', async () => {
-    stub({ members: false });
-    const app = await renderMembersApp({ path: '/verwaltung/konten' });
-    await flush();
-    expect(section(app.container, 'Zugänge').textContent).toContain('Mit einem Mitglied verknüpft');
-    expect(section(app.container, 'Offene Einladungen').textContent).toContain('Eingeladenes Mitglied');
-    expect(app.text()).not.toContain('Kasse, Klaus');
-    expect(app.container.querySelector('[data-to-person]')).toBeNull();
+    const line = app.container.querySelector('[data-open-invites]');
+    expect(line?.textContent).toContain(text);
+    expect(line?.textContent).not.toContain('Klaus');
+    expect(line?.querySelector('a')?.getAttribute('href') ?? null).toBe(href);
   });
 
   it('says so without the right to read accounts', async () => {
@@ -122,7 +120,9 @@ describe('locking, unlocking and deleting accounts', () => {
   };
   const LIST = () => [
     { ...base, id: ME, display_name: 'Vorstand' },
-    { ...base, id: 'acc-2', display_name: 'Klaus', member_id: kasse.id },
+    // Without a person: only those are on this page. The buttons are the
+    // same as on the person page (account-actions).
+    { ...base, id: 'acc-2', display_name: 'Klaus' },
     {
       ...base,
       id: 'acc-3',
@@ -132,7 +132,7 @@ describe('locking, unlocking and deleting accounts', () => {
       disabled_reason: 'admin',
       locked_roles: ['leser', 'kassenwart', 'admin', 'geloescht'],
     },
-    { ...base, id: 'acc-4', display_name: 'Udo', status: 'disabled', disabled_at: '2026-10-21T09:00:00Z', disabled_reason: 'member_left', member_id: 'mem-udo' },
+    { ...base, id: 'acc-4', display_name: 'Udo', status: 'disabled', disabled_at: '2026-10-21T09:00:00Z', disabled_reason: 'member_left' },
     { ...base, id: 'acc-5', display_name: 'Tom', status: 'disabled', disabled_at: '2026-11-10T09:00:00Z', disabled_reason: 'member_left', kind: 'guest', host_count: 0 },
   ];
 
@@ -274,7 +274,7 @@ describe('locking, unlocking and deleting accounts', () => {
     const notices = document.querySelectorAll('main [data-desktop-only="accounts"]');
     expect(notices).toHaveLength(1);
     expect(notices[0]?.textContent).toContain('Bitte am Computer erledigen');
-    expect(row('Klaus').textContent).toContain('Mitglied: Kasse, Klaus');
+    expect(row('Klaus').textContent).toContain('Mit keiner Person verknüpft');
     expect(row('Vorstand').textContent).toContain('Administration');
     for (const name of ['Vorstand', 'Klaus', 'Sabine', 'Udo']) {
       expect(actionTexts(row(name))).toEqual([]);
@@ -329,7 +329,7 @@ describe('locking, unlocking and deleting accounts', () => {
       'Klaus',
       'Zugang von Klaus löschen',
       'Zugang endgültig löschen?',
-      ['endgültig', 'Passkeys', 'Authenticator-App', 'Anmeldungen', 'gemerkten', 'neu eingeladen'],
+      ['endgültig', 'Passkeys', 'Authenticator-App', 'Anmeldungen', 'gemerkten'],
     ],
   ])('asks before acting on %s (%s); Cancel has the focus, Escape sends nothing', async (name, label, title, texts) => {
     const { mock } = await open();
@@ -398,17 +398,11 @@ describe('locking, unlocking and deleting accounts', () => {
     await open();
     await click(button(row('Klaus'), 'Zugang von Klaus löschen'));
     const text = openDialog().textContent ?? '';
-    for (const want of ['alle Passkeys', 'die Authenticator-App', 'alle Anmeldungen', 'alle Funktionen, auch die gemerkten', 'neu eingeladen']) expect(text).toContain(want);
+    for (const want of ['alle Passkeys', 'die Authenticator-App', 'alle Anmeldungen', 'alle Funktionen, auch die gemerkten']) expect(text).toContain(want);
+    // Without a person there is nobody to invite again (person page: person-access.test).
+    expect(text).not.toContain('neu eingeladen');
     expect(text).not.toContain('Gastgeber');
     expect(text).not.toContain('Auskunft');
-  });
-
-  it('does not offer a new invitation when deleting the account of a member who left', async () => {
-    await open();
-    await click(button(row('Udo'), 'Zugang von Udo löschen'));
-    const text = openDialog().textContent ?? '';
-    expect(text).toContain('eine neue Einladung gibt es erst nach einer Neuaufnahme');
-    expect(text).not.toContain('neu eingeladen');
   });
 
   it('dims all buttons while a call runs', async () => {
@@ -496,7 +490,7 @@ describe('locking, unlocking and deleting accounts', () => {
     expect(manageRequests(mock)).toEqual(['DELETE /api/v1/accounts/acc-2']);
     expect(() => row('Klaus')).toThrow();
     expect(document.activeElement?.tagName).toBe('H2');
-    expect(document.activeElement?.textContent).toBe('Zugänge');
+    expect(document.activeElement?.textContent).toBe('Zugänge ohne Person');
     expect(politeText()).toContain('Der Zugang von Klaus ist gelöscht.');
   });
 

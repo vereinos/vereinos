@@ -74,7 +74,7 @@ const roleRequests = (mock: ReturnType<typeof stub>['mock']) =>
   requests(mock).filter((r) => r.includes('/api/v1/roles') && !r.startsWith('GET'));
 
 const alertText = () => document.querySelector('main [aria-live="assertive"]:not(:empty)')?.textContent ?? '';
-const statusText = () => document.querySelectorAll('main [aria-live="polite"]')[1]?.textContent ?? '';
+const statusText = () => [...document.querySelectorAll('main [aria-live="polite"]')].map((e) => e.textContent).join('');
 
 async function choose(dialog: HTMLDialogElement, name: string) {
   const label = [...dialog.querySelectorAll('label')].find((l) => l.textContent === name);
@@ -105,7 +105,7 @@ describe('roles on the accounts page', () => {
     expect(document.querySelectorAll('[role="group"]')).toHaveLength(0);
     expect(app.container.querySelector('[role="alert"]')).toBeNull();
     expect(alertText()).toBe('');
-    expect(app.text()).toContain('Offene Einladungen');
+    expect(app.text()).toContain('Zugänge ohne Person');
   });
 
   it('offers no buttons with read access only', async () => {

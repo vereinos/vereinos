@@ -1,6 +1,6 @@
 # Personenseite
 
-Die **Personenseite** zeigt alles zu einer Person an einem Ort: wo sie dazugehört, welche Funktionen sie hat, was sie damit darf, und ihre Angaben. Du öffnest sie in der Mitgliederliste mit einem Klick auf den Namen, auf der Seite **Zugänge** mit **Zur Person** und aus jeder Liste **Wer hat noch diese Funktion?**.
+Die **Personenseite** zeigt alles zu einer Person an einem Ort: wo sie dazugehört, welche Funktionen sie hat, was sie damit darf, und ihre Angaben. Du öffnest sie in der Liste der [Personen](/hilfe/personen) mit einem Klick auf die Zeile und aus jeder Liste **Wer hat noch diese Funktion?**.
 
 Oben steht der Name, darunter seit wann die Person Mitglied ist und ihr Status. Danach folgen die Bereiche in dieser Reihenfolge.
 

@@ -23,9 +23,9 @@ A rule has up to 20 lines. Each line names a department, if you like **with sub-
 
 A department or fee type that a rule names cannot be deleted. Change the rule first.
 
-## Member list {#filter}
+## List of people {#filter}
 
-The number next to a group opens the member list with the filter **Group**. It combines with the status (active, left, all), but not with the department filter: choosing one drops the other.
+The number next to a group opens the list of [people](/hilfe/personen#filter) with the filter **Group**. It combines with every other filter.
 
 ## Print and export {#drucken}
 

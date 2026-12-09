@@ -5,7 +5,7 @@ Manche Änderungen in der Verwaltung betreffen den ganzen Verein. Ein Fehltipp a
 ## Was gesperrt ist {#gesperrt}
 
 - **Funktionen:** anlegen, bearbeiten, umbenennen und löschen.
-- **Zugänge:** sperren, entsperren, löschen sowie Funktionen vergeben und entziehen.
+- **Personenseite und Weitere Zugänge:** sperren, entsperren, löschen sowie Funktionen vergeben und entziehen.
 - **Module:** hinzufügen, aktualisieren, entfernen, starten, anhalten, sichern, vorgeschlagene Funktionen und Gäste-Rechte.
 - **Transport und Kern-Update:** starten und freigeben.
 - **Domain und Zertifikate:** einrichten und ändern.

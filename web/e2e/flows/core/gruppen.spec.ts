@@ -18,9 +18,9 @@ test('Gruppen', async ({ page, vos }) => {
   await expect(tabs.getByRole('link', { name: t('nav.groups') })).toHaveAttribute('aria-current', 'page');
   const nav = page.getByRole('navigation', { name: t('nav.adminLabel') });
   await expect(nav.getByRole('link', { name: t('nav.structure') })).toHaveAttribute('aria-current', 'page');
-  // Seven destinations on the rail, four and "More" in the bar: "Struktur" holds departments and groups.
+  // Six destinations on the rail, four and "More" in the bar: "Struktur" holds departments and groups.
   const wide = (page.viewportSize()?.width ?? 0) >= 600;
-  await expect(nav.getByRole('link')).toHaveCount(wide ? 7 : 4);
+  await expect(nav.getByRole('link')).toHaveCount(wide ? 6 : 4);
   const manual = page.locator('[data-group]').filter({ has: page.getByRole('heading', { level: 2, name: GROUPS.manual }) });
   await expect(manual.getByText(t('groups.kind.manual'), { exact: true })).toBeVisible();
   await expect(manual.getByRole('link', { name: t('groups.membersLink_other', { count: 2, name: GROUPS.manual }) })).toBeVisible();
@@ -28,11 +28,11 @@ test('Gruppen', async ({ page, vos }) => {
   await expect(rule.getByText(t('groups.kind.rule'), { exact: true })).toBeVisible();
   await vos.check('Liste');
 
-  // The number leads to the member list, filtered by the id of the group.
+  // The number leads to the list of people, filtered by the id of the group.
   await manual.getByRole('link', { name: t('groups.membersLink_other', { count: 2, name: GROUPS.manual }) }).click();
-  await expect(page.getByRole('heading', { level: 1, name: t('members.list.title') })).toBeVisible();
-  await expect(page).toHaveURL(/\/verwaltung\/mitglieder\?group=[0-9a-f-]{36}$/);
-  const list = page.getByRole('list', { name: t('members.list.title') });
+  await expect(page.getByRole('heading', { level: 1, name: t('people.list.title') })).toBeVisible();
+  await expect(page).toHaveURL(/\/verwaltung\/personen\?gruppe=[0-9a-f-]{36}$/);
+  const list = page.getByRole('list', { name: t('people.list.title') });
   await expect(list.getByRole('link')).toHaveCount(2);
   for (const m of MEMBERS.slice(0, 2)) await expect(list.getByRole('link', { name: name(m) })).toBeVisible();
   await expect(page.getByLabel(t('groups.filter.label'), { exact: true })).toHaveValue(/[0-9a-f-]{36}/);
@@ -157,8 +157,8 @@ test('Druckansicht', async ({ page, vos }) => {
 
 test('Gruppen eines Mitglieds', async ({ page, vos }) => {
   const anna = MEMBERS[0]!;
-  await page.goto('/verwaltung/mitglieder');
-  await page.getByRole('list', { name: t('members.list.title') }).getByRole('link', { name: name(anna) }).click();
+  await page.goto('/verwaltung/personen');
+  await page.getByRole('list', { name: t('people.list.title') }).getByRole('link', { name: name(anna) }).click();
   const section = page.getByRole('region', { name: t('groups.member.title') });
   await expect(section.getByRole('link', { name: GROUPS.manual })).toBeVisible();
   await expect(section.getByRole('link', { name: GROUPS.rule })).toBeVisible();

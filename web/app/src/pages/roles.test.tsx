@@ -124,8 +124,8 @@ describe('roles page', () => {
     expect([...details.querySelectorAll('code')].map((c) => c.textContent)).toEqual(['imker', ...MODULE.rights]);
     expect(idsOutsideDetails(card('Imker'), ['imker', ...MODULE.rights])).toEqual([]);
 
-    const accounts = main().querySelector('a[href="/verwaltung/konten"]')!;
-    expect(accounts.textContent).toBe('Zu den Zugängen');
+    const accounts = main().querySelector('a[href="/verwaltung/personen"]')!;
+    expect(accounts.textContent).toBe('Zu den Personen');
     expect(accounts.className.split(' ')).toContain('min-h-12');
     // Read only without core.roles.write: nothing to press, only links and disclosures.
     expect(main().querySelectorAll('button')).toHaveLength(0);
@@ -206,7 +206,7 @@ describe('ready-made roles', () => {
     expect(present.querySelector('a[href="/verwaltung/rollen/schriftfuehrung"]')?.textContent).toBe('Funktion anpassen');
     expect(present.querySelectorAll('button')).toHaveLength(0);
 
-    expect(template('abteilungsleitung').textContent).toContain('Gilt nur für eine Abteilung. Vergeben bei den Zugängen mit „Nur für eine Abteilung“.');
+    expect(template('abteilungsleitung').textContent).toContain('Gilt nur für eine Abteilung. Vergeben auf der Seite einer Person mit „Nur für eine Abteilung“.');
 
     for (const [id, name, text] of [
       ['abteilungskassierer', 'Abteilungskassierer', 'Dafür fehlt noch ein Baustein für die Kasse: Finanzen, Beiträge oder Spenden.'],
@@ -226,8 +226,8 @@ describe('ready-made roles', () => {
     await flush();
     const post = mock.mock.calls.find(([url, init]) => String(url) === '/api/v1/role-templates/kassenwart' && init?.method === 'POST');
     expect(JSON.parse(String(post?.[1]?.body))).toEqual({ name: 'Kassenwart', rights: ['finanzen.buchen', 'finanzen.lesen'] });
-    expect(main().querySelector('[aria-live="polite"]')?.textContent).toBe('Funktion „Kassenwart“ angelegt. Vergeben kannst du sie bei den Zugängen.');
-    expect(main().querySelector('a[data-template-notice]')?.getAttribute('href')).toBe('/verwaltung/konten');
+    expect(main().querySelector('[aria-live="polite"]')?.textContent).toBe('Funktion „Kassenwart“ angelegt. Vergeben kannst du sie auf der Seite einer Person.');
+    expect(main().querySelector('a[data-template-notice]')?.getAttribute('href')).toBe('/verwaltung/personen');
     // The page loads again and shows the new role with what it can do.
     expect(requests(mock).filter((r) => r === 'GET /api/v1/role-templates')).toHaveLength(2);
     expect(api.roles.some((r) => r.id === 'kassenwart' && r.rights.includes('finanzen.buchen'))).toBe(true);
@@ -380,7 +380,7 @@ describe('who has a role', () => {
     expect(d.querySelector('summary')?.textContent).toBe('Wer hat diese Funktion?');
     const items = [...d.querySelectorAll('li')];
     expect(items.map((li) => li.textContent)).toEqual(['Berta Beispieldirekt', 'Carl Ohnenur für Abteilung Jugend', 'alle in Gruppe Vorstandsrunde']);
-    expect(items[0]?.querySelector('a')?.getAttribute('href')).toBe('/verwaltung/mitglieder/m-2');
+    expect(items[0]?.querySelector('a')?.getAttribute('href')).toBe('/verwaltung/personen/m-2');
     expect(items[1]?.querySelector('a')).toBeNull();
     expect(items[2]?.querySelector('a')?.getAttribute('href')).toBe(`/verwaltung/gruppen/${groupId(1)}`);
   });
