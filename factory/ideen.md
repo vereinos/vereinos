@@ -311,3 +311,5 @@ Doppelt zu einer Backlog-Zeile:
 - Personen W1a (Begriffe): vom Kern in Go erzeugte Texte (Einladungsmail, Spaltenköpfe der Exportdatei) sprechen noch von Konto/Rolle; später auf Zugang/Funktion umstellen.
 - Modul-Oberflächen (Finanzen, Spenden) sagen noch „Rolle …“ statt „Funktion“; Ausnahmen im Hilfetest nach dem Umstellen entfernen.
 - Vereinskasse-Oberfläche (web/finanzen) zeigt noch „Verwaltung → Rollen“ und „Rollenverwaltung öffnen“; auf Funktion/Zugang umstellen (Modul-Texte, Folge von Personen W1a).
+
+- Personen W2b (niedrig, aus review-security-2): `changeTaskKey` führt für die Einladung keinen Zustand mit; bei „Erneut versuchen“ könnte eine zwischenzeitlich von anderen ausgestellte Einladung ohne neue Bestätigung ersetzt werden (Rechte werden nicht ausgeweitet). Schlüssel `invite:<Zustand>` oder Zustandswechsel als „mehr als bestätigt“ werten.
