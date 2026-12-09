@@ -1,6 +1,6 @@
-import type { BrowserContext, Locator, Page } from '@playwright/test';
+import type { BrowserContext, Page } from '@playwright/test';
 import { expect, test } from '../../src/check.ts';
-import { DEPARTMENTS, LEAD, LEAD_SESSION, MEMBERS, leadRole, pace, removeAuthenticator, savePasskey, usePasskey, withLock } from '../../src/core.ts';
+import { DEPARTMENTS, LEAD, LEAD_SESSION, MEMBERS, leadRole, withFreshConfirmation } from '../../src/core.ts';
 import { desktopView, onPhone } from '../../src/desktop.ts';
 import { baseURL } from '../../src/env.ts';
 import { texts } from '../../src/i18n.ts';
@@ -31,26 +31,6 @@ async function swapCookies(page: Page, next: Cookies): Promise<Cookies> {
   await page.context().clearCookies();
   if (next.length > 0) await page.context().addCookies(next);
   return before;
-}
-
-/** Clicks action, confirms with the passkey of the administrator if the page asks, then waits for done. */
-async function withFreshConfirmation(page: Page, action: () => Promise<void>, result: Locator) {
-  await withLock('passkey-admin', async () => {
-    const passkey = await usePasskey(page, 'admin');
-    try {
-      await action();
-      const confirm = page.getByRole('button', { name: t('auth.security.reauth.passkey') });
-      await expect(confirm.or(result).first()).toBeVisible();
-      if (await confirm.isVisible()) {
-        await pace(2);
-        await confirm.click();
-      }
-      await expect(result).toBeVisible();
-      await savePasskey(passkey, 'admin');
-    } finally {
-      await removeAuthenticator(passkey);
-    }
-  });
 }
 
 /** The person page of the leader, from the list of people, with the exception for phones unless the tab has it already. */
@@ -163,7 +143,7 @@ test('Abteilungsleitung', async ({ page, vos, browser }, info) => {
   await vos.check('Rolle · Abteilung an der Person');
   // The list of people names the role with its department.
   await page.goto('/verwaltung/personen');
-  const row = page.getByRole('list', { name: t('people.list.title') }).getByRole('listitem').filter({ hasText: LEAD });
+  const row = page.getByRole('list', { name: t('people.list.title') }).getByRole('listitem').filter({ hasText: memberLink(MEMBERS[2]!) });
   await expect(row.locator('[data-person-function]').filter({ hasText: t('people.list.scopedRole', { role: role.name, department: fussball }) })).toBeVisible();
 
   // 2. The leader in a browser context of its own: only Fußball, no 403.

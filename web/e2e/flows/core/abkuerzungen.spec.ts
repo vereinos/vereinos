@@ -1,6 +1,5 @@
-import type { Locator, Page } from '@playwright/test';
 import { expect, test } from '../../src/check.ts';
-import { DEPARTMENTS, GROUPS, LEAD, MEMBERS, api, pace, removeAuthenticator, request, savePasskey, usePasskey, withLock } from '../../src/core.ts';
+import { DEPARTMENTS, GROUPS, LEAD, MEMBERS, api, ensureRole, withFreshConfirmation } from '../../src/core.ts';
 import { desktopView, onPhone } from '../../src/desktop.ts';
 import { texts } from '../../src/i18n.ts';
 
@@ -25,41 +24,6 @@ const turnen = DEPARTMENTS[1]!.name;
 
 function schrift(project: string) {
   return { id: `schrift-${project}`, name: `Schriftführung ${project}`, rights: ['core.members.read'] };
-}
-
-/** Clicks action, confirms with the passkey of the administrator when the page asks, then waits for done. */
-async function withFreshConfirmation(page: Page, action: () => Promise<void>, done: Locator) {
-  await withLock('passkey-admin', async () => {
-    const passkey = await usePasskey(page, 'admin');
-    try {
-      await action();
-      const confirm = page.getByRole('button', { name: t('auth.security.reauth.passkey') });
-      await expect(confirm.or(done).first()).toBeVisible();
-      if (await confirm.isVisible()) {
-        await pace(2);
-        await confirm.click();
-      }
-      await expect(done).toBeVisible();
-      await savePasskey(passkey, 'admin');
-    } finally {
-      await removeAuthenticator(passkey);
-    }
-  });
-}
-
-/** The role of the project, created once (a second run finds it). */
-async function ensureRole(page: Page, role: ReturnType<typeof schrift>) {
-  const found = await request(page, 'GET', `/api/v1/roles/${encodeURIComponent(role.id)}`);
-  if (found.status === 200) return;
-  await withLock('passkey-admin', async () => {
-    const passkey = await usePasskey(page, 'admin');
-    try {
-      await api(page, 'POST', '/api/v1/roles', role);
-      await savePasskey(passkey, 'admin');
-    } finally {
-      await removeAuthenticator(passkey);
-    }
-  });
 }
 
 interface ApiAccount {

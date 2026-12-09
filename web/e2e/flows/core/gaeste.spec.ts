@@ -1,6 +1,6 @@
-import type { BrowserContext, Locator, Page } from '@playwright/test';
+import type { BrowserContext, Page } from '@playwright/test';
 import { expect, test } from '../../src/check.ts';
-import { ADMIN, pace, removeAuthenticator, savePasskey, usePasskey, withLock } from '../../src/core.ts';
+import { ADMIN, pace, withFreshConfirmation } from '../../src/core.ts';
 import { texts } from '../../src/i18n.ts';
 import { desktopView } from '../../src/desktop.ts';
 
@@ -25,30 +25,6 @@ async function swapCookies(page: Page, next: Cookies): Promise<Cookies> {
   await page.context().clearCookies();
   if (next.length > 0) await page.context().addCookies(next);
   return before;
-}
-
-/**
- * Clicks action, which needs a fresh confirmation: the reauth dialog of
- * the page asks for the passkey of the administrator unless another view
- * confirmed the shared session a moment ago; then result shows.
- */
-async function withFreshConfirmation(page: Page, action: () => Promise<void>, result: Locator, done: () => Promise<void>) {
-  await withLock('passkey-admin', async () => {
-    const passkey = await usePasskey(page, 'admin');
-    try {
-      await action();
-      const confirm = page.getByRole('button', { name: t('auth.security.reauth.passkey') });
-      await expect(confirm.or(result).first()).toBeVisible();
-      if (await confirm.isVisible()) {
-        await pace(2);
-        await confirm.click();
-      }
-      await done();
-      await savePasskey(passkey, 'admin');
-    } finally {
-      await removeAuthenticator(passkey);
-    }
-  });
 }
 
 test('Gäste', async ({ page, vos }, info) => {

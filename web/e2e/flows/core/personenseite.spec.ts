@@ -1,6 +1,6 @@
-import type { Locator, Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { expect, test } from '../../src/check.ts';
-import { ADMIN, ADMIN_MEMBER, api, DEPARTMENTS, GROUPS, leadRole, pace, removeAuthenticator, ROLE, savePasskey, usePasskey, withLock } from '../../src/core.ts';
+import { ADMIN, ADMIN_MEMBER, api, DEPARTMENTS, GROUPS, leadRole, ROLE, withFreshConfirmation } from '../../src/core.ts';
 import { desktopView, onPhone } from '../../src/desktop.ts';
 import { texts } from '../../src/i18n.ts';
 
@@ -100,26 +100,6 @@ async function playRoles(page: Page, vos: { expectAnswer: (path: string, status:
     vos.expectAnswer(path, 403);
   }
   vos.expectAnswer(`/api/v1/roles/admin/principals/${id.account}`, 409);
-}
-
-/** Clicks action, confirms with the passkey of the administrator if the page asks, then waits for result. */
-async function withFreshConfirmation(page: Page, action: () => Promise<void>, result: Locator) {
-  await withLock('passkey-admin', async () => {
-    const passkey = await usePasskey(page, 'admin');
-    try {
-      await action();
-      const confirm = page.getByRole('button', { name: t('auth.security.reauth.passkey') });
-      await expect(confirm.or(result).first()).toBeVisible();
-      if (await confirm.isVisible()) {
-        await pace(2);
-        await confirm.click();
-      }
-      await expect(result).toBeVisible();
-      await savePasskey(passkey, 'admin');
-    } finally {
-      await removeAuthenticator(passkey);
-    }
-  });
 }
 
 test('Personenseite: Bereiche, Herkunft und Was darf', async ({ page, vos }, info) => {

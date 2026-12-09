@@ -123,7 +123,7 @@ function DesktopOnlyNotice({ area, exception, short = false }: { area: DesktopOn
         <div aria-live="assertive" aria-atomic="true" className="text-body-medium text-error empty:hidden" data-desktop-only-error="">
           {error}
         </div>
-        <Button variant="ghost" className={wrapButtonClass} aria-disabled={busy || undefined} onClick={() => (error ? void open() : setAsking(true))}>
+        <Button type="button" variant="ghost" className={wrapButtonClass} aria-disabled={busy || undefined} onClick={() => (error ? void open() : setAsking(true))}>
           {t(error ? 'desktopOnly.retry' : 'desktopOnly.open')}
         </Button>
         {dialog}
@@ -143,7 +143,7 @@ function DesktopOnlyNotice({ area, exception, short = false }: { area: DesktopOn
         {error}
       </div>
       {/* One button, so the focus stays on it when it turns into "try again". */}
-      <Button variant="outline" className={wrapButtonClass} aria-disabled={busy || undefined} onClick={() => (error ? void open() : setAsking(true))}>
+      <Button type="button" variant="outline" className={wrapButtonClass} aria-disabled={busy || undefined} onClick={() => (error ? void open() : setAsking(true))}>
         {t(error ? 'desktopOnly.retry' : 'desktopOnly.open')}
       </Button>
       {dialog}

@@ -45,6 +45,7 @@ import {
   RIGHT_MEMBERS_WRITE,
   RIGHT_ROLES_READ,
   RIGHT_ROLES_WRITE,
+  listRoles,
   scopedOfRole,
   scopeOf,
   type ScopedAssignment,
@@ -71,8 +72,14 @@ type Leads =
   | { state: 'error' }
   | { state: 'ready'; assignments: ScopedAssignment[]; accounts: AdminAccount[]; roleExists: boolean };
 
-/** The assignments of the lead role; null while the club has no such role. */
+/**
+ * The assignments of the lead role; null while the club has no such role.
+ * The list of roles is asked first: a request for a role that is not there
+ * would stand in the browser console as a failed request every time.
+ */
 async function loadLeadAssignments(signal?: AbortSignal): Promise<ScopedAssignment[] | null> {
+  const roles = await listRoles(signal);
+  if (!roles.some((r) => r.id === LEAD_ROLE)) return null;
   try {
     return await scopedOfRole(LEAD_ROLE, signal);
   } catch (err) {

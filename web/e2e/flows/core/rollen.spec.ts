@@ -24,7 +24,7 @@ test('Rollen', async ({ page, vos }) => {
   await expect(admin.getByRole('button')).toHaveCount(0);
   await vos.check('Rollen');
 
-  const role = page.getByRole('region', { name: ROLE.name });
+  const role = page.getByRole('region', { name: ROLE.name, exact: true });
   await role.scrollIntoViewIfNeeded();
   for (const right of ROLE.rights) {
     await expect(role.locator(`[data-role-can] li[data-right="${right}"]`)).toHaveText(t(`roles.rightShort.${right.replaceAll('.', '_')}`));
@@ -73,7 +73,7 @@ test('Rollen-Editor', async ({ page, vos }) => {
   await discard.getByRole('button', { name: t('roles.editor.discard.confirm') }).click();
   await expect(page.getByRole('heading', { level: 1, name: t('roles.list.title') })).toBeVisible();
 
-  const role = page.getByRole('region', { name: ROLE.name });
+  const role = page.getByRole('region', { name: ROLE.name, exact: true });
   await role.getByRole('button', { name: t('roles.functions.editLabel', { role: ROLE.name }) }).click();
   await expect(page.getByRole('heading', { level: 1, name: t('roles.editor.editTitle', { name: ROLE.name }) })).toBeVisible();
   await page.getByRole('button', { name: t('roles.editor.next') }).click();

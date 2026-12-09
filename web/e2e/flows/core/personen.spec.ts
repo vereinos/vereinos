@@ -56,8 +56,9 @@ test('Personen', async ({ page, vos }) => {
   await expect(page).toHaveURL(/\?abteilung=[0-9a-f-]{36}$/);
   await vos.check('Filter Abteilung');
   await page.getByLabel(t('departments.filter.label'), { exact: true }).selectOption({ label: t('departments.filter.all') });
-  // The three members and the administrator's own (ADMIN_MEMBER).
-  await expect(list.getByRole('link')).toHaveCount(MEMBERS.length + 1);
+  // The three members and the administrator's own (ADMIN_MEMBER), each by
+  // name: other flows on the same core add people of their own.
+  for (const m of [...MEMBERS, ADMIN_MEMBER]) await expect(list.getByRole('link', { name: name(m) })).toBeVisible();
 
   // The filter "Zugang" from the address, as the notice on the start page links it.
   await page.goto('/verwaltung/personen?zugang=ja');
