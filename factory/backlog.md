@@ -23,6 +23,7 @@ Anlass: Der Maintainer hält das Rechte- und Zugriffssystem für nicht benutzbar
 - [x] Personen W3 Übersichten: „Wer darf was?“ (Personen × Funktionen, nur lesen, druckbar für die Kassenprüfung), „Wie bei einer anderen Person einrichten“, „Abteilungsleitung ernennen“ an der Abteilung, „Funktion verbinden“ an der Gruppe, „Wer arbeitet damit?“ am Modul (Voraussetzung: W2 gemergt) (job personen-uebersichten-d4e0)
 - [x] Personen W2b Funktion und Zugang ändern: Assistent „Funktion und Zugang ändern“ unter /verwaltung/personen/:id/aendern mit Vorher/Nachher (Spec: factory/jobs/personen-assistent-42f3/spec.md, AK 19–26) (job personen-aendern-4da8)
 - [x] Personen W3b Abteilungsleitung ernennen, Funktion an Gruppe verbinden, „Wie bei einer anderen Person einrichten“ (Spec: factory/jobs/personen-uebersichten-d4e0/spec.md, AK 13–24) (job personen-uebersichten-b-7c8c)
+- [x] Personen Browsercheck-Korrekturen: Specs der Personen-Abläufe nachziehen und zwei kleine Oberflächenfehler beheben (Analyse: factory/jobs/browsercheck-personen-analyse.md) (job personen-browsercheck-6f0b)
 
 ### Stapel 3 – nächstes Release: Community Store (Maintainer 2026-12-07)
 
@@ -182,6 +183,7 @@ Entscheidung 2026-11-13 (Maintainer, Module aktivieren): Beim Hinzufügen eines 
 Entscheidung 2026-11-03 (Maintainer, weniger offene Punkte): (1) die Liste „Nachträglich prüfen“ wird gebündelt nach Thema mit Empfehlung abgearbeitet; (2) kleine Befunde „niedrig“ (Texte, toter Code, Kommentare, Benennung, Doku) behebt der builder in derselben Runde statt Folge-Einträge anzulegen; (3) nach je 3–4 Feature-Jobs ein Sammeljob für die offenen Folgen eines Moduls. Die Kategorien für die Nachprüfung bleiben vorerst unverändert (Punkt 4 zurückgestellt). Regeln in .claude/skills/factory/SKILL.md und .claude/agents/builder.md.
 
 ## Nachträglich prüfen
+- [ ] Personen Browsercheck-Korrekturen – d7d67aacd – Oberfläche/E2E (keine Kern-Kategorie)
 
 - [ ] Personen W2b Funktion und Zugang ändern – 3c593a7e5 – Zugang und Rechte (letzte Administration, Selbst-Entzug, Einladung ersetzen; Randfall Einladung bei Wiederholung in ideen.md)
 - [ ] Personen W3b Abteilungsleitung, Funktion verbinden, „Wie bei anderer Person“ – c7e80db88 – Zugang und Rechte (nur Oberfläche; Reauth-Fokus, 360 px, fi ungeprüft)
