@@ -22,10 +22,14 @@ import { HintLine, lockOf, ModuleButtons, StateChip, ThirdPartyChip, useModuleSu
 import { GuestRightsSection } from './module-guest-rights';
 import { CardJobLine } from './module-job-bar';
 import { LedgerSection } from './module-ledger';
+import { ModulePeople } from './module-people';
 import { usePublisherName } from './module-publisher';
 import { wrapButtonClass } from './wrap-button';
 
 const MIB = 1024 * 1024;
+
+/** The section of the suggested functions, the target of "See suggested functions" in "Who works with it?". */
+const ROLE_HINTS_ANCHOR = 'funktionsvorschlaege';
 
 /** States in which a module offers "Start"; in the others it offers "Stop". */
 export const STARTABLE: readonly ModuleState[] = ['stopped', 'failing', 'unknown'];
@@ -47,7 +51,7 @@ export function BackToModules() {
 
 /**
  * The page of one installed module: its head as on the card, what it may
- * do, the roles it suggests, the way back to the version before its last
+ * do, who works with it, the roles it suggests, the way back to the version before its last
  * update, its care (back up, stop or start, remove) and the technical
  * details, folded away.
  */
@@ -121,8 +125,18 @@ export function ModuleDetail({
         </Section>
       )}
 
+      <ModulePeople
+        moduleId={m.id}
+        hintsAnchor={roles.length > 0 ? ROLE_HINTS_ANCHOR : undefined}
+        section={(children) => (
+          <Section title={t('modulePeople.title')} data="people">
+            {children}
+          </Section>
+        )}
+      />
+
       {roles.length > 0 && (
-        <Section title={t('modules.detail.roles')} data="roles">
+        <Section title={t('modules.detail.roles')} data="roles" id={ROLE_HINTS_ANCHOR}>
           <p className="text-body-medium text-on-surface-variant">{t('modules.detail.rolesIntro')}</p>
           <ul className="list-disc ps-5 text-body-medium">
             {roles.map((h) => (
@@ -152,11 +166,17 @@ export function ModuleDetail({
   );
 }
 
-function Section({ title, data, children }: { title: string; data: string; children: ReactNode }) {
-  const id = useId();
+/** anchor: an id to jump to; the heading carries it and takes the focus, with a visible ring. */
+function Section({ title, data, id: anchor, children }: { title: string; data: string; id?: string; children: ReactNode }) {
+  const generated = useId();
+  const id = anchor ?? generated;
   return (
     <section aria-labelledby={id} className="flex flex-col gap-3" data-section={data}>
-      <h2 id={id} className="text-title-large">
+      <h2
+        id={id}
+        tabIndex={anchor ? -1 : undefined}
+        className="rounded-small text-title-large focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-ring"
+      >
         {title}
       </h2>
       {children}

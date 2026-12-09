@@ -21,7 +21,7 @@ import { wrapButtonClass } from '@/components/wrap-button';
 import { MEMBERS_PATH } from '@/lib/members';
 import { ApiError } from '@/lib/auth';
 import { useAuth } from '@/lib/auth-context';
-import { useReloadGrants } from '@/lib/grants-context';
+import { grantsHave, useGrants, useReloadGrants } from '@/lib/grants-context';
 import { RIGHT_GROUPS_READ } from '@/lib/groups';
 import { helpHref } from '@/lib/help';
 import { makeRightSentences } from '@/lib/right-sentences';
@@ -34,6 +34,7 @@ import {
   listRoles,
   mayManage,
   RIGHT_ACCOUNTS_READ,
+  RIGHT_ROLES_READ,
   RIGHT_ROLES_WRITE,
   ROLE_NEW_PATH,
   roleEditPath,
@@ -42,6 +43,7 @@ import {
   type Role,
 } from '@/lib/roles';
 import { useApiError } from '@/lib/use-api-error';
+import { WHO_MAY_WHAT_PATH } from '@/lib/who-may-what';
 
 type PageState =
   | { state: 'loading' }
@@ -99,6 +101,8 @@ export function RolesPage() {
   const [applying, setApplying] = useState(false);
   const list = useRef<HTMLUListElement>(null);
   const desktop = useDesktopOnly('roles');
+  const appGrants = useGrants();
+  const overviewLink = grantsHave(appGrants, RIGHT_ROLES_READ) && grantsHave(appGrants, RIGHT_ACCOUNTS_READ);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -213,6 +217,11 @@ export function RolesPage() {
       <header className="flex flex-col gap-2">
         <PageHeading>{t('roles.list.title')}</PageHeading>
         <p className="text-body-large text-on-surface-variant">{t('roles.functions.intro')}</p>
+        {overviewLink && (
+          <Link to={WHO_MAY_WHAT_PATH} className={cn(textLinkClass, 'self-start')} data-who-may-what="">
+            {t('whoMayWhat.link')}
+          </Link>
+        )}
         <HelpLink href={helpHref('rollen')}>{t('roles.list.help')}</HelpLink>
       </header>
 
