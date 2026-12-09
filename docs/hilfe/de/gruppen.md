@@ -5,7 +5,7 @@
 - **Von Hand:** Du nimmst Mitglieder einzeln auf und entfernst sie wieder, etwa die Übungsleiter oder den Vorstand.
 - **Nach Regel:** Wer dazugehört, ergibt sich aus den [Abteilungen](/hilfe/abteilungen) und ihren Beitragsarten, etwa „Jugend Fußball“. Ändert sich eine Zugehörigkeit, ändert sich die Gruppe mit.
 
-Du findest sie unter **Verwaltung → Struktur → Gruppen**. Zum Ansehen brauchst du das Recht „Gruppen ansehen“ (`core.groups.read`), zum Ändern „Gruppen verwalten“ (`core.groups.write`).
+Du findest sie unter **Verwaltung → Struktur → Gruppen**. Zum Ansehen brauchst du das Recht „Gruppen ansehen“, zum Ändern „Gruppen verwalten“.
 
 ## Einrichten {#einrichten}
 
@@ -35,11 +35,11 @@ Unter **Verwaltung → Export** gibt es die Datenarten **Gruppen** (Name, Art, R
 
 Auf der Kommandozeile zeigt `vos groups list` alle Gruppen mit Schlüssel, Name, Art und Zahl, `vos groups members <schlüssel>` die Mitglieder einer Gruppe; `vos export groups` und `vos export group-members` laden dieselben Dateien wie der Browser.
 
-## Rollen der Gruppe {#rollen}
+## Funktionen der Gruppe {#rollen}
 
-Mit einer Gruppe lassen sich Rollen verbinden: Dann hat jedes Konto eines Mitglieds der Gruppe diese Rollen (siehe [Rollen über Gruppen](/hilfe/rollen#gruppen)). Auf der Seite einer Gruppe stehen sie unter **Rollen dieser Gruppe**, mit dem Recht „Rollen sehen“ mit Namen und Link, sonst nur als Zahl. Verbinden und trennen kannst du sie nur auf der Seite der Rolle.
+Mit einer Gruppe lassen sich Funktionen verbinden: Dann hat jedes Mitglied der Gruppe, das Zugang hat, diese Funktionen (siehe [Funktionen über Gruppen](/hilfe/rollen#gruppen)). Auf der Seite einer Gruppe stehen sie unter **Funktionen dieser Gruppe**, mit dem Recht „Funktionen sehen“ mit Namen und Link, sonst nur als Zahl. Verbinden und trennen kannst du sie nur auf der Seite der Funktion.
 
-Weil eine solche Gruppe Rechte verteilt, ist auf dem Handy bei ihr gesperrt, was Rechte bewegt: die Regel ändern, Mitglieder hinzufügen oder entfernen und die Gruppe löschen (siehe [Nur am Computer](/hilfe/am-computer)). Umbenennen und den Schlüssel ändern bleiben frei. Gruppen ohne Rolle sind auf dem Handy nicht gesperrt.
+Weil eine solche Gruppe Rechte verteilt, ist auf dem Handy bei ihr gesperrt, was Rechte bewegt: die Regel ändern, Mitglieder hinzufügen oder entfernen und die Gruppe löschen (siehe [Nur am Computer](/hilfe/am-computer)). Umbenennen und den Schlüssel ändern bleiben frei. Gruppen ohne Funktion sind auf dem Handy nicht gesperrt.
 
 ## Datenschutz {#datenschutz}
 

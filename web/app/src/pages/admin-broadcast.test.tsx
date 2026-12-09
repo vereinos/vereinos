@@ -313,7 +313,7 @@ describe('club mail page', () => {
     await open();
     expect(main().querySelector('[data-mandatory]')).toBeNull();
     expect(main().querySelector('[data-mandatory-unavailable]')?.textContent).toBe(
-      'Du hast das Recht „Pflichtmitteilungen senden“, aber für keine deiner Abteilungen zusammen mit „Rundmail senden“. Eine Pflichtmitteilung geht nur an Abteilungen, für die du beide Rechte hast; frag dafür den Vorstand.',
+      'Du hast das Recht „Pflichtmitteilungen senden“, aber für keine deiner Abteilungen zusammen mit „Rundmail senden“. Eine Pflichtmitteilung geht nur an Abteilungen, für die du beide Rechte hast; frag dafür eine Person mit Administration.',
     );
     expect(main().querySelector('select[name="target"]')).not.toBeNull();
   });
@@ -511,7 +511,7 @@ describe('club mail page', () => {
     await open();
     const hint = main().querySelector('[data-mailbox-hint]');
     expect(hint?.querySelector('a')).toBeNull();
-    expect(hint?.textContent).toContain('Bitte den Vorstand');
+    expect(hint?.textContent).toContain('Bitte eine Person mit Administration');
   });
 
   it('opens for a department leader with the right only for a department', async () => {

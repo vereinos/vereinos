@@ -42,7 +42,7 @@ describe('erasure protocol page', () => {
     await flush();
     expect(app.container.querySelector('h1')?.textContent).toBe('Löschprotokoll');
     const card = main(app.container).querySelector('[data-erasure="e-1"]')!;
-    expect(card.querySelector('h3')?.textContent).toBe('Konto acc-7');
+    expect(card.querySelector('h3')?.textContent).toBe('Zugang acc-7');
     expect(card.textContent).toContain('auf Antrag');
     expect(card.querySelector('[data-part="chat"]')?.textContent).toContain('gescheitert (Fehler im Modul), 3 Versuche');
     expect(card.querySelector('[data-part="kalender"]')?.textContent).toContain('wartet auf das entfernte Modul');

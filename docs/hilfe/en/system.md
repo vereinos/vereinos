@@ -12,7 +12,7 @@ Under every row it says since when the state is so, with a link to where you fix
 
 ## Notifications {#benachrichtigungen}
 
-When a check shows a warning or a problem, every account with the role `admin` gets a notification (the bell at the top right). The same state reports at most once a week, across restarts too. When a warning turns into a problem, a new one comes at once. When all is well again, no message comes. The messages name only the check and, for modules, the module, never server names, paths or people.
+When a check shows a warning or a problem, every person with the administration role gets a notification (the bell at the top right). The same state reports at most once a week, across restarts too. When a warning turns into a problem, a new one comes at once. When all is well again, no message comes. The messages name only the check and, for modules, the module, never server names, paths or people.
 
 ## Backup {#backup}
 

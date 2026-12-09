@@ -19,6 +19,7 @@ import {
 import { Checking } from './checking';
 import { Dialog } from './dialog';
 import { HelpLink } from './help-link';
+import { IdDetails } from './id-details';
 import { AddressConsentBox, AddressConsentWaiting } from './module-address-consent';
 import { PermissionList } from './module-catalog';
 import { useManageErrorText } from './module-dialogs';
@@ -211,7 +212,7 @@ export function ModuleInstallWizard({
                 <GuestRightsSection rights={entry.guestRights} names={entry.guestRightNames} ids={false} />
                 <LedgerSection kinds={entry.ledger} module={name} />
                 {entry.permissions.length + entry.guestRights.length > 0 && (
-                  <IdDetails>
+                  <IdDetails data-wizard-details="">
                     <ul className="flex flex-col gap-1" data-wizard-ids="rights">
                       {[...entry.permissions, ...entry.guestRights].map((p) => (
                         <li key={p}>
@@ -227,7 +228,7 @@ export function ModuleInstallWizard({
               <>
                 <p className="text-body-large">{t('modules.wizard.rolesIntro', { name })}</p>
                 <RoleHintsSection hints={entry.roleHints} selected={selected} onChange={setSelected} ids={false} />
-                <IdDetails>
+                <IdDetails data-wizard-details="">
                   <ul className="flex flex-col gap-2" data-wizard-ids="roles">
                     {openRoleHints(entry.roleHints).map((h) => (
                       <li key={h.role} className="flex flex-col gap-0.5">
@@ -363,17 +364,6 @@ function RunningSteps({ roles }: { roles: boolean }) {
         );
       })}
     </ol>
-  );
-}
-
-/** "Details ▸": the IDs of rights and roles, for those who want them. */
-function IdDetails({ children }: { children: ReactNode }) {
-  const { t } = useTranslation();
-  return (
-    <details className="flex flex-col gap-2 text-body-medium" data-wizard-details="">
-      <summary className="min-h-12 cursor-pointer content-center text-label-large text-primary">{t('modules.catalog.details')}</summary>
-      <div className="pt-1">{children}</div>
-    </details>
   );
 }
 

@@ -228,7 +228,7 @@ describe('going back', () => {
     await tick();
     const outcome = await eventually(() => need(main().querySelector('[data-outcome="succeeded"]'), 'outcome'));
     expect(norm(outcome.textContent)).toContain(
-      'Imkerei läuft wieder in Version 2026.10.0. Gelöschte Mitglieder und Konten werden erneut gelöscht.',
+      'Imkerei läuft wieder in Version 2026.10.0. Gelöschte Mitglieder und Zugänge werden erneut gelöscht.',
     );
     await until(() => calls(mock).filter((c) => c === CATALOG).length === 2 && section() === null);
   });

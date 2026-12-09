@@ -274,7 +274,7 @@ describe('the finish after adding a module', () => {
     expect(document.activeElement).toBe(heading);
     if (!keepOpen) expect(openDialog()).toBeUndefined();
     const line = finish.querySelector('[data-finish-roles="applied"]');
-    expect(norm(line?.textContent) || null).toBe(roles ? '1 Rolle ist angelegt – noch hat sie niemand.' : null);
+    expect(norm(line?.textContent) || null).toBe(roles ? '1 Funktion ist angelegt – noch hat sie niemand.' : null);
     expect(calls(mock).filter((c) => c === HINTS)).toHaveLength(roles ? 1 : 0);
     // Settings only with a setup wizard, roles only when taken over.
     expect(steps(finish)).toEqual(roles ? ['setup:false', 'roles:false', 'open:false'] : ['setup:false', 'open:false']);
@@ -282,7 +282,7 @@ describe('the finish after adding a module', () => {
     if (roles) {
       expect(finish.querySelector('[data-next-accounts]')?.getAttribute('href')).toBe('/verwaltung/konten');
       expect(finish.querySelector('[data-next-role="kasse-lesen"]')?.getAttribute('href')).toBe('/verwaltung/rollen/kasse-lesen');
-      expect(finish.querySelector('[data-next-role]')?.textContent).toBe('Zur Rolle „Kasse ansehen“');
+      expect(finish.querySelector('[data-next-role]')?.textContent).toBe('Zur Funktion „Kasse ansehen“');
     }
     expect(finish.querySelector('[data-next-open]')?.getAttribute('href')).toBe(KASSE_URL);
     expect(button(finish, 'Später')).toBeDefined();
@@ -534,7 +534,7 @@ describe('a reload while a module is being added', () => {
     expect(bodies).toEqual([{ lang: 'de', apply: [{ role: 'kasse-lesen', rights: ['kasse.lesen'] }] }]);
     const finish = main().querySelector('[data-finish-section]')!;
     expect(finish.querySelector('h2')?.textContent).toBe('Vereinskasse ist bereit.');
-    expect(norm(finish.querySelector('[data-finish-roles]')?.textContent)).toBe('1 Rolle ist angelegt – noch hat sie niemand.');
+    expect(norm(finish.querySelector('[data-finish-roles]')?.textContent)).toBe('1 Funktion ist angelegt – noch hat sie niemand.');
     expect(steps(finish)).toEqual(['setup:false', 'roles:false', 'open:false']);
     expect(window.sessionStorage.getItem('vos.modules.install')).toBeNull();
   });

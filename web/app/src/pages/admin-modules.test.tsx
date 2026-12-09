@@ -96,7 +96,7 @@ describe('module overview', () => {
     setup([() => jsonResponse({ supervisor: 'ok', modules: [KASSE, IMKEREI, { ...TERMINE, url: 'javascript:alert(1)' }] })]);
     await open();
     expect(main().querySelector('h1')?.textContent).toBe('Module');
-    expect(norm(main().querySelector('header p')?.textContent)).toBe('Hier fügst du Funktionen für euren Verein hinzu und hältst sie aktuell.');
+    expect(norm(main().querySelector('header p')?.textContent)).toBe('Hier fügst du Module für euren Verein hinzu und hältst sie aktuell.');
     // Sorted by the name in the language of the UI: Imkerei, termine, Till.
     expect([...main().querySelectorAll('article h2')].map((h) => h.textContent)).toEqual(['Imkerei', 'termine', 'Till']);
 
@@ -289,7 +289,7 @@ describe('module overview', () => {
     await flush();
     const tile = app.container.querySelector<HTMLAnchorElement>('main a[href="/verwaltung/module"]');
     expect(tile?.querySelector('.text-title-medium')?.textContent).toBe('Module');
-    expect(tile?.textContent).toContain('Funktionen für euren Verein hinzufügen und aktuell halten.');
+    expect(tile?.textContent).toContain('Module für euren Verein hinzufügen und aktuell halten.');
   });
 
   it('has no tile without core.system.read', async () => {

@@ -8,8 +8,8 @@
   "nav": {
     "label": "Hauptnavigation",
     "members": "Mitglieder",
-    "accounts": "Konten",
-    "roles": "Rollen",
+    "accounts": "Zugänge",
+    "roles": "Funktionen",
     "help": "Hilfe",
     "desk": "Schreibtisch",
     "calendar": "Kalender",
@@ -46,8 +46,8 @@
     },
     "language": {
       "label": "Sprache",
-      "hint": "Gilt für dein Konto, auch in den Modulen.",
-      "saveFailed": "Im Konto ließ sich die Sprache nicht speichern. Sie gilt vorerst nur in diesem Browser."
+      "hint": "Gilt für deinen Zugang, auch in den Modulen.",
+      "saveFailed": "Im Zugang ließ sich die Sprache nicht speichern. Sie gilt vorerst nur in diesem Browser."
     }
   },
   "language": {
@@ -89,9 +89,9 @@
     },
     "notice": {
       "title": "Handlungsbedarf",
-      "memberLeft": "Das einzige Konto mit Administration gehört zu einem Mitglied, das ausgetreten ist oder austreten wird. Öffne die Konten und gib einem anderen Konto die Rolle admin. Ab dem Austritt wird dieses Konto dann gesperrt.",
-      "memberErased": "Das einzige Konto mit Administration gehört zu einem gelöschten Mitglied. Öffne die Konten und gib einem anderen Konto die Rolle admin. Danach wird dieses Konto gesperrt und gelöscht.",
-      "toAccounts": "Zu den Konten"
+      "memberLeft": "Der einzige Zugang mit Administration gehört zu einem Mitglied, das ausgetreten ist oder austreten wird. Öffne die Zugänge und gib einer anderen Person die Funktion Administration. Ab dem Austritt wird dieser Zugang dann gesperrt.",
+      "memberErased": "Der einzige Zugang mit Administration gehört zu einem gelöschten Mitglied. Öffne die Zugänge und gib einer anderen Person die Funktion Administration. Danach wird dieser Zugang gesperrt und gelöscht.",
+      "toAccounts": "Zu den Zugängen"
     },
     "titleClub": "Willkommen bei {{name}}"
   },
@@ -138,7 +138,7 @@
       "intro": "Melde dich mit dem Passkey an, den du bei der Einrichtung erstellt hast. Dein Gerät fragt dich dann nach PIN, Fingerabdruck oder Gesicht.",
       "submit": "Mit Passkey anmelden",
       "externalTitle": "Ohne Passkey anmelden",
-      "externalIntro": "Kein Gerät mit Passkey zur Hand? Melde dich über einen Anbieter an, mit dem dein Konto verknüpft ist.",
+      "externalIntro": "Kein Gerät mit Passkey zur Hand? Melde dich über einen Anbieter an, mit dem dein Zugang verknüpft ist.",
       "external": "Mit {{name}} anmelden",
       "remember": "Auf diesem Gerät angemeldet bleiben",
       "rememberHint": "Nur auf eigenen Geräten. Du bleibst bis zu 90 Tage nach der letzten Nutzung angemeldet.",
@@ -150,7 +150,7 @@
     "cancel": "Abbrechen",
     "unsupported": "Dieser Browser unterstützt Passkeys nicht in der nötigen Form. Bitte nutze eine aktuelle Version von Firefox, Chrome, Edge oder Safari.",
     "account": {
-      "title": "Konto",
+      "title": "Mein Zugang",
       "signedInAs": "Angemeldet als {{name}}",
       "signOut": "Abmelden",
       "signOutEverywhere": "Überall abmelden",
@@ -163,7 +163,7 @@
       "setupDone": "VereinOS ist bereits eingerichtet. Bitte melde dich an.",
       "expired": "Die Anfrage ist abgelaufen. Bitte versuche es noch einmal.",
       "verification": "Der Passkey konnte nicht geprüft werden. Bitte versuche es noch einmal.",
-      "loginFailed": "Die Anmeldung hat nicht geklappt. Bitte wähle einen Passkey, den du für diese VereinOS-Adresse erstellt hast. Wenn dein Konto gesperrt wurde oder du ausgetreten bist, wende dich bitte an den Vorstand.",
+      "loginFailed": "Die Anmeldung hat nicht geklappt. Bitte wähle einen Passkey, den du für diese VereinOS-Adresse erstellt hast. Wenn dein Zugang gesperrt wurde oder du ausgetreten bist, wende dich bitte an den Vorstand.",
       "rateLimited": "Zu viele Versuche in kurzer Zeit. Bitte warte eine Minute und versuche es dann erneut.",
       "busy": "VereinOS ist gerade ausgelastet. Bitte versuche es in ein paar Minuten erneut.",
       "network": "VereinOS ist gerade nicht erreichbar. Bitte prüfe die Verbindung und versuche es erneut.",
@@ -174,15 +174,15 @@
       "codeLocked": "Gerade gab es zu viele Versuche mit Codes. Bitte warte 15 Minuten oder bestätige mit deinem Passkey.",
       "lastPasskey": "Den letzten Passkey kannst du nicht entfernen.",
       "tooManyPasskeys": "Mehr als 20 Passkeys gehen nicht. Bitte entferne zuerst einen.",
-      "passkeyExists": "Dieses Gerät hat schon einen Passkey für dein Konto.",
+      "passkeyExists": "Dieses Gerät hat schon einen Passkey für deinen Zugang.",
       "invalidLink": "Dieser Link gilt nicht (mehr).",
-      "inviteRightsChanged": "Diese Einladung lässt sich nicht mehr annehmen, weil sich im Verein seitdem etwas geändert hat. Bitte frag in deinem Verein nach einer neuen Einladung. Ein Konto wurde nicht angelegt.",
+      "inviteRightsChanged": "Diese Einladung lässt sich nicht mehr annehmen, weil sich im Verein seitdem etwas geändert hat. Bitte frag in deinem Verein nach einer neuen Einladung. Ein Zugang wurde nicht eingerichtet.",
       "notFound": "Das gibt es nicht mehr. Bitte lade die Seite neu.",
       "unknown": "Etwas ist schiefgelaufen. Bitte versuche es erneut.",
       "externalFailed": "Die Anmeldung über den Anbieter hat nicht geklappt. Bitte versuche es noch einmal oder melde dich mit deinem Passkey an.",
-      "externalUnknown": "Dieses Konto kennen wir nicht. Nutze deine Einladung oder melde dich mit Passkey an. Bei Fragen hilft der Vorstand.",
+      "externalUnknown": "Diesen Zugang kennen wir nicht. Nutze deine Einladung oder melde dich mit Passkey an. Bei Fragen hilft der Vorstand.",
       "externalInUse": "Dein Konto bei diesem Anbieter gehört schon zu einem anderen Zugang in VereinOS. Melde dich dort an oder wähle ein anderes Konto beim Anbieter.",
-      "externalExists": "Dein Konto ist mit diesem Anbieter schon verknüpft. Löse die alte Verknüpfung zuerst, wenn du sie ersetzen willst.",
+      "externalExists": "Dein Zugang ist mit diesem Anbieter schon verknüpft. Löse die alte Verknüpfung zuerst, wenn du sie ersetzen willst.",
       "providerUnavailable": "Der Anbieter antwortet gerade nicht. Bitte versuche es später noch einmal oder melde dich mit deinem Passkey an.",
       "providerOff": "Dieser Anbieter ist gerade nicht eingeschaltet. Bitte lade die Seite neu oder melde dich mit deinem Passkey an.",
       "lastSignIn": "Das ist dein einziger Weg, dich anzumelden. Lege zuerst einen Passkey an, dann kannst du die Verknüpfung lösen.",
@@ -198,7 +198,7 @@
       "recovered": "Dein Zugang ist wiederhergestellt und alle anderen Anmeldungen sind beendet. Prüfe die Liste: Entferne jeden Passkey, den du verloren hast oder nicht kennst.",
       "invited": {
         "title": "Willkommen bei VereinOS",
-        "text": "Dein Konto ist eingerichtet. Lege als Ersatz einen zweiten Passkey an, etwa auf einem anderen Gerät, oder richte eine Authenticator-App ein. Dann kommst du auch hinein, wenn du dieses Gerät verlierst."
+        "text": "Dein Zugang ist eingerichtet. Lege als Ersatz einen zweiten Passkey an, etwa auf einem anderen Gerät, oder richte eine Authenticator-App ein. Dann kommst du auch hinein, wenn du dieses Gerät verlierst."
       },
       "passkeys": {
         "title": "Passkeys",
@@ -216,7 +216,7 @@
         "lostHint": "Gerät oder Passwortmanager verloren? Entferne den zugehörigen Passkey hier, damit niemand ihn nutzen kann.",
         "add": "Passkey hinzufügen",
         "addTitle": "Passkey hinzufügen",
-        "addIntro": "Dein Gerät oder Passwortmanager erstellt einen neuen Passkey für dieses Konto.",
+        "addIntro": "Dein Gerät oder Passwortmanager erstellt einen neuen Passkey für diesen Zugang.",
         "added": "Der Passkey wurde hinzugefügt.",
         "nameLabel": "Name (freiwillig)",
         "nameHint": "Damit du ihn wiedererkennst, z. B. „Laptop“ oder „Handy“. Kein Klarname nötig, höchstens 64 Zeichen.",
@@ -262,8 +262,8 @@
       },
       "reauth": {
         "title": "Bitte bestätigen",
-        "intro": "Zum Schutz deines Kontos bestätige diese Änderung mit einem deiner Passkeys.",
-        "introTotp": "Zum Schutz deines Kontos bestätige diese Änderung mit einem deiner Passkeys oder einem Code aus deiner Authenticator-App.",
+        "intro": "Zum Schutz deines Zugangs bestätige diese Änderung mit einem deiner Passkeys.",
+        "introTotp": "Zum Schutz deines Zugangs bestätige diese Änderung mit einem deiner Passkeys oder einem Code aus deiner Authenticator-App.",
         "validity": "Die Bestätigung gilt 10 Minuten. Danach fragen wir bei solchen Änderungen wieder nach.",
         "passkey": "Mit Passkey bestätigen",
         "codeLabel": "Code aus der Authenticator-App",
@@ -293,7 +293,7 @@
       },
       "cli": {
         "title": "Kommandozeile",
-        "intro": "Mit dem Programm vos verwaltest du Mitglieder und Rollen auch im Terminal. Zum Anmelden erzeugst du hier einen Code und gibst ihn bei vos login ein.",
+        "intro": "Mit dem Programm vos verwaltest du Mitglieder und Funktionen auch im Terminal. Zum Anmelden erzeugst du hier einen Code und gibst ihn bei vos login ein.",
         "create": "Anmeldecode erzeugen",
         "dialogTitle": "Anmeldecode für die Kommandozeile",
         "once": "In vos login einfügen, gilt 5 Minuten und einmal. Der Code wird nur jetzt angezeigt.",
@@ -306,7 +306,7 @@
       },
       "external": {
         "title": "Anmelden mit anderen Diensten",
-        "intro": "Verknüpfe dein Konto mit einem Anbieter, dann kannst du dich auch ohne Passkey anmelden. VereinOS erfährt dabei nur eine Kennung, keine E-Mail-Adresse und keinen Namen.",
+        "intro": "Verknüpfe deinen Zugang mit einem Anbieter, dann kannst du dich auch ohne Passkey anmelden. VereinOS erfährt dabei nur eine Kennung, keine E-Mail-Adresse und keinen Namen.",
         "loadError": "Die Verknüpfungen konnten nicht geladen werden.",
         "none": "Noch nicht verknüpft",
         "linked": "Verknüpft am {{date}}",
@@ -320,20 +320,20 @@
     },
     "recover": {
       "title": "Zugang wiederherstellen",
-      "intro": "Mit diesem Link erstellst du einen neuen Passkey für dein Konto. Danach bist du angemeldet und kannst verlorene Passkeys entfernen.",
-      "sessionsEnd": "Alle anderen Anmeldungen dieses Kontos werden dabei beendet.",
+      "intro": "Mit diesem Link erstellst du einen neuen Passkey für deinen Zugang. Danach bist du angemeldet und kannst verlorene Passkeys entfernen.",
+      "sessionsEnd": "Alle anderen Anmeldungen dieses Zugangs werden dabei beendet.",
       "submit": "Neuen Passkey erstellen",
-      "invalid": "Dieser Link gilt nicht (mehr). Er ist 30 Minuten gültig und funktioniert nur einmal. Wenn dein Konto gesperrt wurde oder du ausgetreten bist, wende dich bitte an den Vorstand. Einen neuen Link erzeugt dieser Befehl auf dem Server:",
+      "invalid": "Dieser Link gilt nicht (mehr). Er ist 30 Minuten gültig und funktioniert nur einmal. Wenn dein Zugang gesperrt wurde oder du ausgetreten bist, wende dich bitte an den Vorstand. Einen neuen Link erzeugt dieser Befehl auf dem Server:",
       "invalidHint": "Führe ihn als der Benutzer aus, unter dem VereinOS läuft, z. B. mit „sudo -u <Dienstbenutzer>“ davor."
     },
     "invite": {
       "title": "Einladung annehmen",
-      "intro": "Du wurdest eingeladen, VereinOS mitzuverwalten. Wähle einen Anzeigenamen und erstelle einen Passkey. Danach bist du angemeldet; welche Rechte du bekommst, legt die Administration fest.",
+      "intro": "Du wurdest eingeladen und bekommst einen Zugang zu VereinOS. Wähle einen Anzeigenamen und erstelle einen Passkey. Danach bist du angemeldet; welche Rechte du bekommst, legt die Administration fest.",
       "nameHint": "So begrüßt dich VereinOS. Ein Spitzname oder Pseudonym ist erlaubt (höchstens 64 Zeichen).",
       "submit": "Mit Passkey annehmen",
       "invalid": "Dieser Einladungslink gilt nicht (mehr). Er ist 7 Tage gültig, funktioniert nur einmal und kann widerrufen werden.",
       "invalidHint": "Bitte die Person, die dich eingeladen hat, um einen neuen Link.",
-      "signedIn": "Du bist gerade als {{name}} angemeldet. Eine Einladung gilt für ein neues Konto: Melde dich erst ab, dann kannst du sie hier annehmen.",
+      "signedIn": "Du bist gerade als {{name}} angemeldet. Eine Einladung gilt für einen neuen Zugang: Melde dich erst ab, dann kannst du sie hier annehmen.",
       "signOut": "Erst abmelden",
       "externalTitle": "Ohne Passkey annehmen",
       "externalIntro": "Kein Gerät mit Passkey? Nimm die Einladung über einen dieser Anbieter an. Dein Anzeigename von oben gilt auch hier; vom Anbieter übernehmen wir weder Name noch E-Mail-Adresse.",
@@ -342,20 +342,20 @@
     "external": {
       "errors": {
         "externalFailed": "Die Anmeldung über den Anbieter hat nicht geklappt oder wurde abgebrochen. Bitte versuche es noch einmal; der Passkey geht immer.",
-        "externalUnknown": "Dieses Konto kennen wir nicht. Nutze deine Einladung oder melde dich mit Passkey an. Bei Fragen hilft der Vorstand.",
+        "externalUnknown": "Diesen Zugang kennen wir nicht. Nutze deine Einladung oder melde dich mit Passkey an. Bei Fragen hilft der Vorstand.",
         "externalInUse": "Dein Konto bei diesem Anbieter gehört schon zu einem anderen Zugang in VereinOS. Melde dich mit dem Passkey an oder wähle beim Anbieter ein anderes Konto.",
-        "externalExists": "Dein Konto ist mit diesem Anbieter schon verknüpft. Löse die alte Verknüpfung zuerst, wenn du sie ersetzen willst.",
+        "externalExists": "Dein Zugang ist mit diesem Anbieter schon verknüpft. Löse die alte Verknüpfung zuerst, wenn du sie ersetzen willst.",
         "invalidToken": "Dieser Einladungslink gilt nicht (mehr). Bitte die Person, die dich eingeladen hat, um einen neuen Link.",
-        "inviteRightsChanged": "Diese Einladung lässt sich nicht mehr annehmen, weil sich im Verein seitdem etwas geändert hat. Bitte frag in deinem Verein nach einer neuen Einladung. Ein Konto wurde nicht angelegt.",
+        "inviteRightsChanged": "Diese Einladung lässt sich nicht mehr annehmen, weil sich im Verein seitdem etwas geändert hat. Bitte frag in deinem Verein nach einer neuen Einladung. Ein Zugang wurde nicht eingerichtet.",
         "general": "Etwas ist schiefgelaufen. Bitte versuche es noch einmal oder melde dich mit deinem Passkey an."
       }
     },
     "second": {
       "title": "Anmeldung bestätigen",
       "loading": "Einen Moment …",
-      "introBoth": "Dein Konto hat einen eigenen Schutz. Bestätige die Anmeldung mit einem deiner Passkeys oder einem Code aus deiner Authenticator-App.",
-      "introPasskey": "Dein Konto hat einen eigenen Schutz. Bestätige die Anmeldung mit einem deiner Passkeys.",
-      "introTotp": "Dein Konto hat einen eigenen Schutz. Bestätige die Anmeldung mit einem Code aus deiner Authenticator-App.",
+      "introBoth": "Dein Zugang hat einen eigenen Schutz. Bestätige die Anmeldung mit einem deiner Passkeys oder einem Code aus deiner Authenticator-App.",
+      "introPasskey": "Dein Zugang hat einen eigenen Schutz. Bestätige die Anmeldung mit einem deiner Passkeys.",
+      "introTotp": "Dein Zugang hat einen eigenen Schutz. Bestätige die Anmeldung mit einem Code aus deiner Authenticator-App.",
       "passkey": "Mit Passkey bestätigen",
       "codeLabel": "Code aus der Authenticator-App",
       "codeHint": "Sechs Ziffern, wie die App sie gerade für VereinOS anzeigt.",
@@ -381,7 +381,7 @@
       "explain": "Ein zweiter Faktor ist ein zusätzlicher Schutz neben der Anmeldung beim Anbieter: ein Passkey auf deinem Gerät oder eine Authenticator-App, also eine App auf dem Handy, die wechselnde Codes zum Abtippen anzeigt.",
       "recommended": "Wir empfehlen den Passkey: Du bestätigst dann einfach mit Fingerabdruck, Gesicht oder der Displaysperre deines Geräts.",
       "notice": {
-        "title": "Schütze dein Konto",
+        "title": "Schütze deinen Zugang",
         "why": "Du meldest dich bisher nur über einen Anbieter wie Google oder Microsoft an. Sind die Anmeldungen ohne zweiten Faktor aufgebraucht, kannst du VereinOS erst wieder nutzen, wenn du einen eingerichtet hast.",
         "choices": "„Später“ und „Jetzt nicht“ gelten nur bis zur nächsten Anmeldung, dann fragen wir wieder. Einrichten kannst du beides jederzeit unter {{place}}.",
         "later": "Später",
@@ -465,15 +465,15 @@
       "hint": "Ab diesem Tag gilt die Person als ausgetreten. Danach bleiben die Daten nur bis zum Ende der Aufbewahrungsfrist gespeichert und werden dann automatisch und endgültig gelöscht. Das Datum kannst du später ändern. Zurücknehmen lässt sich der Austritt nur bis zum Tag davor.",
       "submit": "Austritt erfassen",
       "change": "Austrittsdatum ändern",
-      "forbidden": "Austritt nicht gespeichert: Das Konto dieser Person hat Rollen, die du nicht entziehen darfst, zum Beispiel die Administration. Bitte eine Person mit Administration, den Austritt einzutragen.",
-      "lastAdmin": "Austritt nicht möglich: Das Konto dieser Person ist das letzte mit Administration. Gib die Administration zuerst einem anderen Konto.",
+      "forbidden": "Austritt nicht gespeichert: Diese Person hat Funktionen, die du nicht entziehen darfst, zum Beispiel die Administration. Bitte eine Person mit Administration, den Austritt einzutragen.",
+      "lastAdmin": "Austritt nicht möglich: Der Zugang dieser Person ist der letzte mit Administration. Gib die Administration zuerst einer anderen Person.",
       "cancel": "Austritt zurücknehmen",
       "cancelTitle": "Austritt zurücknehmen?",
       "cancelText": "Der Austritt zum {{date}} wird gelöscht. Die Person bleibt Mitglied.",
-      "cancelTextAccount": "Der Austritt zum {{date}} wird gelöscht. Die Person bleibt Mitglied, ihr Konto bleibt aktiv und kann wieder Rollen bekommen.",
+      "cancelTextAccount": "Der Austritt zum {{date}} wird gelöscht. Die Person bleibt Mitglied, ihr Zugang bleibt aktiv und kann wieder Funktionen bekommen.",
       "cancelConfirm": "Zurücknehmen",
       "cancelDone": "Austritt zurückgenommen. Die Person bleibt Mitglied.",
-      "cancelForbidden": "Austritt nicht zurückgenommen: Das Konto dieser Person hat Rollen, die du nicht entziehen darfst, zum Beispiel die Administration. Bitte eine Person mit Administration, den Austritt zurückzunehmen.",
+      "cancelForbidden": "Austritt nicht zurückgenommen: Diese Person hat Funktionen, die du nicht entziehen darfst, zum Beispiel die Administration. Bitte eine Person mit Administration, den Austritt zurückzunehmen.",
       "cancelLeft": "Der Austritt ist schon wirksam und lässt sich nicht mehr zurücknehmen. Die Angaben sind jetzt auf dem neuen Stand."
     },
     "fieldErrors": {
@@ -507,7 +507,7 @@
       "confirmTitle": "Mitglied endgültig löschen?",
       "goes": "Gelöscht werden:",
       "member": "das Mitglied mit allen Angaben im Kern",
-      "account": "sein Konto mit Passkeys, Anmeldungen und Rollen",
+      "account": "seinen Zugang mit Passkeys, Anmeldungen und Funktionen",
       "modules": "seine Daten in diesen Modulen: {{modules}}",
       "stays": "Erhalten bleibt:",
       "retained": "was ein Modul gesetzlich aufbewahren muss, zum Beispiel das Bestandsbuch der Imkerei. Das Modul meldet nur, welche Aufzeichnungen das betrifft; das steht danach im Löschprotokoll.",
@@ -516,8 +516,8 @@
       "confirm": "Endgültig löschen",
       "error": {
         "self": "Nicht gelöscht: Das ist dein eigenes Mitglied. Bitte eine andere Person mit dem Recht für Datenschutzanfragen.",
-        "lastAdmin": "Nicht gelöscht: Das Konto dieser Person ist das letzte mit Administration. Gib die Administration zuerst einem anderen Konto.",
-        "forbidden": "Nicht gelöscht: Das Konto dieser Person hat Rollen, die du nicht entziehen darfst, zum Beispiel die Administration. Bitte eine Person mit Administration, die Löschung auszuführen.",
+        "lastAdmin": "Nicht gelöscht: Der Zugang dieser Person ist der letzte mit Administration. Gib die Administration zuerst einer anderen Person.",
+        "forbidden": "Nicht gelöscht: Diese Person hat Funktionen, die du nicht entziehen darfst, zum Beispiel die Administration. Bitte eine Person mit Administration, die Löschung auszuführen.",
         "gone": "Dieses Mitglied gibt es nicht mehr."
       }
     },
@@ -537,11 +537,11 @@
   },
   "accounts": {
     "list": {
-      "title": "Konten",
+      "title": "Zugänge",
       "intro": "Wer sich bei VereinOS anmelden kann, und welche Einladungen noch offen sind.",
-      "loading": "Konten werden geladen …",
-      "error": "Die Konten konnten nicht geladen werden. Bitte prüfe die Verbindung und versuche es erneut.",
-      "accountsTitle": "Konten",
+      "loading": "Zugänge werden geladen …",
+      "error": "Die Zugänge konnten nicht geladen werden. Bitte prüfe die Verbindung und versuche es erneut.",
+      "accountsTitle": "Zugänge",
       "invitesTitle": "Offene Einladungen",
       "noMember": "Mit keinem Mitglied verknüpft",
       "memberOf": "Mitglied:",
@@ -550,7 +550,7 @@
       "created": "Angelegt am {{date}}",
       "validUntil": "Link gültig bis {{date}}",
       "noInvites": "Keine offenen Einladungen.",
-      "inviteHint": "Einladen kannst du auf der Seite eines Mitglieds unter „Zugang zur Verwaltung“.",
+      "inviteHint": "Einladen kannst du auf der Seite eines Mitglieds unter „Zugang“.",
       "revokeLabel": "Einladung für {{name}} widerrufen",
       "disabledSince": "Gesperrt seit {{date}} ({{reason}})",
       "disabled": "Gesperrt",
@@ -564,21 +564,21 @@
       "hosts_other": "{{count}} Gastgeber"
     },
     "access": {
-      "title": "Zugang zur Verwaltung",
+      "title": "Zugang",
       "loading": "Zugang wird geladen …",
       "error": "Der Zugang konnte nicht geladen werden.",
-      "none": "Kein Zugang zur Verwaltung.",
-      "intro": "Mit einer Einladung bekommt das Mitglied ein eigenes Konto mit Passkey, zunächst ohne Rechte. Rollen vergibst du danach.",
+      "none": "Hat keinen Zugang.",
+      "intro": "Mit einer Einladung richtet das Mitglied seinen Zugang mit Passkey ein, zunächst ohne Rechte. Funktionen vergibst du danach.",
       "invite": "Einladen",
       "leftHint": "Ausgetretene Mitglieder können nicht eingeladen werden.",
       "invited": "Eingeladen. Der Link gilt bis {{date}}.",
       "newLink": "Neuen Link erzeugen",
       "revoke": "Widerrufen",
-      "hasAccount": "Hat ein Konto: {{name}}"
+      "hasAccount": "Hat Zugang: {{name}}"
     },
     "inviteDialog": {
       "title": "Einladungslink",
-      "intro": "Mit diesem Link legt das Mitglied sein Konto an. Er ist 7 Tage gültig und funktioniert nur einmal.",
+      "intro": "Mit diesem Link richtet das Mitglied seinen Zugang ein. Er ist 7 Tage gültig und funktioniert nur einmal.",
       "addressFromScope": "Die E-Mail-Adresse hat zuletzt eine Abteilungsleitung eingetragen. Du findest sie in den Angaben des Mitglieds. Prüfe sie, bevor du den Link schickst.",
       "once": "Der Link wird nur jetzt angezeigt. Gib ihn nur der Person selbst.",
       "linkLabel": "Link",
@@ -620,62 +620,62 @@
     },
     "notice": {
       "revoked": "Einladung widerrufen. Der Link funktioniert nicht mehr.",
-      "locked": "Das Konto von {{name}} ist gesperrt.",
-      "unlocked": "Das Konto von {{name}} ist entsperrt.",
-      "deleted": "Das Konto von {{name}} ist gelöscht."
+      "locked": "Der Zugang von {{name}} ist gesperrt.",
+      "unlocked": "Der Zugang von {{name}} ist entsperrt.",
+      "deleted": "Der Zugang von {{name}} ist gelöscht."
     },
     "error": {
       "forbidden": "Dafür fehlt dir die Berechtigung.",
       "memberLeft": "Das Mitglied ist ausgetreten und kann nicht eingeladen werden.",
-      "hasAccount": "Das Mitglied hat schon ein Konto.",
+      "hasAccount": "Das Mitglied hat schon Zugang.",
       "gone": "Das gibt es nicht mehr. Die Anzeige ist jetzt aktuell.",
-      "self": "Dein eigenes Konto kannst du nicht sperren oder löschen.",
-      "lastAdmin": "Das ist das letzte Konto mit Administration. Ernenne zuerst eine weitere Administration.",
-      "unlockLeft": "Das Mitglied ist ausgetreten, deshalb bleibt das Konto gesperrt. Wende dich an den Vorstand; nach einer Neuaufnahme kannst du das Mitglied neu einladen.",
-      "unlockLeaving": "Für diese Person ist ein Austritt eingetragen, deshalb bekommt das Konto keine Rollen zurück. Nimm die Häkchen bei den Rollen weg, um es ohne Rollen zu entsperren.",
-      "notLocked": "Die gemerkten Rollen haben sich inzwischen geändert. Die Liste ist jetzt aktuell, bitte entsperre noch einmal.",
+      "self": "Deinen eigenen Zugang kannst du nicht sperren oder löschen.",
+      "lastAdmin": "Das ist der letzte Zugang mit Administration. Gib zuerst einer weiteren Person die Administration.",
+      "unlockLeft": "Das Mitglied ist ausgetreten, deshalb bleibt der Zugang gesperrt. Wende dich an den Vorstand; nach einer Neuaufnahme kannst du das Mitglied neu einladen.",
+      "unlockLeaving": "Für diese Person ist ein Austritt eingetragen, deshalb bekommt sie keine Funktionen zurück. Nimm die Häkchen bei den Funktionen weg, um den Zugang ohne Funktionen zu entsperren.",
+      "notLocked": "Die gemerkten Funktionen haben sich inzwischen geändert. Die Liste ist jetzt aktuell, bitte entsperre noch einmal.",
       "general": "Das hat nicht geklappt. Bitte prüfe die Verbindung und versuche es erneut."
     },
     "actions": {
       "lock": "Sperren",
       "unlock": "Entsperren",
       "delete": "Löschen",
-      "lockLabel": "Konto {{name}} sperren",
-      "unlockLabel": "Konto {{name}} entsperren",
-      "deleteLabel": "Konto {{name}} löschen",
+      "lockLabel": "Zugang von {{name}} sperren",
+      "unlockLabel": "Zugang von {{name}} entsperren",
+      "deleteLabel": "Zugang von {{name}} löschen",
       "report": "Auskunft",
       "reportLabel": "Auskunft für {{name}}"
     },
     "reason": {
-      "self": "Dein eigenes Konto kannst du hier nicht sperren oder löschen.",
-      "memberLeft": "Das Mitglied ist ausgetreten. Ein neues Konto gibt es nur nach Neuaufnahme und Einladung.",
-      "roles": "Das Konto hat eine Rolle, die du nicht entziehen darfst. Niemand entzieht mehr, als er selbst hat.",
-      "lastAdmin": "Das ist das einzige aktive Konto mit Administration. Ernenne zuerst eine weitere Administration."
+      "self": "Deinen eigenen Zugang kannst du hier nicht sperren oder löschen.",
+      "memberLeft": "Das Mitglied ist ausgetreten. Einen neuen Zugang gibt es nur nach Neuaufnahme und Einladung.",
+      "roles": "Die Person hat eine Funktion, die du nicht entziehen darfst. Niemand entzieht mehr, als er selbst hat.",
+      "lastAdmin": "Das ist der einzige aktive Zugang mit Administration. Gib zuerst einer weiteren Person die Administration."
     },
     "lock": {
-      "title": "Konto sperren?",
-      "text": "Wenn du das Konto von {{name}} sperrst:",
-      "roles": "Alle Rollen werden entzogen und gemerkt.",
+      "title": "Zugang sperren?",
+      "text": "Wenn du den Zugang von {{name}} sperrst:",
+      "roles": "Alle Funktionen werden entzogen und gemerkt.",
       "sessions": "Alle Anmeldungen enden sofort.",
-      "signIn": "Mit dem Konto kann sich niemand mehr anmelden.",
-      "undo": "Du kannst das Konto später wieder entsperren und ihm dabei die gemerkten Rollen zurückgeben.",
+      "signIn": "Mit dem Zugang kann sich niemand mehr anmelden.",
+      "undo": "Du kannst den Zugang später wieder entsperren und dabei die gemerkten Funktionen zurückgeben.",
       "confirm": "Sperren"
     },
     "unlock": {
-      "title": "Konto entsperren?",
+      "title": "Zugang entsperren?",
       "text": "{{name}} kann sich danach wieder anmelden.",
-      "choose": "Diese Rollen hatte das Konto vor dem Sperren. Welche soll es wieder bekommen?",
-      "none": "Es sind keine Rollen gemerkt. Das Konto hat danach keine Rolle, Rollen vergibst du bei Bedarf neu.",
+      "choose": "Diese Funktionen hatte die Person vor dem Sperren. Welche soll sie wieder bekommen?",
+      "none": "Es sind keine Funktionen gemerkt. Die Person hat danach keine Funktion, Funktionen vergibst du bei Bedarf neu.",
       "confirm": "Entsperren"
     },
     "delete": {
-      "title": "Konto endgültig löschen?",
-      "text": "Das Konto von {{name}} wird endgültig gelöscht. Das lässt sich nicht rückgängig machen. Gelöscht werden:",
+      "title": "Zugang endgültig löschen?",
+      "text": "Der Zugang von {{name}} wird endgültig gelöscht. Das lässt sich nicht rückgängig machen. Gelöscht werden:",
       "passkeys": "alle Passkeys",
       "totp": "die Authenticator-App",
       "sessions": "alle Anmeldungen",
-      "roles": "alle Rollen, auch die gemerkten",
-      "modules": "die Daten des Kontos in den Modulen, außer was gesetzlich aufbewahrt werden muss",
+      "roles": "alle Funktionen, auch die gemerkten",
+      "modules": "die Daten des Zugangs in den Modulen, außer was gesetzlich aufbewahrt werden muss",
       "reinvite": "Das Mitglied selbst bleibt erhalten und kann neu eingeladen werden.",
       "memberLeft": "Das Mitglied selbst bleibt erhalten. Es ist ausgetreten, eine neue Einladung gibt es erst nach einer Neuaufnahme.",
       "guestDevices": "alle Geräte-Anmeldungen und Passkeys",
@@ -686,29 +686,29 @@
     },
     "data": {
       "title": "Auskunft für {{name}}",
-      "titleGeneric": "Auskunft für ein Konto",
-      "intro": "Auskunft nach Art. 15 DSGVO für dieses Konto: alle Daten aus Kern und Modulen als ZIP-Datei mit Bericht. Das geht auch für Gäste und gesperrte Konten.",
+      "titleGeneric": "Auskunft für einen Zugang",
+      "intro": "Auskunft nach Art. 15 DSGVO für diesen Zugang: alle Daten aus Kern und Modulen als ZIP-Datei mit Bericht. Das geht auch für Gäste und gesperrte Zugänge.",
       "hint": "Nur du kannst die Datei herunterladen. Gib sie auf sicherem Weg weiter, zum Beispiel persönlich. Nach 24 Stunden löscht VereinOS sie von selbst.",
-      "back": "Zurück zu den Konten"
+      "back": "Zurück zu den Zugängen"
     }
   },
   "roles": {
-    "scopeRule": "Für eine Abteilung lassen sich nur Rollen vergeben, die nichts als „{{read}}“ und „{{write}}“ enthalten; alle anderen Rechte gelten immer für den ganzen Verein.",
+    "scopeRule": "Für eine Abteilung lassen sich nur Funktionen vergeben, die nichts als „{{read}}“ und „{{write}}“ enthalten; alle anderen Rechte gelten immer für den ganzen Verein.",
     "list": {
-      "title": "Rollen",
-      "intro": "Eine Rolle bündelt Rechte. Wer eine Rolle hat, darf alles, was ihre Rechte erlauben; wer keine hat, kann nichts sehen oder ändern.",
-      "assignHint": "Vergeben und entziehen kannst du Rollen bei den Konten.",
-      "toAccounts": "Zu den Konten",
-      "loading": "Rollen werden geladen …",
-      "error": "Die Rollen konnten nicht geladen werden. Bitte prüfe die Verbindung und versuche es erneut.",
+      "title": "Funktionen",
+      "intro": "Eine Funktion ist eine Aufgabe im Verein, zum Beispiel Kassenwart, und bündelt Rechte. Wer eine Funktion hat, darf alles, was ihre Rechte erlauben; wer keine hat, kann nichts sehen oder ändern.",
+      "assignHint": "Vergeben und entziehen kannst du Funktionen bei den Zugängen.",
+      "toAccounts": "Zu den Zugängen",
+      "loading": "Funktionen werden geladen …",
+      "error": "Die Funktionen konnten nicht geladen werden. Bitte prüfe die Verbindung und versuche es erneut.",
       "retry": "Erneut versuchen",
       "id": "Kennung:",
       "builtin": "Eingebaut – alle Rechte",
       "rights": "Rechte",
       "allRights": "Alle Rechte, auch die künftig installierter Module",
       "noRights": "Keine Rechte",
-      "help": "Hilfe: Rollen anlegen und Rechte wählen",
-      "create": "Rolle anlegen",
+      "help": "Hilfe: Funktionen anlegen und Rechte wählen",
+      "create": "Funktion anlegen",
       "edit": "Rechte bearbeiten",
       "editLabel": "Rechte bearbeiten: {{role}}",
       "rename": "Umbenennen",
@@ -719,25 +719,25 @@
     "right": {
       "core_members_read": "Mitglieder lesen",
       "core_members_write": "Mitglieder anlegen, ändern und Austritte eintragen",
-      "core_roles_read": "Rollen und ihre Vergabe sehen",
-      "core_roles_write": "Rollen vergeben, entziehen und verwalten",
-      "core_accounts_read": "Konten und offene Einladungen sehen",
+      "core_roles_read": "Funktionen und ihre Vergabe sehen",
+      "core_roles_write": "Funktionen vergeben, entziehen und verwalten",
+      "core_accounts_read": "Zugänge und offene Einladungen sehen",
       "core_accounts_invite": "Mitglieder einladen und Einladungen widerrufen",
-      "core_accounts_manage": "Konten sperren, entsperren und löschen (Löschen ist endgültig)",
+      "core_accounts_manage": "Zugänge sperren, entsperren und löschen (Löschen ist endgültig)",
       "core_club_write": "Verein einrichten: Name, Farbe, Einrichtungsassistent und welche Angaben zu Mitgliedern erfasst werden",
       "core_system_read": "Domain und Zertifikate ansehen und prüfen",
       "core_inbox_manage": "Postfach verwalten: Druckliste, Zustellprotokolle, Dokumente und Einwilligungen vom Papierformular",
       "core_modules_manage": "Module installieren und entfernen, auf Wunsch mit ihren Daten",
-      "core_privacy_manage": "Datenschutzanfragen bearbeiten: Auskunft über die Daten eines Mitglieds oder Kontos anfordern und herunterladen, Verarbeitungsverzeichnis ansehen und die Angaben zum Verantwortlichen pflegen",
+      "core_privacy_manage": "Datenschutzanfragen bearbeiten: Auskunft über die Daten eines Mitglieds oder Zugangs anfordern und herunterladen, Verarbeitungsverzeichnis ansehen und die Angaben zum Verantwortlichen pflegen",
       "core_ai_manage": "KI einrichten: Anbieter, Modell, Freigaben und Verarbeitungsort festlegen, die Verbindung testen und die Einrichtung entfernen",
-      "core_terminal_use": "Web-Terminal öffnen: eine Shell mit vos und den Rechten des eigenen Kontos; Änderungen, die eine frische Bestätigung brauchen, gehen darin nicht",
-      "core_mcp_use": "KI-Anwendungen verbinden: Claude, ChatGPT oder eine IDE mit dem eigenen Konto verbinden und mit den eigenen Rechten lesen lassen; die Administration hat es nicht von selbst",
+      "core_terminal_use": "Web-Terminal öffnen: eine Shell mit vos und den Rechten des eigenen Zugangs; Änderungen, die eine frische Bestätigung brauchen, gehen darin nicht",
+      "core_mcp_use": "KI-Anwendungen verbinden: Claude, ChatGPT oder eine IDE mit dem eigenen Zugang verbinden und mit den eigenen Rechten lesen lassen; die Administration hat es nicht von selbst",
       "core_transport_apply": "Transport anwenden: Modul-Updates aus einem Plan einspielen, nach einem Backup aller Module und mit frischer Bestätigung",
-      "core_departments_write": "Abteilungen und Beitragsarten verwalten: anlegen, umbenennen, verschieben und löschen; nur für Vorstand und Administration empfohlen",
+      "core_departments_write": "Abteilungen und Beitragsarten verwalten: anlegen, umbenennen, verschieben und löschen; nur für Vorsitz und Administration empfohlen",
       "core_guests_invite": "Gäste und Helfer einladen: Menschen ohne Mitgliedschaft per Einmal-Link für die Zusammenarbeit in Modulen einladen und ihnen einen neuen Anmeldelink senden; nur für Mitglieder",
       "core_groups_read": "Gruppen und ihre Mitglieder ansehen: Gruppen von Hand und Regelgruppen mit ihren Mitgliedern und die Gruppen eines Mitglieds",
       "core_groups_write": "Gruppen verwalten: anlegen, umbenennen und löschen, die Regel einer Regelgruppe ändern und Mitglieder in Gruppen von Hand aufnehmen und entfernen",
-      "core_calendar_manage": "Termine pflegen: Vereinstermine im Kalender für eine Person, eine Rolle oder alle anlegen, ändern und löschen; Personen auswählen geht nur zusätzlich mit „Konten sehen“",
+      "core_calendar_manage": "Termine pflegen: Vereinstermine im Kalender für eine Person, eine Funktion oder alle anlegen, ändern und löschen; Personen auswählen geht nur zusätzlich mit „Zugänge sehen“",
       "core_members_birthdate": "Geburtsdatum von Mitgliedern sehen und ändern, wenn der Verein es erfasst; Name, Anschrift und Geburtsdatum zusammen sind besonders schutzbedürftig, deshalb ein eigenes Recht",
       "core_mail_broadcast": "Rundmail senden: den Mitgliedern einer Abteilung (mit Unterabteilungen) oder einer Gruppe über das Vereinspostfach schreiben und die eigenen Versandläufe sehen; auch nur für eine Abteilung vergebbar, Gruppen nur vereinsweit",
       "core_mail_mandatory": "Pflichtmitteilungen nach Satzung oder Abteilungsordnung im Bereich senden: erreicht auch Mitglieder, die Rundmails abbestellt haben; zusammen mit „Rundmail senden“ für dieselbe Abteilung, auch nur für eine Abteilung vergebbar; nie automatisch vergeben"
@@ -745,11 +745,11 @@
     "rightShort": {
       "core_members_read": "Mitglieder lesen",
       "core_members_write": "Mitglieder ändern",
-      "core_roles_read": "Rollen sehen",
-      "core_roles_write": "Rollen verwalten",
-      "core_accounts_read": "Konten sehen",
+      "core_roles_read": "Funktionen sehen",
+      "core_roles_write": "Funktionen verwalten",
+      "core_accounts_read": "Zugänge sehen",
       "core_accounts_invite": "Mitglieder einladen",
-      "core_accounts_manage": "Konten sperren und löschen",
+      "core_accounts_manage": "Zugänge sperren und löschen",
       "core_club_write": "Verein einrichten",
       "core_system_read": "Domain und Zertifikate",
       "core_inbox_manage": "Postfach verwalten",
@@ -769,28 +769,28 @@
       "core_mail_mandatory": "Pflichtmitteilungen senden"
     },
     "account": {
-      "label": "Rollen",
-      "none": "Keine Rolle – kann nichts sehen oder ändern",
-      "unassignLabel": "Rolle {{role}} von {{name}} entziehen",
-      "assign": "Rolle vergeben",
-      "assignLabel": "Rolle vergeben an {{name}}",
-      "disabled": "Das Konto ist gesperrt. Rollen lassen sich erst nach dem Entsperren ändern.",
-      "loadError": "Die Rollen der Konten konnten nicht geladen werden.",
-      "leaving": "Keine neue Rolle: Für diese Person ist der Austritt zum {{date}} eingetragen. Mit dem Austritt enden ihre Rollen. Wird der Austritt zurückgenommen, lassen sich wieder Rollen vergeben.",
+      "label": "Funktionen",
+      "none": "Keine Funktion – kann nichts sehen oder ändern",
+      "unassignLabel": "Funktion {{role}} von {{name}} entziehen",
+      "assign": "Funktion vergeben",
+      "assignLabel": "Funktion vergeben an {{name}}",
+      "disabled": "Der Zugang ist gesperrt. Funktionen lassen sich erst nach dem Entsperren ändern.",
+      "loadError": "Die Funktionen der Zugänge konnten nicht geladen werden.",
+      "leaving": "Keine neue Funktion: Für diese Person ist der Austritt zum {{date}} eingetragen. Mit dem Austritt enden ihre Funktionen. Wird der Austritt zurückgenommen, lassen sich wieder Funktionen vergeben.",
       "scopedLabel": "Nur für eine Abteilung",
       "scopedName": "{{role}} · {{department}}",
       "departmentHidden": "Abteilung (nicht sichtbar)"
     },
     "reason": {
       "onlyAdmin": "Die Administration kann nur vergeben oder entziehen, wer sie selbst hat.",
-      "missingRights": "Diese Rolle hat Rechte, die du selbst nicht hast. Niemand vergibt oder entzieht mehr, als er selbst hat.",
-      "manage": "Diese Rolle hat Rechte, die du selbst nicht hast. Ändern, umbenennen und löschen kann sie nur, wer alle ihre Rechte hat."
+      "missingRights": "Diese Funktion hat Rechte, die du selbst nicht hast. Niemand vergibt oder entzieht mehr, als er selbst hat.",
+      "manage": "Diese Funktion hat Rechte, die du selbst nicht hast. Ändern, umbenennen und löschen kann sie nur, wer alle ihre Rechte hat."
     },
     "assign": {
-      "title": "Rolle vergeben",
-      "intro": "Welche Rolle soll {{name}} bekommen?",
-      "adminHint": "Wer die Administration hat, erhält alle Rechte außer „KI-Anwendungen verbinden“, auch die künftig installierter Module, und kann selbst Rollen vergeben. Vergib sie nur an Personen, denen der Verein voll vertraut.",
-      "required": "Bitte wähle eine Rolle.",
+      "title": "Funktion vergeben",
+      "intro": "Welche Funktion soll {{name}} bekommen?",
+      "adminHint": "Wer die Administration hat, erhält alle Rechte außer „KI-Anwendungen verbinden“, auch die künftig installierter Module, und kann selbst Funktionen vergeben. Vergib sie nur an Personen, denen der Verein voll vertraut.",
+      "required": "Bitte wähle eine Funktion.",
       "confirm": "Vergeben",
       "scopeLegend": "Wofür soll „{{role}}“ gelten?",
       "scopeClub": "Für den ganzen Verein",
@@ -799,53 +799,53 @@
       "departmentChoose": "Abteilung wählen",
       "departmentHint": "Gilt auch für alle Unterabteilungen.",
       "departmentWay": "Die Mitglieder findet die Person oben unter „Apps“ → „Verwaltung“ → „Mitglieder“.",
-      "scopeWrite": "Mit „Mitglieder ändern“ legt die Person Mitglieder ihrer Abteilungen an und ändert sie, aber keine Mitglieder mit Konto oder mit weiterer Abteilung.",
+      "scopeWrite": "Mit „Mitglieder ändern“ legt die Person Mitglieder ihrer Abteilungen an und ändert sie, aber keine Mitglieder mit Zugang oder mit weiterer Abteilung.",
       "departmentRequired": "Bitte wähle eine Abteilung.",
-      "scopeHelp": "Was eine Rolle für eine Abteilung darf"
+      "scopeHelp": "Was eine Funktion für eine Abteilung darf"
     },
     "unassign": {
-      "title": "Rolle entziehen?",
-      "text": "{{name}} verliert die Rolle „{{role}}“ und damit alle Rechte, die nur diese Rolle gibt.",
-      "self": "Das ist dein eigenes Konto: Du verlierst diese Rechte sofort selbst. Danach wird die Seite neu geladen.",
+      "title": "Funktion entziehen?",
+      "text": "{{name}} verliert die Funktion „{{role}}“ und damit alle Rechte, die nur diese Funktion gibt.",
+      "self": "Das ist dein eigener Zugang: Du verlierst diese Rechte sofort selbst. Danach wird die Seite neu geladen.",
       "confirm": "Entziehen",
-      "staysVia_one": "Die Rolle bleibt trotzdem über die Gruppe „{{groups}}“. Entziehen nimmt nur die direkte Rolle.",
-      "staysVia_other": "Die Rolle bleibt trotzdem über die Gruppen „{{groups}}“. Entziehen nimmt nur die direkte Rolle.",
-      "staysHidden_one": "Die Rolle bleibt trotzdem über eine Gruppe. Entziehen nimmt nur die direkte Rolle.",
-      "staysHidden_other": "Die Rolle bleibt trotzdem über {{count}} Gruppen. Entziehen nimmt nur die direkte Rolle."
+      "staysVia_one": "Die Funktion bleibt trotzdem über die Gruppe „{{groups}}“. Entziehen nimmt nur die direkte Funktion.",
+      "staysVia_other": "Die Funktion bleibt trotzdem über die Gruppen „{{groups}}“. Entziehen nimmt nur die direkte Funktion.",
+      "staysHidden_one": "Die Funktion bleibt trotzdem über eine Gruppe. Entziehen nimmt nur die direkte Funktion.",
+      "staysHidden_other": "Die Funktion bleibt trotzdem über {{count}} Gruppen. Entziehen nimmt nur die direkte Funktion."
     },
     "notice": {
-      "assigned": "{{name}} hat jetzt die Rolle „{{role}}“.",
-      "unassigned": "{{name}} hat die Rolle „{{role}}“ nicht mehr.",
-      "created": "Die Rolle „{{role}}“ ist angelegt. Vergeben kannst du sie bei den Konten.",
-      "saved": "Die Rolle „{{role}}“ ist gespeichert.",
-      "renamed": "Die Rolle heißt jetzt „{{role}}“.",
-      "deleted": "Die Rolle „{{role}}“ ist gelöscht.",
-      "assignedScoped": "{{name}} hat jetzt die Rolle „{{role}}“ für „{{department}}“.",
-      "unassignedScoped": "{{name}} hat die Rolle „{{role}}“ für „{{department}}“ nicht mehr."
+      "assigned": "{{name}} hat jetzt die Funktion „{{role}}“.",
+      "unassigned": "{{name}} hat die Funktion „{{role}}“ nicht mehr.",
+      "created": "Die Funktion „{{role}}“ ist angelegt. Vergeben kannst du sie bei den Zugängen.",
+      "saved": "Die Funktion „{{role}}“ ist gespeichert.",
+      "renamed": "Die Funktion heißt jetzt „{{role}}“.",
+      "deleted": "Die Funktion „{{role}}“ ist gelöscht.",
+      "assignedScoped": "{{name}} hat jetzt die Funktion „{{role}}“ für „{{department}}“.",
+      "unassignedScoped": "{{name}} hat die Funktion „{{role}}“ für „{{department}}“ nicht mehr."
     },
     "error": {
-      "lastAdmin": "Letztes Konto mit Administration – erst einem zweiten Konto die Administration vergeben, dann kannst du sie hier entziehen.",
-      "unknownAccount": "Dieses Konto gibt es nicht mehr. Die Liste ist jetzt aktuell.",
-      "memberLeaving": "Keine Rolle vergeben: Für diese Person ist ein Austritt eingetragen. Mit dem Austritt enden ihre Rollen, deshalb bekommt das Konto keine neue.",
-      "forbidden": "Das darfst du nicht. Niemand vergibt oder entzieht mehr, als er selbst hat: Rollen nur, wenn du alle ihre Rechte selbst hast, und die Administration nur, wenn du sie selbst hast.",
-      "roleGone": "Diese Rolle gibt es nicht mehr. Die Anzeige ist jetzt aktuell.",
+      "lastAdmin": "Letzter Zugang mit Administration – erst einer zweiten Person die Administration vergeben, dann kannst du sie hier entziehen.",
+      "unknownAccount": "Diesen Zugang gibt es nicht mehr. Die Liste ist jetzt aktuell.",
+      "memberLeaving": "Keine Funktion vergeben: Für diese Person ist ein Austritt eingetragen. Mit dem Austritt enden ihre Funktionen, deshalb bekommt sie keine neue.",
+      "forbidden": "Das darfst du nicht. Niemand vergibt oder entzieht mehr, als er selbst hat: Funktionen nur, wenn du alle ihre Rechte selbst hast, und die Administration nur, wenn du sie selbst hast.",
+      "roleGone": "Diese Funktion gibt es nicht mehr. Die Anzeige ist jetzt aktuell.",
       "general": "Das hat nicht geklappt. Bitte prüfe die Verbindung und versuche es erneut.",
       "retry": "Erneut versuchen",
-      "notScopable": "Die Rolle „{{role}}“ lässt sich nicht nur für eine Abteilung vergeben.",
+      "notScopable": "Die Funktion „{{role}}“ lässt sich nicht nur für eine Abteilung vergeben.",
       "adminNotAllowed": "Die Administration gilt immer für den ganzen Verein und lässt sich nicht nur für eine Abteilung vergeben.",
       "departmentUnknown": "Diese Abteilung gibt es nicht mehr. Die Anzeige ist jetzt aktuell.",
-      "forbiddenScoped": "Das darfst du nicht. Wer eine Rolle für eine Abteilung vergibt oder entzieht, braucht alle Rechte der Rolle selbst – und zwar für den ganzen Verein, nicht nur für eine Abteilung."
+      "forbiddenScoped": "Das darfst du nicht. Wer eine Funktion für eine Abteilung vergibt oder entzieht, braucht alle Rechte der Funktion selbst – und zwar für den ganzen Verein, nicht nur für eine Abteilung."
     },
     "editor": {
-      "createTitle": "Rolle anlegen",
-      "editTitle": "Rolle „{{name}}“ bearbeiten",
-      "editGeneric": "Rolle bearbeiten",
+      "createTitle": "Funktion anlegen",
+      "editTitle": "Funktion „{{name}}“ bearbeiten",
+      "editGeneric": "Funktion bearbeiten",
       "name": "Name",
-      "nameHint": "So heißt die Rolle überall, zum Beispiel „Kassenwart“ oder „Übungsleitung Jugend“.",
+      "nameHint": "So heißt die Funktion überall, zum Beispiel „Kassenwart“ oder „Übungsleitung Jugend“.",
       "id": "Kennung",
       "idHint": "Wird aus dem Namen vorgeschlagen und ist nach dem Speichern fest: Kleinbuchstaben, Ziffern und Bindestriche, am Anfang ein Buchstabe.",
       "rights": "Rechte",
-      "rightsIntro": "Wer die Rolle hat, darf alles, was die gewählten Rechte erlauben. Wähle nur, was für die Aufgabe nötig ist.",
+      "rightsIntro": "Wer die Funktion hat, darf alles, was die gewählten Rechte erlauben. Wähle nur, was für die Aufgabe nötig ist.",
       "collapseAll": "Alle zuklappen",
       "expandAll": "Alle aufklappen",
       "coreGroup": "Verein (Kern)",
@@ -856,16 +856,16 @@
       "helpEscalation": "Hilfe: Warum manche Rechte nicht wählbar sind",
       "save": "Speichern",
       "error": {
-        "builtin": "Eingebaute Rolle kann nicht geändert werden.",
-        "forbidden": "Das darfst du nicht: Niemand vergibt mehr, als er selbst hat. Du kannst nur Rollen ändern, deren Rechte du alle selbst hast, und nur Rechte geben oder nehmen, die du selbst hast.",
+        "builtin": "Eine eingebaute Funktion kann nicht geändert werden.",
+        "forbidden": "Das darfst du nicht: Niemand vergibt mehr, als er selbst hat. Du kannst nur Funktionen ändern, deren Rechte du alle selbst hast, und nur Rechte geben oder nehmen, die du selbst hast.",
         "unknownRight": "Ein gewähltes Recht gibt es nicht mehr, etwa weil ein Modul entfernt wurde. Die Liste der Rechte ist jetzt aktuell; bitte prüfe die Auswahl und speichere erneut.",
         "missingRequirement": "Einem gewählten Recht fehlt ein Recht, das es braucht. Bitte prüfe die Auswahl; der Editor wählt solche Rechte mit aus.",
-        "notScopable": "Nicht gespeichert: Diese Rolle ist für eine Abteilung vergeben. Entziehe sie bei den Konten erst für die Abteilungen, oder lass das neue Recht weg."
+        "notScopable": "Nicht gespeichert: Diese Funktion ist für eine Abteilung vergeben. Entziehe sie bei den Zugängen erst für die Abteilungen, oder lass das neue Recht weg."
       },
-      "loading": "Rolle wird geladen …",
-      "loadError": "Die Rolle konnte nicht geladen werden. Bitte prüfe die Verbindung und versuche es erneut.",
+      "loading": "Funktion wird geladen …",
+      "loadError": "Die Funktion konnte nicht geladen werden. Bitte prüfe die Verbindung und versuche es erneut.",
       "retry": "Erneut versuchen",
-      "backToList": "Zurück zu den Rollen",
+      "backToList": "Zurück zu den Funktionen",
       "builtinText": "Die Administration ist eingebaut und hat alle Rechte. Sie lässt sich nicht bearbeiten.",
       "stepOf": "Schritt {{step}} von {{total}}",
       "steps": {
@@ -873,22 +873,26 @@
         "rights": "Rechte",
         "summary": "Zusammenfassung"
       },
-      "nameIntro": "Wie soll die Rolle heißen?",
+      "nameIntro": "Wie soll die Funktion heißen?",
       "idFixed": "Die Kennung {{id}} bleibt.",
       "count": "{{count}} von {{total}} ausgewählt",
       "countAnnounce": "{{group}}: {{count}} von {{total}} ausgewählt",
       "needs": "Benötigt: {{rights}}",
       "addedWith": "Mit ausgewählt, weil benötigt: {{rights}}",
+      "idLabel": "Kennung:",
+      "otherRightOf": "Weiteres Recht aus „{{module}}“ (Kennung unter „Details“)",
+      "otherRightOfN": "Weiteres Recht {{n}} von {{count}} aus „{{module}}“ (Kennung unter „Details“)",
+      "otherRightN": "Weiteres Recht {{n}} von {{count}} (Kennung unter „Details“)",
       "auto": "automatisch ergänzt",
       "gapsTitle": "Fehlende Rechte ergänzt",
-      "gapsText": "Einige Rechte dieser Rolle brauchen andere Rechte, die ihr fehlten. Der Editor hat sie ergänzt: {{rights}}. Mit dem Speichern werden sie übernommen.",
+      "gapsText": "Einige Rechte dieser Funktion brauchen andere Rechte, die ihr fehlten. Der Editor hat sie ergänzt: {{rights}}. Mit dem Speichern werden sie übernommen.",
       "dependents": {
         "title": "Abhängige Rechte mit abwählen?",
         "text": "„{{right}}“ wird von diesen gewählten Rechten benötigt: {{rights}}. Ohne „{{right}}“ funktionieren sie nicht, deshalb gehen sie mit.",
         "confirm": "Alle abwählen"
       },
-      "summaryIntro": "Prüfe die Rolle. Erst mit „Speichern“ wird sie übernommen.",
-      "noRights": "Keine Rechte gewählt. Wer die Rolle hat, kann damit nichts sehen oder ändern.",
+      "summaryIntro": "Prüfe die Funktion. Erst mit „Speichern“ wird sie übernommen.",
+      "noRights": "Keine Rechte gewählt. Wer die Funktion hat, kann damit nichts sehen oder ändern.",
       "back": "Zurück",
       "next": "Weiter",
       "cancel": "Abbrechen",
@@ -914,29 +918,29 @@
       }
     },
     "rename": {
-      "title": "Rolle umbenennen",
+      "title": "Funktion umbenennen",
       "hint": "Die Kennung {{id}} bleibt.",
       "confirm": "Umbenennen"
     },
     "delete": {
-      "title": "Rolle löschen?",
-      "text": "Die Rolle „{{role}}“ wird gelöscht und allen Konten entzogen. Diese Konten verlieren ihre Rechte, wenn keine andere Rolle sie gibt. Das Prüfprotokoll hält es fest.",
-      "counting": "Konten mit dieser Rolle werden gezählt …",
-      "countError": "Wie viele Konten die Rolle haben, ließ sich gerade nicht laden.",
-      "none": "Kein Konto hat diese Rolle.",
-      "holders_one": "{{count}} Konto hat diese Rolle.",
-      "holders_other": "{{count}} Konten haben diese Rolle.",
-      "own": "Du hast diese Rolle selbst: Du verlierst ihre Rechte sofort, wenn keine andere deiner Rollen sie gibt. Danach werden deine Rechte neu geladen.",
-      "help": "Hilfe: Rollen löschen",
+      "title": "Funktion löschen?",
+      "text": "Die Funktion „{{role}}“ wird gelöscht und allen Personen entzogen. Diese Personen verlieren ihre Rechte, wenn keine andere Funktion sie gibt. Das Prüfprotokoll hält es fest.",
+      "counting": "Personen mit dieser Funktion werden gezählt …",
+      "countError": "Wie viele Personen die Funktion haben, ließ sich gerade nicht laden.",
+      "none": "Niemand hat diese Funktion.",
+      "holders_one": "{{count}} Person hat diese Funktion.",
+      "holders_other": "{{count}} Personen haben diese Funktion.",
+      "own": "Du hast diese Funktion selbst: Du verlierst ihre Rechte sofort, wenn keine andere deiner Funktionen sie gibt. Danach werden deine Rechte neu geladen.",
+      "help": "Hilfe: Funktionen löschen",
       "confirm": "Löschen"
     },
     "reach": {
       "title": "Reichweite bestätigen",
-      "count_one": "Diese Rolle wirkt dann für {{count}} Person.",
-      "count_other": "Diese Rolle wirkt dann für {{count}} Personen.",
-      "why": "Die Rolle ist mit einer Regelgruppe verbunden. Wer künftig unter die Regel fällt, bekommt die Rolle ohne weitere Rückfrage.",
-      "rights": "Sensible Rechte der Rolle: {{rights}}",
-      "help": "Hilfe: Rollen über Gruppen",
+      "count_one": "Diese Funktion wirkt dann für {{count}} Person.",
+      "count_other": "Diese Funktion wirkt dann für {{count}} Personen.",
+      "why": "Die Funktion ist mit einer Regelgruppe verbunden. Wer künftig unter die Regel fällt, bekommt die Funktion ohne weitere Rückfrage.",
+      "rights": "Sensible Rechte der Funktion: {{rights}}",
+      "help": "Hilfe: Funktionen über Gruppen",
       "cancel": "Abbrechen",
       "confirm_one": "Für {{count}} Person freigeben",
       "confirm_other": "Für {{count}} Personen freigeben"
@@ -948,21 +952,21 @@
       "countNone": "Mit keiner Gruppe verbunden",
       "loading": "Gruppen werden geladen …",
       "loadErrorShort": "Gruppen konnten nicht geladen werden",
-      "loadError": "Die Gruppen dieser Rolle konnten nicht geladen werden.",
+      "loadError": "Die Gruppen dieser Funktion konnten nicht geladen werden.",
       "retry": "Erneut versuchen",
-      "intro": "Wer heute in einer dieser Gruppen ist und ein Konto hat, hat die Rolle. Verbinden und Trennen gelten sofort, ohne „Speichern“.",
-      "noRead_one": "Die Rolle ist mit {{count}} Gruppe verbunden. Welche das ist, siehst du nur mit dem Recht „Gruppen ansehen“. Deshalb kannst du hier auch keine Gruppe verbinden.",
-      "noRead_other": "Die Rolle ist mit {{count}} Gruppen verbunden. Welche das sind, siehst du nur mit dem Recht „Gruppen ansehen“. Deshalb kannst du hier auch keine Gruppe verbinden.",
-      "empty": "Diese Rolle ist mit keiner Gruppe verbunden.",
+      "intro": "Wer heute in einer dieser Gruppen ist und Zugang hat, hat die Funktion. Verbinden und Trennen gelten sofort, ohne „Speichern“.",
+      "noRead_one": "Die Funktion ist mit {{count}} Gruppe verbunden. Welche das ist, siehst du nur mit dem Recht „Gruppen ansehen“. Deshalb kannst du hier auch keine Gruppe verbinden.",
+      "noRead_other": "Die Funktion ist mit {{count}} Gruppen verbunden. Welche das sind, siehst du nur mit dem Recht „Gruppen ansehen“. Deshalb kannst du hier auch keine Gruppe verbinden.",
+      "empty": "Diese Funktion ist mit keiner Gruppe verbunden.",
       "unknownGroup": "Unbekannte Gruppe",
       "reach_one": "wirkt für {{count}} Person",
       "reach_other": "wirkt für {{count}} Personen",
       "unbind": "Trennen",
       "unbindTitle": "Gruppe trennen?",
-      "unbindText": "Wer die Rolle „{{role}}“ nur über die Gruppe „{{group}}“ hat, verliert sie sofort und damit alle Rechte, die nur diese Rolle gibt.",
+      "unbindText": "Wer die Funktion „{{role}}“ nur über die Gruppe „{{group}}“ hat, verliert sie sofort und damit alle Rechte, die nur diese Funktion gibt.",
       "add": "Gruppe hinzufügen",
       "addTitle": "Gruppe hinzufügen",
-      "addIntro": "Jede Person der Gruppe mit einem Konto bekommt die Rolle sofort. Bei einer Regelgruppe kommen später Hinzukommende von selbst dazu.",
+      "addIntro": "Jede Person der Gruppe mit Zugang bekommt die Funktion sofort. Bei einer Regelgruppe kommen später Hinzukommende von selbst dazu.",
       "choose": "Gruppe",
       "choosePlaceholder": "Gruppe wählen",
       "chooseRequired": "Wähle eine Gruppe.",
@@ -971,26 +975,26 @@
         "rule": "{{name}} (nach Regel)"
       },
       "bind": "Verbinden",
-      "noCandidates": "Es gibt keine Gruppe, mit der die Rolle noch nicht verbunden ist. Lege Gruppen unter „Verwaltung → Struktur → Gruppen“ an.",
-      "help": "Hilfe: Rollen über Gruppen",
+      "noCandidates": "Es gibt keine Gruppe, mit der die Funktion noch nicht verbunden ist. Lege Gruppen unter „Verwaltung → Struktur → Gruppen“ an.",
+      "help": "Hilfe: Funktionen über Gruppen",
       "notice": {
-        "bound": "Die Rolle ist mit „{{name}}“ verbunden.",
-        "unbound": "Die Rolle ist von „{{name}}“ getrennt."
+        "bound": "Die Funktion ist mit „{{name}}“ verbunden.",
+        "unbound": "Die Funktion ist von „{{name}}“ getrennt."
       },
       "error": {
-        "adminNotAllowed": "Die Administration lässt sich nicht mit einer Gruppe verbinden. Vergib sie direkt an einzelne Konten.",
-        "tooMany": "Mit dieser Gruppe sind schon 10 Rollen verbunden. Trenne zuerst eine andere Rolle von ihr.",
-        "forbidden": "Das darfst du nicht: Verbinden und trennen kann nur, wer alle Rechte der Rolle selbst hat.",
-        "notFound": "Diese Gruppe oder Rolle gibt es nicht mehr. Die Liste ist neu geladen.",
+        "adminNotAllowed": "Die Administration lässt sich nicht mit einer Gruppe verbinden. Vergib sie direkt an einzelne Personen.",
+        "tooMany": "Mit dieser Gruppe sind schon 10 Funktionen verbunden. Trenne zuerst eine andere Funktion von ihr.",
+        "forbidden": "Das darfst du nicht: Verbinden und trennen kann nur, wer alle Rechte der Funktion selbst hat.",
+        "notFound": "Diese Gruppe oder Funktion gibt es nicht mehr. Die Liste ist neu geladen.",
         "general": "Das hat nicht geklappt. Prüfe die Verbindung und versuche es noch einmal."
       }
     },
     "origins": {
-      "title": "Warum hat {{name}} diese Rollen?",
+      "title": "Warum hat {{name}} diese Funktionen?",
       "loading": "Herkunft wird geladen …",
-      "loadError": "Die Herkunft der Rollen konnte nicht geladen werden.",
+      "loadError": "Die Herkunft der Funktionen konnte nicht geladen werden.",
       "retry": "Erneut versuchen",
-      "none": "Keine Rollen.",
+      "none": "Keine Funktionen.",
       "direct": "direkt",
       "viaGroup": "über Gruppe <a>{{group}}</a>",
       "viaHidden_one": "über eine Gruppe",
@@ -998,8 +1002,8 @@
     },
     "scoped": {
       "title": "Für Abteilungen vergeben",
-      "intro": "Wem diese Rolle nur für eine Abteilung (mit Unterabteilungen) gegeben ist. Vergeben und entziehen kannst du sie bei den Konten.",
-      "clubOnly": "Diese Rolle gilt nur für den ganzen Verein.",
+      "intro": "Wem diese Funktion nur für eine Abteilung (mit Unterabteilungen) gegeben ist. Vergeben und entziehen kannst du sie bei den Zugängen.",
+      "clubOnly": "Diese Funktion gilt nur für den ganzen Verein.",
       "clubOnlyShort": "Nur für den ganzen Verein",
       "countNone": "Für keine Abteilung vergeben",
       "count_one": "{{count}}-mal für eine Abteilung vergeben",
@@ -1008,10 +1012,10 @@
       "loadErrorShort": "Nicht geladen",
       "loadError": "Die Vergaben für Abteilungen konnten nicht geladen werden.",
       "retry": "Erneut versuchen",
-      "empty": "Diese Rolle ist noch für keine Abteilung vergeben.",
-      "accountHidden": "Konto (nicht sichtbar)",
-      "toAccounts": "Zu den Konten",
-      "help": "Rolle nur für eine Abteilung"
+      "empty": "Diese Funktion ist noch für keine Abteilung vergeben.",
+      "accountHidden": "Zugang (nicht sichtbar)",
+      "toAccounts": "Zu den Zugängen",
+      "help": "Funktion für eine Abteilung"
     }
   },
   "clubWizard": {
@@ -1028,9 +1032,9 @@
     "saving": "Wird gespeichert …",
     "language": {
       "title": "Sprache wählen",
-      "intro": "In welcher Sprache möchtest du VereinOS nutzen? Die Wahl gilt für dein Konto, auch in den Modulen. Ändern kannst du sie jederzeit unter „Profil und Einstellungen“ oben rechts.",
+      "intro": "In welcher Sprache möchtest du VereinOS nutzen? Die Wahl gilt für deinen Zugang, auch in den Modulen. Ändern kannst du sie jederzeit unter „Profil und Einstellungen“ oben rechts.",
       "label": "Sprache",
-      "saveFailed": "Die Sprache ließ sich nicht im Konto speichern und gilt vorerst nur in diesem Browser. Wähle noch einmal „{{action}}“, um trotzdem weiterzugehen."
+      "saveFailed": "Die Sprache ließ sich nicht im Zugang speichern und gilt vorerst nur in diesem Browser. Wähle noch einmal „{{action}}“, um trotzdem weiterzugehen."
     },
     "club": {
       "title": "Dein Verein",
@@ -1060,11 +1064,11 @@
     },
     "member": {
       "title": "Du im Verein",
-      "intro": "Bist du selbst Mitglied des Vereins? Dann lege dich hier als Mitglied an. Dein Konto gehört danach zu diesem Mitglied, und Postfach, Kalender und Module kennen dich als Mitglied. Du kannst den Schritt auch überspringen.",
+      "intro": "Bist du selbst Mitglied des Vereins? Dann lege dich hier als Mitglied an. Dein Zugang gehört danach zu diesem Mitglied, und Postfach, Kalender und Module kennen dich als Mitglied. Du kannst den Schritt auch überspringen.",
       "switch": "Ich bin selbst Mitglied des Vereins",
-      "consequences": "Angelegt wird das Mitglied erst mit „Weiter“. Danach gilt für dich, was für alle Mitglieder gilt: Solange dein Konto das einzige mit der Rolle admin ist, lässt VereinOS keinen Austritt und keine Löschung dieses Mitglieds zu. Wird das Mitglied gelöscht, wird dein Konto gekennzeichnet wie bei eingeladenen Mitgliedern.",
-      "linked": "Dein Konto gehört zu einem Mitglied. Hier ist nichts mehr zu tun.",
-      "alreadyLinked": "Dein Konto gehört schon zu einem Mitglied. Es wurde kein weiteres angelegt.",
+      "consequences": "Angelegt wird das Mitglied erst mit „Weiter“. Danach gilt für dich, was für alle Mitglieder gilt: Solange du die einzige Person mit Administration bist, lässt VereinOS keinen Austritt und keine Löschung dieses Mitglieds zu. Wird das Mitglied gelöscht, wird dein Zugang gekennzeichnet wie bei eingeladenen Mitgliedern.",
+      "linked": "Dein Zugang gehört zu einem Mitglied. Hier ist nichts mehr zu tun.",
+      "alreadyLinked": "Dein Zugang gehört schon zu einem Mitglied. Es wurde kein weiteres angelegt.",
       "checkFields": "Bitte prüfe die markierten Angaben.",
       "forbidden": "Dir fehlt die Berechtigung, Mitglieder anzulegen. Schalte den Schalter aus und überspringe den Schritt mit „Weiter“."
     },
@@ -1078,9 +1082,9 @@
       "reserveTitle": "Zweite Anmeldemöglichkeit einrichten",
       "reserveText": "Geht dein Gerät verloren, kommst du trotzdem hinein: mit einem zweiten Passkey, etwa auf einem anderen Gerät, oder mit einem Code aus einer Authenticator-App.",
       "reserveLink": "Zur Sicherheit",
-      "adminTitle": "Zweiten Admin einladen",
-      "adminText": "Hat nur ein Konto die Rolle admin und fällt diese Person aus, kommt niemand mehr an die Verwaltung. Lade eine zweite Person ein und gib ihr die Rolle admin.",
-      "adminLink": "Zu den Konten",
+      "adminTitle": "Zweite Person mit Administration einladen",
+      "adminText": "Hat nur eine Person die Administration und fällt sie aus, kommt niemand mehr an die Verwaltung. Lade eine zweite Person ein und gib ihr die Funktion Administration.",
+      "adminLink": "Zu den Zugängen",
       "backupTitle": "Backups einrichten",
       "backupText": "VereinOS sichert jede Nacht alle Daten verschlüsselt, sobald es einen Schlüssel gibt. Den legt einmal jemand mit Zugang zum Server an, mit diesem Befehl im Terminal:",
       "backupKeep": "Der Befehl zeigt den geheimen Schlüssel (die Identität) nur ein einziges Mal. Bewahre ihn im Passwortmanager des Vereins und auf Papier beim Vorstand auf, nie auf dem Server. Ohne ihn lässt sich kein Backup öffnen.",
@@ -1366,7 +1370,7 @@
       "inactiveLater": "Noch nicht eingerichtet. Bis dahin kommen wichtige Dokumente per Post.",
       "start": "Digitale Zustellung einrichten",
       "menu": "Digitale Zustellung",
-      "noMember": "Digitale Zustellung gibt es für Mitglieder des Vereins. Dein Konto gehört zu keinem aktiven Mitglied. Wenn das nicht stimmt, wende dich an den Vorstand.",
+      "noMember": "Digitale Zustellung gibt es für Mitglieder des Vereins. Dein Zugang gehört zu keinem aktiven Mitglied. Wenn das nicht stimmt, wende dich an den Vorstand.",
       "loadError": "Ob die digitale Zustellung eingerichtet ist, lässt sich gerade nicht laden."
     },
     "fromBoard": "Vom Vorstand"
@@ -1448,7 +1452,7 @@
       "loadError": "Der Termin lässt sich gerade nicht laden. Versuch es noch einmal.",
       "saveError": "Das hat nicht geklappt. Versuch es noch einmal.",
       "forbidden": "Dir fehlt das Recht „Termine pflegen“.",
-      "forbiddenAccount": "Für einen Termin für eine Person brauchst du zusätzlich das Recht „Konten sehen“.",
+      "forbiddenAccount": "Für einen Termin für eine Person brauchst du zusätzlich das Recht „Zugänge sehen“.",
       "tooMany": "Der Verein hat schon so viele Termine gespeichert, wie möglich sind. Lösch zuerst alte Termine.",
       "gone": "Diesen Termin gibt es nicht mehr.",
       "titleDe": "Titel",
@@ -1462,12 +1466,12 @@
       "start": "Beginn",
       "end": "Ende",
       "audience": "Wer sieht den Termin?",
-      "toAll": "Alle Mitglieder mit Konto",
-      "toRole": "Wer eine Rolle hat",
+      "toAll": "Alle Mitglieder mit Zugang",
+      "toRole": "Wer eine Funktion hat",
       "toAccount": "Eine Person",
-      "accountsNeeded": "Nur mit dem Recht „Konten sehen“.",
-      "rolesNeeded": "Nur mit dem Recht „Rollen sehen“.",
-      "role": "Rolle",
+      "accountsNeeded": "Nur mit dem Recht „Zugänge sehen“.",
+      "rolesNeeded": "Nur mit dem Recht „Funktionen sehen“.",
+      "role": "Funktion",
       "account": "Person",
       "choose": "Bitte wählen",
       "somebody": "Eine Person",
@@ -1493,13 +1497,13 @@
           "too_long": "Ein Termin dauert höchstens 31 Tage."
         },
         "role": {
-          "required": "Wähl eine Rolle."
+          "required": "Wähl eine Funktion."
         },
         "account": {
           "required": "Wähl eine Person."
         },
         "audience": {
-          "unknown": "Diese Rolle oder Person gibt es nicht mehr. Wähl eine andere."
+          "unknown": "Diese Funktion oder Person gibt es nicht mehr. Wähl eine andere."
         }
       }
     }
@@ -1597,8 +1601,8 @@
       "title": "Verwaltung",
       "intro": "Hier kümmerst du dich um den Verein. Du siehst nur die Bereiche, für die du ein Recht hast.",
       "members": "Wer im Verein ist, mit Eintritt und Austritt.",
-      "accounts": "Wer sich anmelden kann, Einladungen und gesperrte Konten.",
-      "roles": "Welche Rolle welche Rechte hat.",
+      "accounts": "Wer sich anmelden kann, Einladungen und gesperrte Zugänge.",
+      "roles": "Welche Funktion welche Rechte hat.",
       "club": "Verein einrichten, Domain und Zertifikate.",
       "wizardTitle": "Der Verein ist noch nicht fertig eingerichtet",
       "wizardText": "Mach mit dem Assistenten dort weiter, wo du aufgehört hast.",
@@ -1611,10 +1615,10 @@
       "printOpen_one": "{{count}} Brief offen",
       "printOpen_other": "{{count}} Briefe offen",
       "printOpenError": "Offene Briefe konnten nicht gezählt werden.",
-      "modules": "Funktionen für euren Verein hinzufügen und aktuell halten.",
+      "modules": "Module für euren Verein hinzufügen und aktuell halten.",
       "erasures": "Löschungen über Kern und Module: was noch offen ist und was geschah.",
       "records": "Welche Daten Kern und Module verarbeiten, zum Drucken und Herunterladen (Art. 30 DSGVO).",
-      "export": "Mitgliederliste, Rollen, Vereinstermine und Listen aus Modulen als XLSX, CSV, JSON oder iCalendar herunterladen, mit möglichst wenigen Spalten.",
+      "export": "Mitgliederliste, Funktionen, Vereinstermine und Listen aus Modulen als XLSX, CSV, JSON oder iCalendar herunterladen, mit möglichst wenigen Spalten.",
       "import": "Mitgliederliste aus einer CSV- oder Excel-Datei (XLSX) übernehmen, mit Vorschau und Fehlerliste.",
       "transport": "System: die Modul-Versionen der Test-Installation hierher übernehmen, mit Backup vorher.",
       "coreUpdateText": "Das Kern-Update von {{from}} auf {{to}} hat nicht geklappt. Grund und Protokoll stehen auf der Seite Transport.",
@@ -1644,7 +1648,7 @@
       "guests": {
         "title": "Gäste",
         "label": "Gäste zulassen",
-        "hint": "Mitglieder mit dem Recht „Gäste und Helfer einladen“ können dann Helfer ohne Mitgliedschaft einladen. Auskunft und Löschung je Gast erledigt die Verwaltung unter „Konten“.",
+        "hint": "Mitglieder mit dem Recht „Gäste und Helfer einladen“ können dann Helfer ohne Mitgliedschaft einladen. Auskunft und Löschung je Gast erledigt die Verwaltung unter „Zugänge“.",
         "on": "Gäste sind zugelassen.",
         "off": "Gäste sind nicht mehr zugelassen. Offene Links funktionieren nicht mehr.",
         "loadError": "Der Schalter ließ sich nicht laden.",
@@ -1659,7 +1663,7 @@
       "warning": "Das Terminal ist für Fachleute. Befehle wirken sofort auf den Verein, mit deinen Rechten. Was du nicht verstehst, tippe nicht ein.",
       "limitDuration": "Ein Terminal läuft höchstens 60 Minuten.",
       "limitIdle": "Nach 15 Minuten ohne Eingabe endet es.",
-      "limitOne": "Je Konto ist ein Terminal offen.",
+      "limitOne": "Je Zugang ist ein Terminal offen.",
       "open": "Terminal öffnen",
       "notNow": "Jetzt nicht",
       "mobile": "Auf dem Handy ist das Terminal nur eingeschränkt nutzbar: Die Bildschirmtastatur verdeckt viel, und es passen nur wenige Spalten.",
@@ -1709,8 +1713,8 @@
           "unavailable": "Der Supervisor ist gerade nicht erreichbar. Versuche es später noch einmal.",
           "failed": "Das hat nicht geklappt. Prüf die Verbindung und versuche es erneut.",
           "planChanged": "Der Stand dieser Installation hat sich seit dem Plan geändert. Es ist nichts passiert; gib den Befehl im Terminal noch einmal ein.",
-          "rolesForbidden": "Diese Rollen darfst du so nicht ändern: Du kannst nur Rechte vergeben oder wegnehmen, die du selbst hast. Es ist nichts passiert.",
-          "rolesAppliedOnly": "Die Rollen sind angepasst, aber der Supervisor hat die Modul-Updates nicht gestartet. Gib den Befehl später noch einmal ein.",
+          "rolesForbidden": "Diese Funktionen darfst du so nicht ändern: Du kannst nur Rechte vergeben oder wegnehmen, die du selbst hast. Es ist nichts passiert.",
+          "rolesAppliedOnly": "Die Funktionen sind angepasst, aber der Supervisor hat die Modul-Updates nicht gestartet. Gib den Befehl später noch einmal ein.",
           "confirmationRequired": "Die Zahlen haben sich seit der Anfrage geändert. Es ist nichts passiert; gib den Befehl im Terminal noch einmal ein.",
           "structure": "Die Vereinsstruktur ließ sich hier nicht anwenden. Den Grund zeigt das Terminal. Es ist nichts passiert."
         },
@@ -1726,7 +1730,7 @@
         "idle": "Das Terminal wurde nach 15 Minuten ohne Eingabe beendet.",
         "max_duration": "Das Terminal wurde nach 60 Minuten beendet. Länger läuft keines.",
         "session_ended": "Du wurdest abgemeldet, deshalb wurde das Terminal beendet.",
-        "account_locked": "Dein Konto wurde gesperrt, deshalb wurde das Terminal beendet.",
+        "account_locked": "Dein Zugang wurde gesperrt, deshalb wurde das Terminal beendet.",
         "right_revoked": "Du hast das Recht für das Terminal nicht mehr, deshalb wurde es beendet.",
         "shutdown": "Der Server wird neu gestartet, deshalb wurde das Terminal beendet. Verbinde in einer Minute neu.",
         "closed": "Das Terminal ist beendet."
@@ -1735,7 +1739,7 @@
   },
   "forbidden": {
     "title": "Dafür fehlt dir die Berechtigung",
-    "text": "Frag jemanden aus dem Vorstand, der die Rollen vergibt.",
+    "text": "Frag eine Person mit Administration, die die Funktionen vergibt.",
     "toDesk": "Zum Schreibtisch"
   },
   "inboxAdmin": {
@@ -1756,8 +1760,8 @@
       "other": "Sonstiges"
     },
     "reason": {
-      "no_account": "Hat kein Konto im Portal (oder das Konto ist gesperrt) und bekommt Dokumente darum immer per Post.",
-      "no_consent": "Hat ein Konto, aber nicht in die digitale Zustellung eingewilligt. Bekommt das Dokument per Post.",
+      "no_account": "Hat keinen Zugang zum Portal (oder der Zugang ist gesperrt) und bekommt Dokumente darum immer per Post.",
+      "no_consent": "Hat Zugang, aber nicht in die digitale Zustellung eingewilligt. Bekommt das Dokument per Post.",
       "unopened": "Hat das Dokument nach der Frist nicht geöffnet und bekommt es zusätzlich per Post."
     },
     "printList": {
@@ -1811,7 +1815,7 @@
       "none": "Dieses Dokument hat niemanden erreicht.",
       "wayDigital": "Digital im Postfach",
       "wayPrint": {
-        "no_account": "Per Post: kein Konto im Portal",
+        "no_account": "Per Post: kein Zugang zum Portal",
         "no_consent": "Per Post: keine Einwilligung",
         "unopened": "Per Post"
       },
@@ -1881,7 +1885,7 @@
         "digital_other": "{{count}} bekommen es digital",
         "post_one": "{{count}} per Post",
         "post_other": "{{count}} per Post",
-        "withPost": "{{digital}}, {{post}} ({{noAccount}} ohne Konto, {{noConsent}} ohne Einwilligung)",
+        "withPost": "{{digital}}, {{post}} ({{noAccount}} ohne Zugang, {{noConsent}} ohne Einwilligung)",
         "nobody": "Niemand würde dieses Dokument bekommen. Prüf die Empfänger."
       },
       "final": "Zugestellt ist zugestellt: Das Dokument lässt sich danach nicht mehr ändern.",
@@ -1907,10 +1911,10 @@
       "loading": "Der Stand wird geladen …",
       "loadError": "Der Stand der digitalen Zustellung lässt sich gerade nicht laden.",
       "inPortal": "Eingeschaltet, im Portal seit {{date}}. Dokumente kommen ins Postfach.",
-      "onPaper": "Eingeschaltet, auf Papier seit {{date}}. Hat das Mitglied ein Konto im Portal, kommen Dokumente ins Postfach, sonst weiter per Post.",
+      "onPaper": "Eingeschaltet, auf Papier seit {{date}}. Hat das Mitglied Zugang zum Portal, kommen Dokumente ins Postfach, sonst weiter per Post.",
       "off": "Ausgeschaltet. Dokumente kommen per Post.",
       "enter": "Papier-Einwilligung eintragen",
-      "enterConfirm": "Liegt dir die unterschriebene Einwilligung auf Papier vor? Danach bekommt das Mitglied Dokumente ins Postfach statt per Post, sofern es ein Konto im Portal hat. Ohne Konto kommt weiter Post.",
+      "enterConfirm": "Liegt dir die unterschriebene Einwilligung auf Papier vor? Danach bekommt das Mitglied Dokumente ins Postfach statt per Post, sofern es Zugang zum Portal hat. Ohne Zugang kommt weiter Post.",
       "enterYes": "Ja, eintragen",
       "enteredDone": "Die Papier-Einwilligung ist eingetragen.",
       "withdraw": "Einwilligung widerrufen",
@@ -2023,7 +2027,7 @@
     },
     "error": {
       "load": "Die Einstellungen lassen sich gerade nicht laden. Prüfe die Verbindung und versuche es noch einmal.",
-      "forbidden": "Dafür fehlt dir die Berechtigung. Bitte einen Admin deines Vereins um Hilfe.",
+      "forbidden": "Dafür fehlt dir die Berechtigung. Bitte eine Person mit Administration in deinem Verein um Hilfe.",
       "network": "VereinOS ist gerade nicht erreichbar. Prüfe deine Internetverbindung und versuche es noch einmal.",
       "fields": "Bitte prüfe die markierten Felder.",
       "generic": "Das hat nicht geklappt. Versuche es noch einmal."
@@ -2081,7 +2085,7 @@
   },
   "modules": {
     "title": "Module",
-    "intro": "Hier fügst du Funktionen für euren Verein hinzu und hältst sie aktuell.",
+    "intro": "Hier fügst du Module für euren Verein hinzu und hältst sie aktuell.",
     "loading": "Module werden geladen …",
     "error": "Die Module lassen sich gerade nicht laden. Prüfe die Verbindung und versuche es erneut.",
     "retry": "Erneut versuchen",
@@ -2128,27 +2132,27 @@
       "addressHelp": "Hilfe: Anschriften für Belege"
     },
     "roleHints": {
-      "title": "Vorgeschlagene Rollen",
-      "intro": "Das Modul schlägt Rollen vor. Wähle, welche angelegt oder ergänzt werden. Zugewiesen wird dabei niemandem etwas; ohne Auswahl bleibt alles, wie es ist.",
-      "create_one": "Neue Rolle mit {{count}} Recht:",
-      "create_other": "Neue Rolle mit {{count}} Rechten:",
-      "extend_one": "Die Rolle „{{name}}“ gibt es schon. Sie bekommt zusätzlich {{count}} Recht",
-      "extend_other": "Die Rolle „{{name}}“ gibt es schon. Sie bekommt zusätzlich {{count}} Rechte",
+      "title": "Vorgeschlagene Funktionen",
+      "intro": "Das Modul schlägt Funktionen vor. Wähle, welche angelegt oder ergänzt werden. Zugewiesen wird dabei niemandem etwas; ohne Auswahl bleibt alles, wie es ist.",
+      "create_one": "Neue Funktion mit {{count}} Recht:",
+      "create_other": "Neue Funktion mit {{count}} Rechten:",
+      "extend_one": "Die Funktion „{{name}}“ gibt es schon. Sie bekommt zusätzlich {{count}} Recht",
+      "extend_other": "Die Funktion „{{name}}“ gibt es schon. Sie bekommt zusätzlich {{count}} Rechte",
       "holders_one": "– wirkt für {{count}} Person:",
       "holders_other": "– wirkt für {{count}} Personen:",
       "reason": {
-        "builtin": "Eingebaute Rollen kann kein Modul ändern.",
-        "escalation": "Dafür fehlen dir Rechte: Du kannst nur Rollen anlegen oder ändern, deren Rechte du alle selbst hast."
+        "builtin": "Eingebaute Funktionen kann kein Modul ändern.",
+        "escalation": "Dafür fehlen dir Rechte: Du kannst nur Funktionen anlegen oder ändern, deren Rechte du alle selbst hast."
       },
-      "help": "Hilfe: Vorgeschlagene Rollen",
-      "dialogTitle": "Vorgeschlagene Rollen für {{name}}",
-      "changed": "Die Rollen haben sich inzwischen geändert, deshalb wurde nichts übernommen. Hier ist der neue Stand – prüfe die Auswahl noch einmal.",
-      "apply": "Rollen übernehmen",
-      "skip": "Ohne Rollen fortfahren",
-      "applied_one": "{{count}} vorgeschlagene Rolle ist übernommen.",
-      "applied_other": "{{count}} vorgeschlagene Rollen sind übernommen.",
-      "failed": "Die vorgeschlagenen Rollen wurden nicht übernommen. Das Modul ist trotzdem installiert; die Rollen kannst du selbst anlegen.",
-      "toRoles": "Zu den Rollen"
+      "help": "Hilfe: Vorgeschlagene Funktionen",
+      "dialogTitle": "Vorgeschlagene Funktionen für {{name}}",
+      "changed": "Die Funktionen haben sich inzwischen geändert, deshalb wurde nichts übernommen. Hier ist der neue Stand – prüfe die Auswahl noch einmal.",
+      "apply": "Funktionen übernehmen",
+      "skip": "Ohne Funktionen fortfahren",
+      "applied_one": "{{count}} vorgeschlagene Funktion ist übernommen.",
+      "applied_other": "{{count}} vorgeschlagene Funktionen sind übernommen.",
+      "failed": "Die vorgeschlagenen Funktionen wurden nicht übernommen. Das Modul ist trotzdem installiert; die Funktionen kannst du selbst anlegen.",
+      "toRoles": "Zu den Funktionen"
     },
     "publisher": {
       "label": "Herausgeber: {{name}}",
@@ -2226,7 +2230,7 @@
       "rollback": "{{name}} wird zurückgesetzt …",
       "rolledBackTo": "{{name}} läuft wieder in Version {{version}}.",
       "rolledBack": "{{name}} ist zurückgesetzt.",
-      "erasedAgain": "Gelöschte Mitglieder und Konten werden erneut gelöscht.",
+      "erasedAgain": "Gelöschte Mitglieder und Zugänge werden erneut gelöscht.",
       "rollbackFailed": "{{name}} ließ sich nicht zurücksetzen. {{reason}}"
     },
     "jobCodes": {
@@ -2303,7 +2307,7 @@
     "permissions": {
       "core_members_read": "Mitglieder lesen",
       "core_members_write": "Mitglieder ändern",
-      "core_roles_read": "Rollen lesen",
+      "core_roles_read": "Funktionen lesen",
       "core_events_publish": "Ereignisse melden",
       "core_events_subscribe": "Ereignisse empfangen",
       "core_ai_use": "KI nutzen (pseudonymisiert)",
@@ -2312,6 +2316,7 @@
       "core_calendar_write": "Termine in den Kalender eintragen",
       "core_tiles_write": "Kacheln auf dem Schreibtisch zeigen",
       "core_inbox_deliver": "Dokumente ins Postfach zustellen",
+      "core_counters_write": "Zahlen in der oberen Leiste anzeigen, etwa ungelesene Nachrichten",
       "core_helpers_read": "Helfer der Nutzer sehen: wer mit wem zusammenarbeitet, auch Gäste",
       "core_departments_read": "Abteilungen und Beitragsarten lesen (keine Personendaten)",
       "core_memberships_read": "Abteilungszugehörigkeiten der Mitglieder lesen: wer in welcher Abteilung ist, mit Beitragsart, Ein- und Austritt",
@@ -2442,8 +2447,8 @@
       "notFoundText": "Dieses Modul ist nicht installiert.",
       "toList": "Zu den Modulen",
       "may": "Was das Modul darf",
-      "roles": "Rollen",
-      "rolesIntro": "Diese Rollen schlägt das Modul vor. Wer damit arbeiten soll, bekommt eine davon unter „Rollen“.",
+      "roles": "Funktionen",
+      "rolesIntro": "Diese Funktionen schlägt das Modul vor. Wer damit arbeiten soll, bekommt eine davon unter „Funktionen“.",
       "care": "Pflege",
       "technical": "Technische Angaben",
       "version": "Version",
@@ -2478,9 +2483,9 @@
     "wizard": {
       "step": "Schritt {{n}} von {{m}}",
       "may": "Was {{name}} darf",
-      "roles": "Rollen",
+      "roles": "Funktionen",
       "summary": "Zusammenfassung",
-      "rolesIntro": "Damit jemand mit {{name}} arbeiten kann, braucht er eine Rolle.",
+      "rolesIntro": "Damit jemand mit {{name}} arbeiten kann, braucht er eine Funktion.",
       "next": "Weiter",
       "back": "Zurück",
       "close": "Schließen",
@@ -2489,20 +2494,20 @@
       "retry": "Nochmal versuchen",
       "otherRight": "Ein weiteres Recht (unter „Details“)",
       "comes": "Das kommt hinzu:",
-      "roleNew": "Neue Rolle „{{name}}“",
-      "roleExtended": "Mehr Rechte für die Rolle „{{name}}“",
+      "roleNew": "Neue Funktion „{{name}}“",
+      "roleExtended": "Mehr Rechte für die Funktion „{{name}}“",
       "address": "Das Modul darf Anschriften lesen",
       "duration": "Das dauert meist 1–2 Minuten, du kannst die Seite dabei verlassen.",
       "after": "Danach:",
       "afterSetup": "Einstellungen vornehmen, falls das Modul welche braucht",
-      "afterRoles": "Rollen an Personen vergeben",
+      "afterRoles": "Funktionen an Personen vergeben",
       "afterOpen": "{{name}} öffnen und ausprobieren",
       "then": "Danach erscheinen hier die nächsten Schritte.",
       "otherRole": "Ohne Namen (Kennung unter „Details“)",
       "progress": {
         "confirmed": "Bestätigt",
         "adding": "Hinzufügen",
-        "roles": "Rollen anlegen",
+        "roles": "Funktionen anlegen",
         "done": "Fertig"
       }
     },
@@ -2513,20 +2518,20 @@
       "cardHint": "Nächste Schritte ({{done}} von {{total}} erledigt)",
       "steps": {
         "setup": "Einstellungen vornehmen",
-        "roles": "Rollen an Personen vergeben",
+        "roles": "Funktionen an Personen vergeben",
         "open": "Öffnen"
       },
       "done": "erledigt",
       "todo": "offen",
-      "rolesHint": "Wähle bei einem Konto die Rolle aus, oder binde die Rolle an eine Gruppe.",
-      "toAccounts": "Zu den Konten",
-      "viewRole": "Zur Rolle „{{name}}“",
+      "rolesHint": "Vergib die Funktion bei einer Person unter „Zugänge“, oder verbinde die Funktion mit einer Gruppe.",
+      "toAccounts": "Zu den Zugängen",
+      "viewRole": "Zur Funktion „{{name}}“",
       "open": "{{name}} öffnen",
-      "rolesPending": "Die gewählten Rollen werden angelegt …",
-      "rolesCreated_one": "{{count}} Rolle ist angelegt – noch hat sie niemand.",
-      "rolesCreated_other": "{{count}} Rollen sind angelegt – noch hat sie niemand.",
-      "rolesExtended_one": "{{count}} Rolle hat mehr Rechte bekommen.",
-      "rolesExtended_other": "{{count}} Rollen haben mehr Rechte bekommen.",
+      "rolesPending": "Die gewählten Funktionen werden angelegt …",
+      "rolesCreated_one": "{{count}} Funktion ist angelegt – noch hat sie niemand.",
+      "rolesCreated_other": "{{count}} Funktionen sind angelegt – noch hat sie niemand.",
+      "rolesExtended_one": "{{count}} Funktion hat mehr Rechte bekommen.",
+      "rolesExtended_other": "{{count}} Funktionen haben mehr Rechte bekommen.",
       "later": "Später",
       "notNow": "Jetzt nicht",
       "fresh": "neu hinzugefügt"
@@ -2547,7 +2552,7 @@
         "text": "{{name}} läuft danach wieder in Version {{version}}. Währenddessen ist es ein paar Minuten nicht erreichbar.",
         "loss": "Alles, was seit {{when}} in diesem Modul eingetragen oder geändert wurde, geht verloren.",
         "dataBack": "{{name}} bekommt seine Daten von vor dem Update am {{when}} zurück.",
-        "erasures": "Was seitdem darin gelöscht wurde, ist wieder da. Mitglieder und Konten, die seitdem gelöscht wurden, löscht VereinOS danach in diesem Modul erneut.",
+        "erasures": "Was seitdem darin gelöscht wurde, ist wieder da. Mitglieder und Zugänge, die seitdem gelöscht wurden, löscht VereinOS danach in diesem Modul erneut.",
         "noData": "Das Modul hat keine eigene Datenbank, es geht nichts verloren.",
         "notNow": "Jetzt nicht",
         "confirm": "Zurücksetzen",
@@ -2695,7 +2700,7 @@
     "delete": "Jetzt löschen",
     "deleted": "Die Auskunft ist gelöscht.",
     "readyHint": "Du kannst die ZIP-Datei innerhalb der 24 Stunden beliebig oft herunterladen. Danach löscht VereinOS sie von selbst. Bewahre die heruntergeladene Datei sicher auf: Sie enthält alle deine Daten.",
-    "noAccount": "Dieses Mitglied hat kein Konto. Die Auskunft enthält die Daten des Kerns und der Module, die Mitglieder auch ohne Konto kennen (etwa eine Beitragsverwaltung).",
+    "noAccount": "Dieses Mitglied hat keinen Zugang. Die Auskunft enthält die Daten des Kerns und der Module, die Mitglieder auch ohne Zugang kennen (etwa eine Beitragsverwaltung).",
     "memberPart": "{{module}} (Daten zum Mitglied)",
     "problems_one": "Bei {{count}} Teil gab es ein Problem. Der Bericht in der ZIP-Datei nennt es:",
     "problems_other": "Bei {{count}} Teilen gab es Probleme. Der Bericht in der ZIP-Datei nennt sie:",
@@ -2728,7 +2733,7 @@
   },
   "erasures": {
     "title": "Löschprotokoll",
-    "intro": "Wird ein Konto oder Mitglied endgültig gelöscht, löscht der Kern auch die Daten in den Modulen. Hier siehst du, was noch offen ist, und den Verlauf. Namen stehen hier nie, nur Kennungen.",
+    "intro": "Wird ein Zugang oder Mitglied endgültig gelöscht, löscht der Kern auch die Daten in den Modulen. Hier siehst du, was noch offen ist, und den Verlauf. Namen stehen hier nie, nur Kennungen.",
     "loading": "Löschprotokoll wird geladen …",
     "loadError": "Das Löschprotokoll ließ sich nicht laden.",
     "retry": {
@@ -2757,7 +2762,7 @@
       "failing_other": "gescheitert ({{error}}), {{count}} Versuche, nächster Versuch {{time}}"
     },
     "target": {
-      "account": "Konto {{id}}",
+      "account": "Zugang {{id}}",
       "member": "Mitglied {{id}}"
     },
     "reason": {
@@ -2920,10 +2925,10 @@
       "label": "Datenart",
       "members": "Mitgliederliste",
       "membersHint": "Namen, Ein- und Austritt und Status der Mitglieder.",
-      "roles": "Rollen",
-      "rolesHint": "Jede Rolle mit ihren Rechten, etwa für eine Übergabe oder Prüfung.",
-      "role_assignments": "Rollenzuordnungen",
-      "role_assignmentsHint": "Wer welche Rolle hat, mit Vor- und Nachnamen.",
+      "roles": "Funktionen",
+      "rolesHint": "Jede Funktion mit ihren Rechten, etwa für eine Übergabe oder Prüfung.",
+      "role_assignments": "Funktionszuordnungen",
+      "role_assignmentsHint": "Wer welche Funktion hat, mit Vor- und Nachnamen.",
       "calendar": "Vereinstermine",
       "calendarHint": "Die Termine für alle aus dem Vereinskalender, etwa für die Vereinszeitung, die Webseite oder den eigenen Kalender.",
       "moduleHint": "Aus dem Modul {{module}}",
@@ -2942,9 +2947,9 @@
       "label": "Spalten",
       "hint": {
         "members": "Jede Spalte enthält personenbezogene Daten. Wer die Datei bekommt, muss sie schützen und löschen, wenn sie nicht mehr gebraucht wird. Für vCard zählt die Auswahl nicht, dort stehen immer nur die Namen.",
-        "roles": "Rollen und Rechte nennen keine Personen. Die Datei zeigt aber, wer im Verein was darf; gib sie nur weiter, wo es nötig ist.",
-        "role_assignments": "Rollenzuordnungen sind personenbezogene Daten: Sie zeigen, wer welche Funktion im Verein hat. Wer die Datei bekommt, muss sie schützen und löschen, wenn sie nicht mehr gebraucht wird. Konten ohne Mitglied erscheinen ohne Namen.",
-        "calendar": "Es kommen nur Termine für alle, die du auch im Kalender siehst; Termine für eine Rolle oder für dich persönlich bleiben draußen. Titel, Orte und Beschreibungen können Namen enthalten: Prüfe sie, bevor du die Datei veröffentlichst.",
+        "roles": "Funktionen und Rechte nennen keine Personen. Die Datei zeigt aber, wer im Verein was darf; gib sie nur weiter, wo es nötig ist.",
+        "role_assignments": "Funktionszuordnungen sind personenbezogene Daten: Sie zeigen, wer welche Funktion im Verein hat. Wer die Datei bekommt, muss sie schützen und löschen, wenn sie nicht mehr gebraucht wird. Zugänge ohne Mitglied erscheinen ohne Namen.",
+        "calendar": "Es kommen nur Termine für alle, die du auch im Kalender siehst; Termine für eine Funktion oder für dich persönlich bleiben draußen. Titel, Orte und Beschreibungen können Namen enthalten: Prüfe sie, bevor du die Datei veröffentlichst.",
         "module": "Es kommen nur die Einträge, die du im Modul {{module}} auch siehst. Wer die Datei bekommt, muss sie schützen und löschen, wenn sie nicht mehr gebraucht wird.",
         "departments": "Abteilungen und Beitragsarten nennen keine Personen. Manche Namen können aber Rückschlüsse erlauben, etwa „Rehasport“.",
         "department_memberships": "Zugehörigkeiten sind personenbezogene Daten und können Gesundheit andeuten, etwa bei „Rehasport“. Wer die Datei bekommt, muss sie schützen und löschen, wenn sie nicht mehr gebraucht wird.",
@@ -2969,18 +2974,18 @@
         "groups": "Gruppen (heute, nach Name)"
       },
       "roles": {
-        "id": "Rollen-ID (interne Kennung)",
-        "name": "Name der Rolle",
+        "id": "Funktions-ID (interne Kennung)",
+        "name": "Name der Funktion",
         "builtin": "Eingebaut (true oder false)",
         "rights": "Rechte (Kennungen, mit Leerzeichen getrennt)"
       },
       "role_assignments": {
-        "role_id": "Rollen-ID (interne Kennung)",
-        "role_name": "Rolle",
+        "role_id": "Funktions-ID (interne Kennung)",
+        "role_name": "Funktion",
         "given_name": "Vorname",
         "family_name": "Nachname",
         "member_id": "Mitglieds-ID (interne Kennung)",
-        "account_id": "Konto-ID (interne Kennung)"
+        "account_id": "Zugangs-ID (interne Kennung)"
       },
       "calendar": {
         "start": "Beginn (Datum und Uhrzeit)",
@@ -3042,18 +3047,18 @@
         "groups": "Gruppen"
       },
       "roles": {
-        "id": "Rollen-ID",
+        "id": "Funktions-ID",
         "name": "Name",
         "builtin": "Eingebaut",
         "rights": "Rechte"
       },
       "role_assignments": {
-        "role_id": "Rollen-ID",
-        "role_name": "Rolle",
+        "role_id": "Funktions-ID",
+        "role_name": "Funktion",
         "given_name": "Vorname",
         "family_name": "Nachname",
         "member_id": "Mitglieds-ID",
-        "account_id": "Konto-ID"
+        "account_id": "Zugangs-ID"
       },
       "calendar": {
         "start": "Beginn",
@@ -3160,8 +3165,8 @@
     "error": {
       "forbidden": {
         "members": "Dafür fehlt dir die Berechtigung „Mitglieder lesen“.",
-        "roles": "Dafür fehlt dir die Berechtigung „Rollen lesen“.",
-        "role_assignments": "Dafür brauchst du die Berechtigungen „Rollen lesen“ und „Mitglieder lesen“.",
+        "roles": "Dafür fehlt dir die Berechtigung „Funktionen lesen“.",
+        "role_assignments": "Dafür brauchst du die Berechtigungen „Funktionen lesen“ und „Mitglieder lesen“.",
         "groups": "Dafür brauchst du die Berechtigungen „Gruppen ansehen“ und „Mitglieder lesen“.",
         "group_members": "Dafür brauchst du die Berechtigungen „Gruppen ansehen“ und „Mitglieder lesen“.",
         "calendar": "Dafür fehlt dir die Berechtigung.",
@@ -3345,7 +3350,7 @@
       "digest_mismatch": "Die Datei oder die Mitgliederliste hat sich seit der Vorschau geändert. Prüfe die neue Vorschau.",
       "invalid_rows": "Die Datei enthält noch Fehler. Prüfe die neue Vorschau.",
       "last_admin": "Ein Austritt in der Datei betrifft die letzte Person, die den Verein verwaltet. Nichts wurde importiert.",
-      "leaveForbidden": "Ein Austritt in der Datei betrifft ein Konto mit Rollen, die du nicht entziehen darfst, etwa die Verwaltung. Nichts wurde importiert; bitte eine Person aus der Verwaltung, diesen Austritt einzutragen.",
+      "leaveForbidden": "Ein Austritt in der Datei betrifft eine Person mit Funktionen, die du nicht entziehen darfst, etwa die Administration. Nichts wurde importiert; bitte eine Person mit Administration, diesen Austritt einzutragen.",
       "generic": "Das hat nicht geklappt. Bitte versuche es noch einmal."
     },
     "ai": {
@@ -3461,7 +3466,7 @@
     },
     "error": {
       "load": "Die Einstellungen lassen sich gerade nicht laden. Prüfe die Verbindung und versuche es noch einmal.",
-      "forbidden": "Dafür fehlt dir die Berechtigung. Bitte einen Admin deines Vereins um Hilfe.",
+      "forbidden": "Dafür fehlt dir die Berechtigung. Bitte eine Person mit Administration in deinem Verein um Hilfe.",
       "network": "VereinOS ist gerade nicht erreichbar. Prüfe deine Internetverbindung und versuche es noch einmal.",
       "fields": "Bitte prüfe die markierten Felder.",
       "generic": "Das hat nicht geklappt. Versuche es noch einmal."
@@ -3495,11 +3500,11 @@
     "connect": {
       "title": "KI-Anwendung verbinden",
       "loading": "Anfrage wird geladen …",
-      "missing": "Diese Anfrage gibt es nicht mehr. Sie gilt 10 Minuten und nur für dein Konto. Starte die Verbindung in der KI-Anwendung noch einmal.",
+      "missing": "Diese Anfrage gibt es nicht mehr. Sie gilt 10 Minuten und nur für deinen Zugang. Starte die Verbindung in der KI-Anwendung noch einmal.",
       "loadError": "Die Anfrage ließ sich nicht laden.",
       "toDesk": "Zum Schreibtisch",
-      "wants": "„{{name}}“ möchte sich mit deinem Konto verbinden.",
-      "wantsUnnamed": "Eine KI-Anwendung möchte sich mit deinem Konto verbinden.",
+      "wants": "„{{name}}“ möchte sich mit deinem Zugang verbinden.",
+      "wantsUnnamed": "Eine KI-Anwendung möchte sich mit deinem Zugang verbinden.",
       "host": "Adresse der Anwendung",
       "hostHint": "Verlass dich auf diese Adresse, nicht auf den Namen: Den Namen wählt die Anwendung selbst.",
       "toolsTitle": "Das darf sie danach mit deinen Rechten lesen",
@@ -3513,9 +3518,9 @@
       "allow": "Erlauben",
       "deny": "Ablehnen",
       "leaving": "Du wirst zur Anwendung zurückgeschickt …",
-      "reauthDetail": "Du verbindest die KI-Anwendung {{host}} mit deinem Konto.",
-      "notAllowedTitle": "Dein Konto darf keine KI-Anwendungen verbinden",
-      "notAllowed": "Dafür braucht es das Recht „KI-Anwendungen verbinden“. Frag jemanden aus dem Vorstand, der die Rollen vergibt. Dieses Fenster kannst du schließen. Sobald du das Recht hast, starte die Verbindung in der KI-Anwendung neu."
+      "reauthDetail": "Du verbindest die KI-Anwendung {{host}} mit deinem Zugang.",
+      "notAllowedTitle": "Dein Zugang darf keine KI-Anwendungen verbinden",
+      "notAllowed": "Dafür braucht es das Recht „KI-Anwendungen verbinden“. Frag eine Person mit Administration, die die Funktionen vergibt. Dieses Fenster kannst du schließen. Sobald du das Recht hast, starte die Verbindung in der KI-Anwendung neu."
     },
     "tools": {
       "club_info": "Name des Vereins und Version von VereinOS",
@@ -3553,7 +3558,7 @@
     "help": "Hilfe zum Transport",
     "file": {
       "title": "Ziel-Stand wählen",
-      "intro": "Ein Transport bringt die Module und die eigenen Rollen dieser Installation auf den Stand einer anderen, meist der Test-Installation. Dafür brauchst du deren Stand als Datei.",
+      "intro": "Ein Transport bringt die Module und die eigenen Funktionen dieser Installation auf den Stand einer anderen, meist der Test-Installation. Dafür brauchst du deren Stand als Datei.",
       "label": "Stand-Datei (JSON)",
       "hint": "Höchstens 1 MiB. Die Datei geht nur an diese Installation, die nichts davon speichert.",
       "chosen": "Gewählt: {{name}}",
@@ -3570,27 +3575,27 @@
     },
     "plan": {
       "title": "Plan ansehen",
-      "intro": "So käme diese Installation auf die Versionen und Rollen der Datei. Noch ändert sich nichts.",
+      "intro": "So käme diese Installation auf die Versionen und Funktionen der Datei. Noch ändert sich nichts.",
       "updatesTitle_one": "{{count}} Modul-Update",
       "updatesTitle_other": "{{count}} Modul-Updates",
       "update": "{{module}}: {{from}} → {{to}}",
       "updateTo": "{{module}}: → {{to}}",
       "backup": "Vorher werden alle Module gesichert.",
-      "rolesTitle_one": "{{count}} Rolle",
-      "rolesTitle_other": "{{count}} Rollen",
-      "rolesIntro": "Neue Rollen legt der Transport an, geänderte bekommen Name und Rechte der Datei. Wer welche Rolle hat, ändert sich nicht.",
+      "rolesTitle_one": "{{count}} Funktion",
+      "rolesTitle_other": "{{count}} Funktionen",
+      "rolesIntro": "Neue Funktionen legt der Transport an, geänderte bekommen Name und Rechte der Datei. Wer welche Funktion hat, ändert sich nicht.",
       "blockersTitle": "Hindernisse",
       "notesTitle": "Hinweise",
-      "nothing": "Diese Installation hat schon diese Versionen und Rollen. Es gibt nichts zu transportieren."
+      "nothing": "Diese Installation hat schon diese Versionen und Funktionen. Es gibt nichts zu transportieren."
     },
     "roles": {
-      "create": "Neue Rolle „{{name}}“ ({{role}})",
-      "rename": "Rolle {{role}} heißt künftig „{{name}}“",
-      "update": "Rolle {{role}}",
+      "create": "Neue Funktion „{{name}}“ ({{role}})",
+      "rename": "Funktion {{role}} heißt künftig „{{name}}“",
+      "update": "Funktion {{role}}",
       "addTitle": "Kommen dazu:",
       "removeTitle": "Fallen weg:",
-      "lost_one": "Konten mit dieser Rolle verlieren diese Rechte, wenn keine andere Rolle sie gibt ({{count}} Konto)",
-      "lost_other": "Konten mit dieser Rolle verlieren diese Rechte, wenn keine andere Rolle sie gibt ({{count}} Konten)"
+      "lost_one": "Personen mit dieser Funktion verlieren diese Rechte, wenn keine andere Funktion sie gibt ({{count}} Person)",
+      "lost_other": "Personen mit dieser Funktion verlieren diese Rechte, wenn keine andere Funktion sie gibt ({{count}} Personen)"
     },
     "config": {
       "title": "Konfiguration (von Hand)",
@@ -3612,11 +3617,11 @@
       "blocked": "Diesen Plan kann VereinOS nicht anwenden. Die Gründe stehen unter „Hindernisse“.",
       "core_update_required": "Zuerst kommt das Kern-Update: Erst das neue Paket bringt die Modul-Versionen mit. Danach transportierst du die Module.",
       "install_by_hand": "Ein Modul ist neu. Installiere es zuerst unter „Verwaltung → Module“, wo du seinen Rechten zustimmst. Danach wähle die Datei hier noch einmal.",
-      "unknown_right": "Eine Rolle bekommt ein Recht, das diese Installation nicht kennt: Das Modul dazu fehlt hier oder ist älter. Aktualisiere zuerst das Modul unter „Verwaltung → Module“. Danach wähle die Datei hier noch einmal.",
+      "unknown_right": "Eine Funktion bekommt ein Recht, das diese Installation nicht kennt: Das Modul dazu fehlt hier oder ist älter. Aktualisiere zuerst das Modul unter „Verwaltung → Module“. Danach wähle die Datei hier noch einmal.",
       "toModules": "Zu den Modulen",
       "too_many_updates": "Der Plan hat mehr als {{max}} Modul-Updates. Einige muss die Person, die den Server betreut, vorher von Hand einspielen.",
-      "too_many_roles": "Der Plan ändert mehr als {{max}} Rollen. Passe einige vorher unter „Verwaltung → Rollen“ von Hand an.",
-      "nothing_to_transport": "Diese Installation hat schon diese Versionen und Rollen. Es gibt nichts zu transportieren.",
+      "too_many_roles": "Der Plan ändert mehr als {{max}} Funktionen. Passe einige vorher unter „Verwaltung → Funktionen“ von Hand an.",
+      "nothing_to_transport": "Diese Installation hat schon diese Versionen und Funktionen. Es gibt nichts zu transportieren.",
       "unknown": "Diesen Plan kann VereinOS nicht anwenden.",
       "config_by_hand": "Diese Einstellungen ändert die Administration auf dem Server; danach den Transport erneut planen.",
       "confirmation_required": "Bestätige jeden Schritt der Vereinsstruktur mit der Zahl der Personen, für die er wirkt."
@@ -3638,32 +3643,32 @@
     "note": {
       "only_current": "nur auf dieser Installation; ein Transport entfernt nie Module",
       "config": "Wert dieser Installation; wird nicht transportiert",
-      "role_only_current": "nur auf dieser Installation; ein Transport löscht nie Rollen",
-      "role_builtin": "eingebaute Rolle; sie kommt mit der Version des Kerns",
+      "role_only_current": "nur auf dieser Installation; ein Transport löscht nie Funktionen",
+      "role_builtin": "eingebaute Funktion; sie kommt mit der Version des Kerns",
       "unknown": "unterscheidet sich",
       "retention_shorter": "Die kürzere Frist löscht beim Neustart sofort und endgültig alle Mitglieder, deren Frist dann abgelaufen ist. Vorher den Kern sichern: {{command}}",
       "department_moved": "Die Abteilung liegt in der Datei an anderer Stelle; ein Transport verschiebt nie Abteilungen.",
       "group_kind_differs": "Die Gruppe ist hier von anderer Art als in der Datei; ein Transport wechselt nie die Art.",
-      "key_missing": "Diese Abteilung oder Beitragsart gibt es hier nicht; die Gruppe und ihre Rollen bleiben weg.",
+      "key_missing": "Diese Abteilung oder Beitragsart gibt es hier nicht; die Gruppe und ihre Funktionen bleiben weg.",
       "binding_only_current": "nur hier mit der Gruppe verbunden; ein Transport löst nie eine Verbindung.",
-      "binding_admin": "admin und eingebaute Rollen kommen nie über eine Gruppe; übersprungen.",
-      "binding_role_missing": "Diese Rolle gibt es weder hier noch in der Datei; die Verbindung bleibt weg."
+      "binding_admin": "Die Administration und eingebaute Funktionen kommen nie über eine Gruppe; übersprungen.",
+      "binding_role_missing": "Diese Funktion gibt es weder hier noch in der Datei; die Verbindung bleibt weg."
     },
     "release": {
       "title": "Transport freigeben",
-      "intro": "Prüfe die Liste. Nach „Transport starten“ bestätigst du, dass du es bist. Dann passt VereinOS die Rollen an, der Supervisor sichert alle Module und spielt die Updates nacheinander ein.",
+      "intro": "Prüfe die Liste. Nach „Transport starten“ bestätigst du, dass du es bist. Dann passt VereinOS die Funktionen an, der Supervisor sichert alle Module und spielt die Updates nacheinander ein.",
       "summary_one": "Freigeben: {{count}} Modul-Update",
       "summary_other": "Freigeben: {{count}} Modul-Updates",
       "runsOn": "Der Transport läuft auf dem Server weiter, auch wenn du die Seite schließt. Er kann je Modul einige Minuten dauern.",
-      "rolesAtOnce": "VereinOS passt die Rollen sofort an, in einem Schritt: alle oder keine.",
+      "rolesAtOnce": "VereinOS passt die Funktionen sofort an, in einem Schritt: alle oder keine.",
       "start": "Transport starten",
       "confirmDetail_one": "Dieser Transport: {{count}} Modul-Update.",
       "confirmDetail_other": "Dieser Transport: {{count}} Modul-Updates.",
-      "confirmDetailRoles_one": "Dieser Transport: {{count}} Rolle.",
-      "confirmDetailRoles_other": "Dieser Transport: {{count}} Rollen.",
-      "confirmDetailBoth": "Dieser Transport: Modul-Updates ({{updates}}) und Rollen ({{roles}}).",
+      "confirmDetailRoles_one": "Dieser Transport: {{count}} Funktion.",
+      "confirmDetailRoles_other": "Dieser Transport: {{count}} Funktionen.",
+      "confirmDetailBoth": "Dieser Transport: Modul-Updates ({{updates}}) und Funktionen ({{roles}}).",
       "planChanged": "Diese Installation hat sich inzwischen geändert. Hier ist der neue Plan; prüfe ihn noch einmal.",
-      "rolesAppliedJobFailed": "Die Rollen sind angepasst, die Modul-Updates aber nicht gestartet. Der Plan unten enthält nur noch die Module.",
+      "rolesAppliedJobFailed": "Die Funktionen sind angepasst, die Modul-Updates aber nicht gestartet. Der Plan unten enthält nur noch die Module.",
       "confirmDetailStructure_one": "Dazu {{count}} Schritt der Vereinsstruktur.",
       "confirmDetailStructure_other": "Dazu {{count}} Schritte der Vereinsstruktur.",
       "confirmDetailStructureOnly_one": "Dieser Transport: {{count}} Schritt der Vereinsstruktur.",
@@ -3675,25 +3680,25 @@
       "supervisor_unavailable": "Der Supervisor antwortet gerade nicht. Versuche es gleich noch einmal.",
       "too_large": "Die Datei ist größer als 1 MiB.",
       "invalid_stand": "Das ist keine gültige Stand-Datei.",
-      "forbidden": "Dafür fehlt dir ein Recht. Frag jemanden aus dem Vorstand, der die Rollen vergibt.",
-      "roles_forbidden": "Diese Rollen darfst du so nicht ändern: Du kannst nur Rechte vergeben oder wegnehmen, die du selbst hast. Es hat sich nichts geändert.",
-      "missing_requirement": "Eine Rolle aus der Datei hätte ein Recht ohne ein Recht, das es braucht, etwa „Mitglieder ändern“ ohne „Mitglieder lesen“. Ergänze das fehlende Recht in der anderen Installation und lade ihren Stand neu. Es hat sich nichts geändert.",
+      "forbidden": "Dafür fehlt dir ein Recht. Frag eine Person mit Administration, die die Funktionen vergibt.",
+      "roles_forbidden": "Diese Funktionen darfst du so nicht ändern: Du kannst nur Rechte vergeben oder wegnehmen, die du selbst hast. Es hat sich nichts geändert.",
+      "missing_requirement": "Eine Funktion aus der Datei hätte ein Recht ohne ein Recht, das es braucht, etwa „Mitglieder ändern“ ohne „Mitglieder lesen“. Ergänze das fehlende Recht in der anderen Installation und lade ihren Stand neu. Es hat sich nichts geändert.",
       "storage": "Dieser Browser lässt die Datei nicht merken. Wähle sie später noch einmal aus.",
       "generic": "Das hat nicht geklappt. Prüfe die Verbindung und versuche es noch einmal.",
       "confirmation_required": "Bestätige jeden Schritt der Vereinsstruktur mit der Zahl der Personen, für die er wirkt. Es hat sich nichts geändert.",
-      "groupsRead": "Dieser Plan zeigt die Vereinsstruktur; dafür brauchst du das Recht „{{right}}“. Frag jemanden aus dem Vorstand, der die Rollen vergibt.",
-      "rolesForbiddenRights_one": "Für die Vereinsstruktur fehlt dir das Recht „{{rights}}“. Frag jemanden aus dem Vorstand, der die Rollen vergibt. Es hat sich nichts geändert.",
-      "rolesForbiddenRights_other": "Für die Vereinsstruktur fehlen dir die Rechte „{{rights}}“. Frag jemanden aus dem Vorstand, der die Rollen vergibt. Es hat sich nichts geändert.",
+      "groupsRead": "Dieser Plan zeigt die Vereinsstruktur; dafür brauchst du das Recht „{{right}}“. Frag eine Person mit Administration, die die Funktionen vergibt.",
+      "rolesForbiddenRights_one": "Für die Vereinsstruktur fehlt dir das Recht „{{rights}}“. Frag eine Person mit Administration, die die Funktionen vergibt. Es hat sich nichts geändert.",
+      "rolesForbiddenRights_other": "Für die Vereinsstruktur fehlen dir die Rechte „{{rights}}“. Frag eine Person mit Administration, die die Funktionen vergibt. Es hat sich nichts geändert.",
       "structure_conflict": "Diese Installation hat schon eine Abteilung, Beitragsart oder Gruppe mit diesem Namen, aber anderem Schlüssel. Benenne eine davon um und plane neu. Wer den Server betreut, findet den Schritt im Protokoll des Kerns. Es hat sich nichts geändert.",
       "structure_invalid": "Diese Installation nimmt einen Schritt der Vereinsstruktur nicht an, etwa einen Namen mit unerlaubten Zeichen oder eine Gruppe zu viel. Wer den Server betreut, findet den Schritt im Protokoll des Kerns. Es hat sich nichts geändert."
     },
     "progress": {
       "title": "Fortschritt",
       "intro": "Zuerst sichert der Supervisor alle Module, dann spielt er die Updates nacheinander ein.",
-      "introRoles": "Zuerst passt VereinOS die Rollen an, dann sichert der Supervisor alle Module und spielt die Updates nacheinander ein.",
-      "introRolesOnly": "VereinOS passt die Rollen an. Module ändern sich nicht.",
+      "introRoles": "Zuerst passt VereinOS die Funktionen an, dann sichert der Supervisor alle Module und spielt die Updates nacheinander ein.",
+      "introRolesOnly": "VereinOS passt die Funktionen an. Module ändern sich nicht.",
       "running": "Der Transport läuft …",
-      "rolesApplied": "Rollen angepasst.",
+      "rolesApplied": "Funktionen angepasst.",
       "listTitle": "Schritte",
       "state": {
         "pending": "wartet",
@@ -3704,12 +3709,12 @@
       },
       "change": "{{module}}: {{state}}.",
       "verifying": "Fertig. VereinOS prüft den neuen Stand …",
-      "verified": "Transport bestätigt: Diese Installation hat jetzt die Versionen und Rollen der Datei.",
+      "verified": "Transport bestätigt: Diese Installation hat jetzt die Versionen und Funktionen der Datei.",
       "notVerified": "Nicht bestätigt: Der neue Plan ist nicht leer. Das ist noch offen:",
       "verifyFailed": "Der Transport ist fertig, aber der neue Stand ließ sich nicht prüfen. Wähle die Datei später noch einmal; gibt es dann nichts zu transportieren, ist alles da.",
       "doneNoFile": "Der Transport ist fertig. Zum Prüfen wähle die Datei noch einmal; gibt es dann nichts zu transportieren, ist alles da.",
       "failed": "Der Transport ist fehlgeschlagen. Updates davor bleiben, die weiteren liefen nicht.",
-      "failedRolesApplied": "Die Rollen sind angepasst, aber die Modul-Updates sind fehlgeschlagen. Updates davor bleiben, die weiteren liefen nicht.",
+      "failedRolesApplied": "Die Funktionen sind angepasst, aber die Modul-Updates sind fehlgeschlagen. Updates davor bleiben, die weiteren liefen nicht.",
       "failHelp": "Was jetzt zu tun ist",
       "restoreHelp": "So geht es mit dem Modul weiter",
       "gone": "Der Supervisor kennt den Auftrag nicht mehr, etwa nach einem Neustart. Unter „Verwaltung → Module“ siehst du, wie es den Modulen geht.",
@@ -3801,9 +3806,9 @@
         "restore": "Datenbank zurückspielen",
         "start": "Kern starten"
       },
-      "replays_one": "{{count}} Löschung eines Mitglieds oder Kontos seit der Sicherung führt VereinOS erneut aus.",
-      "replays_other": "{{count}} Löschungen von Mitgliedern und Konten seit der Sicherung führt VereinOS erneut aus.",
-      "noReplays": "Seit der Sicherung wurden keine Mitglieder oder Konten gelöscht.",
+      "replays_one": "{{count}} Löschung eines Mitglieds oder Zugangs seit der Sicherung führt VereinOS erneut aus.",
+      "replays_other": "{{count}} Löschungen von Mitgliedern und Zugängen seit der Sicherung führt VereinOS erneut aus.",
+      "noReplays": "Seit der Sicherung wurden keine Mitglieder oder Zugänge gelöscht.",
       "toErasures": "Zu Verwaltung → Löschungen",
       "documents": "Dokumente, die seit dem Update gelöscht wurden, lösche bitte noch einmal von Hand.",
       "logShow": "Protokoll anzeigen",
@@ -3824,7 +3829,7 @@
     "structure": {
       "title_one": "Vereinsstruktur: {{count}} Schritt",
       "title_other": "Vereinsstruktur: {{count}} Schritte",
-      "intro": "Gruppen, Regeln und Verbindungen von Rollen mit Gruppen, auf Wunsch auch Abteilungen und Beitragsarten. Mitglieder und Konten bleiben, wie sie sind.",
+      "intro": "Gruppen, Regeln und Verbindungen von Funktionen mit Gruppen, auf Wunsch auch Abteilungen und Beitragsarten. Mitglieder und Zugänge bleiben, wie sie sind.",
       "help": "Hilfe: Vereinsstruktur transportieren",
       "withDepartments": "Abteilungen und Beitragsarten mitnehmen",
       "withDepartmentsHint": "Aus, wenn ihr Abteilungen direkt hier pflegt. Beim Umschalten plant VereinOS neu.",
@@ -3838,8 +3843,8 @@
       "groupCreateManual": "Neue Gruppe von Hand „{{name}}“ ({{group}})",
       "groupRename": "Gruppe {{group}} heißt künftig „{{name}}“",
       "groupUpdate": "Gruppe {{group}}",
-      "bind": "Rolle {{role}} wird mit Gruppe {{group}} verbunden",
-      "roleSensitive": "Rolle {{role}} bekommt ein sensibles Recht und ist mit einer Gruppe nach Regel verbunden",
+      "bind": "Funktion {{role}} wird mit Gruppe {{group}} verbunden",
+      "roleSensitive": "Funktion {{role}} bekommt ein sensibles Recht und ist mit einer Gruppe nach Regel verbunden",
       "unknown": "Ein Schritt, den diese Seite nicht kennt",
       "rule": "Regel: {{rule}}",
       "ruleEmpty": "niemand",
@@ -3854,9 +3859,9 @@
       "department_moved": "Soll sie umziehen, verschiebe sie unter „Verwaltung → Struktur“.",
       "group_kind_differs": "Lege bei Bedarf eine neue Gruppe mit anderem Schlüssel an.",
       "key_missing": "Schalte oben „Abteilungen und Beitragsarten mitnehmen“ ein oder lege sie unter „Verwaltung → Struktur“ an.",
-      "binding_only_current": "Soll sie weg, löse sie unter „Verwaltung → Rollen“.",
-      "binding_admin": "Gib die Rolle bei Bedarf einzelnen Konten unter „Verwaltung → Rollen“.",
-      "binding_role_missing": "Prüfe die Rollen in der Datei der anderen Installation."
+      "binding_only_current": "Soll sie weg, löse sie unter „Verwaltung → Funktionen“.",
+      "binding_admin": "Vergib die Administration bei Bedarf direkt an einzelne Personen unter „Verwaltung → Zugänge“.",
+      "binding_role_missing": "Prüfe die Funktionen in der Datei der anderen Installation."
     }
   },
   "departments": {
@@ -4078,7 +4083,7 @@
     "error": {
       "invalid_token": "Link ungültig oder schon benutzt – bitte deinen Gastgeber um einen neuen Link.",
       "guests_disabled": "Gäste sind im Verein gerade nicht zugelassen. Die Verwaltung kann sie unter Verwaltung → Verein einschalten.",
-      "no_member": "Helfer einladen können nur Konten, die zu einem Mitglied gehören.",
+      "no_member": "Helfer einladen können nur Personen, deren Zugang zu einem Mitglied gehört.",
       "member_leaving": "Für dein Mitglied ist ein Austritt eingetragen. Deshalb kannst du keine Helfer mehr einladen.",
       "limit": "Die Grenze ist erreicht: höchstens 5 offene Einladungen, 20 Helfer und 10 Links am Tag. Bitte versuche es später wieder.",
       "not_primary": "Einen neuen Link sendet nur der Haupt-Gastgeber.",
@@ -4207,7 +4212,7 @@
       "leaveLabel": "{{name}} verlassen",
       "leaveTitle": "Gastgeber verlassen?",
       "leaveText": "Du hilfst {{name}} dann nicht mehr. Was {{name}} dir freigegeben hat, siehst du nicht mehr.",
-      "leaveLast": "{{name}} ist dein letzter Gastgeber. Dein Konto wird gesperrt und nach 7 Tagen gelöscht.",
+      "leaveLast": "{{name}} ist dein letzter Gastgeber. Dein Zugang wird gesperrt und nach 7 Tagen gelöscht.",
       "left": "Gastgeber verlassen."
     }
   },
@@ -4222,9 +4227,9 @@
     "title": "Meine Helfer",
     "intro": "Menschen, die dir in Modulen helfen, auch ohne Mitgliedschaft. Du gibst ihnen in den Modulen frei, was sie sehen.",
     "help": "Hilfe zu Helfern und Gästen",
-    "noMember": "Helfer gibt es nur für Konten, die zu einem Mitglied gehören.",
-    "noRight": "Helfer einladen darf, wem der Verein das Recht dazu gibt. Frag im Vorstand.",
-    "guestsOff": "Gäste sind im Verein noch nicht zugelassen. Das schaltet die Verwaltung unter Verwaltung → Verein → Gäste zulassen ein. Frag im Vorstand.",
+    "noMember": "Helfer gibt es nur für Zugänge, die zu einem Mitglied gehören.",
+    "noRight": "Helfer einladen darf, wem der Verein das Recht dazu gibt. Frag eine Person mit Administration.",
+    "guestsOff": "Gäste sind im Verein noch nicht zugelassen. Das schaltet die Verwaltung unter Verwaltung → Verein → Gäste zulassen ein. Frag eine Person mit Administration.",
     "guestsOffAdmin": "Gäste sind im Verein noch nicht zugelassen. Du kannst sie unter Verwaltung → Verein einschalten.",
     "guestsOffLink": "Gäste zulassen",
     "loading": "Helfer werden geladen …",
@@ -4337,7 +4342,7 @@
       "title": "Zugang beenden?",
       "text": {
         "guest": "{{name}} hilft dir dann nicht mehr und sieht nichts mehr, was du freigegeben hast. Ohne weiteren Gastgeber wird der Gastzugang gesperrt und nach 7 Tagen gelöscht.",
-        "regular": "{{name}} hilft dir dann nicht mehr und sieht nichts mehr, was du freigegeben hast. Das Konto von {{name}} bleibt."
+        "regular": "{{name}} hilft dir dann nicht mehr und sieht nichts mehr, was du freigegeben hast. Der Zugang von {{name}} bleibt."
       },
       "confirm": "Zugang beenden",
       "done": "Zugang von {{name}} beendet."
@@ -4576,15 +4581,15 @@
       }
     },
     "roles": {
-      "title": "Rollen dieser Gruppe",
-      "intro": "Wer in der Gruppe ist und ein Konto hat, hat diese Rollen. Verbinden und trennen kannst du sie auf der Seite der Rolle.",
-      "count_one": "Mit dieser Gruppe ist {{count}} Rolle verbunden.",
-      "count_other": "Mit dieser Gruppe sind {{count}} Rollen verbunden.",
-      "loading": "Rollen werden geladen …",
-      "loadError": "Die Rollen konnten nicht geladen werden.",
-      "unknown": "Unbekannte Rolle",
-      "help": "Hilfe: Rollen einer Gruppe",
-      "lockedDelete": "An „{{name}}“ hängen Rollen. Löschen geht deshalb nur am Computer."
+      "title": "Funktionen dieser Gruppe",
+      "intro": "Wer in der Gruppe ist und Zugang hat, hat diese Funktionen. Verbinden und trennen kannst du sie auf der Seite der Funktion.",
+      "count_one": "Mit dieser Gruppe ist {{count}} Funktion verbunden.",
+      "count_other": "Mit dieser Gruppe sind {{count}} Funktionen verbunden.",
+      "loading": "Funktionen werden geladen …",
+      "loadError": "Die Funktionen konnten nicht geladen werden.",
+      "unknown": "Unbekannte Funktion",
+      "help": "Hilfe: Funktionen einer Gruppe",
+      "lockedDelete": "An „{{name}}“ hängen Funktionen. Löschen geht deshalb nur am Computer."
     }
   },
   "groupsWizard": {
@@ -4788,7 +4793,7 @@
       "part": "Teil",
       "state": "Letzter Lauf",
       "age": "Alter",
-      "core": "Kern (Mitglieder, Konten, Postfach)",
+      "core": "Kern (Mitglieder, Zugänge, Postfach)",
       "ok": "OK",
       "none": "Noch keins",
       "failed": "Fehler: {{reason}}",
@@ -5135,7 +5140,7 @@
       "notConfigured": "Der Verein hat noch kein E-Mail-Postfach eingerichtet. Ohne Postfach kann VereinOS keine Rundmail verschicken.",
       "passwordMissing": "Das Passwort des Vereinspostfachs fehlt. Ohne Passwort kann VereinOS keine Rundmail verschicken.",
       "setUp": "Postfach einrichten",
-      "askBoard": "Bitte den Vorstand, das Postfach unter Verwaltung → Verein → E-Mail einzurichten."
+      "askBoard": "Bitte eine Person mit Administration, das Postfach unter Verwaltung → Verein → E-Mail einzurichten."
     },
     "target": {
       "title": "An wen geht die Rundmail?",
@@ -5255,7 +5260,7 @@
       "label": "Pflichtmitteilung",
       "hint": "Etwa die Einladung zur Mitgliederversammlung. Sie geht auch an Mitglieder, die Rundmails abbestellt haben, denn die Satzung verlangt sie. Nur für solche Mitteilungen nutzen.",
       "hintScoped": "Etwa die Einladung zur Abteilungsversammlung. Sie geht auch an Mitglieder, die Rundmails abbestellt haben, denn Satzung oder Abteilungsordnung verlangen sie. Nur an Abteilungen, für die du das Recht „Pflichtmitteilungen senden“ hast.",
-      "unavailable": "Du hast das Recht „Pflichtmitteilungen senden“, aber für keine deiner Abteilungen zusammen mit „Rundmail senden“. Eine Pflichtmitteilung geht nur an Abteilungen, für die du beide Rechte hast; frag dafür den Vorstand."
+      "unavailable": "Du hast das Recht „Pflichtmitteilungen senden“, aber für keine deiner Abteilungen zusammen mit „Rundmail senden“. Eine Pflichtmitteilung geht nur an Abteilungen, für die du beide Rechte hast; frag dafür eine Person mit Administration."
     },
     "objection": {
       "title": "Rundmails",
@@ -5274,7 +5279,7 @@
         "object": "Rundmails abbestellen (auf Wunsch des Mitglieds)",
         "confirmTitle": "Rundmails abbestellen?",
         "confirmText": "Auf Wunsch des Mitglieds, es bekommt dann nur noch Pflichtmitteilungen. Die Abbestellung gilt für alle Rundmails des Vereins, auch für die Rundmails anderer Abteilungen.",
-        "confirmAccount": "Das Mitglied hat ein Konto und kann die Abbestellung selbst unter „Meine Daten“ aufheben.",
+        "confirmAccount": "Das Mitglied hat Zugang und kann die Abbestellung selbst unter „Meine Daten“ aufheben.",
         "confirm": "Abbestellen",
         "done": "Abbestellt. Das Mitglied bekommt nur noch Pflichtmitteilungen.",
         "withdraw": "Abbestellung aufheben",
@@ -5291,7 +5296,7 @@
     "title": "Rundmails abbestellen",
     "text": "Du bekommst keine Rundmails mehr von {{club}}, sobald du auf den Knopf drückst.",
     "textNoClub": "Du bekommst keine Rundmails deines Vereins mehr, sobald du auf den Knopf drückst.",
-    "note": "Persönliche Nachrichten, etwa Einladungen zu deinem Konto, kommen weiterhin.",
+    "note": "Persönliche Nachrichten, etwa Einladungen zu deinem Zugang, kommen weiterhin.",
     "confirm": "Keine Rundmails mehr bekommen",
     "done": "Erledigt. Du bekommst keine Rundmails mehr von {{club}}. Möchtest du sie wieder bekommen, antworte auf eine Rundmail oder sprich jemanden aus dem Vorstand an.",
     "doneNoClub": "Erledigt. Du bekommst keine Rundmails mehr. Möchtest du sie wieder bekommen, antworte auf eine Rundmail oder sprich jemanden aus dem Vorstand an.",

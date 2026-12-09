@@ -66,7 +66,7 @@ describe('erase on request', () => {
     const dialog = openDialog();
     expect(dialog.querySelector('h2')?.textContent).toBe('Mitglied endgültig löschen?');
     const goes = dialog.querySelector('[data-erase-goes]')?.textContent ?? '';
-    expect(goes).toContain('sein Konto');
+    expect(goes).toContain('seinen Zugang');
     expect(goes).toContain('chat, imkerei');
     const stays = dialog.querySelector('[data-erase-stays]')?.textContent ?? '';
     expect(stays).toContain('gesetzlich aufbewahren');
@@ -96,7 +96,7 @@ describe('erase on request', () => {
     await flush();
     const dialog = openDialog();
     const goes = dialog.querySelector('[data-erase-goes]')?.textContent;
-    expect(goes).not.toContain('Konto');
+    expect(goes).not.toContain('Zugang');
     expect(goes).toContain('beitraege');
     expect(dialog.querySelector('[data-erase-stays]')?.textContent).toContain('aufbewahren');
   });
@@ -113,7 +113,7 @@ describe('erase on request', () => {
     await click(button(section(app.container), 'Mitglied löschen …'));
     await flush();
     const dialog = openDialog();
-    expect(dialog.querySelector('[data-erase-goes]')?.textContent).not.toContain('Konto');
+    expect(dialog.querySelector('[data-erase-goes]')?.textContent).not.toContain('Zugang');
     expect(dialog.querySelector('[data-erase-stays]')?.textContent).not.toContain('Bestandsbuch');
   });
 

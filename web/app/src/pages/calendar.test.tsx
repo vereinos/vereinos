@@ -477,7 +477,7 @@ describe('club events', () => {
     });
     expect(field(d, 'end')?.getAttribute('aria-invalid')).toBe('true');
     expect(d.textContent).toContain('Ein Termin dauert höchstens 31 Tage.');
-    expect(d.textContent).toContain('Diese Rolle oder Person gibt es nicht mehr.');
+    expect(d.textContent).toContain('Diese Funktion oder Person gibt es nicht mehr.');
     fail = false;
     await click(button(d, 'Anlegen'));
     await flush();
@@ -511,8 +511,8 @@ describe('club events', () => {
       ['role', true],
       ['account', true],
     ]);
-    expect(d.textContent).toContain('Nur mit dem Recht „Rollen sehen“.');
-    expect(d.textContent).toContain('Nur mit dem Recht „Konten sehen“.');
+    expect(d.textContent).toContain('Nur mit dem Recht „Funktionen sehen“.');
+    expect(d.textContent).toContain('Nur mit dem Recht „Zugänge sehen“.');
     // The hint is the description of the blocked radio, not part of its
     // name.
     const person = kinds[2]!;
@@ -525,7 +525,7 @@ describe('club events', () => {
       .map((id) => document.getElementById(id)?.textContent ?? '')
       .join(' ');
     expect(name).toBe('Eine Person');
-    expect(description).toBe('Nur mit dem Recht „Konten sehen“.');
+    expect(description).toBe('Nur mit dem Recht „Zugänge sehen“.');
     expect(kinds[0]!.getAttribute('aria-describedby')).toBeNull();
     await type(field(d, 'titleDe'), 'Arbeitseinsatz');
     await type(field(d, 'titleEn'), 'Work day');

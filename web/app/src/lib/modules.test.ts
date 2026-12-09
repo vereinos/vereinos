@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { jsonResponse } from '@/test/render';
 import de from '@/locales/de.json';
 import en from '@/locales/en.json';
+import schema from '../../../../sdk/module.schema.json';
 import {
   backupAllModules,
   backupModule,
@@ -320,6 +321,10 @@ describe('permissionLabelKey', () => {
     expect(permissionLabelKey('core.register.read')).toBe('modules.permissions.core_register_read');
     expect(de.modules.permissions.core_register_read).toContain('Namen, Ein-/Austritt und Mitgliedsnummer aller Mitglieder');
     expect(en.modules.permissions.core_register_read).toContain('names, joining/leaving and membership number of all members');
+  });
+
+  it('knows exactly the permissions of the module contract', () => {
+    expect([...MODULE_PERMISSIONS].sort()).toEqual([...schema.properties.permissions.items.enum].sort());
   });
 
   it('has a text for every permission in de and en', () => {

@@ -44,7 +44,7 @@ describe('second factor notice', () => {
     const dialog = openDialog();
     expect(dialog).toBeDefined();
     const title = dialog!.querySelector('h2');
-    expect(title?.textContent).toBe('Schütze dein Konto');
+    expect(title?.textContent).toBe('Schütze deinen Zugang');
     expect(dialog!.getAttribute('aria-labelledby')).toBe(title?.id);
     expect(document.activeElement).toBe(title);
     expect(dialog!.textContent).toContain('Noch 3 Anmeldungen ohne zweiten Faktor');
@@ -69,7 +69,7 @@ describe('second factor notice', () => {
     await act(async () => {
       add.dispatchEvent(new Event('cancel', { cancelable: true }));
     });
-    expect(openDialog()?.querySelector('h2')?.textContent).toBe('Schütze dein Konto');
+    expect(openDialog()?.querySelector('h2')?.textContent).toBe('Schütze deinen Zugang');
     expect(stored()).toBeNull();
   });
 
@@ -88,7 +88,7 @@ describe('second factor notice', () => {
 
     // The card opens the notice again.
     await click(button(card!, 'Jetzt einrichten'));
-    expect(openDialog()?.querySelector('h2')?.textContent).toBe('Schütze dein Konto');
+    expect(openDialog()?.querySelector('h2')?.textContent).toBe('Schütze deinen Zugang');
     await click(button(openDialog()!, 'Später'));
     act(() => first.root.unmount());
 
@@ -212,7 +212,7 @@ describe('second factor notice', () => {
     });
     await flush();
     const dialog = openDialog()!;
-    expect(dialog.querySelector('h2')?.textContent).toBe('Schütze dein Konto');
+    expect(dialog.querySelector('h2')?.textContent).toBe('Schütze deinen Zugang');
     expect(dialog.querySelector('[aria-live="assertive"]')?.textContent).toContain('Bitte melde dich ab');
     await click(button(dialog, 'Abmelden'));
     await flush();

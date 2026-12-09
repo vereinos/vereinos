@@ -146,7 +146,7 @@ func TestRolesDocumented(t *testing.T) {
 		want          []string
 		wrong         string
 	}{
-		{"docs/hilfe/de/beitraege.md", "## Rollen und Menü Finanzen {#rollen}", []string{"**Kassenprüfer**", "**Vorstand**", "verdeckter IBAN",
+		{"docs/hilfe/de/beitraege.md", "## Funktionen und Menü Finanzen {#rollen}", []string{"**Kassenprüfer**", "**Vorstand**", "verdeckter IBAN",
 			"Abrechnung je Abteilung als CSV und zum Drucken", "Kassenprüfung als CSV", "Gläubigerdaten des Vereins (IBAN verdeckt)",
 			"Die volle IBAN, das Mandatsformular", "Liste der Vorabankündigungen, die Lastschriftdatei und jede Änderung",
 			"Alle bisherigen Inhaber bekommen das Recht sofort, ohne neue Zuweisung", "**Finanzen**",

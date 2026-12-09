@@ -49,7 +49,7 @@ Die **Nummernliste** (unter **Bestätigungen**) zeigt für die Kassenprüfung je
 
 ## E-Mail an Mitglieder {#mail}
 
-Auf Wunsch bekommen Mitglieder mit Konto eine kurze E-Mail, wenn ihre Bestätigung bereitliegt, ohne Betrag und mit Link auf [Meine Spenden](#meine-spenden). Wie du das einschaltest und was dabei gilt, steht unter [E-Mail an Mitglieder](/hilfe/spenden-mail).
+Auf Wunsch bekommen Mitglieder mit Zugang eine kurze E-Mail, wenn ihre Bestätigung bereitliegt, ohne Betrag und mit Link auf [Meine Spenden](#meine-spenden). Wie du das einschaltest und was dabei gilt, steht unter [E-Mail an Mitglieder](/hilfe/spenden-mail).
 
 ## Meine Spenden {#meine-spenden}
 
@@ -57,4 +57,4 @@ So findest du deine Zuwendungsbestätigung für die Steuererklärung: Unter **Me
 
 **Abschrift ansehen** öffnet eine gültige Bestätigung so, wie sie ausgestellt wurde, mit der Fußzeile „Abschrift für deine Unterlagen – keine Zuwendungsbestätigung“. Das gilt auch für eine Bestätigung über eine Sachspende. Die Abschrift ist **keine Zuwendungsbestätigung** für das Finanzamt, denn sie trägt keine Unterschrift: Fürs Finanzamt zählt nur das unterschriebene Original, und das bekommst du von der Kasse deines Vereins (Kassenwartin oder Kassenwart). Eine Bestätigung, die als „ungültig“ markiert ist, wurde zurückgezogen und hat keine Abschrift; steht dort „ersetzt durch Nr. …“, verwende die neue. Jedes Ansehen einer Abschrift wird aus Sicherheitsgründen protokolliert; es zählt nicht als Druck, das Original der Kasse bleibt also das Original.
 
-Für die Kasse: Die Seite braucht kein Recht im Modul. Das Modul erkennt ein Mitglied an seinem Konto; jedes Mitglied findet sie im App-Raster unter **Für mich**, mit Recht steht sie für Spender auch im Menü. Beim Update fragt die Verwaltung, ob die Seite für alle Mitglieder erscheinen darf. Mitglieder ohne Spende sehen dort einen kurzen Hinweis.
+Für die Kasse: Die Seite braucht kein Recht im Modul. Das Modul erkennt ein Mitglied an seinem Zugang; jedes Mitglied findet sie im App-Raster unter **Für mich**, mit Recht steht sie für Spender auch im Menü. Beim Update fragt die Verwaltung, ob die Seite für alle Mitglieder erscheinen darf. Mitglieder ohne Spende sehen dort einen kurzen Hinweis.

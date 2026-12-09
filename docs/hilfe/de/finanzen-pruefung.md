@@ -1,6 +1,6 @@
 # Kassenprüfung
 
-Die gewählten Kassenprüfer halten ihre Prüfung in der [Vereinskasse](/hilfe/finanzen) fest. Dafür brauchen sie das Recht **Kasse prüfen** (in der Rolle Kassenprüfer). Die Prüfung selbst – Belege ansehen, mit dem Kassenbuch vergleichen, die Kasse zählen – macht ihr wie bisher. Wer prüft, wie viele prüfen und wie berichtet wird, regelt eure Satzung.
+Die gewählten Kassenprüfer halten ihre Prüfung in der [Vereinskasse](/hilfe/finanzen) fest. Dafür brauchen sie das Recht **Kasse prüfen** (in der Funktion Kassenprüfer). Die Prüfung selbst – Belege ansehen, mit dem Kassenbuch vergleichen, die Kasse zählen – macht ihr wie bisher. Wer prüft, wie viele prüfen und wie berichtet wird, regelt eure Satzung.
 
 So läuft die Prüfung in der Kasse, in dieser Reihenfolge:
 

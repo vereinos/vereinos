@@ -12,7 +12,7 @@ Unter jeder Zeile steht, seit wann der Zustand so ist, und ein Link dorthin, wo 
 
 ## Benachrichtigungen {#benachrichtigungen}
 
-Steht eine Prüfung auf Warnung oder Störung, bekommen alle Konten mit der Rolle `admin` eine Benachrichtigung (Glocke oben rechts). Derselbe Zustand meldet sich höchstens einmal pro Woche, auch über einen Neustart hinweg. Wird aus einer Warnung eine Störung, kommt sofort eine neue. Ist alles wieder in Ordnung, kommt keine Nachricht. Die Nachrichten nennen nur die Prüfung und bei Modulen den Modulnamen, nie Server-Namen, Pfade oder Personen.
+Steht eine Prüfung auf Warnung oder Störung, bekommen alle Personen mit der Administration eine Benachrichtigung (Glocke oben rechts). Derselbe Zustand meldet sich höchstens einmal pro Woche, auch über einen Neustart hinweg. Wird aus einer Warnung eine Störung, kommt sofort eine neue. Ist alles wieder in Ordnung, kommt keine Nachricht. Die Nachrichten nennen nur die Prüfung und bei Modulen den Modulnamen, nie Server-Namen, Pfade oder Personen.
 
 ## Backup {#backup}
 

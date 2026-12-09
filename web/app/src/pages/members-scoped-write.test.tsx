@@ -235,7 +235,7 @@ describe('a member within the write scope', () => {
     expect(page.textContent).toContain('Änderungen gespeichert.');
     // Still the form after saving.
     expect(page.querySelector('form input[name="given_name"]')).not.toBeNull();
-    for (const text of ['Austritt eintragen', 'Gruppen', 'Zugang zur Verwaltung', 'Digitale Zustellung', 'Auskunft', 'Löschen auf Antrag']) {
+    for (const text of ['Austritt eintragen', 'Gruppen', 'Zugang', 'Digitale Zustellung', 'Auskunft', 'Löschen auf Antrag']) {
       expect(page.textContent).not.toContain(text);
     }
     expect(page.querySelector('[data-delivery-section], [data-export-section]')).toBeNull();
@@ -250,7 +250,7 @@ describe('a member within the write scope', () => {
     expect(page.querySelector('[data-member-read-only]')?.textContent).toContain(
       'Ändern kann hier nur jemand mit dem Recht für den ganzen Verein.',
     );
-    expect(page.textContent).not.toMatch(/Konto|andere Abteilung/);
+    expect(page.textContent).not.toMatch(/Zugang\b|andere Abteilung/);
     // The note stands at the top of the section, before the list.
     const section = page.querySelector('[data-member-read-only]')!;
     const note = section.querySelector('[role="note"]')!;

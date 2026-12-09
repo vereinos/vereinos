@@ -544,7 +544,7 @@ describe('a request of the shell', () => {
     expect(roles[0]!.textContent).not.toContain('\u202e');
     const lost = roles[1]!.querySelector('[data-role-remove]');
     expect(lost?.textContent).toContain('imkerei.staende.schreiben');
-    expect(lost?.textContent).toContain('(2 Konten)');
+    expect(lost?.textContent).toContain('(2 Personen)');
     expect(dialog.querySelector('[data-confirm-steps]')).toBeNull();
   });
 

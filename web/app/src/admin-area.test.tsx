@@ -135,7 +135,7 @@ describe('admin', () => {
     stubApi({ rights: RIGHTS_ADMIN, routes: { 'GET /api/v1/topbar': topbar(true) } });
     const app = await renderApp({ path: '/verwaltung' });
     await flush();
-    expect(navLabels(app.container)).toEqual(['Übersicht', 'Mitglieder', 'Struktur', 'Postfach', 'Konten', 'Verein', 'Rollen']);
+    expect(navLabels(app.container)).toEqual(['Übersicht', 'Mitglieder', 'Struktur', 'Postfach', 'Zugänge', 'Verein', 'Funktionen']);
     expect(app.container.querySelector('nav')?.getAttribute('aria-label')).toBe('Navigation der Verwaltung');
     expect(app.container.querySelector('nav [aria-current="page"]')?.textContent).toBe('Übersicht');
 
@@ -302,7 +302,7 @@ describe('while the rights load or fail', () => {
     };
     rights = RIGHTS_ADMIN;
     await visible();
-    expect(navLabels(app.container)).toEqual(['Übersicht', 'Mitglieder', 'Struktur', 'Postfach', 'Konten', 'Verein', 'Rollen']);
+    expect(navLabels(app.container)).toEqual(['Übersicht', 'Mitglieder', 'Struktur', 'Postfach', 'Zugänge', 'Verein', 'Funktionen']);
 
     fail = true;
     await visible();
@@ -327,7 +327,7 @@ describe('while the rights load or fail', () => {
     await flush();
     await flush();
     expectForbidden(app.container);
-    expect(navLabels(app.container)).toEqual(['Übersicht', 'Rollen']);
+    expect(navLabels(app.container)).toEqual(['Übersicht', 'Funktionen']);
     // On start, for the Forbidden of the page, for the one of the guard; then it rests.
     const asked = () => requests(mock).filter((c) => c === `GET ${ME_RIGHTS}`).length;
     expect(asked()).toBe(3);

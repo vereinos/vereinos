@@ -1,6 +1,6 @@
 # Transporting the club structure
 
-Besides modules and roles, a [transport](/hilfe/transport) can bring the **club structure** of the test installation: [groups](/hilfe/gruppen), their rules and which role is linked to which group, and on request [departments](/hilfe/abteilungen) and fee types. For this you also need “View groups” (`core.groups.read`) and, depending on the step, “Manage groups” or “Manage departments”.
+Besides modules and roles, a [transport](/hilfe/transport) can bring the **club structure** of the test installation: [groups](/hilfe/gruppen), their rules and which role is linked to which group, and on request [departments](/hilfe/abteilungen) and fee types. For this you also need “View groups” and, depending on the step, “Manage groups” or “Manage departments”.
 
 ## Bringing departments {#abteilungen}
 
@@ -22,7 +22,7 @@ What a transport does not change is under **Notes**, each with a suggestion:
 - A group is by hand here and by rule in the file (or the other way round): the kind never changes.
 - A rule lacks a department or fee type: turn on the switch or create it here.
 - A role is linked to a group only here: a transport never removes a link.
-- `admin` and built-in roles never come through a group.
+- The administration and built-in roles never come through a group.
 - A role of the link exists neither here nor in the file.
 
 When this installation refuses a step (name taken, step not allowed, too many steps in the web terminal), the [error list](/hilfe/system#fehlerliste) under **Administration → System** shows it with its time. You need no access to the server for that.

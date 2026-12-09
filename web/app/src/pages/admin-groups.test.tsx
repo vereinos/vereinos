@@ -37,7 +37,7 @@ describe('navigation', () => {
     stubGroupsApi({ groups: [TRAINERS] });
     const app = await renderMembersApp({ path: PATH });
     await flush();
-    expect(navLabels(app.container)).toEqual(['Übersicht', 'Mitglieder', 'Struktur', 'Postfach', 'Konten', 'Verein', 'Rollen']);
+    expect(navLabels(app.container)).toEqual(['Übersicht', 'Mitglieder', 'Struktur', 'Postfach', 'Zugänge', 'Verein', 'Funktionen']);
     expect(app.container.querySelector('nav [aria-current="page"]')?.textContent).toBe('Struktur');
     const tabs = main(app.container).querySelector('nav[aria-label="Abteilungen und Gruppen"]')!;
     expect([...tabs.querySelectorAll('a')].map((a) => [a.textContent, a.getAttribute('href'), a.getAttribute('aria-current')])).toEqual([

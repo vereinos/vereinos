@@ -70,6 +70,16 @@ export const GROUPS: RightGroup[] = [
   },
 ];
 
+/** A module whose two rights have no name (allowed for modules of the community store). */
+export const CHAT: RightGroup = {
+  module: 'chat',
+  name: { de: 'Chat', en: 'Chat' },
+  rights: [
+    { id: 'chat.lesen', requires: [] },
+    { id: 'chat.schreiben', requires: ['chat.lesen'] },
+  ],
+};
+
 /**
  * An in-memory role API for the override of stubMembersApi. `held` maps a
  * role id to its holders; `write` may answer a PUT or DELETE first (errors).

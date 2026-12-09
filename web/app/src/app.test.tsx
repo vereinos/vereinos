@@ -201,7 +201,7 @@ describe('language of the account', () => {
     const { container, text } = await renderApp();
     await flush();
     await click(settingsButton(container));
-    expect(text()).toContain('Gilt für dein Konto, auch in den Modulen.');
+    expect(text()).toContain('Gilt für deinen Zugang, auch in den Modulen.');
     await click(radio(container, 'vos-language', 'en'));
     await flush();
     expect(bodies).toEqual([{ language: 'en' }]);

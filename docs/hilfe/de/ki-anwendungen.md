@@ -1,8 +1,8 @@
 # KI-Anwendungen verbinden
 
-Du kannst eine KI-Anwendung wie Claude, ChatGPT oder deine Entwicklungsumgebung mit deinem Konto verbinden. Sie fragt dann den Verein selbst, statt dass du Daten kopierst. Sie liest nur, ändern kann sie nichts, und sie darf nie mehr als dein Konto.
+Du kannst eine KI-Anwendung wie Claude, ChatGPT oder deine Entwicklungsumgebung mit deinem Zugang verbinden. Sie fragt dann den Verein selbst, statt dass du Daten kopierst. Sie liest nur, ändern kann sie nichts, und sie darf nie mehr als du.
 
-Dafür braucht dein Konto das Recht „KI-Anwendungen verbinden“. Ab Werk hat es niemand, auch die Administration nicht; vergeben wird es über eine Rolle.
+Dafür brauchst du das Recht „KI-Anwendungen verbinden“. Ab Werk hat es niemand, auch die Administration nicht; vergeben wird es über eine Funktion.
 
 ## Einrichten {#einrichten}
 
