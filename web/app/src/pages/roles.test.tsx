@@ -171,8 +171,8 @@ describe('ready-made roles', () => {
     const extend = vorstand.querySelector('[data-template-extend]')!;
     expect(extend.textContent).toContain('Die Funktion „Vorstandsrunde“ gibt es schon. Sie bekommt zusätzlich:');
     expect(can(extend)).toEqual([['Verein', ['Mitglieder ändern']]]);
-    expect(extend.textContent).toContain('Wirkt für 3 Personen.');
-    expect(button(vorstand, 'Ergänzen: Vorsitz')).toBeDefined();
+    expect(extend.textContent).toContain('Wirkt sofort für 3 Personen, die sie schon haben.');
+    expect(button(vorstand, 'Funktion ergänzen: Vorsitz')).toBeDefined();
 
     const present = template('schriftfuehrung');
     expect(present.textContent).toContain('Gibt es schon als „Schrift“.');
@@ -182,7 +182,7 @@ describe('ready-made roles', () => {
     expect(template('abteilungsleitung').textContent).toContain('Gilt nur für eine Abteilung. Vergeben bei den Zugängen mit „Nur für eine Abteilung“.');
 
     for (const [id, name, text] of [
-      ['abteilungskassierer', 'Abteilungskassierer', 'Bekommt ihre Rechte aus Modulen für Kasse, Beiträge oder Spenden.'],
+      ['abteilungskassierer', 'Abteilungskassierer', 'Dafür fehlt noch ein Baustein für die Kasse: Finanzen, Beiträge oder Spenden.'],
       ['kassenpruefer', 'Kassenprüfung', 'Du kannst nur Funktionen anlegen oder ergänzen, deren Rechte du alle selbst hast.'],
     ] as const) {
       const b = button(template(id), `Funktion anlegen: ${name}`);
@@ -210,7 +210,7 @@ describe('ready-made roles', () => {
     const { mock } = stub({ groups: WITH_FINANCE, templates: TEMPLATES, held: { admin: [ME] } });
     await renderMembersApp({ path: '/verwaltung/rollen' });
     await flush();
-    await click(button(template('vorstand'), 'Ergänzen: Vorsitz'));
+    await click(button(template('vorstand'), 'Funktion ergänzen: Vorsitz'));
     await flush();
     const post = mock.mock.calls.find(([url, init]) => String(url) === '/api/v1/role-templates/vorstand' && init?.method === 'POST');
     expect(JSON.parse(String(post?.[1]?.body))).toEqual({
@@ -230,7 +230,7 @@ describe('ready-made roles', () => {
     });
     await renderMembersApp({ path: '/verwaltung/rollen' });
     await flush();
-    await click(button(template('vorstand'), 'Ergänzen: Vorsitz'));
+    await click(button(template('vorstand'), 'Funktion ergänzen: Vorsitz'));
     await flush();
     expect(main().querySelector('[aria-live="assertive"]')?.textContent).toContain('Die Funktion hat sich inzwischen geändert.');
     expect(requests(mock).filter((r) => r === 'GET /api/v1/role-templates')).toHaveLength(2);
@@ -242,8 +242,86 @@ describe('ready-made roles', () => {
     await flush();
     expect(main().querySelectorAll('[data-template] button')).toHaveLength(0);
     expect(main().querySelectorAll('[data-template] a')).toHaveLength(0);
-    expect(template('abteilungskassierer').textContent).toContain('Bekommt ihre Rechte aus Modulen für Kasse, Beiträge oder Spenden.');
+    expect(template('abteilungskassierer').textContent).toContain('Dafür fehlt noch ein Baustein für die Kasse: Finanzen, Beiträge oder Spenden.');
     expect(template('kassenpruefer').querySelector('[data-template-reason]')).toBeNull();
+  });
+});
+
+describe('ready-made roles: money, reach and outage', () => {
+  it('says when a role is about money and who confirms approvals', async () => {
+    const templates = [
+      apiTemplate('vorstand', ['core.members.read', 'finanzen.bestaetigen', 'finanzen.lesen']),
+      apiTemplate('kassenwart', ['finanzen.buchen', 'finanzen.lesen']),
+      apiTemplate('kassenpruefer', ['finanzen.lesen']),
+      apiTemplate('abteilungskassierer', []),
+    ];
+    stub({ groups: WITH_FINANCE, templates, held: { admin: [ME] } });
+    await renderMembersApp({ path: '/verwaltung/rollen' });
+    await flush();
+    expect(template('vorstand').querySelector('[data-template-money="confirm"]')?.textContent).toContain('bestätigt man Freigaben der Kasse als zweite Person');
+    expect(template('kassenwart').querySelector('[data-template-money="book"]')?.textContent).toContain('etwa jemand mit der Funktion Vorsitz');
+    expect(template('kassenpruefer').querySelector('[data-template-money]')).toBeNull();
+    // A template without rights leads to the modules.
+    expect(template('abteilungskassierer').querySelector('a[data-template-modules]')?.getAttribute('href')).toBe('/verwaltung/module');
+  });
+
+  it('asks to confirm the reach when completing a role bound to a rule group', async () => {
+    const { mock } = stub({
+      groups: WITH_FINANCE,
+      templates: TEMPLATES,
+      held: { admin: [ME] },
+      templateWrite: (_id, body) =>
+        body.confirm_reach !== 4 ? jsonResponse({ error: 'confirmation_required', reach: 4, rights: ['core.roles.write'] }, 409) : undefined,
+    });
+    await renderMembersApp({ path: '/verwaltung/rollen' });
+    await flush();
+    await click(button(template('vorstand'), 'Funktion ergänzen: Vorsitz'));
+    await flush();
+    const dialog = document.querySelector<HTMLElement>('dialog[open] [data-reach-confirm]')!;
+    expect(dialog.querySelector('[data-reach-count]')?.textContent).toBe('Diese Rolle wirkt dann für 4 Personen.');
+    await click(button(dialog, 'Für 4 Personen freigeben'));
+    await flush();
+    const posts = mock.mock.calls.filter(([url, init]) => String(url) === '/api/v1/role-templates/vorstand' && init?.method === 'POST');
+    expect(posts.map(([, init]) => JSON.parse(String(init?.body)).confirm_reach)).toEqual([undefined, 4]);
+    expect(main().querySelector('[aria-live="polite"]')?.textContent).toBe('Funktion „Vorstandsrunde“ ergänzt.');
+  });
+
+  it('changes nothing and says nothing when the reach is not confirmed', async () => {
+    const { mock } = stub({
+      groups: WITH_FINANCE,
+      templates: TEMPLATES,
+      held: { admin: [ME] },
+      templateWrite: () => jsonResponse({ error: 'confirmation_required', reach: 4 }, 409),
+    });
+    await renderMembersApp({ path: '/verwaltung/rollen' });
+    await flush();
+    await click(button(template('vorstand'), 'Funktion ergänzen: Vorsitz'));
+    await flush();
+    await click(button(document.querySelector<HTMLElement>('dialog[open] [data-reach-confirm]')!, 'Abbrechen'));
+    await flush();
+    expect(document.querySelector('dialog[open] [data-reach-confirm]')).toBeNull();
+    expect(main().querySelector('[aria-live="assertive"]')?.textContent).toBe('');
+    expect(requests(mock).filter((r) => r === 'POST /api/v1/role-templates/vorstand')).toHaveLength(1);
+  });
+
+  it('keeps the roles of the club when the templates fail to load, and tries again', async () => {
+    let fail = true;
+    const { mock } = stub({ groups: WITH_FINANCE, templates: TEMPLATES, held: { admin: [ME] } }, (method, url) =>
+      fail && method === 'GET' && url === '/api/v1/role-templates' ? jsonResponse({ error: 'internal' }, 500) : undefined,
+    );
+    await renderMembersApp({ path: '/verwaltung/rollen' });
+    await flush();
+    expect(card('Kassenwart')).toBeDefined();
+    const unavailable = main().querySelector('[data-templates-unavailable]')!;
+    expect(unavailable.querySelector('[role="alert"]')?.textContent).toBe(
+      'Die fertigen Funktionen sind gerade nicht verfügbar. Die Funktionen des Vereins kannst du trotzdem ansehen.',
+    );
+    fail = false;
+    await click(button(unavailable, 'Erneut versuchen'));
+    await flush();
+    expect(main().querySelector('[data-templates-unavailable]')).toBeNull();
+    expect(template('kassenwart')).not.toBeNull();
+    expect(requests(mock).filter((r) => r === 'GET /api/v1/role-templates')).toHaveLength(2);
   });
 });
 
@@ -285,7 +363,7 @@ describe('who has a role', () => {
     await renderMembersApp({ path: '/verwaltung/rollen' });
     await flush();
     const d = await openHolders('Abteilungsleitung');
-    expect(d.textContent).toContain('2 Zugänge haben diese Funktion direkt oder für eine Abteilung.');
+    expect(d.textContent).toContain('2 Personen haben diese Funktion direkt oder für eine Abteilung.');
     expect(d.textContent).toContain('Dazu alle in 1 Gruppe.');
     expect(d.textContent).not.toContain('Berta');
     expect(requests(mock)).not.toContain('GET /api/v1/accounts');

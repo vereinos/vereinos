@@ -130,8 +130,10 @@ func (h *handler) templates(w http.ResponseWriter, r *http.Request) {
 // those of the template, so a module installed meanwhile cannot slip in
 // rights nobody saw (409 changed). To create: {"name","rights"}, the name
 // in the language of the browser. To extend: {"rights","from_name",
-// "from_rights"}, what the page showed of the role; the name stays.
-// Everything else (escalation rules, reach of rule groups, audit) is
+// "from_rights"}, what the page showed of the role; the name stays, and
+// "confirm_reach" confirms the reach the core named in its last 409
+// confirmation_required (a new sensitive right on a role bound to a rule
+// group, as PUT /roles/{id}/rights). Everything else (escalation rules, reach of rule groups, audit) is
 // ApplyDefinitionsFrom with the source SourceCoreTemplate.
 func (h *handler) applyTemplate(w http.ResponseWriter, r *http.Request) {
 	t, ok := templateByID(r.PathValue("id"))
@@ -140,17 +142,18 @@ func (h *handler) applyTemplate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var in struct {
-		Name       *string   `json:"name"`
-		Rights     *[]string `json:"rights"`
-		FromName   *string   `json:"from_name"`
-		FromRights *[]string `json:"from_rights"`
+		Name         *string   `json:"name"`
+		Rights       *[]string `json:"rights"`
+		FromName     *string   `json:"from_name"`
+		FromRights   *[]string `json:"from_rights"`
+		ConfirmReach *int      `json:"confirm_reach"`
 	}
 	if !decode(w, r, &in) {
 		return
 	}
 	create := in.FromName == nil && in.FromRights == nil
 	extend := in.FromName != nil && in.FromRights != nil
-	if in.Rights == nil || (!create && !extend) || (create == (in.Name == nil)) {
+	if in.Rights == nil || (!create && !extend) || (create == (in.Name == nil)) || (create && in.ConfirmReach != nil) {
 		writeError(w, http.StatusBadRequest, "invalid_body", nil)
 		return
 	}
@@ -168,8 +171,16 @@ func (h *handler) applyTemplate(w http.ResponseWriter, r *http.Request) {
 		c = Change{ID: t.ID, Create: true, Name: strings.TrimSpace(*in.Name), Rights: rights}
 	} else {
 		from := toRights(*in.FromRights)
+		// Without confirm_reach the core answers with the reach to confirm
+		// (409 confirmation_required) instead of refusing outright: the
+		// page asks the person, as for PUT /roles/{id}/rights.
+		reach := in.ConfirmReach
+		if reach == nil {
+			unconfirmed := -1
+			reach = &unconfirmed
+		}
 		c = Change{ID: t.ID, Name: *in.FromName, Rights: append(slices.Clone(from), rights...),
-			FromName: *in.FromName, FromRights: from}
+			FromName: *in.FromName, FromRights: from, ConfirmReach: reach}
 	}
 	err := h.svc.ApplyDefinitionsFrom(r.Context(), actor(r), Origin{Source: SourceCoreTemplate}, []Change{c})
 	switch {

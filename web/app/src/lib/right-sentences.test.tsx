@@ -1,7 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { I18nextProvider } from 'react-i18next';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { createI18n, SOURCE_LANGUAGES } from '@/i18n';
+import { flush, jsonResponse, render } from '@/test/render';
 import { GROUPS } from '@/test/roles';
-import { coreSentenceKeys, makeRightSentences } from './right-sentences';
+import { coreSentenceKeys, makeRightSentences, useRightSentences } from './right-sentences';
 import { CORE_RIGHTS } from './roles';
 
 function sentences(lang: 'de' | 'en', groups = GROUPS) {
@@ -61,4 +63,39 @@ describe('makeRightSentences', () => {
       }
     });
   }
+});
+
+describe('useRightSentences', () => {
+  function Probe({ right }: { right: string }) {
+    return <p data-probe="">{useRightSentences().rightSentence(right).text}</p>;
+  }
+
+  async function show(answer: () => Response) {
+    const fetch = vi.fn(async (_url: RequestInfo | URL) => answer());
+    vi.stubGlobal('fetch', fetch);
+    onTestFinished(() => {
+      vi.unstubAllGlobals();
+    });
+    const i18n = createI18n('de', { fallbackLng: false });
+    const r = await render(
+      <I18nextProvider i18n={i18n}>
+        <Probe right="imkerei.staende.lesen" />
+        <Probe right="core.members.write" />
+      </I18nextProvider>,
+    );
+    return { fetch, texts: () => [...r.container.querySelectorAll('[data-probe]')].map((p) => p.textContent) };
+  }
+
+  it('names module rights once the catalogue is loaded, core rights at once', async () => {
+    const { fetch, texts } = await show(() => jsonResponse({ rights: GROUPS.flatMap((g) => g.rights.map((x) => x.id)), groups: GROUPS }));
+    await flush();
+    expect(texts()).toEqual(['Stände und Völker ansehen', 'Mitglieder ändern']);
+    expect(fetch.mock.calls.map(([url]) => String(url))).toEqual(['/api/v1/roles/rights', '/api/v1/roles/rights']);
+  });
+
+  it('keeps the ID of a module right when the catalogue fails', async () => {
+    const { texts } = await show(() => jsonResponse({ error: 'internal' }, 500));
+    await flush();
+    expect(texts()).toEqual(['imkerei.staende.lesen', 'Mitglieder ändern']);
+  });
 });

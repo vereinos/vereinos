@@ -1,6 +1,6 @@
 # Roles and rights
 
-In VereinOS nobody gets rights directly. A **role** such as “Treasurer” bundles rights, and accounts get roles. Without a role an account can neither see nor change anything. You find the roles under **Administration → Roles**. To create, change and delete them you need the right “Give, take and manage roles” (`core.roles.write`); without it the page is read only. You give and take roles on the **Accounts** page.
+In VereinOS nobody gets rights directly. A **role** such as “Treasurer” bundles rights, and accounts get roles. Without a role an account can neither see nor change anything. You find the roles under **Administration → Roles**. To create, change and delete them you need the right “Give, take and manage roles”; without it the page is read only. You give and take roles on the **Accounts** page.
 
 ## Ready-made roles {#vorlagen}
 
@@ -9,13 +9,15 @@ A role is a task in the club, for example treasurer. At the top of the **Roles**
 | Role | For whom | Can |
 |---|---|---|
 | Chair | Chair and deputy | see and change members, give roles and accounts, manage groups and departments, send club mail and mandatory notices, manage events; with finances view the cash book and confirm approvals as the second person |
-| Treasurer | Cash, fees and donations | only with the modules finances, fees or donations: keep the cash book, collect fees, confirm donations; members only through the fee module |
+| Treasurer | Cash, fees and donations | only with the modules finances, fees or donations: keep the cash book, collect fees, confirm donations; members only through the fee module. Approvals are confirmed not by the treasurer but by a second person, such as the chair |
 | Secretary | Joining and leaving, lists, club mail | see, add and change members, manage groups, send club mail |
 | Department head | Leads a single department | see and change members and send club mail, only for their department |
 | Department treasurer | Cash of one department | only with finances: the sub-cash boxes assigned |
 | Cash audit | Audits the cash | only with finances, fees or donations: view the cash book and receipts, sign the audit note |
 
-Treasurer, department treasurer and cash audit get their rights from modules only. Without one of them installed, **Create role** is locked and the card says so. If a role exists but lacks rights, the button reads **Complete**: the card lists what is added and for how many people it takes effect at once. You give the department head on the accounts with **Only for one department**. Technical matters such as the domain, modules, data protection requests or AI are in no ready-made role; for them there is the administration or a role of your own. Here too, you can only create or complete what you may do yourself (see [Nobody grants more than they have](#ausweitung)).
+Treasurer, department treasurer and cash audit get their rights from modules only. Without one of them installed, **Create role** is locked; the card says which module is missing, and **To the modules** leads to where you add it. If a role exists but lacks rights, the button reads **Complete role**: the card lists what is added and for how many people it takes effect at once; you undo it only by hand with **Adjust role**. If the role is bound to a rule group and a right for roles or accounts is added, VereinOS asks for how many people it applies, as when [binding groups](#gruppen). You give the department head on the accounts with **Only for one department**. Technical matters such as the domain, modules, data protection requests or AI are in no ready-made role; for them there is the administration or a role of your own. Here too, you can only create or complete what you may do yourself (see [Nobody grants more than they have](#ausweitung)).
+
+**Money.** Cards of roles that book, collect fees or keep sub-cash boxes say: this is about money. Give them only to people the club has chosen for it. If the [four-eyes principle](/hilfe/finanzen-vier-augen) is on in the cash book, a second person confirms approvals; among the ready-made roles only the chair may do that (“Confirm approvals as the second person”), not the treasurer.
 
 **Chat** is in no “Can” list: it needs no role and is there for everyone with an account, only not for guests.
 
@@ -23,9 +25,9 @@ Treasurer, department treasurer and cash audit get their rights from modules onl
 
 Below the ready-made roles are the **Roles of the club**. Each card says in plain words what the role can do; the technical identifiers are under **Details** only. **Who has this role?** shows who has it directly, only for one department or through a group, with links to the member and the group; you see names only if you may view accounts, otherwise only the number. **Adjust role** opens the page with the three steps below; afterwards the card shows the new list at once.
 
-## Create a role {#anlegen}
+## Create your own role {#anlegen}
 
-**Create role** opens a page of its own with three steps: **Name**, **Rights** and **Summary**. **Next** and **Back** move between the steps; only **Save** in the last step creates the role. **Cancel** asks first if you have changed something. In the first step you enter a name and an identifier. The name is shown everywhere; you can change it later. VereinOS suggests the identifier from the name, for example `uebungsleitung-jugend` for “Übungsleitung Jugend”. You can change it until you save; after that it is fixed. It has 2 to 32 characters: lowercase letters, digits and dashes, starting with a letter. If it is taken already, the field says so.
+**Create your own role** opens a page of its own with three steps: **Name**, **Rights** and **Summary**. **Next** and **Back** move between the steps; only **Save** in the last step creates the role. **Cancel** asks first if you have changed something. In the first step you enter a name and an identifier. The name is shown everywhere; you can change it later. VereinOS suggests the identifier from the name, for example `uebungsleitung-jugend` for “Übungsleitung Jugend”. You can change it until you save; after that it is fixed. It has 2 to 32 characters: lowercase letters, digits and dashes, starting with a letter. If it is taken already, the field says so.
 
 ## Choose rights {#rechte}
 

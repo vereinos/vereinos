@@ -4,7 +4,9 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -330,6 +332,129 @@ func TestAPITemplateExtendsVorstand(t *testing.T) {
 	}
 }
 
+// Completing a role bound to a rule group with a sensitive right asks for
+// the reach (409 confirmation_required with reach and rights) and changes
+// nothing until confirm_reach names it, as PUT /roles/{id}/rights.
+func TestAPITemplateExtendConfirmsReach(t *testing.T) {
+	a := newTemplateAPI(t, financeCatalog(t))
+	a.svc.SetGroupRoles(testResolver{})
+	a.exec(`INSERT INTO departments (id, key, parent_id, name, created_at, updated_at) VALUES (?, 'fb', NULL, 'Fußball', ?, ?)`, depFB, stamp, stamp)
+	a.exec(`INSERT INTO groups (id, key, name, kind, created_at, updated_at) VALUES (?, 'fb', 'Fußball', 'rule', ?, ?)`, ruleGroup, stamp, stamp)
+	a.exec(`INSERT INTO group_rules (group_id, position, department_id, subtree) VALUES (?, 0, ?, 0)`, ruleGroup, depFB)
+	const member = "00000000-0000-4000-8000-0000000000a1"
+	a.exec(`INSERT INTO members (id, given_name, family_name, joined_on, created_at, updated_at) VALUES (?, 'Erika', 'Muster', '2020-01-01', ?, ?)`, member, stamp, stamp)
+	a.exec(`UPDATE accounts SET member_id = ? WHERE id = ?`, member, acct("p1"))
+	a.exec(`INSERT INTO department_memberships (id, member_id, department_id, started_on, created_at, updated_at) VALUES ('00000000-0000-4000-8000-0000000000c1', ?, ?, '2026-01-01', ?, ?)`, member, depFB, stamp, stamp)
+	a.create("vorstand", access.MembersRead)
+	a.bindConfirmed("vorstand", ruleGroup)
+
+	v := a.templates(acct("root"))["vorstand"]
+	if v.State != TemplateExtend || !v.Allowed {
+		t.Fatalf("vorstand = %+v", v)
+	}
+	before, _ := a.svc.GetRole(a.ctx, "vorstand")
+	n := len(a.entries())
+	extend := func(reach *int) *httptest.ResponseRecorder {
+		body := map[string]any{"rights": v.Rights, "from_name": v.RoleName, "from_rights": v.RoleRights}
+		if reach != nil {
+			body["confirm_reach"] = *reach
+		}
+		return a.do(acct("root"), "POST", TemplatesPrefix+"/vorstand", jsonBody(t, body))
+	}
+	wantReach := func(rec *httptest.ResponseRecorder) {
+		t.Helper()
+		if rec.Code != http.StatusConflict {
+			t.Fatalf("status = %d %s, want 409", rec.Code, rec.Body)
+		}
+		got := decodeBody[struct {
+			Error  string   `json:"error"`
+			Reach  *int     `json:"reach"`
+			Rights []string `json:"rights"`
+		}](t, rec)
+		want := []string{string(access.AccountsInvite), string(access.AccountsManage), string(access.AccountsRead), string(access.RolesWrite)}
+		if got.Error != CodeConfirmationRequired || got.Reach == nil || *got.Reach != 1 || !slices.Equal(got.Rights, want) {
+			t.Fatalf("body = %s, want confirmation_required for 1 with %v", rec.Body, want)
+		}
+		role, _ := a.svc.GetRole(a.ctx, "vorstand")
+		if !slices.Equal(role.Rights, before.Rights) || len(a.entries()) != n {
+			t.Fatalf("changed without confirmation: %v", role.Rights)
+		}
+	}
+	wantReach(extend(nil))
+	wrong := 5
+	wantReach(extend(&wrong))
+	one := 1
+	if rec := extend(&one); rec.Code != http.StatusNoContent {
+		t.Fatalf("confirmed POST = %d %s", rec.Code, rec.Body)
+	}
+	if got := a.templates(acct("root"))["vorstand"]; got.State != TemplatePresent {
+		t.Fatalf("after confirmed extend: %+v", got)
+	}
+}
+
+// The "Can:" lists of the templates speak the new words (W1a): no right in
+// them reads "Rolle", and no core right "Konto" (a module may mean a bank
+// account), in de or en.
+func TestTemplateSentencesUseNewWords(t *testing.T) {
+	paths, err := filepath.Glob(filepath.Join("..", "..", "..", "modules", "*", "module.json"))
+	if err != nil || len(paths) == 0 {
+		t.Fatalf("no manifests: %v", err)
+	}
+	var ms []*manifest.Manifest
+	names := map[access.Right]map[string]string{}
+	for _, p := range paths {
+		m, err := manifest.Load(p)
+		if err != nil {
+			t.Fatalf("%s: %v", p, err)
+		}
+		ms = append(ms, m)
+		for r, n := range m.Provides.RightNames {
+			names[access.Right(r)] = n
+		}
+	}
+	cat, err := NewCatalog(ms...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	forbidden := regexp.MustCompile(`(?i)rolle`)
+	forbiddenCore := regexp.MustCompile(`(?i)rolle|\bKont(o|os|en)\b`)
+	for _, lang := range []string{"de", "en"} {
+		raw, err := os.ReadFile(filepath.Join("..", "..", "..", "web", "app", "src", "locales", lang+".json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var loc struct {
+			Rights struct {
+				Sentence map[string]string `json:"sentence"`
+			} `json:"rights"`
+			Roles struct {
+				RightShort map[string]string `json:"rightShort"`
+			} `json:"roles"`
+		}
+		if err := json.Unmarshal(raw, &loc); err != nil {
+			t.Fatalf("%s.json: %v", lang, err)
+		}
+		for _, tpl := range Templates() {
+			for _, r := range cat.TemplateRights(tpl) {
+				// As web/app/src/lib/right-sentences.ts: a sentence of its own, then the short title.
+				text, words := names[r][lang], forbidden
+				if strings.HasPrefix(string(r), "core.") {
+					words = forbiddenCore
+					key := strings.ReplaceAll(string(r), ".", "_")
+					if text = loc.Rights.Sentence[key]; text == "" {
+						text = loc.Roles.RightShort[key]
+					}
+				}
+				if text == "" {
+					t.Errorf("%s: %s in %s has no sentence", lang, r, tpl.ID)
+				} else if words.MatchString(text) {
+					t.Errorf("%s: %s in %s reads %q", lang, r, tpl.ID, text)
+				}
+			}
+		}
+	}
+}
+
 func TestAPITemplatesWithoutFinanceModules(t *testing.T) {
 	core, err := NewCatalog()
 	if err != nil {
@@ -367,13 +492,14 @@ func TestAPITemplateBadBodies(t *testing.T) {
 	a := newTemplateAPI(t, financeCatalog(t))
 	rights := jsonBody(t, a.templates(acct("root"))["schriftfuehrung"].Rights)
 	for name, body := range map[string]string{
-		"no rights":             `{"name":"S"}`,
-		"no name":               `{"rights":` + rights + `}`,
-		"name when extending":   `{"name":"S","rights":` + rights + `,"from_name":"S","from_rights":[]}`,
-		"only from_name":        `{"rights":` + rights + `,"from_name":"S"}`,
-		"unknown field":         `{"name":"S","rights":` + rights + `,"id":"x"}`,
-		"two objects":           `{"name":"S","rights":` + rights + `}{}`,
-		"from_rights is string": `{"rights":` + rights + `,"from_name":"S","from_rights":"x"}`,
+		"no rights":              `{"name":"S"}`,
+		"no name":                `{"rights":` + rights + `}`,
+		"name when extending":    `{"name":"S","rights":` + rights + `,"from_name":"S","from_rights":[]}`,
+		"only from_name":         `{"rights":` + rights + `,"from_name":"S"}`,
+		"unknown field":          `{"name":"S","rights":` + rights + `,"id":"x"}`,
+		"two objects":            `{"name":"S","rights":` + rights + `}{}`,
+		"from_rights is string":  `{"rights":` + rights + `,"from_name":"S","from_rights":"x"}`,
+		"confirm_reach creating": `{"name":"S","rights":` + rights + `,"confirm_reach":1}`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			a.wantError(a.do(acct("root"), "POST", TemplatesPrefix+"/schriftfuehrung", body), http.StatusBadRequest, "invalid_body", nil)

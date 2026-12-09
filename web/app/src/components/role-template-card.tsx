@@ -5,13 +5,14 @@ import { Plus, PlusCircle } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
 import { RightSentenceList } from '@/components/right-sentence-list';
+import { textLinkClass } from '@/components/text-link';
 import { wrapButtonClass } from '@/components/wrap-button';
+import { MODULES_PATH } from '@/lib/modules';
 import type { makeRightSentences } from '@/lib/right-sentences';
-import type { RoleTemplate } from '@/lib/role-templates';
+import { moneyKind, type RoleTemplate } from '@/lib/role-templates';
 import { roleEditPath } from '@/lib/roles';
 
-const linkClass =
-  'inline-flex min-h-12 items-center self-start rounded-small text-primary underline-offset-4 hover:underline focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-ring';
+const linkClass = cn(textLinkClass, 'self-start');
 
 /**
  * One ready-made role: name, for whom and what it can do; with
@@ -39,6 +40,7 @@ export function RoleTemplateCard({
   // where it helps: no fitting module is installed.
   const reason = tpl.state === 'present' || tpl.allowed || (!canWrite && tpl.reason !== 'empty') ? '' : t(`roles.templates.${tpl.reason || 'escalation'}`);
   const blocked = !tpl.allowed || busy;
+  const money = moneyKind(tpl.rights);
   const press = (label: string) => ({
     'aria-label': label,
     'aria-disabled': blocked || undefined,
@@ -62,6 +64,11 @@ export function RoleTemplateCard({
           <p className="text-label-large text-on-surface-variant">{t('roles.functions.can')}</p>
           <RightSentenceList groups={sentences.groupedSentences(tpl.rights)} />
         </div>
+      )}
+      {money && (
+        <p data-template-money={money} className="text-body-medium">
+          {t(money === 'confirm' ? 'roles.templates.moneyConfirm' : 'roles.templates.moneyBook')}
+        </p>
       )}
       {tpl.state === 'extend' && (
         <div data-template-extend="" className="flex flex-col gap-1 rounded-medium bg-tertiary-container p-3 text-on-tertiary-container">
@@ -92,6 +99,11 @@ export function RoleTemplateCard({
         <p id={reasonId} data-template-reason={tpl.reason} className="text-body-small text-on-surface-variant">
           {reason}
         </p>
+      )}
+      {canWrite && reason && tpl.reason === 'empty' && (
+        <Link to={MODULES_PATH} data-template-modules="" className={linkClass}>
+          {t('roles.templates.toModules')}
+        </Link>
       )}
     </section>
   );

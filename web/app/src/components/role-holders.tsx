@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@vereinos/ui/components/button';
+import { summaryClass, textLinkClass } from '@/components/text-link';
 import { listAccounts, type AdminAccount } from '@/lib/accounts';
 import { ApiError } from '@/lib/auth';
 import { listDepartments, type Department } from '@/lib/departments';
@@ -47,8 +48,7 @@ async function loadHolders(role: Role, names: { accounts: boolean; groups: boole
   return { direct, scoped, groups, accounts, departments, groupList };
 }
 
-const linkClass =
-  'inline-flex min-h-12 items-center rounded-small text-primary underline-offset-4 hover:underline focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-ring wrap-anywhere';
+const linkClass = `${textLinkClass} wrap-anywhere`;
 
 /**
  * "Who has this role?": a disclosure that loads on first opening. With
@@ -85,9 +85,12 @@ export function RoleHolders({ role, mayReadAccounts, mayReadGroups }: { role: Ro
         if ((e.currentTarget as HTMLDetailsElement).open && state.state === 'closed') load();
       }}
     >
-      <summary className="min-h-12 cursor-pointer content-center text-label-large text-primary">{t('roles.functions.holders.title')}</summary>
+      <summary className={summaryClass}>{t('roles.functions.holders.title')}</summary>
       <div className="flex flex-col gap-2 pt-1">
-        {state.state === 'loading' && <p role="status">{t('roles.functions.holders.loading')}</p>}
+        {/* Always there, so screen readers announce the text when it comes. */}
+        <p role="status" className="empty:hidden">
+          {state.state === 'loading' ? t('roles.functions.holders.loading') : ''}
+        </p>
         {state.state === 'error' && (
           <div className="flex flex-col items-start gap-2">
             <p role="alert">{t('roles.functions.holders.error')}</p>

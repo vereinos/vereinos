@@ -14,6 +14,8 @@ import { RightSentenceList } from '@/components/right-sentence-list';
 import { RoleHolders } from '@/components/role-holders';
 import { RoleTemplateCard } from '@/components/role-template-card';
 import { ReauthCancelled } from '@/components/reauth-dialog';
+import { ReachCancelled, useReachConfirm } from '@/components/reach-confirm-dialog';
+import { summaryClass, textLinkClass } from '@/components/text-link';
 import { wrapButtonClass } from '@/components/wrap-button';
 import { ACCOUNTS_PATH } from '@/lib/accounts';
 import { ApiError } from '@/lib/auth';
@@ -42,9 +44,12 @@ import { useApiError } from '@/lib/use-api-error';
 
 type PageState =
   | { state: 'loading' }
-  | { state: 'ready'; roles: Role[]; groups: RightGroup[]; own: Role[]; templates: RoleTemplate[] }
+  | { state: 'ready'; roles: Role[]; groups: RightGroup[]; own: Role[] }
   | { state: 'forbidden' }
   | { state: 'error' };
+
+/** The ready-made roles load on their own: without them the roles of the club stay usable. */
+type TemplatesState = { state: 'loading' } | { state: 'ready'; templates: RoleTemplate[] } | { state: 'error' };
 
 type Open = { kind: 'none' } | { kind: 'rename'; role: Role } | { kind: 'delete'; role: Role };
 
@@ -82,7 +87,9 @@ export function RolesPage() {
   const me = auth.state === 'ready' ? auth.status.account?.id : undefined;
   const totp = auth.state === 'ready' && auth.status.account?.factors?.totp === true;
   const { withReauth, dialog: reauthDialog } = useReauth(totp);
+  const { withReach, dialog: reachDialog } = useReachConfirm();
   const [page, setPage] = useState<PageState>({ state: 'loading' });
+  const [templates, setTemplates] = useState<TemplatesState>({ state: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const [open, setOpen] = useState<Open>({ kind: 'none' });
   const [status, setStatus] = useState('');
@@ -97,13 +104,22 @@ export function RolesPage() {
     const { signal } = controller;
     // A reload keeps the roles on screen until the answer is there.
     setPage((p) => (p.state === 'ready' ? p : { state: 'loading' }));
-    Promise.all([listRoles(signal), listRightGroups(signal), me ? rolesOf(me, signal) : Promise.resolve([]), listRoleTemplates(signal)]).then(
-      ([roles, groups, own, templates]) => !signal.aborted && setPage({ state: 'ready', roles, groups, own, templates }),
+    Promise.all([listRoles(signal), listRightGroups(signal), me ? rolesOf(me, signal) : Promise.resolve([])]).then(
+      ([roles, groups, own]) => !signal.aborted && setPage({ state: 'ready', roles, groups, own }),
       (err: unknown) => {
         if (signal.aborted) return;
         const problem = handleError(err);
         if (problem === 'forbidden') setPage({ state: 'forbidden' });
         else if (problem !== 'unauthenticated') setPage({ state: 'error' });
+      },
+    );
+    setTemplates((p) => (p.state === 'ready' ? p : { state: 'loading' }));
+    listRoleTemplates(signal).then(
+      (list) => !signal.aborted && setTemplates({ state: 'ready', templates: list }),
+      (err: unknown) => {
+        if (signal.aborted) return;
+        // The roles above say what is wrong with the session or the rights.
+        if (!(err instanceof ApiError && (err.status === 401 || err.status === 403))) setTemplates({ state: 'error' });
       },
     );
     return () => controller.abort();
@@ -148,13 +164,13 @@ export function RolesPage() {
     setApplying(true);
     const name = t(`roles.templates.${tpl.id}.name`);
     try {
-      await withReauth(() => applyRoleTemplate(tpl, name));
+      await withReauth(() => withReach((n) => applyRoleTemplate(tpl, name, n)));
       const created = tpl.state === 'create';
       setTemplateNotice({ created, text: created ? t('roles.templates.created', { role: name }) : t('roles.templates.extended', { role: tpl.roleName }) });
       reload();
       if (ready?.own.some((r) => r.id === tpl.id)) reloadGrants();
     } catch (err) {
-      if (err instanceof ReauthCancelled || handleError(err) === 'unauthenticated') return;
+      if (err instanceof ReauthCancelled || err instanceof ReachCancelled || handleError(err) === 'unauthenticated') return;
       const code = err instanceof ApiError ? `${err.status} ${err.code}` : '';
       if (code === '409 changed' || code === '409 empty' || code === '404 not_found') reload();
       setError(
@@ -204,7 +220,7 @@ export function RolesPage() {
         {templateNotice?.text}
       </div>
       {templateNotice?.created && (
-        <Link to={ACCOUNTS_PATH} data-template-notice="" className={cn(linkClass, 'self-start')}>
+        <Link to={ACCOUNTS_PATH} data-template-notice="" className={cn(textLinkClass, 'self-start')}>
           {t('roles.templates.toAccounts')}
         </Link>
       )}
@@ -237,14 +253,24 @@ export function RolesPage() {
       {ready && grants && (
         <>
           {mayWrite && desktop.notice}
-          {ready.templates.length > 0 && (
+          {templates.state === 'error' && (
+            <div data-templates-unavailable="" className="flex flex-col items-start gap-2">
+              <p role="alert" className="text-body-medium">
+                {t('roles.templates.unavailable')}
+              </p>
+              <Button variant="outline" className={wrapButtonClass} onClick={reload}>
+                {t('roles.templates.retry')}
+              </Button>
+            </div>
+          )}
+          {templates.state === 'ready' && templates.templates.length > 0 && (
             <section aria-labelledby="role-templates" className="flex flex-col gap-3">
               <h2 id="role-templates" className="text-headline-small">
                 {t('roles.templates.title')}
               </h2>
               <p className="text-body-medium text-on-surface-variant">{t('roles.templates.intro')}</p>
               <ul className="grid gap-4 medium:grid-cols-2">
-                {ready.templates.map((tpl) => (
+                {templates.templates.map((tpl) => (
                   <li key={tpl.id} className="flex flex-col">
                     <RoleTemplateCard template={tpl} sentences={sentences} canWrite={canWrite} busy={applying} onApply={(x) => void apply(x)} />
                   </li>
@@ -280,7 +306,7 @@ export function RolesPage() {
           </ul>
           <p className="flex flex-wrap items-center gap-x-2 text-body-medium text-on-surface-variant">
             {t('roles.list.assignHint')}{' '}
-            <Link to={ACCOUNTS_PATH} className={linkClass}>
+            <Link to={ACCOUNTS_PATH} className={textLinkClass}>
               {t('roles.list.toAccounts')}
             </Link>
           </p>
@@ -312,12 +338,11 @@ export function RolesPage() {
         </>
       )}
       {reauthDialog}
+      {reachDialog}
     </div>
   );
 }
 
-const linkClass =
-  'inline-flex min-h-12 items-center rounded-small text-primary underline-offset-4 hover:underline focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-ring';
 
 /**
  * One role: what it can do, derived from its rights on every render, and
@@ -402,7 +427,7 @@ function RoleCard({
       )}
       {holders}
       <details data-role-details="" className="text-body-medium">
-        <summary className="min-h-12 cursor-pointer content-center text-label-large text-primary">{t('roles.functions.details')}</summary>
+        <summary className={summaryClass}>{t('roles.functions.details')}</summary>
         <div className="flex flex-col gap-1 pt-1 text-body-small text-on-surface-variant">
           <p>
             {t('roles.functions.id')}{' '}

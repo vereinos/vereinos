@@ -29,6 +29,16 @@ export interface RoleTemplate {
   reason: '' | 'escalation' | 'builtin' | 'empty';
 }
 
+/** Module rights that move or release money; finanzen.bestaetigen confirms approvals as the second person. */
+const MONEY_RIGHTS = ['finanzen.buchen', 'finanzen.abschliessen', 'finanzen.teilkasse', 'beitraege.einziehen'];
+const CONFIRM_RIGHT = 'finanzen.bestaetigen';
+
+/** Whether a template is about money: 'confirm' if it confirms approvals, 'book' if it books or collects, else null. */
+export function moneyKind(rights: readonly string[]): 'confirm' | 'book' | null {
+  if (rights.includes(CONFIRM_RIGHT)) return 'confirm';
+  return rights.some((r) => MONEY_RIGHTS.includes(r)) ? 'book' : null;
+}
+
 const isStrings = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string');
 
 function toTemplate(v: unknown): RoleTemplate {
@@ -73,10 +83,14 @@ export async function listRoleTemplates(signal?: AbortSignal): Promise<RoleTempl
 /**
  * Takes a template over: creates the role with name, or adds the missing
  * rights to the existing role as the page saw it. 409 changed when the
- * role or the template changed meanwhile.
+ * role or the template changed meanwhile; 409 confirmation_required when
+ * completing reaches a rule group, confirmed with confirmReach
+ * (useReachConfirm).
  */
-export async function applyRoleTemplate(tpl: RoleTemplate, name: string): Promise<void> {
+export async function applyRoleTemplate(tpl: RoleTemplate, name: string, confirmReach?: number): Promise<void> {
   const body =
-    tpl.state === 'create' ? { name, rights: tpl.rights } : { rights: tpl.rights, from_name: tpl.roleName, from_rights: tpl.roleRights };
+    tpl.state === 'create' ? { name, rights: tpl.rights }
+    : confirmReach === undefined ? { rights: tpl.rights, from_name: tpl.roleName, from_rights: tpl.roleRights }
+    : { rights: tpl.rights, from_name: tpl.roleName, from_rights: tpl.roleRights, confirm_reach: confirmReach };
   await apiCall('POST', `${BASE}/${encodeURIComponent(tpl.id)}`, body);
 }
