@@ -22,7 +22,7 @@ Anlass: Der Maintainer hält das Rechte- und Zugriffssystem für nicht benutzbar
 - [ ] Personen W2 Assistent: „Person einrichten“ (5 Schritte) und „Funktion und Zugang ändern“ (Vorher/Nachher) laut Entwurf, eine Passkey-Bestätigung am Ende, „Später“/„Jetzt nicht“, Entwurf wird gemerkt (Voraussetzung: W1 gemergt)
 - [x] Personen W3 Übersichten: „Wer darf was?“ (Personen × Funktionen, nur lesen, druckbar für die Kassenprüfung), „Wie bei einer anderen Person einrichten“, „Abteilungsleitung ernennen“ an der Abteilung, „Funktion verbinden“ an der Gruppe, „Wer arbeitet damit?“ am Modul (Voraussetzung: W2 gemergt) (job personen-uebersichten-d4e0)
 - [~] Personen W2b Funktion und Zugang ändern: Assistent „Funktion und Zugang ändern“ unter /verwaltung/personen/:id/aendern mit Vorher/Nachher (Spec: factory/jobs/personen-assistent-42f3/spec.md, AK 19–26) (job personen-aendern-4da8)
-- [~] Personen W3b Abteilungsleitung ernennen, Funktion an Gruppe verbinden, „Wie bei einer anderen Person einrichten“ (Spec: factory/jobs/personen-uebersichten-d4e0/spec.md, AK 13–24) (job personen-uebersichten-b-7c8c)
+- [x] Personen W3b Abteilungsleitung ernennen, Funktion an Gruppe verbinden, „Wie bei einer anderen Person einrichten“ (Spec: factory/jobs/personen-uebersichten-d4e0/spec.md, AK 13–24) (job personen-uebersichten-b-7c8c)
 
 ### Stapel 3 – nächstes Release: Community Store (Maintainer 2026-12-07)
 
@@ -183,6 +183,7 @@ Entscheidung 2026-11-03 (Maintainer, weniger offene Punkte): (1) die Liste „Na
 
 ## Nachträglich prüfen
 
+- [ ] Personen W3b Abteilungsleitung, Funktion verbinden, „Wie bei anderer Person“ – c7e80db88 – Zugang und Rechte (nur Oberfläche; Reauth-Fokus, 360 px, fi ungeprüft)
 - [ ] Personen W3a „Wer darf was?“ und „Wer arbeitet damit?“ – 9705dd406 – nur Oberfläche, Rechte und Datenschutz (Druckansicht ohne Kennungen; Querformat-Druck und Browsercheck ungeprüft)
 - [ ] Personen W2a Assistent „Person einrichten“ – a60d933d3 – Migrationen, Zugang und Rechte, Nutzerdaten (0056 invite_roles, Einladung mit Funktionen, Mail-Bereitschaft ohne member_id, Entwurf in sessionStorage)
 - [ ] Personen W1d Personen-Liste – 758f9766a – Zugang und Rechte, Nutzerdaten (neue lesende Erweiterungen roles?holders=1 und members?include=departments, Umleitungen)
