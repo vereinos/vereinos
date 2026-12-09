@@ -5610,5 +5610,78 @@
       "discard": "Discard"
     },
     "rolesWithoutAccess": "Without an account the person does not get {{roles}} now. Once they have an account, you give the role on their person page with “Give role”."
+  },
+  "personChange": {
+    "title": "Change role and access",
+    "open": "Change role and access",
+    "help": "More about changing role and access",
+    "confirmDetail": "You are changing the roles or the access of a person.",
+    "loadError": "The person's current state could not be loaded just now.",
+    "toPerson": "To the person page",
+    "whoDone": "Step 1 done: {{name}}",
+    "skipHint": "“Later” keeps your choices in this tab until you sign out. “Not now” discards them. Nothing is saved before step 5.",
+    "saving": "Saving …",
+    "where": {
+      "intro": "Groups kept by hand for {{name}}. You change the department on the person page, together with leaving and fee.",
+      "changeDepartment": "Change department",
+      "noGroups": "The club has no groups kept by hand.",
+      "groupsHidden": "Only someone who may maintain groups changes them here."
+    },
+    "roles": {
+      "intro": "This is what {{name}} has today. Untick what goes and tick what comes.",
+      "lastAdmin": "Stays: this is the only active account with administration. Give administration to another person first.",
+      "several": "Stays: given more than once ({{list}}). Change each on the person page.",
+      "via": "through group {{groups}}",
+      "locked": "The account is locked, so the roles cannot change. Unlock it first on the person page under “More actions”."
+    },
+    "access": {
+      "intro": "How {{name}} signs in.",
+      "account": "The person has an account. There is nothing to do here.",
+      "locked": "The account is locked. You can unlock it on the person page under “More actions”.",
+      "invited": "The person is invited. The invitation stays as it is.",
+      "reissue": "The roles change, so the invitation is issued again. The old link then stops working. How should the new invitation arrive?",
+      "state": {
+        "account": "Has an account",
+        "locked": "Account locked",
+        "invited": "Invited",
+        "none": "No account",
+        "newMail": "New invitation by email",
+        "newLink": "New invitation as a link"
+      }
+    },
+    "check": {
+      "intro": "Before and after for {{name}}. Only what changes is saved.",
+      "unchanged": "Nothing changed",
+      "unchangedHint": "You have not changed anything yet. Go back to change groups, roles or access.",
+      "submit": "Confirm with passkey and change",
+      "submitPlain": "Change"
+    },
+    "compare": {
+      "before": "Before",
+      "after": "After",
+      "nothing": "None",
+      "new": "new",
+      "gone": "removed",
+      "viaGroup": "{{role}} (through group {{group}})",
+      "reissue": "The old invitation link stops working. Pass on the new one, or it goes by email."
+    },
+    "own": {
+      "text": "You are taking from yourself: {{roles}}. Afterwards you may lack rights, also to undo this.",
+      "confirm": "Yes, I am taking this from myself.",
+      "hint": "First confirm that you are taking something from yourself."
+    },
+    "error": {
+      "lastAdmin": "Not taken: this is the last account with administration. Give administration to another person first.",
+      "reload": "The current state could not be loaded just now. Please try again."
+    },
+    "task": {
+      "groupRemove": "Remove from group {{group}}",
+      "assign": "Give role {{role}}",
+      "unassign": "Take role {{role}}",
+      "invite": "Issue invitation"
+    },
+    "done": {
+      "title": "Role and access of {{name}} are changed"
+    }
   }
 }

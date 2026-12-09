@@ -27,6 +27,7 @@ import { MEMBER_FIELDS_PATH } from '@/lib/member-fields';
 import { CONNECT_PATH } from '@/lib/mcp';
 import { DELIVER_PATH, INBOX_ADMIN_PATH, PRINT_LIST_PATH, RIGHT_INBOX_MANAGE } from '@/lib/inbox-admin';
 import { MEMBERS_PATH } from '@/lib/members';
+import { PERSON_CHANGE_SEGMENT } from '@/lib/person-change';
 import { MODULES_PATH, RIGHT_MODULES_MANAGE } from '@/lib/modules';
 import { BACKUP_PATH } from '@/lib/backup';
 import { BROADCAST_PATH, RIGHT_MAIL_BROADCAST, UNSUBSCRIBE_PATH } from '@/lib/broadcast';
@@ -75,6 +76,7 @@ import { HomePage } from '@/pages/home';
 import { InboxPage } from '@/pages/inbox';
 import { INVITE_PATH, InvitePage } from '@/pages/invite';
 import { MemberEditPage } from '@/pages/member-edit';
+import { PersonChangePage } from '@/pages/person-change';
 import { PersonWizardPage } from '@/pages/person-wizard';
 import { PeoplePage } from '@/pages/people';
 import { MyDataPage } from '@/pages/my-data';
@@ -191,6 +193,9 @@ export function App() {
               {/* Within a scope too: the new person needs a department of it. */}
               <Route element={<RequireRight anyOf={[RIGHT_MEMBERS_WRITE]} somewhere />}>
                 <Route path={`${MEMBERS_PATH}/neu`} element={<PersonWizardPage />} />
+              </Route>
+              <Route element={<RequireRight anyOf={[RIGHT_ROLES_WRITE]} />}>
+                <Route path={`${MEMBERS_PATH}/:id/${PERSON_CHANGE_SEGMENT}`} element={<PersonChangePage />} />
               </Route>
               <Route element={<RequireRight anyOf={[RIGHT_MEMBERS_READ, RIGHT_DEPARTMENTS_WRITE]} />}>
                 <Route path={DEPARTMENTS_PATH} element={<AdminDepartmentsPage />} />

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Link } from 'react-router';
 import { Trans, useTranslation } from 'react-i18next';
-import { Link2Off, Plus, Send, X } from 'lucide-react';
+import { Link2Off, Pencil, Plus, Send, X } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
 import { AccountActionButtons, useAccountActions } from '@/components/account-actions';
@@ -29,6 +29,7 @@ import { grantsHave, useGrants } from '@/lib/grants-context';
 import { GROUPS_PATH, listGroups } from '@/lib/groups';
 import { helpHref } from '@/lib/help';
 import { formatDate, today, type Member } from '@/lib/members';
+import { personChangePath } from '@/lib/person-change';
 import { hasLeft } from '@/lib/person-rights';
 import { buildTree, flatten, listDepartments, pathText } from '@/lib/departments';
 import { listRoles, RIGHT_ROLES_READ, RIGHT_ROLES_WRITE, roleEditPath, type Role } from '@/lib/roles';
@@ -79,6 +80,8 @@ export function PersonAccess({
   const [access, setAccess] = useState<Access>({ state: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const heading = useRef<HTMLHeadingElement>(null);
+  // The assistant changes roles, groups and the invitation in one go; leaving people get no new role.
+  const changePath = grantsHave(useGrants(), RIGHT_ROLES_WRITE) && member.status !== 'left' ? personChangePath(member.id) : null;
 
   const failed = useCallback(
     (err: unknown): Access => {
@@ -123,6 +126,7 @@ export function PersonAccess({
         accounts={access.accounts}
         name={name}
         heading={heading}
+        changePath={changePath}
         onUpdated={(a) => setAccess((s) => (s.state === 'ready' ? { ...s, account: a, accounts: s.accounts.map((x) => (x.id === a.id ? a : x)) } : s))}
         onDeleted={() => void reload()}
         onStale={() => void reload()}
@@ -130,7 +134,7 @@ export function PersonAccess({
     );
   }
   return (
-    <Frame heading={heading}>
+    <Frame heading={heading} changePath={access.state === 'ready' ? changePath : null}>
       {access.state === 'loading' && (
         <p role="status" className="text-body-medium">
           {t('accounts.access.loading')}
@@ -159,7 +163,7 @@ function LoadError({ onRetry }: { onRetry: () => void }) {
 }
 
 /** The section around the content, with its heading and the help. */
-function Frame({ heading, children }: { heading: RefObject<HTMLHeadingElement | null>; children: ReactNode }) {
+function Frame({ heading, changePath, children }: { heading: RefObject<HTMLHeadingElement | null>; changePath: string | null; children: ReactNode }) {
   const { t } = useTranslation();
   const titleId = useId();
   return (
@@ -169,6 +173,14 @@ function Frame({ heading, children }: { heading: RefObject<HTMLHeadingElement | 
       </h2>
       <p className="text-body-medium text-on-surface-variant">{t('people.access.meaning')}</p>
       {children}
+      {changePath && (
+        <Button asChild variant="outline" className="self-start">
+          <Link to={changePath} data-person-change="">
+            <Pencil aria-hidden="true" />
+            {t('personChange.open')}
+          </Link>
+        </Button>
+      )}
       <HelpLink href={helpHref('personenseite', 'funktion-und-zugang')}>{t('people.access.help')}</HelpLink>
     </section>
   );
@@ -421,6 +433,7 @@ function AccountAccess({
   accounts,
   name,
   heading,
+  changePath,
   onUpdated,
   onDeleted,
   onStale,
@@ -429,6 +442,7 @@ function AccountAccess({
   accounts: AdminAccount[];
   name: string;
   heading: RefObject<HTMLHeadingElement | null>;
+  changePath: string | null;
   onUpdated: (account: AdminAccount) => void;
   onDeleted: () => void;
   onStale: () => void;
@@ -519,7 +533,7 @@ function AccountAccess({
 
   return (
     <>
-      <Frame heading={heading}>
+      <Frame heading={heading} changePath={changePath}>
         {stateChip}
         {roles.output}
         {view.state === 'loading' && (

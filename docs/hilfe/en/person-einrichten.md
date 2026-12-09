@@ -41,3 +41,11 @@ At the end you see the link with a QR code. It appears only this once and is val
 ## When something fails {#teilfehler}
 
 If one part fails, for example adding to a group, the assistant shows a list: what is done with a tick, the reason at the failed part. **Try again** repeats only what is open; the person is never created twice, not even after reloading the page. **Finish without this part** leads to the person page, where you do the rest by hand.
+
+## Changing {#aendern}
+
+For a person who is already there, **Change role and access** on their [person page](/hilfe/personenseite#funktion-und-zugang) opens the same assistant. It starts at step 2 with today's state. The department is only shown there; you change department, fee and leaving on the person page.
+
+In step 3 today's roles are chosen. A role through a group shows “through group …” and changes only through the group in step 2. The club's only administration stays, and so do roles you may not give. If the account is locked, the roles change only after unlocking it.
+
+If the person is invited and their roles change, the invitation is issued again; the old link then stops working. Step 5 shows **Before** and **After** with “new” and “removed”. If nothing changes, the button stays off. If you take a role from yourself, you confirm it explicitly. Only the change is saved; **Try again** reads the state again and gives nothing twice.

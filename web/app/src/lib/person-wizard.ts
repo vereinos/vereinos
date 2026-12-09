@@ -262,20 +262,21 @@ export function needsConfirmation(tasks: readonly Task[]): boolean {
  * Runs the tasks not in done, in order, and stops at the first failure.
  * It returns the keys done now (with those before) and the failed task.
  */
-export async function runTasks(
-  tasks: readonly Task[],
+export async function runTasks<T = Task>(
+  tasks: readonly T[],
   done: ReadonlySet<string>,
-  exec: (t: Task) => Promise<void>,
-): Promise<{ done: Set<string>; failed: { task: Task; error: unknown } | null }> {
+  exec: (t: T) => Promise<void>,
+  keyOf: (t: T) => string = taskKey as unknown as (t: T) => string,
+): Promise<{ done: Set<string>; failed: { task: T; error: unknown } | null }> {
   const now = new Set(done);
   for (const task of tasks) {
-    if (now.has(taskKey(task))) continue;
+    if (now.has(keyOf(task))) continue;
     try {
       await exec(task);
     } catch (error) {
       return { done: now, failed: { task, error } };
     }
-    now.add(taskKey(task));
+    now.add(keyOf(task));
   }
   return { done: now, failed: null };
 }

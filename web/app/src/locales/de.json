@@ -5610,5 +5610,78 @@
       "discard": "Verwerfen"
     },
     "rolesWithoutAccess": "Ohne Zugang bekommt die Person {{roles}} jetzt nicht. Sobald sie einen Zugang hat, vergibst du die Funktion auf ihrer Personenseite mit „Funktion vergeben“."
+  },
+  "personChange": {
+    "title": "Funktion und Zugang ändern",
+    "open": "Funktion und Zugang ändern",
+    "help": "Mehr zum Ändern von Funktion und Zugang",
+    "confirmDetail": "Du änderst Funktionen oder den Zugang einer Person.",
+    "loadError": "Der heutige Stand der Person ließ sich gerade nicht laden.",
+    "toPerson": "Zur Personenseite",
+    "whoDone": "Schritt 1 erledigt: {{name}}",
+    "skipHint": "„Später“ merkt sich deine Auswahl in diesem Tab, bis du dich abmeldest. „Jetzt nicht“ verwirft sie. Gespeichert wird erst in Schritt 5.",
+    "saving": "Wird gespeichert …",
+    "where": {
+      "intro": "Gruppen von Hand für {{name}}. Die Abteilung änderst du auf der Personenseite, dort stehen auch Austritt und Beitrag.",
+      "changeDepartment": "Abteilung ändern",
+      "noGroups": "Der Verein hat keine Gruppen von Hand.",
+      "groupsHidden": "Gruppen ändert hier nur, wer Gruppen pflegen darf."
+    },
+    "roles": {
+      "intro": "So ist es heute bei {{name}}. Wähle ab, was entfällt, und wähle dazu, was neu kommt.",
+      "lastAdmin": "Bleibt: Das ist der einzige aktive Zugang mit Administration. Gib zuerst einer weiteren Person die Administration.",
+      "several": "Bleibt: mehrfach vergeben ({{list}}). Einzeln änderst du das auf der Personenseite.",
+      "via": "über Gruppe {{groups}}",
+      "locked": "Der Zugang ist gesperrt, deshalb lassen sich die Funktionen nicht ändern. Entsperre ihn zuerst auf der Personenseite unter „Weitere Aktionen“."
+    },
+    "access": {
+      "intro": "Wie {{name}} sich anmeldet.",
+      "account": "Die Person hat einen Zugang. Hier gibt es nichts zu tun.",
+      "locked": "Der Zugang ist gesperrt. Entsperren kannst du auf der Personenseite unter „Weitere Aktionen“.",
+      "invited": "Die Person ist eingeladen. Die Einladung bleibt, wie sie ist.",
+      "reissue": "Die Funktionen ändern sich, deshalb wird die Einladung neu ausgestellt. Der alte Link gilt dann nicht mehr. Wie soll die neue Einladung ankommen?",
+      "state": {
+        "account": "Zugang ja",
+        "locked": "Zugang gesperrt",
+        "invited": "Eingeladen",
+        "none": "Kein Zugang",
+        "newMail": "Neue Einladung per E-Mail",
+        "newLink": "Neue Einladung als Link"
+      }
+    },
+    "check": {
+      "intro": "Vorher und Nachher für {{name}}. Gespeichert wird nur, was sich ändert.",
+      "unchanged": "Nichts geändert",
+      "unchangedHint": "Du hast noch nichts geändert. Gehe zurück, um Gruppen, Funktionen oder den Zugang zu ändern.",
+      "submit": "Mit Passkey bestätigen und ändern",
+      "submitPlain": "Ändern"
+    },
+    "compare": {
+      "before": "Vorher",
+      "after": "Nachher",
+      "nothing": "Keine",
+      "new": "neu",
+      "gone": "entfällt",
+      "viaGroup": "{{role}} (über Gruppe {{group}})",
+      "reissue": "Der alte Einladungslink gilt danach nicht mehr. Gib den neuen weiter, oder er geht per E-Mail."
+    },
+    "own": {
+      "text": "Du nimmst dir selbst: {{roles}}. Danach fehlen dir womöglich Rechte, auch um das rückgängig zu machen.",
+      "confirm": "Ja, ich nehme mir das selbst.",
+      "hint": "Bestätige zuerst, dass du dir selbst etwas nimmst."
+    },
+    "error": {
+      "lastAdmin": "Nicht entzogen: Das ist der letzte Zugang mit Administration. Gib zuerst einer weiteren Person die Administration.",
+      "reload": "Der heutige Stand ließ sich gerade nicht laden. Bitte versuche es erneut."
+    },
+    "task": {
+      "groupRemove": "Aus Gruppe {{group}} nehmen",
+      "assign": "Funktion {{role}} vergeben",
+      "unassign": "Funktion {{role}} entziehen",
+      "invite": "Einladung ausstellen"
+    },
+    "done": {
+      "title": "Funktion und Zugang von {{name}} sind geändert"
+    }
   }
 }
