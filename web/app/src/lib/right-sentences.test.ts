@@ -1,0 +1,64 @@
+import { describe, expect, it } from 'vitest';
+import { createI18n, SOURCE_LANGUAGES } from '@/i18n';
+import { GROUPS } from '@/test/roles';
+import { coreSentenceKeys, makeRightSentences } from './right-sentences';
+import { CORE_RIGHTS } from './roles';
+
+function sentences(lang: 'de' | 'en', groups = GROUPS) {
+  const i18n = createI18n(lang, { fallbackLng: false });
+  return makeRightSentences(groups, i18n.t, lang);
+}
+
+describe('makeRightSentences', () => {
+  it('says core and module rights in plain words', () => {
+    const de = sentences('de');
+    expect(de.rightSentence('core.members.write')).toEqual({ right: 'core.members.write', text: 'Mitglieder ändern', module: 'core' });
+    // Its own sentence where the short title is no sentence.
+    expect(de.rightSentence('core.system.read').text).toBe('Domain und Zertifikate ansehen');
+    expect(de.rightSentence('imkerei.staende.lesen')).toEqual({ right: 'imkerei.staende.lesen', text: 'Stände und Völker ansehen', module: 'imkerei' });
+    expect(sentences('en').rightSentence('imkerei.staende.lesen').text).toBe('View apiaries and hives');
+  });
+
+  it('falls back to English, then to the ID', () => {
+    const groups = [
+      ...GROUPS.slice(0, 1),
+      { module: 'kasse', rights: [{ id: 'kasse.buchen', name: { en: 'Book' }, requires: [] }, { id: 'kasse.x', requires: [] }] },
+    ];
+    const de = sentences('de', groups);
+    expect(de.rightSentence('kasse.buchen').text).toBe('Book');
+    expect(de.rightSentence('kasse.x').text).toBe('kasse.x');
+    // A right of a removed module: its ID, under its prefix.
+    expect(de.rightSentence('alt.lesen')).toEqual({ right: 'alt.lesen', text: 'alt.lesen', module: 'alt' });
+  });
+
+  it('groups the core first, then the modules in catalogue order, each right once', () => {
+    const got = sentences('de').groupedSentences([
+      'imkerei.staende.schreiben',
+      'alt.lesen',
+      'core.members.write',
+      'imkerei.staende.lesen',
+      'core.members.read',
+      'core.members.read',
+    ]);
+    expect(got.map((g) => [g.module, g.title, g.sentences.map((s) => s.text)])).toEqual([
+      ['core', 'Verein', ['Mitglieder lesen', 'Mitglieder ändern']],
+      ['imkerei', 'Imkerei', ['Stände und Völker ansehen', 'Stände pflegen']],
+      ['alt', 'alt', ['alt.lesen']],
+    ]);
+    expect(sentences('de').groupedSentences([])).toEqual([]);
+  });
+
+  for (const lang of SOURCE_LANGUAGES) {
+    it(`has a sentence for every core right in ${lang}, never its ID`, () => {
+      const i18n = createI18n(lang, { fallbackLng: false });
+      const s = makeRightSentences(GROUPS, i18n.t, lang);
+      for (const right of CORE_RIGHTS) {
+        expect(coreSentenceKeys(right).some((k) => i18n.exists(k, { lng: lang, fallbackLng: false })), right).toBe(true);
+        const text = s.rightSentence(right).text;
+        expect(text, right).not.toContain('core.');
+        expect(text, right).not.toContain('rights.sentence');
+        expect(text, right).not.toContain('roles.rightShort');
+      }
+    });
+  }
+});

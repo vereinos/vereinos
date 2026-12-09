@@ -1012,6 +1012,88 @@
       "accountHidden": "Account (not visible)",
       "toAccounts": "To the accounts",
       "help": "Role for one department only"
+    },
+    "functions": {
+      "intro": "A role is a task in the club, for example treasurer. Whoever has a role may do what is listed under “Can”; without one, people see only their own data and events.",
+      "clubTitle": "Roles of the club",
+      "coreGroup": "Club",
+      "can": "Can:",
+      "canNothing": "Cannot see or change anything yet.",
+      "allRights": "Everything, also what modules installed later bring.",
+      "edit": "Adjust role",
+      "editLabel": "Adjust role: {{role}}",
+      "create": "Create your own role",
+      "details": "Details",
+      "id": "ID:",
+      "rights": "Technical rights:",
+      "holders": {
+        "title": "Who has this role?",
+        "loading": "Loading …",
+        "error": "Who has this role could not be loaded just now.",
+        "retry": "Try again",
+        "none": "Nobody has this role.",
+        "count_one": "{{count}} account has this role directly or for a department.",
+        "count_other": "{{count}} accounts have this role directly or for a department.",
+        "namesHidden": "Only those who may view accounts see names.",
+        "direct": "directly",
+        "scoped": "only for department {{department}}",
+        "someDepartment": "only for one department",
+        "group": "everyone in group {{group}}",
+        "someGroup": "everyone in a group",
+        "groupsHidden_one": "Plus everyone in {{count}} group.",
+        "groupsHidden_other": "Plus everyone in {{count}} groups.",
+        "unnamed": "Account without a name"
+      }
+    },
+    "templates": {
+      "title": "Ready-made roles",
+      "intro": "Choose a ready-made role and create it with one click. Installed modules complete it automatically.",
+      "create": "Create role",
+      "createLabel": "Create role: {{name}}",
+      "extend": "Complete",
+      "extendLabel": "Complete: {{name}}",
+      "extendText": "The role “{{role}}” exists already. It also gets:",
+      "affects_one": "Affects {{count}} person.",
+      "affects_other": "Affects {{count}} people.",
+      "present": "Exists already as “{{role}}”.",
+      "adjustLabel": "Adjust role: {{name}}",
+      "empty": "Gets its rights from modules for cash, fees or donations. As soon as one of them is installed, you can create it.",
+      "scoped": "Applies to one department only. Give it on the accounts with “Only for one department”.",
+      "escalation": "You lack rights for this: you can only create or complete roles whose rights you all hold yourself.",
+      "builtin": "This role is built in and cannot be changed.",
+      "created": "Role “{{role}}” created. You can give it on the accounts.",
+      "extended": "Role “{{role}}” completed.",
+      "toAccounts": "To the accounts",
+      "error": {
+        "changed": "The role has changed in the meantime. The page is up to date now, please check it once more.",
+        "forbidden": "Nobody gives more than they have: you lack rights of this role.",
+        "empty": "No fitting module is installed for this role just now.",
+        "other": "That did not work. Please try again."
+      },
+      "vorstand": {
+        "name": "Chair",
+        "for": "Chair and deputy"
+      },
+      "kassenwart": {
+        "name": "Treasurer",
+        "for": "Cash, fees and donations"
+      },
+      "schriftfuehrung": {
+        "name": "Secretary",
+        "for": "Joining and leaving, lists, club mail"
+      },
+      "abteilungsleitung": {
+        "name": "Department head",
+        "for": "Leads a single department"
+      },
+      "abteilungskassierer": {
+        "name": "Department treasurer",
+        "for": "Cash of one department"
+      },
+      "kassenpruefer": {
+        "name": "Cash audit",
+        "for": "Audits the cash"
+      }
     }
   },
   "clubWizard": {
@@ -5298,5 +5380,10 @@
     "noToken": "The link is incomplete. Please open it straight from the mail.",
     "error": "That did not work. Please try again.",
     "rateLimited": "Too many attempts. Please wait a minute and try again."
+  },
+  "rights": {
+    "sentence": {
+      "core_system_read": "View domain and certificates"
+    }
   }
 }

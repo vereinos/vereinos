@@ -46,7 +46,7 @@ describe('the navigation bar below 600px', () => {
     expect([...list.querySelectorAll('a')].map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
       ['Konten', '/verwaltung/konten'],
       ['Verein', '/verwaltung/verein'],
-      ['Rollen', '/verwaltung/rollen'],
+      ['Funktionen', '/verwaltung/rollen'],
     ]);
     // The first entry takes the focus, so the list works with the keyboard.
     expect(document.activeElement).toBe(list.querySelector('a'));
@@ -64,7 +64,7 @@ describe('the navigation bar below 600px', () => {
     await click(more(app.container));
     await click(moreList(app.container)!.querySelector('a[href="/verwaltung/rollen"]'));
     await flush();
-    expect(app.container.querySelector('h1')?.textContent).toBe('Rollen');
+    expect(app.container.querySelector('h1')?.textContent).toBe('Funktionen');
     expect(moreList(app.container)).toBeNull();
     expect(document.activeElement).toBe(app.container.querySelector('h1'));
     // The current page lies behind "Mehr": "Mehr" is marked.

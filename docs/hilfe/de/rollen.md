@@ -2,6 +2,27 @@
 
 In VereinOS bekommt niemand Rechte direkt. Eine **Rolle** wie „Kassenwart“ bündelt Rechte, und Konten bekommen Rollen. Wer keine Rolle hat, kann nichts sehen oder ändern. Du findest die Rollen unter **Verwaltung → Rollen**. Zum Anlegen, Ändern und Löschen brauchst du das Recht „Rollen vergeben, entziehen und verwalten“ (`core.roles.write`); ohne es ist die Seite nur zu lesen. Vergeben und entziehen kannst du Rollen bei den **Konten**.
 
+## Fertige Funktionen {#vorlagen}
+
+Eine Funktion ist eine Aufgabe im Verein, zum Beispiel Kassenwart. Oben auf der Seite **Funktionen** stehen fertige Funktionen. Jede Karte sagt, für wen sie gedacht ist und was sie kann. **Funktion anlegen** legt sie mit einem Klick an; vergeben kannst du sie danach bei den **Zugängen**. Installierte Module ergänzen eine fertige Funktion von selbst um ihre Rechte, etwa das Kassenbuch beim Kassenwart.
+
+| Funktion | Für wen | Kann |
+|---|---|---|
+| Vorsitz | Vorsitzende und Stellvertretung | Mitglieder sehen und ändern, Funktionen und Zugänge vergeben, Gruppen und Abteilungen verwalten, Rundmails und Pflichtmitteilungen senden, Termine pflegen; mit Finanzen das Kassenbuch ansehen und Freigaben als zweite Person bestätigen |
+| Kassenwart | Kasse, Beiträge und Spenden | nur mit den Modulen Finanzen, Beiträge oder Spenden: Kassenbuch führen, Beiträge einziehen, Spenden bestätigen; Mitglieder nur über das Beitragsmodul |
+| Schriftführung | Ein- und Austritte, Listen, Rundmails | Mitglieder sehen, anlegen und ändern, Gruppen verwalten, Rundmails senden |
+| Abteilungsleitung | Leitung einer einzelnen Abteilung | Mitglieder sehen und ändern und Rundmails senden, nur für ihre Abteilung |
+| Abteilungskassierer | Kasse einer Abteilung | nur mit Finanzen: die zugeordneten Teilkassen |
+| Kassenprüfung | prüft die Kasse | nur mit Finanzen, Beiträgen oder Spenden: Kassenbuch und Belege ansehen, Prüfvermerk unterschreiben |
+
+Kassenwart, Abteilungskassierer und Kassenprüfung bekommen ihre Rechte nur aus Modulen. Ist keines installiert, ist **Funktion anlegen** gesperrt, und die Karte sagt das. Gibt es eine Funktion schon, aber ihr fehlen Rechte, heißt der Knopf **Ergänzen**: Die Karte zählt auf, was dazukommt, und für wie viele Personen es sofort wirkt. Die Abteilungsleitung vergibst du bei den Zugängen mit **Nur für eine Abteilung**. Technik wie Domain, Module, Datenschutzanfragen oder KI ist in keiner fertigen Funktion; dafür gibt es die Administration oder eine eigene Funktion. Auch hier gilt: Du kannst nur anlegen oder ergänzen, was du selbst darfst (siehe [Niemand vergibt mehr, als er selbst hat](#ausweitung)).
+
+**Chat** steht in keiner Liste „Kann“: Er braucht keine Funktion und ist für alle mit Zugang da, nur nicht für Gäste.
+
+## Funktion anpassen {#anpassen}
+
+Unter den fertigen Funktionen stehen die **Funktionen des Vereins**. Jede Karte sagt in Alltagssprache, was die Funktion kann; die technischen Kennungen stehen nur unter **Details**. **Wer hat diese Funktion?** zeigt, wer sie direkt, nur für eine Abteilung oder über eine Gruppe hat, mit Links zum Mitglied und zur Gruppe; Namen siehst du nur, wenn du Zugänge ansehen darfst, sonst nur die Zahl. **Funktion anpassen** öffnet die Seite mit den drei Schritten unten; danach zeigt die Karte gleich die neue Liste.
+
 ## Rolle anlegen {#anlegen}
 
 **Rolle anlegen** öffnet eine eigene Seite mit drei Schritten: **Name**, **Rechte** und **Zusammenfassung**. Mit **Weiter** und **Zurück** wechselst du zwischen den Schritten; erst **Speichern** im letzten Schritt legt die Rolle an. **Abbrechen** fragt nach, wenn du schon etwas geändert hast. Im ersten Schritt gibst du einen Namen und eine Kennung ein. Den Namen siehst du überall, du kannst ihn später ändern. Die Kennung schlägt VereinOS aus dem Namen vor, etwa `uebungsleitung-jugend` für „Übungsleitung Jugend“. Du kannst sie bis zum Speichern ändern, danach ist sie fest. Sie hat 2 bis 32 Zeichen: Kleinbuchstaben, Ziffern und Bindestriche, am Anfang ein Buchstabe. Ist sie schon vergeben, steht das am Feld.

@@ -2,6 +2,27 @@
 
 In VereinOS nobody gets rights directly. A **role** such as “Treasurer” bundles rights, and accounts get roles. Without a role an account can neither see nor change anything. You find the roles under **Administration → Roles**. To create, change and delete them you need the right “Give, take and manage roles” (`core.roles.write`); without it the page is read only. You give and take roles on the **Accounts** page.
 
+## Ready-made roles {#vorlagen}
+
+A role is a task in the club, for example treasurer. At the top of the **Roles** page there are ready-made roles. Each card says whom it is meant for and what it can do. **Create role** creates it with one click; you then give it on the **Accounts** page. Installed modules complete a ready-made role with their rights on their own, such as the cash book for the treasurer.
+
+| Role | For whom | Can |
+|---|---|---|
+| Chair | Chair and deputy | see and change members, give roles and accounts, manage groups and departments, send club mail and mandatory notices, manage events; with finances view the cash book and confirm approvals as the second person |
+| Treasurer | Cash, fees and donations | only with the modules finances, fees or donations: keep the cash book, collect fees, confirm donations; members only through the fee module |
+| Secretary | Joining and leaving, lists, club mail | see, add and change members, manage groups, send club mail |
+| Department head | Leads a single department | see and change members and send club mail, only for their department |
+| Department treasurer | Cash of one department | only with finances: the sub-cash boxes assigned |
+| Cash audit | Audits the cash | only with finances, fees or donations: view the cash book and receipts, sign the audit note |
+
+Treasurer, department treasurer and cash audit get their rights from modules only. Without one of them installed, **Create role** is locked and the card says so. If a role exists but lacks rights, the button reads **Complete**: the card lists what is added and for how many people it takes effect at once. You give the department head on the accounts with **Only for one department**. Technical matters such as the domain, modules, data protection requests or AI are in no ready-made role; for them there is the administration or a role of your own. Here too, you can only create or complete what you may do yourself (see [Nobody grants more than they have](#ausweitung)).
+
+**Chat** is in no “Can” list: it needs no role and is there for everyone with an account, only not for guests.
+
+## Adjust a role {#anpassen}
+
+Below the ready-made roles are the **Roles of the club**. Each card says in plain words what the role can do; the technical identifiers are under **Details** only. **Who has this role?** shows who has it directly, only for one department or through a group, with links to the member and the group; you see names only if you may view accounts, otherwise only the number. **Adjust role** opens the page with the three steps below; afterwards the card shows the new list at once.
+
 ## Create a role {#anlegen}
 
 **Create role** opens a page of its own with three steps: **Name**, **Rights** and **Summary**. **Next** and **Back** move between the steps; only **Save** in the last step creates the role. **Cancel** asks first if you have changed something. In the first step you enter a name and an identifier. The name is shown everywhere; you can change it later. VereinOS suggests the identifier from the name, for example `uebungsleitung-jugend` for “Übungsleitung Jugend”. You can change it until you save; after that it is fixed. It has 2 to 32 characters: lowercase letters, digits and dashes, starting with a letter. If it is taken already, the field says so.

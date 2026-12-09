@@ -431,10 +431,14 @@ export function openRoleHints(hints: readonly RoleHint[]): RoleHint[] {
   return hints.filter((h) => h.state !== 'present');
 }
 
-/** Preselected: new roles the person may create; never an extension. */
+/**
+ * Preselected: every suggestion the person may take over, also an
+ * extension of an existing role (a ready-made role created before the
+ * module); the dialog highlights those with the number of people affected.
+ */
 export function preselectedRoleHints(hints: readonly RoleHint[]): string[] {
   return openRoleHints(hints)
-    .filter((h) => h.state === 'create' && h.allowed)
+    .filter((h) => h.allowed)
     .map((h) => h.role);
 }
 

@@ -25,9 +25,10 @@ export function useRoleHintSelection(hints: readonly RoleHint[]): [string[], (ne
 
 /**
  * "Suggested roles" in the consent of adding or updating a module: one
- * row with a checkbox per role that would change something. A new role
- * is preselected; extending an existing one is highlighted, says for how
- * many people it changes and is never preselected. A suggestion the
+ * row with a checkbox per role that would change something. Every
+ * suggestion the person may take over is preselected; extending an
+ * existing role is highlighted and says for how many people it changes. A
+ * suggestion the
  * person may not take over is disabled with the reason. Names come from
  * the manifest and are text only, with the ID below. Nothing when no
  * suggestion would change anything.

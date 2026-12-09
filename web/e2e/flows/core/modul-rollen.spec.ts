@@ -5,7 +5,7 @@ import { desktopView } from '../../src/desktop.ts';
 
 // Suggested roles when adding a module (/verwaltung/module): the section
 // in the dialog "Add module" for the Imkerei with a new role (preselected),
-// an extension of an existing role (highlighted, not preselected) and one
+// an extension of an existing role (highlighted and preselected too) and one
 // the person may not take over (disabled with the reason); after the
 // install the roles are taken over, and when a role changed meanwhile the
 // suggestions come once more. The core of --core runs without
@@ -159,7 +159,7 @@ test('Vorgeschlagene Rollen beim Hinzufügen', async ({ page, vos }) => {
   const extend = section.getByRole('checkbox', { name: /Imkerinnen und Imker/ });
   const forbidden = section.getByRole('checkbox', { name: /Nachweise drucken/ });
   await expect(create).toBeChecked();
-  await expect(extend).not.toBeChecked();
+  await expect(extend).toBeChecked();
   await expect(forbidden).toBeDisabled();
   await expect(section.locator('[data-role-hint="imker"] [data-role-hint-text]')).toContainText(
     t('modules.roleHints.holders_other', { count: 3 }),
@@ -185,7 +185,6 @@ test('Vorgeschlagene Rollen beim Hinzufügen', async ({ page, vos }) => {
   await page.keyboard.press('Tab');
   await clearOfFooter(dialog.getByRole('link', { name: startsWith(t('modules.catalog.help')) }));
 
-  await extend.check();
   await dialog.getByRole('button', { name: t('modules.wizard.next') }).click();
   await expect(dialog.locator('[data-wizard-role]')).toHaveCount(2);
   await vos.check('Zusammenfassung mit Rollen');
@@ -206,6 +205,8 @@ test('Vorgeschlagene Rollen beim Hinzufügen', async ({ page, vos }) => {
   await expect(review.getByText(t('modules.roleHints.changed'))).toBeVisible();
   await vos.check('Vorschläge nach Änderung');
 
+  // Only the new role this time: the extension is unticked.
+  await review.getByRole('checkbox', { name: /Imkerinnen und Imker/ }).uncheck();
   await review.getByRole('button', { name: t('modules.roleHints.apply') }).click();
   await expect(review).toBeHidden();
   // Back in the finish of the assistant: the role is there, nobody has it yet.

@@ -13,7 +13,7 @@ test('Nur am Computer', async ({ page, vos }) => {
   await page.goto('/verwaltung/rollen');
   await expect(page.getByRole('heading', { level: 1, name: t('roles.list.title') })).toBeVisible();
   const notice = page.getByRole('region', { name: t('desktopOnly.title') });
-  const create = page.getByRole('link', { name: t('roles.list.create') });
+  const create = page.getByRole('link', { name: t('roles.functions.create') });
 
   if (!onPhone()) {
     await expect(create).toBeVisible();
@@ -28,7 +28,7 @@ test('Nur am Computer', async ({ page, vos }) => {
   await expect(create).toHaveCount(0);
   // The roles stay readable, without buttons.
   await expect(page.getByRole('region', { name: ROLE.name })).toBeVisible();
-  await expect(page.getByRole('button', { name: t('roles.list.editLabel', { role: ROLE.name }) })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: t('roles.functions.editLabel', { role: ROLE.name }) })).toHaveCount(0);
   await vos.check('Hinweis auf dem Handy');
 
   await notice.getByRole('button', { name: t('desktopOnly.open') }).click();
@@ -47,7 +47,7 @@ test('Nur am Computer', async ({ page, vos }) => {
   await expect.poll(() => answers).toEqual([204]);
   await expect(notice).toHaveCount(0);
   await expect(create).toBeVisible();
-  await expect(page.getByRole('button', { name: t('roles.list.editLabel', { role: ROLE.name }) })).toBeVisible();
+  await expect(page.getByRole('button', { name: t('roles.functions.editLabel', { role: ROLE.name }) })).toBeVisible();
   await expect(page.getByRole('heading', { level: 1, name: t('roles.list.title') })).toBeFocused();
   await vos.check('Freigeschaltet');
 

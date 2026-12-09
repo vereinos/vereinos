@@ -2,7 +2,7 @@ import { act } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { calls, click, flush, jsonResponse, renderApp, stubApi } from '@/test/render';
 import { toSummary } from '@/test/wizard';
-import { roleHintChoices, toCatalog } from '@/lib/modules';
+import { preselectedRoleHints, roleHintChoices, toCatalog } from '@/lib/modules';
 
 const PATH = '/verwaltung/module';
 const OVERVIEW = 'GET /api/v1/modules';
@@ -183,7 +183,7 @@ afterEach(() => {
 });
 
 describe('suggested roles when adding a module', () => {
-  it('shows only suggestions that change something: new ones preselected, extensions highlighted and not', async () => {
+  it('shows only suggestions that change something: all it may take over preselected, extensions highlighted', async () => {
     setup({
       [OVERVIEW]: [() => jsonResponse({ supervisor: 'ok', modules: [] })],
       [JOBS]: [() => jsonResponse({ jobs: [] })],
@@ -220,7 +220,8 @@ describe('suggested roles when adding a module', () => {
     expect(leaves(create.querySelector('[data-role-hint-rights]'))).toBe('Stände und Völker ansehen');
 
     const extend = section.querySelector('[data-role-hint="imker"]')!;
-    expect(box('imker').checked).toBe(false);
+    // An existing role, e.g. a ready-made one created before the module, is completed unless the person unticks it.
+    expect(box('imker').checked).toBe(true);
     expect(extend.className).toContain('bg-tertiary-container');
     expect(norm(extend.querySelector('[data-role-hint-text]')?.textContent)).toBe(
       'Die Rolle „Imkerinnen <b>&</b> Imker“ gibt es schon. Sie bekommt zusätzlich 2 Rechte – wirkt für 2 Personen:',
@@ -261,7 +262,7 @@ describe('suggested roles when adding a module', () => {
 
   it('takes the chosen roles over once, after the install succeeded', async () => {
     const { mock, bodies } = await install([hint(), IMKER_EXTEND, DRUCKEN_FORBIDDEN], [() => new Response(null, { status: 204 })], async () => {
-      await click(box('imker'));
+      expect(box('imker').checked).toBe(true);
     });
     expect(calls(mock).filter((c) => c === HINTS)).toHaveLength(1);
     expect(bodies).toEqual([
@@ -291,6 +292,7 @@ describe('suggested roles when adding a module', () => {
   it('takes nothing over without a choice', async () => {
     const { mock } = await install([hint(), IMKER_EXTEND], [() => new Response(null, { status: 204 })], async () => {
       await click(box('imkerei-lesen'));
+      await click(box('imker'));
     });
     expect(openDialog()!.querySelector('[data-finish]')).not.toBeNull();
     expect(calls(mock)).not.toContain(HINTS);
@@ -370,10 +372,9 @@ describe('suggested roles when adding a module', () => {
     const dialog = openDialog()!;
     expect(dialog.querySelector('h2')?.textContent).toBe('Vorgeschlagene Rollen für Imkerei');
     expect(dialog.querySelector('[data-role-hints-changed]')).not.toBeNull();
-    // Now an extension: not preselected, so nothing to take over yet.
-    expect(box('imkerei-lesen').checked).toBe(false);
-    expect(button(dialog, 'Rollen übernehmen')?.getAttribute('aria-disabled')).toBe('true');
-    await click(box('imkerei-lesen'));
+    // Now an extension, preselected as well, and highlighted.
+    expect(box('imkerei-lesen').checked).toBe(true);
+    expect(button(dialog, 'Rollen übernehmen')?.getAttribute('aria-disabled')).not.toBe('true');
     await click(button(dialog, 'Rollen übernehmen')!);
     await flush();
     expect(bodies).toEqual([
@@ -458,6 +459,14 @@ describe('suggested roles when updating a module', () => {
     await tick();
     await flush();
     expect(bodies).toEqual([{ lang: 'en', apply: [{ role: 'imkerei-lesen', rights: ['imkerei.staende.lesen'] }] }]);
+  });
+});
+
+describe('preselectedRoleHints', () => {
+  it('preselects completing an existing ready-made role such as kassenwart, never what may not be taken over', () => {
+    const kassenwart = hint({ role: 'kassenwart', state: 'extend', role_name: 'Kassenwart', role_rights: ['core.members.read'], holders: 2 });
+    const [m] = toCatalog({ modules: [entry([hint(), kassenwart, DRUCKEN_FORBIDDEN, PRESENT])] });
+    expect(preselectedRoleHints(m!.roleHints)).toEqual(['imkerei-lesen', 'kassenwart']);
   });
 });
 

@@ -305,7 +305,7 @@ describe('role editor page: many groups', () => {
 describe('role editor page: edit', () => {
   it('opens from the list, shows the stored rights and saves name and rights', async () => {
     const { mock, app } = await open({ held: { admin: [ME] }, path: '/verwaltung/rollen' });
-    await click(button(main(), 'Rechte bearbeiten: Kassenwart'));
+    await click(button(main(), 'Funktion anpassen: Kassenwart'));
     await flush();
     expect(app.current().pathname).toBe('/verwaltung/rollen/kassenwart');
     expect(main().querySelector('h1')?.textContent).toBe('Rolle „Kassenwart“ bearbeiten');
@@ -325,6 +325,14 @@ describe('role editor page: edit', () => {
     expect(body(mock, 'PATCH')).toEqual({ name: 'Kasse' });
     expect(app.current().pathname).toBe('/verwaltung/rollen');
     expect(main().querySelector('[aria-live="polite"]')?.textContent).toContain('Die Rolle „Kasse“ ist gespeichert.');
+    await flush();
+    // Back on the list, the card says what the role can do now, without loading the page anew.
+    const kasse = [...main().querySelectorAll('ul[aria-labelledby="role-list"] section')].find((e) => e.querySelector('h3')?.textContent === 'Kasse')!;
+    expect([...kasse.querySelectorAll('[data-role-can] li')].map((li) => li.textContent)).toEqual([
+      'Mitglieder lesen',
+      'Mitglieder ändern',
+      'Verein einrichten',
+    ]);
   });
 
   it('fills the gaps of a role stored before the prerequisites and says so', async () => {
@@ -376,7 +384,7 @@ describe('role editor page: edit', () => {
   it('edits the role with the id "neu" on the path of a new role', async () => {
     const NEU = apiRole('neu', 'Neu', ['core.members.read']);
     const { app } = await open({ roles: [ADMIN, NEU], held: { admin: [ME] }, path: '/verwaltung/rollen' });
-    await click(button(main(), 'Rechte bearbeiten: Neu'));
+    await click(button(main(), 'Funktion anpassen: Neu'));
     await flush();
     expect(app.current().pathname + app.current().search).toBe('/verwaltung/rollen/neu?bearbeiten');
     expect(main().querySelector('h1')?.textContent).toBe('Rolle „Neu“ bearbeiten');

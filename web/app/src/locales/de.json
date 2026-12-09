@@ -9,7 +9,7 @@
     "label": "Hauptnavigation",
     "members": "Mitglieder",
     "accounts": "Konten",
-    "roles": "Rollen",
+    "roles": "Funktionen",
     "help": "Hilfe",
     "desk": "Schreibtisch",
     "calendar": "Kalender",
@@ -695,7 +695,7 @@
   "roles": {
     "scopeRule": "Für eine Abteilung lassen sich nur Rollen vergeben, die nichts als „{{read}}“ und „{{write}}“ enthalten; alle anderen Rechte gelten immer für den ganzen Verein.",
     "list": {
-      "title": "Rollen",
+      "title": "Funktionen",
       "intro": "Eine Rolle bündelt Rechte. Wer eine Rolle hat, darf alles, was ihre Rechte erlauben; wer keine hat, kann nichts sehen oder ändern.",
       "assignHint": "Vergeben und entziehen kannst du Rollen bei den Konten.",
       "toAccounts": "Zu den Konten",
@@ -1012,6 +1012,88 @@
       "accountHidden": "Konto (nicht sichtbar)",
       "toAccounts": "Zu den Konten",
       "help": "Rolle nur für eine Abteilung"
+    },
+    "functions": {
+      "intro": "Eine Funktion ist eine Aufgabe im Verein, zum Beispiel Kassenwart. Wer eine Funktion hat, darf, was unter „Kann“ steht; wer keine hat, sieht nur eigene Daten und Termine.",
+      "clubTitle": "Funktionen des Vereins",
+      "coreGroup": "Verein",
+      "can": "Kann:",
+      "canNothing": "Kann noch nichts sehen oder ändern.",
+      "allRights": "Alles, auch was künftig installierte Module mitbringen.",
+      "edit": "Funktion anpassen",
+      "editLabel": "Funktion anpassen: {{role}}",
+      "create": "Eigene Funktion anlegen",
+      "details": "Details",
+      "id": "Kennung:",
+      "rights": "Technische Rechte:",
+      "holders": {
+        "title": "Wer hat diese Funktion?",
+        "loading": "Wird geladen …",
+        "error": "Wer diese Funktion hat, ließ sich gerade nicht laden.",
+        "retry": "Erneut versuchen",
+        "none": "Niemand hat diese Funktion.",
+        "count_one": "{{count}} Zugang hat diese Funktion direkt oder für eine Abteilung.",
+        "count_other": "{{count}} Zugänge haben diese Funktion direkt oder für eine Abteilung.",
+        "namesHidden": "Namen sieht nur, wer Zugänge ansehen darf.",
+        "direct": "direkt",
+        "scoped": "nur für Abteilung {{department}}",
+        "someDepartment": "nur für eine Abteilung",
+        "group": "alle in Gruppe {{group}}",
+        "someGroup": "alle in einer Gruppe",
+        "groupsHidden_one": "Dazu alle in {{count}} Gruppe.",
+        "groupsHidden_other": "Dazu alle in {{count}} Gruppen.",
+        "unnamed": "Zugang ohne Namen"
+      }
+    },
+    "templates": {
+      "title": "Fertige Funktionen",
+      "intro": "Wähle eine fertige Funktion und lege sie mit einem Klick an. Installierte Module ergänzen sie automatisch.",
+      "create": "Funktion anlegen",
+      "createLabel": "Funktion anlegen: {{name}}",
+      "extend": "Ergänzen",
+      "extendLabel": "Ergänzen: {{name}}",
+      "extendText": "Die Funktion „{{role}}“ gibt es schon. Sie bekommt zusätzlich:",
+      "affects_one": "Wirkt für {{count}} Person.",
+      "affects_other": "Wirkt für {{count}} Personen.",
+      "present": "Gibt es schon als „{{role}}“.",
+      "adjustLabel": "Funktion anpassen: {{name}}",
+      "empty": "Bekommt ihre Rechte aus Modulen für Kasse, Beiträge oder Spenden. Sobald eines davon installiert ist, kannst du sie anlegen.",
+      "scoped": "Gilt nur für eine Abteilung. Vergeben bei den Zugängen mit „Nur für eine Abteilung“.",
+      "escalation": "Dafür fehlen dir Rechte: Du kannst nur Funktionen anlegen oder ergänzen, deren Rechte du alle selbst hast.",
+      "builtin": "Diese Funktion ist eingebaut und lässt sich nicht ändern.",
+      "created": "Funktion „{{role}}“ angelegt. Vergeben kannst du sie bei den Zugängen.",
+      "extended": "Funktion „{{role}}“ ergänzt.",
+      "toAccounts": "Zu den Zugängen",
+      "error": {
+        "changed": "Die Funktion hat sich inzwischen geändert. Die Anzeige ist jetzt aktuell, bitte prüfe sie noch einmal.",
+        "forbidden": "Niemand vergibt mehr, als er selbst hat: Dir fehlen Rechte dieser Funktion.",
+        "empty": "Für diese Funktion ist gerade kein passendes Modul installiert.",
+        "other": "Das hat nicht geklappt. Bitte versuche es erneut."
+      },
+      "vorstand": {
+        "name": "Vorsitz",
+        "for": "Vorsitzende und Stellvertretung"
+      },
+      "kassenwart": {
+        "name": "Kassenwart",
+        "for": "Kasse, Beiträge und Spenden"
+      },
+      "schriftfuehrung": {
+        "name": "Schriftführung",
+        "for": "Ein- und Austritte, Listen, Rundmails"
+      },
+      "abteilungsleitung": {
+        "name": "Abteilungsleitung",
+        "for": "Leitung einer einzelnen Abteilung"
+      },
+      "abteilungskassierer": {
+        "name": "Abteilungskassierer",
+        "for": "Kasse einer Abteilung"
+      },
+      "kassenpruefer": {
+        "name": "Kassenprüfung",
+        "for": "Prüft die Kasse"
+      }
     }
   },
   "clubWizard": {
@@ -5298,5 +5380,10 @@
     "noToken": "Der Link ist unvollständig. Öffne ihn bitte direkt aus der E-Mail.",
     "error": "Das hat nicht geklappt. Bitte versuche es erneut.",
     "rateLimited": "Zu viele Versuche. Bitte warte eine Minute und versuche es erneut."
+  },
+  "rights": {
+    "sentence": {
+      "core_system_read": "Domain und Zertifikate ansehen"
+    }
   }
 }

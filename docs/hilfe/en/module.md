@@ -25,7 +25,7 @@ Some modules, such as “Donations” for donation receipts, want to read the po
 
 ## Suggested roles {#vorgeschlagene-rollen}
 
-Some modules suggest roles, beekeeping for example “Beekeeper” and “View beekeeping”. They appear when adding and updating under **Suggested roles**, each with a box. A new role is already selected. If the role exists already, the row is highlighted and not selected: it would get additional rights, at once for everyone who has it. If a row is greyed out, the reason is below it, mostly because you do not have all of its rights yourself (see [Nobody grants more than they have](/hilfe/rollen#ausweitung)). VereinOS creates the roles only once adding has worked; **nobody is assigned them by this**. If taking them over fails, the module stays installed and the page leads you to the roles.
+Some modules suggest roles, beekeeping for example “Beekeeper” and “View beekeeping”. They appear when adding and updating under **Suggested roles**, each with a box. Everything you may take over is already selected, also a role that exists already, such as a [ready-made role](/hilfe/rollen#vorlagen) like treasurer. That row is highlighted and says for how many people it takes effect: the role would get additional rights, at once for everyone who has it. If you do not want that, untick it. If a row is greyed out, the reason is below it, mostly because you do not have all of its rights yourself (see [Nobody grants more than they have](/hilfe/rollen#ausweitung)). VereinOS creates the roles only once adding has worked; **nobody is assigned them by this**. If taking them over fails, the module stays installed and the page leads you to the roles.
 
 ## After adding {#nach-dem-installieren}
 
