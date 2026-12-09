@@ -2,7 +2,7 @@
 
 Under **Administration → People** all people of the club are in one list, former members too if you want: for each person the name, since when they are in the club, their departments, their roles and whether they can sign in. Selecting a row opens the [person page](/hilfe/personenseite).
 
-**Set up a person** at the top right adds a new person, as a member of the club. You need the right “Change members” for it. Next to it, **Who may do what?** shows on one page who has which role (see [Who may do what?](/hilfe/wer-darf-was)).
+**Set up a person** at the top right adds a new person, as a member of the club. You need the right “Change members” for it. An assistant leads through department, groups, role and account, see [Set up a person](/hilfe/person-einrichten). If you paused it with **Later**, the top shows “Continue setting up …”. Next to it, **Who may do what?** shows on one page who has which role (see [Who may do what?](/hilfe/wer-darf-was)).
 
 ## What a row shows {#zeile}
 

@@ -183,7 +183,7 @@ func (m *Mailer) InviteMailStatus(ctx context.Context, memberID string) (string,
 	if err != nil {
 		return "", err
 	}
-	if reason != "" {
+	if reason != "" || memberID == "" {
 		return reason, nil
 	}
 	to, err := m.addresses.EmailOf(ctx, memberID)

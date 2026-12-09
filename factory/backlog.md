@@ -20,7 +20,7 @@ Anlass: Der Maintainer hält das Rechte- und Zugriffssystem für nicht benutzbar
 - [x] Personen W1c Personenseite: Mitgliedsseite wird Personenseite mit Bereichen Zugehörigkeit, Funktion und Zugang (Funktion vergeben/entziehen, Einladen, Sperren dort; Herkunft jeder Funktion), „Was darf <Name>?“ in Alltagssätzen mit Grund und „Nicht: …“, Links zu Abteilung, Gruppe, Funktion, Modul, direkter Link nach „Mitglied anlegen“; ersetzt die Rollenvergabe der Konten-Seite (Entwurf: Abschnitt „Personenseite“) (job personen-personenseite-185e)
 - [x] Personen W1d Personen-Liste: Mitglieder und Konten in einer Liste „Personen“ mit Spalten Funktion und Zugang (Ja / Eingeladen / Kein Zugang / Gesperrt), Filter Abteilung, Gruppe, Funktion, Zugang, Suche; die Konten-Seite bleibt nur für Gäste und Zugänge ohne Mitglied; alte Adressen leiten um; Hilfe zu Zugang (Voraussetzung: W1c gemergt) (job personen-liste-8edb)
 - [ ] Personen W2 Assistent: „Person einrichten“ (5 Schritte) und „Funktion und Zugang ändern“ (Vorher/Nachher) laut Entwurf, eine Passkey-Bestätigung am Ende, „Später“/„Jetzt nicht“, Entwurf wird gemerkt (Voraussetzung: W1 gemergt)
-- [ ] Personen W3 Übersichten: „Wer darf was?“ (Personen × Funktionen, nur lesen, druckbar für die Kassenprüfung), „Wie bei einer anderen Person einrichten“, „Abteilungsleitung ernennen“ an der Abteilung, „Funktion verbinden“ an der Gruppe, „Wer arbeitet damit?“ am Modul (Voraussetzung: W2 gemergt)
+- [~] Personen W3 Übersichten: „Wer darf was?“ (Personen × Funktionen, nur lesen, druckbar für die Kassenprüfung), „Wie bei einer anderen Person einrichten“, „Abteilungsleitung ernennen“ an der Abteilung, „Funktion verbinden“ an der Gruppe, „Wer arbeitet damit?“ am Modul (Voraussetzung: W2 gemergt) (job personen-uebersichten-d4e0)
 
 ### Stapel 3 – nächstes Release: Community Store (Maintainer 2026-12-07)
 
@@ -181,6 +181,7 @@ Entscheidung 2026-11-03 (Maintainer, weniger offene Punkte): (1) die Liste „Na
 
 ## Nachträglich prüfen
 
+- [ ] Personen W2a Assistent „Person einrichten“ – a60d933d3 – Migrationen, Zugang und Rechte, Nutzerdaten (0056 invite_roles, Einladung mit Funktionen, Mail-Bereitschaft ohne member_id, Entwurf in sessionStorage)
 - [ ] Personen W1d Personen-Liste – 758f9766a – Zugang und Rechte, Nutzerdaten (neue lesende Erweiterungen roles?holders=1 und members?include=departments, Umleitungen)
 - [ ] Personen W1c Personenseite – df658374a – Zugang und Rechte (Rechteanzeige, Vergabe auf der Personenseite)
 - [ ] Personen W1b Funktionsvorlagen – f3d7a5657 – Zugang und Rechte (neue Schnittstelle /api/v1/role-templates, Vergabe aus Vorlagen)

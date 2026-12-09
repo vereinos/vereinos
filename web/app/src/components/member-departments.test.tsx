@@ -175,7 +175,7 @@ describe('defaultStart', () => {
   });
 });
 
-describe('member list and new member', () => {
+describe('member list', () => {
   it('filters the list by department, with sub-departments unless unchecked, in the browser', async () => {
     // Departments come with the list (include=departments): no request per filter.
     const abel = apiMember('Anna', 'Abel', { departments: [deptId(1)] });
@@ -203,58 +203,5 @@ describe('member list and new member', () => {
     expect(rowNames(app.container)).toHaveLength(3);
     const lists = mock.mock.calls.map(([u]) => String(u)).filter((u) => u.startsWith('/api/v1/members?'));
     expect(lists).toEqual(['/api/v1/members?status=all&include=departments&limit=500&offset=0']);
-  });
-
-  it('sends the department of a new member with the same request, from the joining day', async () => {
-    const { mock } = stubDepartmentsApi({ departments: [dept(3, 'Turnen', null, ['Erwachsene'])] });
-    const app = await renderMembersApp({ path: '/verwaltung/personen/neu' });
-    await flush();
-    const form = app.container.querySelector('main form')!;
-    expect(byText(form, 'label', 'Abteilung (freiwillig)')).toBeTruthy();
-    await type(form.querySelector('input[name="given_name"]'), 'Dora');
-    await type(form.querySelector('input[name="family_name"]'), 'Dahl');
-    await type(form.querySelector('input[name="joined_on"]'), '2026-03-01');
-    await choose(form.querySelector('select[name="department_id"]'), deptId(3));
-    // The only fee type is preselected.
-    expect(form.querySelector<HTMLSelectElement>('select[name="fee_type_id"]')?.value).toBe(deptId(301));
-    await click(form.querySelector('button[type="submit"]'));
-    await flush();
-    expect(writes(mock)).toEqual([
-      `POST /api/v1/members {"given_name":"Dora","family_name":"Dahl","joined_on":"2026-03-01","department_id":"${deptId(3)}","fee_type_id":"${deptId(301)}"}`,
-    ]);
-    expect(app.current().pathname).toMatch(/^\/verwaltung\/personen\/[0-9a-f-]{36}$/);
-  });
-
-  it('creates a member without a department club-wide, and shows a refused department at the field', async () => {
-    const { mock } = stubDepartmentsApi({
-      departments: [dept(3, 'Turnen')],
-      fail: (method, path, b) =>
-        method === 'POST' && path === '/api/v1/members' && b.department_id
-          ? jsonResponse({ error: 'invalid', fields: { department_id: 'unknown' } }, 400)
-          : undefined,
-    });
-    const app = await renderMembersApp({ path: '/verwaltung/personen/neu' });
-    await flush();
-    const form = app.container.querySelector('main form')!;
-    await type(form.querySelector('input[name="given_name"]'), 'Dora');
-    await type(form.querySelector('input[name="family_name"]'), 'Dahl');
-    await choose(form.querySelector('select[name="department_id"]'), deptId(3));
-    await click(form.querySelector('button[type="submit"]'));
-    await flush();
-    const select = form.querySelector<HTMLSelectElement>('select[name="department_id"]')!;
-    expect(select.getAttribute('aria-invalid')).toBe('true');
-    expect(document.getElementById(select.getAttribute('aria-describedby')!)?.textContent).toBe('Das gibt es nicht mehr. Lade die Seite neu.');
-    expect(document.activeElement).toBe(select);
-    expect(app.current().pathname).toBe('/verwaltung/personen/neu');
-
-    await choose(select, '');
-    expect(select.hasAttribute('aria-invalid')).toBe(false);
-    await click(form.querySelector('button[type="submit"]'));
-    await flush();
-    const posts = writes(mock);
-    expect(posts).toHaveLength(2);
-    expect(posts[1]).not.toContain('department_id');
-    expect(posts.some((p) => p.includes('/departments'))).toBe(false);
-    expect(app.current().pathname).toMatch(/^\/verwaltung\/personen\/[0-9a-f-]{36}$/);
   });
 });

@@ -59,7 +59,7 @@ type InviteMail struct {
 type InviteMailer interface {
 	// InviteMailStatus tells whether an invitation of memberID can go by
 	// mail: "" if so, else InviteMailNotConfigured, InviteMailPasswordMissing
-	// or InviteMailNoAddress.
+	// or InviteMailNoAddress. With memberID "" it checks the mailbox only.
 	InviteMailStatus(ctx context.Context, memberID string) (string, error)
 	// QueueInvite checks mailbox, address and limits at once and queues
 	// the mail: InviteMailQueued, else the reason it does not go

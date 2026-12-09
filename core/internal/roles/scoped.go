@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 	"time"
@@ -180,23 +181,31 @@ func (s *Service) AssignScoped(ctx context.Context, by audit.Actor, principalID,
 		case st.leaving:
 			return &ValidationError{Fields: map[string]string{"principal": CodeMemberLeaving}}
 		}
-		res, err := tx.ExecContext(ctx,
-			`INSERT INTO scoped_role_assignments (principal_id, role_id, department_id, created_at) VALUES (?, ?, ?, ?)
-			 ON CONFLICT (principal_id, role_id, department_id) DO NOTHING`,
-			principalID, roleID, departmentID, s.timestamp())
-		if err != nil {
-			return err
-		}
-		if n, err := res.RowsAffected(); err != nil || n == 0 {
-			return err
-		}
-		return s.record(ctx, tx, by, ActionScopeAssign, principalTarget(principalID),
-			map[string]string{"role": roleID, "department": departmentID})
+		return s.insertScoped(ctx, tx, by, principalID, roleID, departmentID, nil)
 	})
 	if err != nil {
 		return fmt.Errorf("roles: assign with scope: %w", err)
 	}
 	return nil
+}
+
+// insertScoped stores the assignment after the checks of AssignScoped and
+// records role.scope_assign with the details role, department and extra.
+// An existing assignment changes nothing.
+func (s *Service) insertScoped(ctx context.Context, tx *sql.Tx, by audit.Actor, principalID, roleID, departmentID string, extra map[string]string) error {
+	res, err := tx.ExecContext(ctx,
+		`INSERT INTO scoped_role_assignments (principal_id, role_id, department_id, created_at) VALUES (?, ?, ?, ?)
+		 ON CONFLICT (principal_id, role_id, department_id) DO NOTHING`,
+		principalID, roleID, departmentID, s.timestamp())
+	if err != nil {
+		return err
+	}
+	if n, err := res.RowsAffected(); err != nil || n == 0 {
+		return err
+	}
+	details := map[string]string{"role": roleID, "department": departmentID}
+	maps.Copy(details, extra)
+	return s.record(ctx, tx, by, ActionScopeAssign, principalTarget(principalID), details)
 }
 
 // scopable reports whether every right of role and every prerequisite of

@@ -16,7 +16,7 @@ import { PageHeading } from '@/components/page-heading';
 import { wrapButtonClass } from '@/components/wrap-button';
 import { ApiError } from '@/lib/auth';
 import { buildTree, flatten, listDepartments, pathText, type Department } from '@/lib/departments';
-import { grantsHave, useGrants } from '@/lib/grants-context';
+import { grantsHave, grantsHaveSomewhere, useGrants } from '@/lib/grants-context';
 import {
   addGroupMember,
   deleteGroup,
@@ -36,7 +36,7 @@ import {
 } from '@/lib/groups';
 import { helpHref } from '@/lib/help';
 import { MEMBERS_PATH, type Member } from '@/lib/members';
-import { listRoles, RIGHT_ROLES_READ, RIGHT_ROLES_WRITE, roleEditPath, ROLES_PATH } from '@/lib/roles';
+import { listRoles, RIGHT_MEMBERS_WRITE, RIGHT_ROLES_READ, RIGHT_ROLES_WRITE, roleEditPath, ROLES_PATH } from '@/lib/roles';
 import { useApiError } from '@/lib/use-api-error';
 import { KindChip, type GroupsState } from './admin-groups';
 
@@ -255,10 +255,19 @@ export function AdminGroupPage() {
           {t('groups.detailMembers', { count: members.length })}
         </h2>
         {g.kind === 'manual' && change && (
-          <Button className={`self-start ${wrapButtonClass}`} onClick={() => setOpen('add')}>
-            <UserPlus aria-hidden="true" />
-            {t('groups.addMember')}
-          </Button>
+          <div className="flex max-w-full flex-wrap gap-2">
+            <Button className={wrapButtonClass} onClick={() => setOpen('add')}>
+              <UserPlus aria-hidden="true" />
+              {t('groups.addMember')}
+            </Button>
+            {grantsHaveSomewhere(grants, RIGHT_MEMBERS_WRITE) && (
+              <Button asChild variant="outline" className={wrapButtonClass}>
+                <Link to={`${MEMBERS_PATH}/neu?${GROUP_PARAM}=${encodeURIComponent(g.id)}`} data-group-add-person="">
+                  {t('groups.addPerson')}
+                </Link>
+              </Button>
+            )}
+          </div>
         )}
         {members.length === 0 ? (
           <p className="text-body-large">{t(`groups.noMembers.${g.kind}`)}</p>

@@ -188,8 +188,9 @@ describe('the exception', () => {
     expect(createLink()).toBeDefined();
   });
 
-  it('ends when signing out, as does the draft of "Anbieter hinzufügen"', async () => {
+  it('ends when signing out, as do the drafts of "Anbieter hinzufügen" and "Person einrichten"', async () => {
     sessionStorage.setItem(KEY, ME);
+    sessionStorage.setItem('vos.personWizard', '{"givenName":"Anna"}');
     localStorage.setItem('vos.modulePublishers.draft', '{"account":"acc-1"}');
     sessionStorage.setItem('vos.desktopView.modules', ME);
     sessionStorage.setItem('other', 'stays');
@@ -212,8 +213,32 @@ describe('the exception', () => {
     await flush();
     expect(sessionStorage.getItem(KEY)).toBeNull();
     expect(sessionStorage.getItem('vos.desktopView.modules')).toBeNull();
+    expect(sessionStorage.getItem('vos.personWizard')).toBeNull();
     expect(sessionStorage.getItem('other')).toBe('stays');
     expect(localStorage.getItem('vos.modulePublishers.draft')).toBeNull();
+  });
+});
+
+describe('a new sign-in in the same tab', () => {
+  it('drops a draft of "Person einrichten" a session left without signing out', async () => {
+    sessionStorage.setItem('vos.personWizard', '{"givenName":"Anna"}');
+    const answer = { setup_required: false, authenticated: false };
+    stubApi({ routes: { 'GET /api/v1/auth/status': () => jsonResponse(answer) } });
+    let refresh: () => Promise<void> = async () => {};
+    function Refresh() {
+      refresh = useAuth().refresh;
+      return null;
+    }
+    await render(
+      <AuthProvider>
+        <Refresh />
+      </AuthProvider>,
+    );
+    await flush();
+    expect(sessionStorage.getItem('vos.personWizard')).not.toBeNull();
+    answer.authenticated = true;
+    await act(() => refresh());
+    expect(sessionStorage.getItem('vos.personWizard')).toBeNull();
   });
 });
 

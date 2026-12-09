@@ -342,6 +342,9 @@ type Service struct {
 	// groupRoles checks the roles a member reaches through groups, see
 	// SetGroupRoleCheck.
 	groupRoles GroupRoleCheck
+	// inviteRoles checks and assigns the roles of invitations, see
+	// SetInviteRoles.
+	inviteRoles InviteRoles
 	// inviteMailer sends invitations by mail, see SetInviteMailer.
 	inviteMailer InviteMailer
 	// addressFromScope backs AddressFromScope, see SetAddressFromScope.

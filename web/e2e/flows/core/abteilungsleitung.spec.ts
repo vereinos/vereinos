@@ -69,9 +69,12 @@ const [anna, bernd] = [MEMBERS[0]!, MEMBERS[1]!];
 const memberLink = (m: { given_name: string; family_name: string }) => t('members.list.name', { family: m.family_name, given: m.given_name });
 
 /**
- * Adds a member in "Fußball / Jugend" as the leader; the core's answer to
- * the POST is played. It names Anna's ID, so the page that follows (the
- * new member) is one the core really has, in the leader's scope.
+ * Adds a member in "Fußball / Jugend" as the leader with the assistant
+ * "Person einrichten" (AC 14): without core.roles.write and
+ * core.accounts.invite the steps role and access are left out with their
+ * reason, and the department is required and limited to the scope. The
+ * core's answer to the POST is played. It names Anna's ID, so the person
+ * page that follows is one the core really has, in the leader's scope.
  */
 async function addMember(page: Page) {
   let sent: Record<string, unknown> | undefined;
@@ -86,21 +89,39 @@ async function addMember(page: Page) {
     });
   });
   await page.goto('/verwaltung/personen');
-  await page.getByRole('link', { name: t('people.list.add') }).click();
-  await expect(page.getByRole('heading', { level: 1, name: t('members.new.title') })).toBeVisible();
-  const department = page.getByLabel(t('departments.member.departmentRequired'), { exact: true });
-  await expect(department.locator('option')).toHaveText([t('departments.member.chooseDepartment'), fussball, `${fussball} / ${jugend}`]);
+  await page.getByRole('link', { name: t('people.list.add') }).first().click();
+  const next = page.getByRole('button', { name: t('personWizard.next'), exact: true });
+
+  // 1. Wer?
+  await expect(page.getByRole('heading', { level: 1, name: t('personWizard.who.title') })).toBeVisible();
   await page.getByLabel(t('members.form.givenName'), { exact: true }).fill('Nele');
   await page.getByLabel(t('members.form.familyName'), { exact: true }).fill('Neu');
-  await page.getByRole('button', { name: t('members.new.submit') }).click();
+  await next.click();
+
+  // 2. Wohin? Only departments of the scope, and one of them is required.
+  await expect(page.getByRole('heading', { level: 1, name: t('personWizard.where.title') })).toBeVisible();
+  await expect(page.getByText(t('personWizard.where.scopeIntro'))).toBeVisible();
+  const department = page.getByLabel(t('departments.member.departmentRequired'), { exact: true });
+  await expect(department.locator('option')).toHaveText([t('departments.member.chooseDepartment'), fussball, `${fussball} / ${jugend}`]);
+  await next.click();
   await expect(department).toHaveAttribute('aria-invalid', 'true');
   await department.selectOption({ label: `${fussball} / ${jugend}` });
-  await page.getByRole('button', { name: t('members.new.submit') }).click();
-  // Straight on to the page of the new member.
+  await next.click();
+
+  // 5. Prüfen: role and access are left out, each with its reason.
+  await expect(page.getByRole('heading', { level: 1, name: t('personWizard.check.title') })).toBeVisible();
+  await expect(page.getByText(t('personWizard.progress', { step: 5, total: 5 }))).toBeVisible();
+  await expect(page.locator('[data-step-skipped="roles"]')).toHaveText(t('personWizard.skipped.noInvite', { step: 3 }));
+  await expect(page.locator('[data-step-skipped="access"]')).toHaveText(t('personWizard.skipped.noInvite', { step: 4 }));
+  await expect(page.locator('[data-summary-row="department"]')).toContainText(`${fussball} / ${jugend}`);
+  await page.getByRole('button', { name: t('personWizard.check.submitPlain') }).click();
+  await expect(page.getByRole('heading', { level: 1, name: t('personWizard.done.title', { name: 'Nele Neu' }) })).toBeVisible();
+  expect(sent?.department_id, 'the department goes with the new member').toBeTruthy();
+
+  // On to the person page of the new member.
+  await page.getByRole('link', { name: t('personWizard.done.toPerson') }).click();
   await expect(page).toHaveURL(new RegExp(`/verwaltung/personen/${played}$`));
   await expect(page.getByRole('heading', { level: 1, name: t('members.edit.title') })).toBeVisible();
-  await expect(page.getByText(t('members.notice.created'))).toBeVisible();
-  expect(sent?.department_id, 'the department goes with the new member').toBeTruthy();
   await page.unroute('**/api/v1/members');
 }
 

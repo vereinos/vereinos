@@ -31,7 +31,7 @@ const account = (id: string, memberId: string | null, more: Partial<AdminAccount
   ...more,
 });
 
-const invite = (memberId: string): Invite => ({ id: `inv-${memberId}`, memberId, createdAt: '2026-10-21T08:00:00Z', expiresAt: '2026-10-28T08:00:00Z' });
+const invite = (memberId: string): Invite => ({ id: `inv-${memberId}`, memberId, createdAt: '2026-10-21T08:00:00Z', expiresAt: '2026-10-28T08:00:00Z', roles: [] });
 
 const role = (id: string) => ({ id, name: id, builtin: false, rights: [] }) as unknown as RoleHolders['roles'][number];
 

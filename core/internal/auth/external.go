@@ -683,10 +683,11 @@ func (s *Service) externalSession(ctx context.Context, tx *sql.Tx, accountID, pr
 }
 
 // externalInvite redeems the invitation of the ceremony like InviteFinish,
-// with the same check of the roles the member reaches through groups, but
-// the new account gets the external identity instead of a passkey and the
-// display name from the invitation page, not from the provider. Its first
-// sign-in counts as one without a factor.
+// with the same check of the roles the member reaches through groups and
+// the same roles of the invitation, but the new account gets the external
+// identity instead of a passkey and the display name from the invitation
+// page, not from the provider. Its first sign-in counts as one without a
+// factor.
 func (s *Service) externalInvite(ctx context.Context, c ceremony, sub string) ExternalResult {
 	now := s.now().UTC().Truncate(time.Second)
 	acc := Account{ID: c.accountID, DisplayName: c.displayName, CreatedAt: now, Kind: KindRegular}
@@ -699,6 +700,10 @@ func (s *Service) externalInvite(ctx context.Context, c ceremony, sub string) Ex
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrInvalidToken
 		}
+		if err != nil {
+			return err
+		}
+		roles, err := inviteRolesOf(ctx, tx, inviteID)
 		if err != nil {
 			return err
 		}
@@ -730,6 +735,9 @@ func (s *Service) externalInvite(ctx context.Context, c ceremony, sub string) Ex
 		}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO external_identities (provider_id, subject, account_id, created_at, last_used_at) VALUES (?, ?, ?, ?, ?)`,
 			c.provider, sub, acc.ID, formatTime(now), formatTime(now)); err != nil {
+			return err
+		}
+		if err := s.grantInviteRoles(ctx, tx, inviter, acc.ID, inviteID, roles); err != nil {
 			return err
 		}
 		token, sess, err := s.issue(ctx, tx, acc.ID)
