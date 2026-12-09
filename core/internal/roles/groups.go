@@ -1,6 +1,7 @@
 package roles
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -277,7 +278,25 @@ func rolesByID(ctx context.Context, q Querier, ids []string) ([]Role, error) {
 // groupHolders returns per role the eligible accounts holding it through
 // a group today, for the roles only unless roleIDs is nil.
 func (s *Service) groupHolders(ctx context.Context, q Querier, roleIDs []string) (map[string]map[string]bool, error) {
-	out := map[string]map[string]bool{}
+	via, err := s.groupHoldersVia(ctx, q, roleIDs)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]map[string]bool, len(via))
+	for role, accounts := range via {
+		out[role] = make(map[string]bool, len(accounts))
+		for acc := range accounts {
+			out[role][acc] = true
+		}
+	}
+	return out, nil
+}
+
+// groupHoldersVia returns per role and eligible account the groups,
+// sorted, through which the account holds the role today, for the roles
+// only unless roleIDs is nil.
+func (s *Service) groupHoldersVia(ctx context.Context, q Querier, roleIDs []string) (map[string]map[string][]string, error) {
+	out := map[string]map[string][]string{}
 	if s.groups == nil {
 		return out, nil
 	}
@@ -328,9 +347,9 @@ func (s *Service) groupHolders(ctx context.Context, q Querier, roleIDs []string)
 			}
 			for _, role := range rolesOf[group] {
 				if out[role] == nil {
-					out[role] = map[string]bool{}
+					out[role] = map[string][]string{}
 				}
-				out[role][acc] = true
+				out[role][acc] = append(out[role][acc], group)
 			}
 		}
 	}
@@ -370,6 +389,63 @@ func (s *Service) GroupHolders(ctx context.Context) (map[string][]string, error)
 		out[role] = slices.Sorted(maps.Keys(accounts))
 	}
 	return out, nil
+}
+
+// Holder is an account holding a role without a scope today, with where
+// it comes from as in HeldRole.
+type Holder struct {
+	Principal string
+	Role      string
+	Origins   []string
+}
+
+// Holders returns every role held without a scope today, directly or
+// through a group (only eligible accounts, as GroupHolders), sorted by
+// principal and role, and every assignment with a scope, for the list of
+// people. The number of queries does not grow with the number of accounts.
+func (s *Service) Holders(ctx context.Context) ([]Holder, []ScopedAssignment, error) {
+	db := s.st.DB()
+	rows, err := db.QueryContext(ctx, `SELECT principal_id, role_id FROM role_assignments`)
+	if err != nil {
+		return nil, nil, fmt.Errorf("roles: holders: %w", err)
+	}
+	origins := map[[2]string][]string{}
+	for rows.Next() {
+		var principal, role string
+		if err := rows.Scan(&principal, &role); err != nil {
+			rows.Close()
+			return nil, nil, fmt.Errorf("roles: holders: %w", err)
+		}
+		origins[[2]string{principal, role}] = []string{OriginDirect}
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, nil, fmt.Errorf("roles: holders: %w", err)
+	}
+	via, err := s.groupHoldersVia(ctx, db, nil)
+	if err != nil {
+		return nil, nil, fmt.Errorf("roles: holders: %w", err)
+	}
+	for role, accounts := range via {
+		for acc, groups := range accounts {
+			key := [2]string{acc, role}
+			for _, g := range groups {
+				origins[key] = append(origins[key], OriginGroupPrefix+g)
+			}
+		}
+	}
+	holders := make([]Holder, 0, len(origins))
+	for key, o := range origins {
+		holders = append(holders, Holder{Principal: key[0], Role: key[1], Origins: o})
+	}
+	slices.SortFunc(holders, func(a, b Holder) int {
+		return cmp.Or(cmp.Compare(a.Principal, b.Principal), cmp.Compare(a.Role, b.Role))
+	})
+	scoped, err := scopedWhere(ctx, db, `1 = 1`)
+	if err != nil {
+		return nil, nil, fmt.Errorf("roles: holders: %w", err)
+	}
+	return holders, scoped, nil
 }
 
 // GroupBinding is a group a role is bound to: its kind ("manual" or

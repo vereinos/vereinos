@@ -241,6 +241,8 @@ type Service struct {
 	departmentFilter MemberFilter
 	// groupFilter backs ListOptions.Group, see SetGroupFilter.
 	groupFilter GroupFilter
+	// departmentsOf backs DepartmentsOf, see SetDepartmentsOf.
+	departmentsOf DepartmentsOfFunc
 	// scopeFilter backs ListOptions.Scoped, see SetScopeFilter.
 	scopeFilter ScopeFilter
 	// memberScope backs InScope and the writes with a scope, see
@@ -352,6 +354,38 @@ func (s *Service) SetDepartmentFilter(f MemberFilter) {
 // the service is used.
 func (s *Service) SetGroupFilter(f GroupFilter) {
 	s.groupFilter = f
+}
+
+// DepartmentsOfFunc returns per member of memberIDs the departments of its
+// memberships effective today, sorted, in one query; members without one
+// are left out. vos-core sets it from package departments.
+type DepartmentsOfFunc func(ctx context.Context, memberIDs []string) (map[string][]string, error)
+
+// SetDepartmentsOf sets the lookup behind DepartmentsOf. Call it before
+// the service is used.
+func (s *Service) SetDepartmentsOf(f DepartmentsOfFunc) {
+	s.departmentsOf = f
+}
+
+// DepartmentsOf returns per member of memberIDs the departments it is in
+// today (SetDepartmentsOf); every member gets a list, empty without a
+// lookup.
+func (s *Service) DepartmentsOf(ctx context.Context, memberIDs []string) (map[string][]string, error) {
+	out := make(map[string][]string, len(memberIDs))
+	var found map[string][]string
+	if s.departmentsOf != nil && len(memberIDs) > 0 {
+		var err error
+		if found, err = s.departmentsOf(ctx, memberIDs); err != nil {
+			return nil, fmt.Errorf("members: departments of members: %w", err)
+		}
+	}
+	for _, id := range memberIDs {
+		out[id] = found[id]
+		if out[id] == nil {
+			out[id] = []string{}
+		}
+	}
+	return out, nil
 }
 
 // SetLinkAccount sets how CreateSelf binds an account to its new member.

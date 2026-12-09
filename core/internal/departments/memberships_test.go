@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"errors"
 	"log/slog"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -603,6 +604,14 @@ func TestHelpers(t *testing.T) {
 	}
 	if got, err := DepartmentsOf(f.ctx, db, a, today); err != nil || !slices.Equal(got, sorted(u17.ID, tennis.ID)) {
 		t.Fatalf("DepartmentsOf = %v, %v", got, err)
+	}
+	// Ended, future and left memberships are not today's; members without one are left out.
+	byMember, err := DepartmentsOfMembers(f.ctx, db, []string{a, b, gone, ended, future, NewID()}, today)
+	if want := map[string][]string{a: sorted(u17.ID, tennis.ID), b: {foot.ID}}; err != nil || !reflect.DeepEqual(byMember, want) {
+		t.Fatalf("DepartmentsOfMembers = %v, %v; want %v", byMember, err, want)
+	}
+	if got, err := DepartmentsOfMembers(f.ctx, db, nil, today); err != nil || len(got) != 0 {
+		t.Fatalf("DepartmentsOfMembers without members = %v, %v", got, err)
 	}
 	if got, err := f.svc.MemberIDs(f.ctx, foot.ID, true); err != nil || !slices.Equal(got, sorted(a, b)) {
 		t.Fatalf("MemberIDs subtree = %v, %v", got, err)

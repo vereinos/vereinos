@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"mime"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -139,6 +140,9 @@ type memberJSON struct {
 	EraseAfter string  `json:"erase_after,omitempty"`
 	// Editable is set only for a principal who writes only with a scope.
 	Editable *bool `json:"editable,omitempty"`
+	// Departments are, with include=departments, the departments the
+	// member is in today (with a scope only those within it).
+	Departments *[]string `json:"departments,omitempty"`
 	detailsJSON
 }
 
@@ -192,6 +196,10 @@ func (h *handler) list(w http.ResponseWriter, r *http.Request) {
 		// The service checks the value (groupCond).
 		opt.Group = v
 	}
+	include := q.Get("include")
+	if include != "" && include != "departments" {
+		fields["include"] = "invalid"
+	}
 	switch q.Get("subtree") {
 	case "", "0", "false":
 	case "1", "true":
@@ -229,11 +237,42 @@ func (h *handler) list(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	var depts map[string][]string
+	if include == "departments" {
+		if depts, err = h.departmentsOf(r, ms); err != nil {
+			h.fail(w, r, "", err)
+			return
+		}
+	}
 	out := listJSON{Members: make([]memberJSON, 0, len(ms)), Limit: opt.Limit, Offset: opt.Offset}
 	for _, m := range ms {
-		out.Members = append(out.Members, h.toJSON(m, v))
+		j := h.toJSON(m, v)
+		if depts != nil {
+			d := depts[m.ID]
+			j.Departments = &d
+		}
+		out.Members = append(out.Members, j)
 	}
 	writeJSON(w, http.StatusOK, out)
+}
+
+// departmentsOf returns the departments the members ms are in today, in
+// one query for the page; with a scope only those within it.
+func (h *handler) departmentsOf(r *http.Request, ms []Member) (map[string][]string, error) {
+	ids := make([]string, 0, len(ms))
+	for _, m := range ms {
+		ids = append(ids, m.ID)
+	}
+	depts, err := h.svc.DepartmentsOf(r.Context(), ids)
+	if err != nil {
+		return nil, err
+	}
+	if sc := scopeOf(r); !sc.All {
+		for id, list := range depts {
+			depts[id] = slices.DeleteFunc(list, func(d string) bool { return !sc.Has(d) })
+		}
+	}
+	return depts, nil
 }
 
 func (h *handler) get(w http.ResponseWriter, r *http.Request) {

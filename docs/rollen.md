@@ -180,6 +180,7 @@ Alle Pfade unter `/api/v1/roles`. Lesen (`GET`) braucht `core.roles.read`, alles
 | `GET /api/v1/roles` | alle Rollen `{"roles": [...]}`, nach `id` sortiert |
 | `GET /api/v1/roles?principal=<principal>` | die Rollen, die diese Person heute hat, direkt und über Gruppen; je Rolle zusätzlich `origins`: `["direct"]`, `["group:<id>"]` oder beides; dazu `scoped`: ihre Zuweisungen mit Geltungsbereich `[{"role", "department"}]` (immer da, `[]` ohne welche) |
 | `POST /api/v1/roles` `{"id", "name", "rights": [...]}` | `201` mit der neuen Rolle, `Location`-Header |
+| `GET /api/v1/roles?holders=1` | alle Rollen wie oben, dazu `holders`: wer heute welche Rolle vereinsweit hat, `[{"principal", "role", "origins"}]` (direkt aus den Zuweisungen, über Gruppen nur berechtigte Konten wie im [Rollenverzeichnis](datenschutz/rollenverzeichnis.md)), und `scoped`: alle Zuweisungen mit Geltungsbereich `[{"principal", "role", "department"}]`. Nur Kennungen, keine Namen; drei Lesevorgänge (Zuweisungen, `GroupHolders`, Bereiche), deren Abfragen nicht mit der Zahl der Personen wachsen (für die Personen-Liste). Mit `principal=` zusammen oder mit einem anderen Wert als `1` → `400 invalid` |
 | `GET /api/v1/roles/rights` | Rechtekatalog `{"rights": [...], "groups": [...]}`, siehe unten |
 | `GET /api/v1/roles/{id}` | eine Rolle |
 | `PATCH /api/v1/roles/{id}` `{"name"}` | umbenannte Rolle |

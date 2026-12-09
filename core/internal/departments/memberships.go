@@ -859,6 +859,39 @@ func DepartmentsOf(ctx context.Context, q Querier, memberID, day string) ([]stri
 	return ids, nil
 }
 
+// DepartmentsOfMembers returns per member of memberIDs the departments it
+// is in on day (YYYY-MM-DD), sorted, once each, in one query; members
+// without one are left out.
+func DepartmentsOfMembers(ctx context.Context, q Querier, memberIDs []string, day string) (map[string][]string, error) {
+	ids, err := json.Marshal(nonNil(memberIDs))
+	if err != nil {
+		return nil, err
+	}
+	rows, err := q.QueryContext(ctx, `SELECT DISTINCT dm.member_id, dm.department_id FROM department_memberships dm JOIN members m ON m.id = dm.member_id
+		WHERE `+effectiveAt+` AND dm.member_id IN (SELECT value FROM json_each(?2)) ORDER BY 1, 2`, day, string(ids))
+	if err != nil {
+		return nil, fmt.Errorf("departments: departments of members: %w", err)
+	}
+	defer rows.Close()
+	out := map[string][]string{}
+	for rows.Next() {
+		var member, dept string
+		if err := rows.Scan(&member, &dept); err != nil {
+			return nil, fmt.Errorf("departments: departments of members: %w", err)
+		}
+		out[member] = append(out[member], dept)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("departments: departments of members: %w", err)
+	}
+	return out, nil
+}
+
+// DepartmentsOfMembers is DepartmentsOfMembers on today.
+func (s *Service) DepartmentsOfMembers(ctx context.Context, memberIDs []string) (map[string][]string, error) {
+	return DepartmentsOfMembers(ctx, s.st.DB(), memberIDs, s.today())
+}
+
 // Placement is a department of a member on a day, with the fee type of the
 // membership there ("" without one).
 type Placement struct {
