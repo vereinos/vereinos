@@ -257,6 +257,43 @@ describe('the person page', () => {
     expect(rights()).toBeNull();
   });
 
+  describe('an invitation that gives roles', () => {
+    const OPEN = {
+      id: 'inv-1',
+      member_id: sabine.id,
+      created_at: '2026-12-09T10:00:00Z',
+      expires_at: '2026-12-16T10:00:00Z',
+      roles: [{ role: 'kassenwart' }, { role: 'leitung', department: FB }],
+    };
+    const invites = (method: string, url: string, init?: RequestInit) => {
+      if (url === '/api/v1/accounts/invites' && method === 'GET') return jsonResponse({ invites: [OPEN] });
+      if (url.startsWith('/api/v1/accounts/invites/mail')) return jsonResponse({ available: false, reason: 'no_address' });
+      if (url === '/api/v1/accounts/invites' && method === 'POST') {
+        const b = JSON.parse(String(init?.body)) as Record<string, unknown>;
+        return jsonResponse({ ...OPEN, id: 'inv-2', roles: b.roles ?? [], link: 'https://v.example.org/einladung#t', qr: { size: 21, modules: '0'.repeat(441) } }, 201);
+      }
+      return undefined;
+    };
+
+    it('says which roles come with the account and keeps them on a new link', async () => {
+      const { mock } = await open({ accounts: [account(ME, 'Erika', null)], extra: invites }, sabine);
+      expect(access().querySelector('[data-invite-roles]')?.textContent).toBe('Bekommt mit dem Zugang: Kassenwart, Abteilungsleitung (nur Fußball)');
+      await click(button(access(), 'Neuen Link erzeugen'));
+      await flush();
+      const post = mock.mock.calls.find(([u, i]) => String(u) === '/api/v1/accounts/invites' && i?.method === 'POST');
+      expect(JSON.parse(String(post?.[1]?.body))).toEqual({ member_id: sabine.id, roles: OPEN.roles });
+    });
+
+    it('names only the number without the right to see roles, and says a new link drops them', async () => {
+      await open(
+        { accounts: [account(ME, 'Erika', null)], extra: invites, rights: rightsOnly('core.members.read', 'core.accounts.read', 'core.accounts.invite') },
+        sabine,
+      );
+      expect(access().querySelector('[data-invite-roles]')?.textContent).toBe('Bekommt mit dem Zugang 2 Funktionen.');
+      expect(access().querySelector('[data-new-link-drops-roles]')?.textContent).toContain('Ein neuer Link vergibt keine Funktionen mehr.');
+    });
+  });
+
   it('explains what an account is', async () => {
     await open({ accounts: [account(ME, 'Erika', null)] }, sabine);
     expect(access().textContent).toContain('Zugang heißt: Die Person kann sich anmelden.');

@@ -19,36 +19,40 @@ const hint = () =>
   [...main().querySelectorAll('section')].find((s) => s.textContent?.includes('Welche Angaben braucht euer Verein?'));
 
 describe('member form with optional fields', () => {
-  it('shows only the turned-on fields and fills in the suggested number', async () => {
+  it('the assistant asks only for the number of the optional fields and fills in the suggestion', async () => {
     const { mock } = stubMembersApi({ fields: { fields: ['member_number', 'email', 'country'], nextNumber: '11' } });
     await renderMembersApp({ path: '/verwaltung/personen/neu' });
     await flush();
     await flush();
     expect(input('member_number')?.value).toBe('11');
-    expect(input('email')?.type).toBe('email');
-    expect(select('country')).not.toBeNull();
-    for (const off of ['phone', 'street', 'postal_code', 'city', 'birth_date']) expect(input(off), off).toBeNull();
+    // Address, mail and the rest are added later on the person page.
+    for (const off of ['email', 'phone', 'street', 'postal_code', 'city', 'birth_date']) expect(input(off), off).toBeNull();
+    expect(select('country')).toBeNull();
 
     await type(input('given_name'), 'Ada');
     await type(input('family_name'), 'Lovelace');
     await type(input('member_number'), '12');
-    await type(input('email'), 'ada@example.org');
-    await click(byText(main(), 'button', 'Anlegen'));
+    for (let i = 0; i < 3; i++) {
+      await click(main().querySelector('button[data-wizard-next]'));
+      await flush();
+    }
+    await click(main().querySelector('input[name="access"][value="none"]'));
+    await click(main().querySelector('button[data-wizard-next]'));
     await flush();
-    // An empty country is not sent for a new member.
+    await click(byText(main(), 'button', 'Einrichten'));
+    await flush();
     expect(bodies(mock, 'POST', '/api/v1/members')).toEqual([
-      { given_name: 'Ada', family_name: 'Lovelace', joined_on: expect.any(String) as string, member_number: '12', email: 'ada@example.org' },
+      { given_name: 'Ada', family_name: 'Lovelace', joined_on: expect.any(String) as string, member_number: '12' },
     ]);
     expect(requests(mock)).toContain('GET /api/v1/members/next-number');
   });
 
-  it('leaves out the date of birth without its right and asks for no number without the field', async () => {
+  it('asks for no number without the field', async () => {
     const { mock } = stubMembersApi({ fields: { fields: ['email', 'birth_date'], birthDateAllowed: false } });
     await renderMembersApp({ path: '/verwaltung/personen/neu' });
     await flush();
     await flush();
-    expect(input('email')).not.toBeNull();
-    expect(input('birth_date')).toBeNull();
+    expect(input('member_number')).toBeNull();
     expect(requests(mock)).not.toContain('GET /api/v1/members/next-number');
   });
 

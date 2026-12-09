@@ -26,16 +26,21 @@ interface Pending {
  * asks for a confirmation with a passkey (or a code, if the account has an
  * authenticator app) and then repeats the action once. `dialog` must be
  * rendered by the caller. detail, if given, says in the dialog what is
- * about to happen.
+ * about to happen. confirm asks at once, before a series of writes, so
+ * that they run in one confirmation window; it rejects with
+ * ReauthCancelled when the person closes the dialog.
  */
 export function useReauth(
   totp: boolean,
   detail?: ReactNode,
 ): {
   withReauth: <T>(action: () => Promise<T>) => Promise<T>;
+  confirm: () => Promise<void>;
   dialog: ReactNode;
 } {
   const [pending, setPending] = useState<Pending | null>(null);
+
+  const confirm = useCallback(() => new Promise<void>((resolve, reject) => setPending({ resolve, reject })), []);
 
   const withReauth = useCallback(async <T,>(action: () => Promise<T>): Promise<T> => {
     try {
@@ -62,7 +67,7 @@ export function useReauth(
       }}
     />
   );
-  return { withReauth, dialog };
+  return { withReauth, confirm, dialog };
 }
 
 type Way = 'passkey' | 'code';

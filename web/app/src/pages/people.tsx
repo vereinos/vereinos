@@ -10,6 +10,7 @@ import { MemberFieldsHint } from '@/components/member-fields-hint';
 import { SelectField } from '@/components/member-departments';
 import { PageHeading } from '@/components/page-heading';
 import { PeopleTabs } from '@/components/people-tabs';
+import { ResumeNotice } from '@/components/person-wizard/resume-notice';
 import { TextField } from '@/components/text-field';
 import { listAccounts, listInvites, type AdminAccount, type Invite } from '@/lib/accounts';
 import {
@@ -293,6 +294,8 @@ export function PeoplePage() {
       <p role="status" aria-live="polite" className="text-body-medium empty:sr-only">
         {notice}
       </p>
+
+      {grants.state === 'ready' && hasRightSomewhere(grants.grants, RIGHT_MEMBERS_WRITE) && <ResumeNotice />}
 
       {scoped && (
         <p role="note" className="rounded-large bg-secondary-container p-4 text-body-medium text-on-secondary-container" data-members-scope="">

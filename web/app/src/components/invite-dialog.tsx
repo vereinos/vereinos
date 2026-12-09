@@ -160,12 +160,9 @@ export function InviteDialog({
   onCreate: (sendMail: boolean) => void;
   onClose: () => void;
 }) {
-  const { t, i18n } = useTranslation();
-  const [copied, setCopied] = useState('');
+  const { t } = useTranslation();
   const [sendMail, setSendMail] = useState(true);
-  const linkId = useId();
   const hintId = useId();
-  const invite = state?.step === 'issued' ? state.invite : null;
   const fromScope = state?.step === 'ask' && state.addressFromScope === true;
 
   useEffect(() => {
@@ -173,40 +170,9 @@ export function InviteDialog({
   }, [fromScope]);
 
   function close() {
-    setCopied('');
     setSendMail(true);
     onClose();
   }
-
-  async function copy() {
-    if (!invite) return;
-    try {
-      await navigator.clipboard.writeText(invite.link);
-      setCopied(t('accounts.inviteDialog.copied'));
-    } catch {
-      setCopied(t('accounts.inviteDialog.copyFailed'));
-    }
-  }
-
-  const { live, timedOut } = useMailProgress(invite);
-  let outcome =
-    state?.step === 'issued'
-      ? mailOutcome(t, live?.status ?? state.invite.mail, state.reason, canSetupMail, state.invite.retryAfter)
-      : null;
-  if (live?.status === 'retrying') {
-    outcome = {
-      ok: true,
-      // A time already past would read as a promise not kept: "soon" then.
-      text:
-        live.retryAt && new Date(live.retryAt).getTime() > Date.now()
-          ? t('accounts.inviteDialog.mail.retryingAt', { time: formatTime(live.retryAt, i18n.language) })
-          : t('accounts.inviteDialog.mail.retrying'),
-    };
-  }
-  if (timedOut) outcome = { ok: true, text: t('accounts.inviteDialog.mail.timedOut') };
-  // The texts of the background are for the end of the mail, so a reader
-  // hears them once instead of at every round.
-  const pending = invite?.mail === 'queued' && !timedOut && (!live || live.status === 'queued' || live.status === 'retrying');
 
   return (
     <Dialog
@@ -251,73 +217,125 @@ export function InviteDialog({
           </p>
         </>
       )}
-      {invite && (
+      {state?.step === 'issued' && (
         <>
-          {outcome && (
-            <div
-              role={outcome.ok ? 'status' : 'alert'}
-              aria-busy={pending || undefined}
-              data-mail-state={live?.status ?? invite.mail}
-              className={
-                outcome.ok
-                  ? 'flex flex-col gap-1 rounded-medium bg-secondary-container p-3 text-body-medium text-on-secondary-container'
-                  : 'flex flex-col gap-1 rounded-medium bg-error-container p-3 text-body-medium text-on-error-container'
-              }
-            >
-              <p>{outcome.text}</p>
-              {!outcome.ok && live?.status !== 'revoked' && <p>{t('accounts.inviteDialog.mail.passOn')}</p>}
-              {outcome.member && (
-                <Link
-                  to={`${MEMBERS_PATH}/${encodeURIComponent(invite.memberId)}`}
-                  onClick={close}
-                  className="inline-flex min-h-12 items-center underline underline-offset-4"
-                >
-                  {t('accounts.inviteDialog.mail.toMember')}
-                </Link>
-              )}
-              {outcome.setup && canSetupMail && (
-                <Link to={MAIL_PATH} className="inline-flex min-h-12 items-center underline underline-offset-4">
-                  {t(outcome.setup === 'setup' ? 'accounts.inviteDialog.mail.setup' : 'accounts.inviteDialog.mail.check')}
-                </Link>
-              )}
-            </div>
-          )}
-          <p className="text-body-medium">{t('accounts.inviteDialog.intro')}</p>
-          <p role="note" className="rounded-medium bg-tertiary-container p-3 text-body-medium text-on-tertiary-container">
-            {t('accounts.inviteDialog.once')}
-          </p>
-          <div className="flex flex-col gap-1">
-            <label htmlFor={linkId} className="text-body-medium text-on-surface-variant">
-              {t('accounts.inviteDialog.linkLabel')}
-            </label>
-            <input
-              id={linkId}
-              readOnly
-              value={invite.link}
-              onFocus={(e) => e.currentTarget.select()}
-              translate="no"
-              spellCheck={false}
-              className="min-h-14 w-full rounded-extra-small border border-outline bg-transparent px-4 font-mono text-body-medium text-on-surface focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-primary"
-            />
-          </div>
-          <Button variant="outline" className="self-start" onClick={() => void copy()}>
-            <Copy aria-hidden="true" />
-            {t('accounts.inviteDialog.copy')}
-          </Button>
-          <p aria-live="polite" className="text-body-small text-on-surface-variant empty:hidden">
-            {copied}
-          </p>
-          <div className="flex justify-center">
-            <QRCode size={invite.qr.size} modules={invite.qr.modules} label={t('accounts.inviteDialog.qrLabel')} />
-          </div>
-          <p className="text-body-medium">
-            {t('accounts.inviteDialog.expires', { date: formatDateTime(invite.expiresAt, i18n.language) })}
-          </p>
+          <IssuedInvitePanel invite={state.invite} reason={state.reason} canSetupMail={canSetupMail} onLeave={close} />
           <div className="flex justify-end">
             <Button onClick={close}>{t('accounts.inviteDialog.done')}</Button>
           </div>
         </>
       )}
     </Dialog>
+  );
+}
+
+/**
+ * A new invitation shown this once: how its mail went, the link to copy,
+ * the QR code and until when it is valid. Shared by the invitation dialog
+ * and the end of the assistant "Person einrichten". onLeave runs when a
+ * link inside leads away (to the person's page).
+ */
+export function IssuedInvitePanel({
+  invite,
+  reason,
+  canSetupMail,
+  onLeave,
+}: {
+  invite: IssuedInvite;
+  reason?: InviteMailStatus['reason'];
+  canSetupMail: boolean;
+  onLeave?: () => void;
+}) {
+  const { t, i18n } = useTranslation();
+  const [copied, setCopied] = useState('');
+  const linkId = useId();
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(invite.link);
+      setCopied(t('accounts.inviteDialog.copied'));
+    } catch {
+      setCopied(t('accounts.inviteDialog.copyFailed'));
+    }
+  }
+
+  const { live, timedOut } = useMailProgress(invite);
+  let outcome = mailOutcome(t, live?.status ?? invite.mail, reason, canSetupMail, invite.retryAfter);
+  if (live?.status === 'retrying') {
+    outcome = {
+      ok: true,
+      // A time already past would read as a promise not kept: "soon" then.
+      text:
+        live.retryAt && new Date(live.retryAt).getTime() > Date.now()
+          ? t('accounts.inviteDialog.mail.retryingAt', { time: formatTime(live.retryAt, i18n.language) })
+          : t('accounts.inviteDialog.mail.retrying'),
+    };
+  }
+  if (timedOut) outcome = { ok: true, text: t('accounts.inviteDialog.mail.timedOut') };
+  // The texts of the background are for the end of the mail, so a reader
+  // hears them once instead of at every round.
+  const pending = invite.mail === 'queued' && !timedOut && (!live || live.status === 'queued' || live.status === 'retrying');
+
+  return (
+    <>
+      {outcome && (
+        <div
+          role={outcome.ok ? 'status' : 'alert'}
+          aria-busy={pending || undefined}
+          data-mail-state={live?.status ?? invite.mail}
+          className={
+            outcome.ok
+              ? 'flex flex-col gap-1 rounded-medium bg-secondary-container p-3 text-body-medium text-on-secondary-container'
+              : 'flex flex-col gap-1 rounded-medium bg-error-container p-3 text-body-medium text-on-error-container'
+          }
+        >
+          <p>{outcome.text}</p>
+          {!outcome.ok && live?.status !== 'revoked' && <p>{t('accounts.inviteDialog.mail.passOn')}</p>}
+          {outcome.member && (
+            <Link
+              to={`${MEMBERS_PATH}/${encodeURIComponent(invite.memberId)}`}
+              onClick={onLeave}
+              className="inline-flex min-h-12 items-center underline underline-offset-4"
+            >
+              {t('accounts.inviteDialog.mail.toMember')}
+            </Link>
+          )}
+          {outcome.setup && canSetupMail && (
+            <Link to={MAIL_PATH} className="inline-flex min-h-12 items-center underline underline-offset-4">
+              {t(outcome.setup === 'setup' ? 'accounts.inviteDialog.mail.setup' : 'accounts.inviteDialog.mail.check')}
+            </Link>
+          )}
+        </div>
+      )}
+      <p className="text-body-medium">{t('accounts.inviteDialog.intro')}</p>
+      <p role="note" className="rounded-medium bg-tertiary-container p-3 text-body-medium text-on-tertiary-container">
+        {t('accounts.inviteDialog.once')}
+      </p>
+      <div className="flex flex-col gap-1">
+        <label htmlFor={linkId} className="text-body-medium text-on-surface-variant">
+          {t('accounts.inviteDialog.linkLabel')}
+        </label>
+        <input
+          id={linkId}
+          readOnly
+          value={invite.link}
+          onFocus={(e) => e.currentTarget.select()}
+          translate="no"
+          spellCheck={false}
+          className="min-h-14 w-full rounded-extra-small border border-outline bg-transparent px-4 font-mono text-body-medium text-on-surface focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-primary"
+        />
+      </div>
+      <Button variant="outline" className="self-start" onClick={() => void copy()}>
+        <Copy aria-hidden="true" />
+        {t('accounts.inviteDialog.copy')}
+      </Button>
+      <p aria-live="polite" className="text-body-small text-on-surface-variant empty:hidden">
+        {copied}
+      </p>
+      <div className="flex justify-center">
+        <QRCode size={invite.qr.size} modules={invite.qr.modules} label={t('accounts.inviteDialog.qrLabel')} />
+      </div>
+      <p className="text-body-medium">{t('accounts.inviteDialog.expires', { date: formatDateTime(invite.expiresAt, i18n.language) })}</p>
+    </>
   );
 }

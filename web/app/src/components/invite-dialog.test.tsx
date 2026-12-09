@@ -13,6 +13,7 @@ const invite: IssuedInvite = {
   memberId: 'm1',
   createdAt: '2026-11-19T09:00:00Z',
   expiresAt: '2026-11-26T09:00:00Z',
+  roles: [],
   link: 'https://verein.example.org/einladung#tok',
   qr: { size: 21, modules: '0'.repeat(441) },
 };

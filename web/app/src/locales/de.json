@@ -426,8 +426,6 @@
       "erase": "Gespeichert bis einschließlich {{date}}, danach automatisch und endgültig gelöscht."
     },
     "new": {
-      "title": "Mitglied anlegen",
-      "submit": "Anlegen",
       "scopeIntro": "Neue Mitglieder legst du in einer deiner Abteilungen an.",
       "noDepartment": "Für deinen Bereich gibt es gerade keine Abteilung zur Auswahl."
     },
@@ -707,7 +705,12 @@
       "rolesLoading": "Funktionen werden geladen …",
       "noRoles": "Keine besondere Funktion.",
       "onlyFor": "nur für {{department}}",
-      "assign": "Funktion vergeben"
+      "assign": "Funktion vergeben",
+      "inviteRoles": "Bekommt mit dem Zugang: {{roles}}",
+      "inviteRolesCount_one": "Bekommt mit dem Zugang {{count}} Funktion.",
+      "inviteRolesCount_other": "Bekommt mit dem Zugang {{count}} Funktionen.",
+      "newLinkDropsRoles": "Ein neuer Link vergibt keine Funktionen mehr. Mit Funktionen einladen kann jemand mit Administration oder Vorsitz.",
+      "inviteRoleGone": "eine gelöschte Funktion"
     },
     "rights": {
       "title": "Was darf {{name}}?",
@@ -4209,7 +4212,9 @@
         "removed": "Die Zugehörigkeit ist gelöscht."
       }
     },
-    "help": "Hilfe zu Abteilungen"
+    "help": "Hilfe zu Abteilungen",
+    "addPerson": "Person einrichten",
+    "addPersonLabel": "Person einrichten in {{name}}"
   },
   "departmentsWizard": {
     "progress": "Schritt {{step}} von {{total}}",
@@ -4771,7 +4776,8 @@
       "unknown": "Unbekannte Funktion",
       "help": "Hilfe: Funktionen einer Gruppe",
       "lockedDelete": "An „{{name}}“ hängen Funktionen. Löschen geht deshalb nur am Computer."
-    }
+    },
+    "addPerson": "Neue Person einrichten"
   },
   "groupsWizard": {
     "progress": "Schritt {{step}} von {{total}}",
@@ -5488,6 +5494,112 @@
   "rights": {
     "sentence": {
       "core_system_read": "Domain und Zertifikate ansehen"
+    }
+  },
+  "personWizard": {
+    "title": "Person einrichten",
+    "progress": "Schritt {{step}} von {{total}}",
+    "help": "Mehr zum Einrichten einer Person",
+    "back": "Zurück",
+    "next": "Weiter",
+    "later": "Später",
+    "notNow": "Jetzt nicht",
+    "skipHint": "„Später“ merkt sich deine Eingaben in diesem Tab, bis du dich abmeldest. „Jetzt nicht“ verwirft sie.",
+    "saving": "Wird eingerichtet …",
+    "memberExists": "Die Person ist schon angelegt. Namen und Abteilung änderst du danach auf ihrer Personenseite.",
+    "who": {
+      "title": "Wer?",
+      "intro": "Name und Eintritt der neuen Person.",
+      "exists": "Person schon da? In der Liste suchen"
+    },
+    "where": {
+      "title": "Wohin?",
+      "intro": "Abteilung und Gruppen. Beides ist freiwillig, außer du verwaltest nur eine Abteilung.",
+      "groups": "Gruppen",
+      "brings": "Bringt mit: {{roles}}",
+      "nothing": "Der Verein hat noch keine Abteilungen und keine Gruppen von Hand. Weiter mit „Weiter“."
+    },
+    "roles": {
+      "title": "Welche Funktion?",
+      "intro": "Eine Funktion ist eine Aufgabe im Verein. Die meisten Personen brauchen keine.",
+      "none": "Keine besondere Funktion",
+      "noneText": "Die Person ist dabei, verwaltet aber nichts.",
+      "adminCan": "Kann alles im Verein, auch Funktionen vergeben.",
+      "noDepartments": "Diese Funktion gilt für eine Abteilung, und der Verein hat noch keine.",
+      "full": "Mehr als {{count}} Funktionen gehen nicht auf einmal.",
+      "department": "Für welche Abteilung? ({{role}})",
+      "departmentMissing": "Wähle für jede Funktion mit Abteilung eine Abteilung.",
+      "phone": "Funktionen bitte am Computer vergeben."
+    },
+    "access": {
+      "title": "Zugang?",
+      "intro": "Mit Zugang kann sich die Person anmelden.",
+      "mail": "Einladung per E-Mail senden",
+      "mailText": "Die Person bekommt den Link an ihre Adresse.",
+      "link": "Link erzeugen",
+      "linkText": "Du gibst den Link selbst weiter, etwa als QR-Code.",
+      "none": "Jetzt nicht",
+      "noneText": "Einladen kannst du später auf der Personenseite.",
+      "mailBlocked": {
+        "new_person": "Die neue Person hat noch keine E-Mail-Adresse. Erzeuge einen Link oder ergänze die Adresse später und lade dann ein.",
+        "no_address": "Für diese Person ist keine E-Mail-Adresse eingetragen.",
+        "not_configured": "Das Postfach des Vereins ist noch nicht eingerichtet.",
+        "password_missing": "Für das Postfach des Vereins fehlt das Passwort."
+      }
+    },
+    "check": {
+      "title": "Prüfen",
+      "intro": "So wird die Person eingerichtet.",
+      "confirmDetail": "Du richtest eine Person mit Zugang oder Funktion ein.",
+      "name": "Name",
+      "departmentFee": "{{department}}, {{fee}}",
+      "noDepartment": "Keine",
+      "noGroups": "Keine",
+      "roles": "Funktionen",
+      "roleScoped": "{{role}} (nur {{department}})",
+      "access": "Zugang",
+      "rolesDropped": "Ohne Zugang wird die Funktion nicht gespeichert. Wähle in Schritt 4 einen Zugang, wenn die Person sie bekommen soll.",
+      "money": "Diese Funktion arbeitet mit Geld des Vereins. Vergib sie nur an Personen, die der Verein dafür bestimmt hat.",
+      "mayThen": "{{name}} darf dann:",
+      "noAccess": "Ohne Zugang kann sich {{name}} nicht anmelden und darf in VereinOS nichts.",
+      "rightsUnknown": "Was die Person darf, lässt sich gerade nicht anzeigen.",
+      "submit": "Mit Passkey bestätigen und einrichten",
+      "submitPlain": "Einrichten"
+    },
+    "skipped": {
+      "noRolesWrite": "Funktionen vergibt jemand mit Administration oder Vorsitz. Dieser Schritt entfällt.",
+      "noInvite": "Einladen und Funktionen vergeben kann jemand mit Administration oder Vorsitz. Diese Schritte entfallen."
+    },
+    "error": {
+      "inviteForbidden": "Dir fehlen Rechte für diese Einladung. Niemand vergibt mehr, als er selbst hat.",
+      "inviteRoles": "Eine gewählte Funktion oder Abteilung gibt es nicht mehr oder passt nicht. Gehe zurück zu Schritt 3."
+    },
+    "task": {
+      "template": "Funktion {{role}} anlegen",
+      "member": "{{name}} anlegen",
+      "group": "In Gruppe {{group}} aufnehmen",
+      "invite": "Einladung erzeugen"
+    },
+    "failure": {
+      "title": "Nicht alles hat geklappt. Erledigtes bleibt erledigt.",
+      "done": "erledigt",
+      "failed": "nicht geklappt",
+      "open": "noch offen",
+      "retry": "Erneut versuchen",
+      "without": "Ohne diesen Teil abschließen"
+    },
+    "done": {
+      "title": "{{name}} ist eingerichtet",
+      "noAccess": "Einen Zugang kannst du später auf der Personenseite einladen.",
+      "next": "Nächste Schritte",
+      "toPerson": "Zur Personenseite",
+      "another": "Weitere Person einrichten",
+      "details": "Angaben ergänzen"
+    },
+    "resume": {
+      "text": "Angefangene Einrichtung von {{name}} fortsetzen",
+      "textNoName": "Angefangene Einrichtung fortsetzen",
+      "discard": "Verwerfen"
     }
   }
 }

@@ -30,7 +30,8 @@ import { GROUPS_PATH, listGroups } from '@/lib/groups';
 import { helpHref } from '@/lib/help';
 import { formatDate, today, type Member } from '@/lib/members';
 import { hasLeft } from '@/lib/person-rights';
-import { RIGHT_ROLES_READ, roleEditPath, type Role } from '@/lib/roles';
+import { buildTree, flatten, listDepartments, pathText } from '@/lib/departments';
+import { listRoles, RIGHT_ROLES_READ, RIGHT_ROLES_WRITE, roleEditPath, type Role } from '@/lib/roles';
 import { useApiError } from '@/lib/use-api-error';
 
 type Access =
@@ -201,6 +202,42 @@ function MoreActions({ children }: { children: ReactNode }) {
   );
 }
 
+/**
+ * "Gets with the account: Kassenwart (only Fußball)" for an invitation
+ * that gives roles; with names only with the right to see roles, else the
+ * number. '' without roles.
+ */
+function useInviteRolesText(invite: Invite | undefined): string {
+  const { t, i18n } = useTranslation();
+  const grants = useGrants();
+  const mayRead = grantsHave(grants, RIGHT_ROLES_READ);
+  const roles = invite?.roles ?? [];
+  const wanted = roles.length > 0 && mayRead;
+  const [names, setNames] = useState<{ roles: Map<string, string>; departments: Map<string, string> } | null>(null);
+
+  useEffect(() => {
+    if (!wanted) return;
+    const controller = new AbortController();
+    Promise.all([listRoles(controller.signal), listDepartments(controller.signal).catch(() => [])]).then(
+      ([rs, ds]) => {
+        if (controller.signal.aborted) return;
+        const tree = flatten(buildTree(ds, i18n.language));
+        setNames({ roles: new Map(rs.map((r) => [r.id, r.name])), departments: new Map(tree.map((n) => [n.department.id, pathText(n.path)])) });
+      },
+      () => undefined,
+    );
+    return () => controller.abort();
+  }, [wanted, i18n.language]);
+
+  if (roles.length === 0) return '';
+  if (!names) return t('people.access.inviteRolesCount', { count: roles.length });
+  const list = roles.map((r) => {
+    const role = names.roles.get(r.role) ?? t('people.access.inviteRoleGone');
+    return r.department ? t('personWizard.check.roleScoped', { role, department: names.departments.get(r.department) ?? '' }) : role;
+  });
+  return t('people.access.inviteRoles', { roles: list.join(', ') });
+}
+
 /** Without an account: the open invitation or the button to invite. */
 function InviteAccess({
   member,
@@ -224,6 +261,11 @@ function InviteAccess({
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
   const left = member.status === 'left';
+  const rolesText = useInviteRolesText(invite);
+  const dropsId = useId();
+  // A new link keeps the roles of the open invitation, if the account may give roles.
+  const keepRoles = invite && grantsHave(grants, RIGHT_ROLES_WRITE) ? invite.roles : [];
+  const dropsRoles = !!invite && invite.roles.length > 0 && keepRoles.length === 0;
 
   function errorText(err: unknown): string {
     if (err instanceof ApiError) {
@@ -269,7 +311,7 @@ function InviteAccess({
         setInviteStep({ step: 'ask', addressFromScope: mail.addressFromScope });
         return;
       }
-      const created = await withReauth(() => createInvite(member.id));
+      const created = await withReauth(() => createInvite(member.id, undefined, keepRoles));
       setInviteStep({ step: 'issued', invite: created, reason: mail?.reason ?? null });
       onChange(created);
     });
@@ -277,7 +319,7 @@ function InviteAccess({
   const send = (sendMail: boolean) =>
     run(async () => {
       try {
-        const created = await withReauth(() => createInvite(member.id, sendMail ? { lang: i18n.language } : undefined));
+        const created = await withReauth(() => createInvite(member.id, sendMail ? { lang: i18n.language } : undefined, keepRoles));
         setInviteStep({ step: 'issued', invite: created });
         onChange(created);
       } catch (err) {
@@ -297,7 +339,14 @@ function InviteAccess({
   return (
     <>
       {invite ? (
-        <StateChip>{t('people.access.state.invited', { date: formatDateTime(invite.expiresAt, i18n.language) })}</StateChip>
+        <>
+          <StateChip>{t('people.access.state.invited', { date: formatDateTime(invite.expiresAt, i18n.language) })}</StateChip>
+          {rolesText && (
+            <p className="text-body-medium wrap-anywhere" data-invite-roles="">
+              {rolesText}
+            </p>
+          )}
+        </>
       ) : (
         <StateChip>{t('people.access.state.none')}</StateChip>
       )}
@@ -321,10 +370,15 @@ function InviteAccess({
         <MoreActions>
           <div className="flex flex-wrap gap-2">
             {!left && (
-              <Button variant="outline" aria-disabled={busy || undefined} onClick={() => void create()}>
+              <Button variant="outline" aria-disabled={busy || undefined} aria-describedby={dropsRoles ? dropsId : undefined} onClick={() => void create()}>
                 <Send aria-hidden="true" />
                 {t('accounts.access.newLink')}
               </Button>
+            )}
+            {!left && dropsRoles && (
+              <p id={dropsId} className="text-body-small text-on-surface-variant" data-new-link-drops-roles="">
+                {t('people.access.newLinkDropsRoles')}
+              </p>
             )}
             <Button variant="ghost" aria-disabled={busy || undefined} onClick={() => void revoke(invite.id)}>
               <Link2Off aria-hidden="true" />

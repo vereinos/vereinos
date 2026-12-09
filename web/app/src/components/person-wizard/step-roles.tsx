@@ -1,0 +1,155 @@
+import { useId, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
+import { cn } from '@vereinos/ui/lib/utils';
+import { SelectField } from '@/components/member-departments';
+import { RightSentenceList } from '@/components/right-sentence-list';
+import { pathText, type TreeNode } from '@/lib/departments';
+import type { CardReason, RoleCard, RoleChoice } from '@/lib/person-wizard';
+import type { makeRightSentences } from '@/lib/right-sentences';
+import { MAX_INVITE_ROLES } from '@/lib/accounts';
+import { cardClass, choiceInputClass, noteClass } from './card';
+
+/** The i18n key of why a card cannot be chosen. */
+export function cardReasonKey(reason: CardReason): string {
+  switch (reason) {
+    case 'onlyAdmin':
+    case 'missingRights':
+      return `roles.reason.${reason}`;
+    case 'noDepartments':
+      return 'personWizard.roles.noDepartments';
+    default:
+      return `roles.templates.${reason}`;
+  }
+}
+
+/** The name of a card: the club's role, or the name of the template. */
+export function useCardName(): (card: RoleCard) => string {
+  const { t } = useTranslation();
+  return (card) => card.roleName || t(`roles.templates.${card.id}.name`);
+}
+
+/**
+ * Step 3 "Welche Funktion?": "No special role" first and chosen until
+ * another card is, then the templates and the club's roles. Several may
+ * be chosen; a role meant for one department asks which. On a phone the
+ * step only says that roles wait for a computer.
+ */
+export function StepRoles({
+  cards,
+  chosen,
+  tree,
+  defaultDepartment,
+  sentences,
+  phone,
+  onChange,
+}: {
+  cards: RoleCard[];
+  chosen: RoleChoice[];
+  tree: TreeNode[];
+  /** The department of step 2, the first answer to "Für welche Abteilung?". */
+  defaultDepartment: string;
+  sentences: ReturnType<typeof makeRightSentences> | null;
+  /** On a phone: the line of the desktop-only notice instead of the cards. */
+  phone: ReactNode | null;
+  onChange: (roles: RoleChoice[]) => void;
+}) {
+  const { t } = useTranslation();
+  const id = useId();
+  const name = useCardName();
+
+  if (phone) {
+    return (
+      <div className="flex flex-col gap-3" data-roles-phone="">
+        <p role="note" className={noteClass}>
+          {t('personWizard.roles.phone')}
+        </p>
+        {phone}
+      </div>
+    );
+  }
+
+  const full = chosen.length >= MAX_INVITE_ROLES;
+  const toggle = (card: RoleCard, on: boolean) => {
+    const rest = chosen.filter((c) => c.role !== card.id);
+    if (!on) return onChange(rest);
+    const department = card.scoped ? defaultDepartment || tree[0]?.department.id || '' : undefined;
+    onChange([...rest, department ? { role: card.id, department } : { role: card.id }]);
+  };
+  const setDepartment = (card: RoleCard, department: string) =>
+    onChange(chosen.map((c) => (c.role === card.id ? { role: c.role, department } : c)));
+
+  return (
+    <fieldset className="flex flex-col gap-3" data-wizard-roles="">
+      <legend className="sr-only">{t('personWizard.roles.title')}</legend>
+      <label className={cardClass(chosen.length === 0, false)} data-role-card="">
+        <input type="checkbox" checked={chosen.length === 0} onChange={() => onChange([])} className={choiceInputClass} />
+        <span className="flex min-w-0 flex-col gap-1">
+          <span className="text-title-medium">{t('personWizard.roles.none')}</span>
+          <span className="text-body-medium">{t('personWizard.roles.noneText')}</span>
+        </span>
+      </label>
+      {cards.map((card) => {
+        const choice = chosen.find((c) => c.role === card.id);
+        const blocked = card.reason !== null || (full && !choice);
+        const reasonId = `${id}-${card.id}-reason`;
+        const cardName = name(card);
+        return (
+          <div key={card.id} className="flex flex-col gap-2">
+            <label className={cardClass(!!choice, blocked)} data-role-card={card.id}>
+              <input
+                type="checkbox"
+                checked={!!choice}
+                disabled={blocked && !choice}
+                aria-describedby={blocked ? reasonId : undefined}
+                onChange={(e) => toggle(card, e.target.checked)}
+                className={choiceInputClass}
+              />
+              <span className="flex min-w-0 flex-col gap-1">
+                <span className={cn('text-title-medium wrap-anywhere', blocked && !choice && 'opacity-38')}>{cardName}</span>
+                {card.template && <span className="text-body-medium">{t(`roles.templates.${card.id}.for`)}</span>}
+                {card.admin ? (
+                  <span className="text-body-medium">{t('personWizard.roles.adminCan')}</span>
+                ) : (
+                  sentences &&
+                  card.rights.length > 0 && (
+                    <span className="flex flex-col gap-1">
+                      <span className="text-label-large text-on-surface-variant">{t('roles.functions.can')}</span>
+                      <RightSentenceList groups={sentences.groupedSentences(card.rights)} />
+                    </span>
+                  )
+                )}
+                {card.reason !== null && (
+                  <span id={reasonId} className="text-body-small text-on-surface-variant" data-role-reason={card.reason}>
+                    {t(cardReasonKey(card.reason))}
+                  </span>
+                )}
+                {card.reason === null && full && !choice && (
+                  <span id={reasonId} className="text-body-small text-on-surface-variant">
+                    {t('personWizard.roles.full', { count: MAX_INVITE_ROLES })}
+                  </span>
+                )}
+              </span>
+            </label>
+            {choice && card.scoped && (
+              <div className="pl-4" data-role-department={card.id}>
+                <SelectField
+                  label={t('personWizard.roles.department', { role: cardName })}
+                  name={`department-${card.id}`}
+                  value={choice.department ?? ''}
+                  required
+                  onChange={(d) => setDepartment(card, d)}
+                >
+                  {tree.map((n) => (
+                    <option key={n.department.id} value={n.department.id}>
+                      {pathText(n.path)}
+                    </option>
+                  ))}
+                </SelectField>
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </fieldset>
+  );
+}

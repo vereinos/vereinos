@@ -24,7 +24,7 @@ A click on the name of a role opens it. With the right “Manage roles”, **Giv
 
 Under **More actions** are the link for an invitation, revoking the invitation, locking and unlocking, and deleting the account. Anything risky asks once more.
 
-When the person has no account, the section says **Roles only take effect once the person has an account.** and offers **Invite**. A role belongs to the account, not to the member: without signing in nobody can do anything, even when a group brings a role.
+When the person has no account, the section says **Roles only take effect once the person has an account.** and offers **Invite**. If the person is invited, it says which roles come with the account, for example “Gets with the account: Kassenwart”; you set up new people with role and invitation in one go, see [Set up a person](/hilfe/person-einrichten). A role belongs to the account, not to the member: without signing in nobody can do anything, even when a group brings a role.
 
 On a phone you see everything, but you give and take no roles and lock or delete no account. That only works [on a computer](/hilfe/am-computer).
 

@@ -75,7 +75,7 @@ import { HomePage } from '@/pages/home';
 import { InboxPage } from '@/pages/inbox';
 import { INVITE_PATH, InvitePage } from '@/pages/invite';
 import { MemberEditPage } from '@/pages/member-edit';
-import { MemberNewPage } from '@/pages/member-new';
+import { PersonWizardPage } from '@/pages/person-wizard';
 import { PeoplePage } from '@/pages/people';
 import { MyDataPage } from '@/pages/my-data';
 import { MyHelpersPage } from '@/pages/my-helpers';
@@ -188,9 +188,9 @@ export function App() {
                 <Route path={MEMBERS_PATH} element={<PeoplePage />} />
                 <Route path={`${MEMBERS_PATH}/:id`} element={<MemberEditPage />} />
               </Route>
-              {/* Within a scope too: the new member needs a department of it. */}
+              {/* Within a scope too: the new person needs a department of it. */}
               <Route element={<RequireRight anyOf={[RIGHT_MEMBERS_WRITE]} somewhere />}>
-                <Route path={`${MEMBERS_PATH}/neu`} element={<MemberNewPage />} />
+                <Route path={`${MEMBERS_PATH}/neu`} element={<PersonWizardPage />} />
               </Route>
               <Route element={<RequireRight anyOf={[RIGHT_MEMBERS_READ, RIGHT_DEPARTMENTS_WRITE]} />}>
                 <Route path={DEPARTMENTS_PATH} element={<AdminDepartmentsPage />} />
