@@ -38,6 +38,9 @@ test('Person einrichten', async ({ page, vos, browser }, info) => {
   await expect(page.getByRole('heading', { level: 1, name: t('personWizard.who.title') })).toBeFocused();
   await page.getByLabel(t('members.form.givenName'), { exact: true }).fill(given);
   await page.getByLabel(t('members.form.familyName'), { exact: true }).fill(family);
+  // The suggested member number is the same for every project running side
+  // by side; the first to save takes it ("member_number": "taken" for the rest).
+  await page.locator('input[name="member_number"]').fill('');
   await vos.check('Schritt 1 Wer');
   const next = page.getByRole('button', { name: t('personWizard.next'), exact: true });
   await next.click();

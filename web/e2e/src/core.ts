@@ -474,17 +474,22 @@ export async function withFreshConfirmation(page: Page, action: () => Promise<vo
 
 /**
  * Runs fn with the passkey of the administrator at hand, one flow at a
- * time, and keeps its signature counter afterwards (usePasskey).
+ * time, and keeps its signature counter afterwards, also when fn fails
+ * (usePasskey).
  */
 export async function withPasskey<T>(page: Page, fn: () => Promise<T>): Promise<T> {
   return withLock('passkey-admin', async () => {
     const passkey = await usePasskey(page, 'admin');
     try {
-      const out = await fn();
-      await savePasskey(passkey, 'admin');
-      return out;
+      return await fn();
     } finally {
-      await removeAuthenticator(passkey);
+      // Also after a failure: a signature made before it raised the counter,
+      // and a stale counter would make the next flow's passkey look cloned.
+      try {
+        await savePasskey(passkey, 'admin');
+      } finally {
+        await removeAuthenticator(passkey);
+      }
     }
   });
 }

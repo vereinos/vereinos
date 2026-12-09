@@ -45,6 +45,18 @@ test('Abteilungsleitung, Funktion an Gruppe, wie bei einer Person', async ({ pag
 
   // 1. Abteilungsleitung ernennen, played: the lead of "Fußball" is shared by every project.
   let leads: { principal: string; department: string }[] = [];
+  // The page asks the list of roles whether "abteilungsleitung" exists before
+  // its assignments; played as existing, or the dialog would create it from
+  // the template for real.
+  const roleList = (url: URL) => url.pathname === '/api/v1/roles' && url.search === '';
+  await page.route(roleList, async (route) => {
+    if (route.request().method() !== 'GET') return route.fallback();
+    const res = await route.fetch();
+    const body = (await res.json()) as { roles: { id: string }[] };
+    const lead = { id: 'abteilungsleitung', name: 'Abteilungsleitung', builtin: false, rights: ['core.members.read', 'core.members.write'], scopable: true };
+    const roles = body.roles.some((r) => r.id === lead.id) ? body.roles : [...body.roles, lead];
+    return route.fulfill({ response: res, json: { ...body, roles } });
+  });
   await page.route('**/api/v1/roles/abteilungsleitung/scoped', (route) => route.fulfill({ json: { scoped: leads } }));
   await page.route('**/api/v1/roles/abteilungsleitung/scoped/*/*', (route) => {
     const [principal, department] = new URL(route.request().url()).pathname.split('/').slice(-2).map(decodeURIComponent);
@@ -75,6 +87,7 @@ test('Abteilungsleitung, Funktion an Gruppe, wie bei einer Person', async ({ pag
   await leadDialog.getByRole('button', { name: t('departmentLead.close') }).click();
   await expect(line).toHaveText(t('departmentLead.line', { names: LEAD }));
   await vos.check('Leitung ernannt');
+  await page.unroute(roleList);
 
   // 2. Funktion verbinden, played as well: the group "Übungsleiter" is shared.
   const { groups } = (await api(page, 'GET', '/api/v1/groups')) as { groups: { id: string; name: string }[] };
@@ -123,6 +136,9 @@ test('Abteilungsleitung, Funktion an Gruppe, wie bei einer Person', async ({ pag
   const next = page.getByRole('button', { name: t('personWizard.next'), exact: true });
   await page.getByLabel(t('members.form.givenName'), { exact: true }).fill(given);
   await page.getByLabel(t('members.form.familyName'), { exact: true }).fill(family);
+  // The suggested member number is the same for every project running side
+  // by side; the first to save takes it ("member_number": "taken" for the rest).
+  await page.locator('input[name="member_number"]').fill('');
   await next.click();
   await page.getByLabel(t('departments.member.departmentOptional'), { exact: true }).selectOption({ label: turnen });
   await next.click();
