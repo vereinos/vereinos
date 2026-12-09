@@ -18,6 +18,8 @@ A **role** is a task in the club, for example treasurer. Most people need none; 
 
 A role you may not give is greyed out, with the reason below: nobody gives more than they may do themselves. For a role for one department, such as department leader, the assistant asks **For which department?** and suggests the one from step 2 (see [Role for one department](/hilfe/rollen#abteilung)).
 
+**Set up like another person** takes over the roles and the groups kept by hand of a person with an account. The dialog shows beforehand what is taken over and what is not, with the reason: never administration, no role that only comes through a group, and nothing you may not give. Nothing about the other person is stored.
+
 Whoever may not give roles does not see this step; someone with administration or the chair does it then. On a phone this step only says “Please give roles on a computer” (see [On a computer](/hilfe/am-computer)).
 
 ## Account? {#zugang}

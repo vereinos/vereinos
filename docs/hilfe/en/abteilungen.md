@@ -10,6 +10,8 @@ While the club has no departments, the start page of the administration offers t
 
 The page shows the departments as a tree, each with its fee types and the number of members in it today; selecting the number opens the list of [people](/hilfe/personen#filter) with this filter. The menu of each department adds a **sub-department** or **fee type**, **renames**, **moves** or **deletes** it. There are at most five levels. Deleting is only possible while a department has no sub-departments, fee types and members; the menu names the reason. Change or delete a fee type through its chip. Amounts do not belong here but in the module Fees.
 
+Below each department, **Lead:** names the people who hold the role department lead for it; a lead of the department above shows there with “via …”. **Appoint department lead** in the menu of the department chooses a person with an account or revokes the lead; several people are possible, for instance as a deputy. If a person has no account yet, set it up on their page first. If the club has no such role yet, VereinOS creates it by itself at the first appointment. You confirm each change once; on a phone it is only possible [on a computer](/hilfe/am-computer).
+
 ## Add members {#mitglieder}
 
 The page of a member has the section **Departments**. Add a department with fee type and start there. With **Set up a person** you can choose the department right away; it then applies from the joining date.

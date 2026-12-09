@@ -10,6 +10,8 @@ Hat der Verein noch keine Abteilungen, schlägt die Startseite der Verwaltung de
 
 Die Seite zeigt die Abteilungen als Baum, je mit ihren Beitragsarten und der Zahl der Mitglieder, die heute darin sind; ein Klick auf die Zahl öffnet die Liste der [Personen](/hilfe/personen#filter) mit diesem Filter. Das Menü jeder Abteilung legt eine **Unterabteilung** oder **Beitragsart** an, **benennt um**, **verschiebt** sie oder **löscht** sie. Es gibt höchstens fünf Ebenen. Löschen geht nur, solange eine Abteilung keine Unterabteilungen, Beitragsarten und Mitglieder hat; das Menü nennt den Grund. Eine Beitragsart änderst oder löschst du über ihren Chip. Beträge gehören nicht hierher, sondern ins Modul Beiträge.
 
+Unter jeder Abteilung steht **Leitung:** mit den Personen, die die Funktion Abteilungsleitung für sie haben; eine Leitung der Oberabteilung steht dort mit „über …“. Mit **Abteilungsleitung ernennen** im Menü der Abteilung wählst du eine Person mit Zugang oder entziehst die Leitung; mehrere Personen sind möglich, etwa als Stellvertretung. Hat eine Person noch keinen Zugang, richtest du ihn zuerst auf ihrer Seite ein. Gibt es die Funktion im Verein noch nicht, legt VereinOS sie beim ersten Ernennen von selbst an. Jede Änderung bestätigst du einmal, auf dem Handy geht sie nur [am Computer](/hilfe/am-computer).
+
 ## Mitglieder eintragen {#mitglieder}
 
 Auf der Seite eines Mitglieds steht der Abschnitt **Abteilungen**. Dort fügst du eine Abteilung mit Beitragsart und Beginn hinzu. Bei **Person einrichten** kannst du die Abteilung gleich mit auswählen; sie gilt dann ab dem Eintrittsdatum.

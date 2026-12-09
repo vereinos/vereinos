@@ -11,6 +11,7 @@ import { onlyFee } from '@/components/member-departments';
 import { useSubmitError } from '@/components/member-form';
 import { PageHeading } from '@/components/page-heading';
 import { noteClass } from '@/components/person-wizard/card';
+import { CopyFromPerson } from '@/components/person-wizard/copy-from-person';
 import { StepAccess, type MailBlock } from '@/components/person-wizard/step-access';
 import { StepCheck, type CheckRow } from '@/components/person-wizard/step-check';
 import { StepRoles, useCardName } from '@/components/person-wizard/step-roles';
@@ -24,7 +25,7 @@ import { useAuth } from '@/lib/auth-context';
 import { RIGHT_CLUB_WRITE } from '@/lib/club';
 import { buildTree, DEPARTMENT_PARAM, flatten, listDepartments, pathText, type TreeNode } from '@/lib/departments';
 import { grantsHave, useGrants } from '@/lib/grants-context';
-import { addGroupMember, getGroup, GROUP_PARAM, listGroups, RIGHT_GROUPS_WRITE, useGroupErrorText, type Group } from '@/lib/groups';
+import { addGroupMember, getGroup, GROUP_PARAM, listGroups, RIGHT_GROUPS_READ, RIGHT_GROUPS_WRITE, useGroupErrorText, type Group } from '@/lib/groups';
 import { helpHref } from '@/lib/help';
 import { formFields, getMemberFields, nextMemberNumber, type Details } from '@/lib/member-fields';
 import { createMember, formatDate, MEMBERS_PATH, today } from '@/lib/members';
@@ -52,7 +53,7 @@ import {
 } from '@/lib/person-wizard';
 import { makeRightSentences } from '@/lib/right-sentences';
 import { applyRoleTemplate, listRoleTemplates, type RoleTemplate } from '@/lib/role-templates';
-import { listRightGroups, listRoles, RIGHT_ROLES_READ, RIGHT_ROLES_WRITE, type HeldRole, type RightGroup, type Role } from '@/lib/roles';
+import { listRightGroups, listRoles, RIGHT_ACCOUNTS_READ, RIGHT_ROLES_READ, RIGHT_ROLES_WRITE, type HeldRole, type RightGroup, type Role } from '@/lib/roles';
 import { useApiError } from '@/lib/use-api-error';
 import { usePeopleWriteScope, type PeopleNotice } from './people';
 
@@ -128,6 +129,9 @@ export function PersonWizardPage() {
   const desk = useDesktopOnly('roles');
   const skipped = useMemo(() => skippedSteps({ rolesWrite, invite: mayInvite }), [rolesWrite, mayInvite]);
   const rolesAllowed = rolesWrite && mayInvite && !desk.blocked;
+  // "Wie bei einer anderen Person einrichten": names come from the accounts, the roles of the other person need roles.read.
+  const copyAllowed = rolesAllowed && rolesRead && grantsHave(grantsState, RIGHT_ACCOUNTS_READ);
+  const [copying, setCopying] = useState(false);
 
   const [draft, setDraft] = useState<PersonDraft>(() => startDraft(location.state, params));
   const draftRef = useRef(draft);
@@ -699,6 +703,21 @@ export function PersonWizardPage() {
           phone={desk.blocked ? (desk.line ?? <></>) : null}
           onChange={(roles) => {
             update({ roles });
+            setStepError('');
+          }}
+          onCopy={copyAllowed ? () => setCopying(true) : undefined}
+        />
+      )}
+      {loaded && key === 'roles' && copyAllowed && (
+        <CopyFromPerson
+          open={copying}
+          cards={cards}
+          offered={loaded.groups ? new Set(loaded.groups.map((g) => g.id)) : null}
+          tree={loaded.tree}
+          groupsRead={grantsHave(grantsState, RIGHT_GROUPS_READ)}
+          onClose={() => setCopying(false)}
+          onApply={(roles, groupIds) => {
+            update({ roles, groupIds: [...new Set([...draftRef.current.groupIds, ...groupIds])] });
             setStepError('');
           }}
         />

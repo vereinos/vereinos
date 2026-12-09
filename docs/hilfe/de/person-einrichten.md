@@ -18,6 +18,8 @@ Eine **Funktion** ist eine Aufgabe im Verein, etwa Kassenwart. Die meisten Perso
 
 Eine Funktion, die du nicht vergeben darfst, ist ausgegraut, darunter steht der Grund: Niemand vergibt mehr, als er selbst darf. Bei einer Funktion für eine Abteilung, etwa Abteilungsleitung, fragt der Assistent **Für welche Abteilung?** und schlägt die aus Schritt 2 vor (siehe [Funktion für eine Abteilung](/hilfe/rollen#abteilung)).
 
+**Wie bei einer anderen Person einrichten** übernimmt Funktionen und Gruppen von Hand einer Person mit Zugang. Der Dialog zeigt vorher, was übernommen wird und was nicht, mit Grund: nie die Administration, keine Funktion, die nur über eine Gruppe kommt, und nichts, was du nicht vergeben darfst. Von der anderen Person wird nichts gespeichert.
+
 Wer selbst keine Funktionen vergeben darf, sieht den Schritt nicht; das macht dann jemand mit Administration oder Vorsitz. Auf dem Handy steht hier nur „Funktionen bitte am Computer vergeben“ (siehe [Am Computer](/hilfe/am-computer)).
 
 ## Zugang? {#zugang}
