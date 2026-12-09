@@ -238,7 +238,23 @@ export interface HeldRole extends Role {
  * its origins (GET /api/v1/roles?principal=).
  */
 export async function rolesWithOrigins(principal: string, signal?: AbortSignal): Promise<HeldRole[]> {
-  const body = (await apiCall('GET', `${BASE}?principal=${encodeURIComponent(principal)}`, undefined, signal)) as { roles?: unknown };
+  return toHeldRoles(await apiCall('GET', `${BASE}?principal=${encodeURIComponent(principal)}`, undefined, signal));
+}
+
+/** Everything GET /api/v1/roles?principal= says about one account. */
+export interface PersonRoles {
+  roles: HeldRole[];
+  scoped: ScopedAssignment[];
+}
+
+/** The roles of an account with their origins and those given for one department, in one request. */
+export async function personRoles(principal: string, signal?: AbortSignal): Promise<PersonRoles> {
+  const body = await apiCall('GET', `${BASE}?principal=${encodeURIComponent(principal)}`, undefined, signal);
+  return { roles: toHeldRoles(body), scoped: toPrincipalScoped(body, principal) };
+}
+
+function toHeldRoles(raw: unknown): HeldRole[] {
+  const body = raw as { roles?: unknown } | undefined;
   if (!Array.isArray(body?.roles)) throw new ApiError(200, 'invalid_response');
   return body.roles.map((v: unknown): HeldRole => {
     const role = toRole(v);
@@ -397,7 +413,10 @@ function toScoped(body: unknown, fill: (o: Record<string, unknown>) => ScopedAss
 
 /** The roles an account holds for one department (GET /api/v1/roles?principal=). */
 export async function scopedOf(principal: string, signal?: AbortSignal): Promise<ScopedAssignment[]> {
-  const body = await apiCall('GET', `${BASE}?principal=${encodeURIComponent(principal)}`, undefined, signal);
+  return toPrincipalScoped(await apiCall('GET', `${BASE}?principal=${encodeURIComponent(principal)}`, undefined, signal), principal);
+}
+
+function toPrincipalScoped(body: unknown, principal: string): ScopedAssignment[] {
   return toScoped(body, (o) => (isString(o.role) && isString(o.department) ? { role: o.role, principal, department: o.department } : null));
 }
 

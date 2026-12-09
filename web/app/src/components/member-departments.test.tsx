@@ -56,7 +56,7 @@ describe('departments of a member', () => {
   it('lists current memberships before past ones, with path, fee type and period', async () => {
     const { app } = await render();
     const items = [...section(app.container).querySelectorAll('li')];
-    expect(items.map((li) => li.querySelector('h3')?.textContent)).toEqual(['Fußball', 'Turnen']);
+    expect(items.map((li) => li.querySelector('h4')?.textContent)).toEqual(['Fußball', 'Turnen']);
     expect(items[0]!.textContent).toContain('aktuell');
     expect(items[0]!.textContent).toContain('Beitragsart Erwachsene · seit 01.04.2021');
     expect(items[1]!.textContent).toContain('beendet');
@@ -81,7 +81,7 @@ describe('departments of a member', () => {
       `POST /api/v1/members/${anna.id}/departments {"department_id":"${deptId(1)}","fee_type_id":"${deptId(102)}","started_on":"2024-02-01"}`,
     ]);
     expect(section(app.container).textContent).toContain('Die Abteilung ist eingetragen.');
-    expect(section(app.container).querySelector('h3')?.textContent).toBe('Fußball');
+    expect(section(app.container).querySelector('h4')?.textContent).toBe('Fußball');
   });
 
   it('shows an error code of the core as a sentence', async () => {
@@ -227,7 +227,7 @@ describe('member list and new member', () => {
     expect(writes(mock)).toEqual([
       `POST /api/v1/members {"given_name":"Dora","family_name":"Dahl","joined_on":"2026-03-01","department_id":"${deptId(3)}","fee_type_id":"${deptId(301)}"}`,
     ]);
-    expect(app.current().pathname).toBe('/verwaltung/mitglieder');
+    expect(app.current().pathname).toMatch(/^\/verwaltung\/mitglieder\/[0-9a-f-]{36}$/);
   });
 
   it('creates a member without a department club-wide, and shows a refused department at the field', async () => {
@@ -260,6 +260,6 @@ describe('member list and new member', () => {
     expect(posts).toHaveLength(2);
     expect(posts[1]).not.toContain('department_id');
     expect(posts.some((p) => p.includes('/departments'))).toBe(false);
-    expect(app.current().pathname).toBe('/verwaltung/mitglieder');
+    expect(app.current().pathname).toMatch(/^\/verwaltung\/mitglieder\/[0-9a-f-]{36}$/);
   });
 });

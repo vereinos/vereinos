@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { Plus } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
@@ -7,11 +8,13 @@ import { Select } from '@vereinos/ui/components/select';
 import { ConfirmDialog, DialogButtons, DialogError, useDepartmentError } from '@/components/department-dialogs';
 import { Dialog } from '@/components/dialog';
 import { TextField } from '@/components/text-field';
+import { textLinkClass } from '@/components/text-link';
 import { wrapButtonClass } from '@/components/wrap-button';
 import {
   addMembership,
   buildTree,
   changeFee,
+  DEPARTMENTS_PATH,
   flatten,
   listDepartments,
   listMemberships,
@@ -56,8 +59,10 @@ export function defaultStart(member: Member, now = today()): string {
  * mistake (asked once more, Cancel focused). readOnly leaves the buttons
  * out, for a member the account may not change. Without any department in
  * the club, or on a core without departments, the section stays away.
+ * nested: part of "Membership" on the person page, one heading level
+ * lower, with the names linking to the departments.
  */
-export function MemberDepartmentsSection({ member, readOnly = false }: { member: Member; readOnly?: boolean }) {
+export function MemberDepartmentsSection({ member, readOnly = false, nested = false }: { member: Member; readOnly?: boolean; nested?: boolean }) {
   const { t, i18n } = useTranslation();
   const grants = useGrants();
   const handleError = useApiError();
@@ -65,6 +70,8 @@ export function MemberDepartmentsSection({ member, readOnly = false }: { member:
   const write = !readOnly && grantsHaveSomewhere(grants, RIGHT_MEMBERS_WRITE);
   const writeScope = grants.state === 'ready' ? scopeOf(grants.grants, RIGHT_MEMBERS_WRITE) : NONE;
   const titleId = useId();
+  const Title = nested ? 'h3' : 'h2';
+  const Name = nested ? 'h4' : 'h3';
   const [load, setLoad] = useState<Load>({ state: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const [open, setOpen] = useState<Open>(null);
@@ -122,9 +129,9 @@ export function MemberDepartmentsSection({ member, readOnly = false }: { member:
 
   return (
     <section aria-labelledby={titleId} className="flex flex-col gap-4 rounded-large bg-surface-container-low p-4" data-departments-section="">
-      <h2 id={titleId} className="text-title-large">
+      <Title id={titleId} className={nested ? 'text-title-medium' : 'text-title-large'}>
         {t('departments.member.title')}
-      </h2>
+      </Title>
 
       {load.state === 'loading' && (
         <p role="status" className="text-body-medium">
@@ -153,9 +160,15 @@ export function MemberDepartmentsSection({ member, readOnly = false }: { member:
             return (
               <li key={m.id} className="flex flex-col gap-2 border-b border-outline-variant py-3 last:border-b-0" data-membership={m.id}>
                 <div className="flex flex-wrap items-center gap-2">
-                  <h3 id={`${titleId}-${m.id}`} className="text-title-medium wrap-anywhere">
-                    {name}
-                  </h3>
+                  <Name id={`${titleId}-${m.id}`} className="text-title-medium wrap-anywhere">
+                    {nested && node ? (
+                      <Link to={DEPARTMENTS_PATH} className={textLinkClass}>
+                        {name}
+                      </Link>
+                    ) : (
+                      name
+                    )}
+                  </Name>
                   <span
                     className={cn(
                       'rounded-small px-2 py-0.5 text-label-large',

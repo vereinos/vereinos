@@ -55,7 +55,24 @@ const linkClass = `${textLinkClass} wrap-anywhere`;
  * core.accounts.read it names the people (with a link to the member),
  * otherwise only how many there are.
  */
-export function RoleHolders({ role, mayReadAccounts, mayReadGroups }: { role: Role; mayReadAccounts: boolean; mayReadGroups: boolean }) {
+export function RoleHolders({
+  role,
+  mayReadAccounts,
+  mayReadGroups,
+  exclude,
+  summary,
+  none,
+}: {
+  role: Role;
+  mayReadAccounts: boolean;
+  mayReadGroups: boolean;
+  /** An account left out of the list, e.g. the person whose page this is. */
+  exclude?: string;
+  /** Replaces "Who has this role?". */
+  summary?: string;
+  /** Replaces "Nobody has this role." */
+  none?: string;
+}) {
   const { t } = useTranslation();
   const handleError = useApiError();
   const [state, setState] = useState<State>({ state: 'closed' });
@@ -69,13 +86,18 @@ export function RoleHolders({ role, mayReadAccounts, mayReadGroups }: { role: Ro
     controller.current = c;
     setState({ state: 'loading' });
     loadHolders(role, { accounts: mayReadAccounts, groups: mayReadGroups }, c.signal).then(
-      (holders) => !c.signal.aborted && setState({ state: 'ready', holders }),
+      (holders) =>
+        !c.signal.aborted &&
+        setState({
+          state: 'ready',
+          holders: exclude === undefined ? holders : { ...holders, direct: holders.direct.filter((p) => p !== exclude), scoped: holders.scoped.filter((a) => a.principal !== exclude) },
+        }),
       (err: unknown) => {
         if (c.signal.aborted) return;
         if (handleError(err) !== 'unauthenticated') setState({ state: 'error' });
       },
     );
-  }, [role, mayReadAccounts, mayReadGroups, handleError]);
+  }, [role, mayReadAccounts, mayReadGroups, exclude, handleError]);
 
   return (
     <details
@@ -85,7 +107,7 @@ export function RoleHolders({ role, mayReadAccounts, mayReadGroups }: { role: Ro
         if ((e.currentTarget as HTMLDetailsElement).open && state.state === 'closed') load();
       }}
     >
-      <summary className={summaryClass}>{t('roles.functions.holders.title')}</summary>
+      <summary className={summaryClass}>{summary ?? t('roles.functions.holders.title')}</summary>
       <div className="flex flex-col gap-2 pt-1">
         {/* Always there, so screen readers announce the text when it comes. */}
         <p role="status" className="empty:hidden">
@@ -99,16 +121,16 @@ export function RoleHolders({ role, mayReadAccounts, mayReadGroups }: { role: Ro
             </Button>
           </div>
         )}
-        {state.state === 'ready' && <HolderList holders={state.holders} />}
+        {state.state === 'ready' && <HolderList holders={state.holders} none={none} />}
       </div>
     </details>
   );
 }
 
-function HolderList({ holders }: { holders: Holders }) {
+function HolderList({ holders, none }: { holders: Holders; none?: string }) {
   const { t } = useTranslation();
   const { direct, scoped, groups, accounts, departments, groupList } = holders;
-  if (direct.length === 0 && scoped.length === 0 && groups.length === 0) return <p>{t('roles.functions.holders.none')}</p>;
+  if (direct.length === 0 && scoped.length === 0 && groups.length === 0) return <p>{none ?? t('roles.functions.holders.none')}</p>;
 
   const departmentName = (id: string) => departments?.find((d) => d.id === id)?.name;
   const groupLine = (b: RoleGroupBinding) => {

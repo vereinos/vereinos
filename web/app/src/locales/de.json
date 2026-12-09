@@ -692,6 +692,75 @@
       "back": "Zurück zu den Zugängen"
     }
   },
+  "people": {
+    "name": "{{given}} {{family}}",
+    "documentTitle": "Personenseite",
+    "toPerson": "Zur Person",
+    "toPersonLabel": "Zur Person {{name}}",
+    "membership": {
+      "title": "Zugehörigkeit"
+    },
+    "details": {
+      "title": "Angaben"
+    },
+    "access": {
+      "title": "Funktion und Zugang",
+      "help": "Mehr zu Funktion und Zugang",
+      "state": {
+        "yes": "Zugang: Ja",
+        "invited": "Zugang: eingeladen bis {{date}}",
+        "none": "Kein Zugang",
+        "locked": "Zugang gesperrt seit {{date}}",
+        "lockedNoDate": "Zugang gesperrt"
+      },
+      "rolesNeedAccess": "Funktionen wirken erst mit Zugang.",
+      "more": "Weitere Aktionen",
+      "roles": "Funktionen",
+      "rolesLoading": "Funktionen werden geladen …",
+      "noRoles": "Keine besondere Funktion.",
+      "onlyFor": "nur für {{department}}",
+      "assign": "Funktion vergeben"
+    },
+    "rights": {
+      "title": "Was darf {{name}}?",
+      "loading": "Wird geladen …",
+      "loadError": "Was die Person darf, ließ sich gerade nicht laden.",
+      "none": "{{name}} hat über Funktionen noch keine Rechte.",
+      "reason": {
+        "role": "Funktion {{role}}",
+        "group": "Gruppe {{group}}",
+        "someGroup": "über eine Gruppe",
+        "scoped": "{{role}} · nur {{department}}"
+      },
+      "notLine": "Nicht: {{list}}",
+      "not": {
+        "core_members_write": "Mitglieder ändern",
+        "core_roles_write": "Funktionen vergeben",
+        "core_accounts_manage": "Zugänge verwalten",
+        "core_club_write": "Verein einstellen",
+        "core_modules_manage": "Module verwalten",
+        "core_system_read": "Sicherung und System ansehen"
+      },
+      "moduleNot": "{{module}} nicht nutzen",
+      "technical": "Technische Rechte ansehen",
+      "holdersTitle": "Wer hat noch diese Funktion?",
+      "holders": "Wer hat noch „{{role}}“?",
+      "holdersNone": "Sonst hat niemand diese Funktion direkt oder für eine Abteilung.",
+      "help": "Mehr zu „Was darf …?“"
+    },
+    "assign": {
+      "can": "Kann:",
+      "nothing": "Diese Funktion enthält noch keine Rechte.",
+      "more_one": "und {{count}} weiteres",
+      "more_other": "und {{count}} weitere"
+    },
+    "groups": {
+      "brings_one": "{{name}} bekommt damit die Funktion {{roles}}.",
+      "brings_other": "{{name}} bekommt damit die Funktionen {{roles}}.",
+      "bringsCount_one": "Die Gruppe bringt {{count}} Funktion mit; {{name}} bekommt sie damit.",
+      "bringsCount_other": "Die Gruppe bringt {{count}} Funktionen mit; {{name}} bekommt sie damit."
+    }
+  },
   "roles": {
     "scopeRule": "Für eine Abteilung lassen sich nur Funktionen vergeben, die nichts als „{{read}}“ und „{{write}}“ enthalten; alle anderen Rechte gelten immer für den ganzen Verein.",
     "list": {

@@ -1,6 +1,6 @@
 import { act } from 'react';
 import { describe, expect, it } from 'vitest';
-import { click, flush, rightsOnly } from '@/test/render';
+import { click, flush, jsonResponse, rightsOnly } from '@/test/render';
 import { apiMember, byText, renderMembersApp } from '@/test/members';
 import { dept, deptId, writes } from '@/test/departments';
 import { manualGroup, ruleGroup, stubGroupsApi } from '@/test/groups';
@@ -86,9 +86,51 @@ describe('groups of a member', () => {
 
   it('is missing without core.groups.read, and nothing is asked', async () => {
     const { app, mock } = await renderMember({ rights: rightsOnly('core.members.read', 'core.members.write') });
-    expect(app.container.querySelector('h1')?.textContent).toBe('Mitglied bearbeiten');
+    expect(app.container.querySelector('h1')?.textContent).toBe('Anna Abel');
     expect(section(app.container)).toBeNull();
     expect(mock.mock.calls.map(([u]) => String(u)).filter((u) => u.includes('/groups'))).toEqual([]);
+  });
+
+  it('says before adding which roles the group brings', async () => {
+    const roles = { roles: [{ id: 'kassenwart', name: 'Kassenwart', builtin: false, rights: [], created_at: '', updated_at: '' }, { id: 'leser', name: 'Leser', builtin: false, rights: [], created_at: '', updated_at: '' }] };
+    const { app } = await renderMember({
+      roleIds: { [BOARD.id]: ['kassenwart', 'leser'] },
+      fail: (method, path) => (method === 'GET' && path === '/api/v1/roles' ? jsonResponse(roles) : undefined),
+    });
+    await click(byText(section(app.container)!, 'button', 'Zu Gruppe hinzufügen'));
+    await flush();
+    const dialog = document.querySelector<HTMLDialogElement>('dialog[open]')!;
+    expect(dialog.querySelector('[data-group-brings]')).toBeNull();
+    await choose(dialog.querySelector<HTMLSelectElement>('select[name="group"]'), BOARD.id);
+    await flush();
+    const note = dialog.querySelector('[data-group-brings]')!;
+    expect(note.textContent).toBe('Anna Abel bekommt damit die Funktionen Kassenwart, Leser.');
+    // Before the button that confirms.
+    expect(note.compareDocumentPosition(dialog.querySelector('button[type="submit"]')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('says only how many roles a group brings without core.roles.read', async () => {
+    const { app, mock } = await renderMember({
+      roleIds: { [BOARD.id]: ['kassenwart'] },
+      rights: rightsOnly('core.members.read', 'core.members.write', 'core.groups.read', 'core.groups.write'),
+    });
+    await click(byText(section(app.container)!, 'button', 'Zu Gruppe hinzufügen'));
+    await flush();
+    const dialog = document.querySelector<HTMLDialogElement>('dialog[open]')!;
+    await choose(dialog.querySelector<HTMLSelectElement>('select[name="group"]'), BOARD.id);
+    await flush();
+    expect(dialog.querySelector('[data-group-brings]')?.textContent).toBe('Die Gruppe bringt 1 Funktion mit; Anna Abel bekommt sie damit.');
+    expect(mock.mock.calls.map(([u]) => String(u))).not.toContain('/api/v1/roles');
+  });
+
+  it('says nothing about roles for a group without any', async () => {
+    const { app } = await renderMember();
+    await click(byText(section(app.container)!, 'button', 'Zu Gruppe hinzufügen'));
+    await flush();
+    const dialog = document.querySelector<HTMLDialogElement>('dialog[open]')!;
+    await choose(dialog.querySelector<HTMLSelectElement>('select[name="group"]'), BOARD.id);
+    await flush();
+    expect(dialog.querySelector('[data-group-brings]')).toBeNull();
   });
 
   it('says when the member is in no group', async () => {

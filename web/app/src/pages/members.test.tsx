@@ -118,7 +118,7 @@ describe('member list', () => {
     await click(link);
     await flush();
     expect(app.current()).toMatchObject({ pathname: `/verwaltung/mitglieder/${m.id}`, state: { status: 'active' } });
-    expect(app.container.querySelector('h1')?.textContent).toBe('Mitglied bearbeiten');
+    expect(app.container.querySelector('h1')?.textContent).toBe('Anna Aktiv');
     expect(app.container.querySelector('nav [aria-current="page"]')?.textContent).toContain('Mitglieder');
   });
 });

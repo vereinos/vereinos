@@ -9,6 +9,7 @@ import { useDesktopOnly } from '@/components/desktop-only';
 import { Forbidden } from '@/components/forbidden';
 import { formatDateTime } from '@/components/invite-dialog';
 import { PageHeading } from '@/components/page-heading';
+import { textLinkClass } from '@/components/text-link';
 import { listAccounts, listInvites, revokeInvite, type AdminAccount, type Invite } from '@/lib/accounts';
 import { ApiError, errorKind } from '@/lib/auth';
 import { listAllMembers, MEMBERS_PATH, type Member } from '@/lib/members';
@@ -179,6 +180,14 @@ export function AccountsPage() {
                           })
                         : t('accounts.list.disabled')}
                     </p>
+                  )}
+                  {a.memberId !== null && members !== null && (
+                    <Link to={`${MEMBERS_PATH}/${encodeURIComponent(a.memberId)}`} className={`${textLinkClass} self-start`}
+                      aria-label={t('people.toPersonLabel', { name: memberName(a.memberId) ?? a.displayName })}
+                      data-to-person=""
+                    >
+                      {t('people.toPerson')}
+                    </Link>
                   )}
                   <AccountRoles account={a} roles={shownRoles} />
                   <AccountActionButtons account={a} actions={shownActions} />

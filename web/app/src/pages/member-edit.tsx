@@ -1,10 +1,9 @@
-import { useCallback, useEffect, useId, useMemo, useState } from 'react';
-import { Link, useLocation, useParams } from 'react-router';
+import { useEffect, useId, useMemo, useState } from 'react';
+import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { FileText, Link2Off, Send, UserCheck } from 'lucide-react';
+import { FileText } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
-import { formatDateTime, InviteDialog, type InviteStep } from '@/components/invite-dialog';
 import { LeaveSection, MemberForm, useSubmitError } from '@/components/member-form';
 import { DataExportPanel } from '@/components/data-export-panel';
 import { MemberDepartmentsSection } from '@/components/member-departments';
@@ -14,26 +13,13 @@ import { MemberMailObjection } from '@/components/mail-objection';
 import { Forbidden } from '@/components/forbidden';
 import { HelpLink } from '@/components/help-link';
 import { PageHeading } from '@/components/page-heading';
-import { ReauthCancelled, useReauth } from '@/components/reauth-dialog';
-import { RoleOrigins } from '@/components/role-origins';
-import {
-  createInvite,
-  inviteMailStatus,
-  listAccounts,
-  listInvites,
-  revokeInvite,
-  type AdminAccount,
-  type Invite,
-  type InviteMailStatus,
-} from '@/lib/accounts';
-import { ApiError, errorKind } from '@/lib/auth';
+import { PersonAccess } from '@/components/person-access';
+import { useReauth } from '@/components/reauth-dialog';
+import { ApiError } from '@/lib/auth';
 import { useAuth } from '@/lib/auth-context';
 import { RIGHT_PRIVACY_MANAGE } from '@/lib/data-export';
 import { grantsHave, useGrants } from '@/lib/grants-context';
-import { RIGHT_CLUB_WRITE } from '@/lib/club';
 import { helpHref } from '@/lib/help';
-import { RIGHT_GROUPS_READ } from '@/lib/groups';
-import { RIGHT_ROLES_READ } from '@/lib/roles';
 import {
   DELIVER_PATH,
   getMemberConsent,
@@ -70,11 +56,14 @@ export function MemberEditPage() {
   const { t, i18n } = useTranslation();
   const { id = '' } = useParams();
   const location = useLocation();
+  const navigate = useNavigate();
   const handleError = useApiError();
   const submitError = useSubmitError();
   const [page, setPage] = useState<PageState>({ state: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const [notice, setNotice] = useState('');
+  const membersTitleId = useId();
+  const detailsTitleId = useId();
   const [hasAccount, setHasAccount] = useState<boolean | undefined>(undefined);
   // Within a scope the sections that need rights club-wide are not loaded.
   // Writing there needs the member only in the scope and without an account:
@@ -86,6 +75,14 @@ export function MemberEditPage() {
   // Back to the list with the filter the person came from.
   const from = (location.state as { status?: unknown } | null)?.status;
   const listPath = isStatusFilter(from) && from !== 'active' ? `${MEMBERS_PATH}?status=${from}` : MEMBERS_PATH;
+
+  // Coming from "Add member": say so once, then drop it from the history entry.
+  const incoming = (location.state as { notice?: unknown } | null)?.notice;
+  useEffect(() => {
+    if (incoming !== 'created') return;
+    setNotice(t('members.notice.created'));
+    navigate({ pathname: location.pathname, search: location.search }, { replace: true, state: null });
+  }, [incoming, location.pathname, location.search, navigate, t]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -198,9 +195,12 @@ export function MemberEditPage() {
 
   if (page.state === 'forbidden') return <Forbidden />;
 
+  const personName = member ? t('people.name', { given: member.givenName, family: member.familyName }) : '';
+
   return (
     <div className="flex max-w-2xl flex-col gap-6">
-      <PageHeading>{t('members.edit.title')}</PageHeading>
+      {/* The tab title never holds the name: it ends up in the browser history. */}
+      <PageHeading documentTitle={t('people.documentTitle')}>{member && !scoped ? personName : t('members.edit.title')}</PageHeading>
 
       <p role="status" aria-live="polite" className="text-body-medium empty:sr-only">
         {notice}
@@ -262,16 +262,27 @@ export function MemberEditPage() {
       {member && initial && !scoped && (
         <>
           <MemberSummary member={member} />
-          <MemberForm
-            initial={initial}
-            submitLabel={t('members.edit.submit')}
-            requireChange
-            cancelTo={listPath}
-            onSubmit={save}
-            detailFields={detailFields}
-          />
-          <MemberDepartmentsSection member={member} />
-          <MemberGroupsSection member={member} />
+          <section aria-labelledby={membersTitleId} className="flex flex-col gap-4" data-person-membership="">
+            <h2 id={membersTitleId} className="text-title-large">
+              {t('people.membership.title')}
+            </h2>
+            <MemberDepartmentsSection member={member} nested />
+            <MemberGroupsSection member={member} name={personName} nested />
+          </section>
+          <PersonAccess member={member} name={personName} onAccount={setHasAccount} />
+          <section aria-labelledby={detailsTitleId} className="flex flex-col gap-4" data-person-details="">
+            <h2 id={detailsTitleId} className="text-title-large">
+              {t('people.details.title')}
+            </h2>
+            <MemberForm
+              initial={initial}
+              submitLabel={t('members.edit.submit')}
+              requireChange
+              cancelTo={listPath}
+              onSubmit={save}
+              detailFields={detailFields}
+            />
+          </section>
           <LeaveSection
             leftOn={member.leftOn}
             status={member.status}
@@ -279,7 +290,6 @@ export function MemberEditPage() {
             onCancelLeave={cancel}
             hasAccount={hasAccount}
           />
-          <AccessSection member={member} onAccount={setHasAccount} />
           <DeliverySection member={member} />
           <DataExportSection member={member} />
           <MemberEraseSection memberId={member.id} />
@@ -365,239 +375,6 @@ function MemberSummary({ member }: { member: Member }) {
         </p>
       )}
       <MemberMailObjection memberId={member.id} />
-    </section>
-  );
-}
-
-type Access =
-  | { state: 'loading' }
-  | { state: 'hidden' }
-  | { state: 'error' }
-  | { state: 'ready'; account?: AdminAccount; invite?: Invite };
-
-/** The account or open invitation of a member, as the account API tells. */
-async function loadAccess(memberId: string, signal?: AbortSignal): Promise<Access> {
-  const [accounts, invites] = await Promise.all([listAccounts(signal), listInvites(signal)]);
-  return {
-    state: 'ready',
-    account: accounts.find((a) => a.memberId === memberId),
-    invite: invites.find((i) => i.memberId === memberId),
-  };
-}
-
-/**
- * "Account": invite the member, show the open
- * invitation or the account. Only shown to whoever may read accounts.
- */
-function AccessSection({
-  member,
-  onAccount,
-}: {
-  member: Member;
-  /** Whether the member has an account; undefined while loading, false when hidden or failed. */
-  onAccount: (has: boolean | undefined) => void;
-}) {
-  const { t, i18n } = useTranslation();
-  const { auth } = useAuth();
-  const handleError = useApiError();
-  const totp = auth.state === 'ready' && auth.status.account?.factors?.totp === true;
-  const { withReauth, dialog } = useReauth(totp);
-  const grants = useGrants();
-  const titleId = useId();
-  const [access, setAccess] = useState<Access>({ state: 'loading' });
-  const [attempt, setAttempt] = useState(0);
-  const [inviteStep, setInviteStep] = useState<InviteStep | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [status, setStatus] = useState('');
-  const [error, setError] = useState('');
-
-  const failed = useCallback(
-    (err: unknown): Access => {
-      const problem = handleError(err);
-      // Without the right (or on a core without the account API) the section stays away.
-      return problem === 'error' || problem === 'invalid' ? { state: 'error' } : { state: 'hidden' };
-    },
-    [handleError],
-  );
-
-  useEffect(() => {
-    const controller = new AbortController();
-    setAccess({ state: 'loading' });
-    loadAccess(member.id, controller.signal).then(
-      (a) => !controller.signal.aborted && setAccess(a),
-      (err: unknown) => !controller.signal.aborted && setAccess(failed(err)),
-    );
-    return () => controller.abort();
-  }, [member.id, attempt, failed]);
-
-  async function reload() {
-    try {
-      setAccess(await loadAccess(member.id));
-    } catch (err) {
-      setAccess(failed(err));
-    }
-  }
-
-  function errorText(err: unknown): string {
-    if (err instanceof ApiError) {
-      if (err.status === 401) {
-        handleError(err);
-        return '';
-      }
-      if (err.status === 403) return t('accounts.error.forbidden');
-      if (err.code === 'member_left') return t('accounts.error.memberLeft');
-      if (err.code === 'has_account') return t('accounts.error.hasAccount');
-      if (err.code === 'invalid' || err.code === 'not_found') return t('accounts.error.gone');
-    }
-    return t(`auth.error.${errorKind(err)}`);
-  }
-
-  async function run(action: () => Promise<void>) {
-    if (busy) return;
-    setBusy(true);
-    setStatus('');
-    setError('');
-    try {
-      await action();
-    } catch (err) {
-      if (err instanceof ReauthCancelled) return;
-      setError(errorText(err));
-      if (err instanceof ApiError && (err.status === 404 || err.status === 409)) await reload();
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  // Without a mailbox or an address the link is created at once, as
-  // before; else the dialog first asks whether it goes by mail.
-  const invite = () =>
-    run(async () => {
-      let mail: InviteMailStatus | null = null;
-      try {
-        mail = await inviteMailStatus(member.id);
-      } catch {
-        // An older core or a failed query: no offer, the link as before.
-      }
-      if (mail?.available) {
-        setInviteStep({ step: 'ask', addressFromScope: mail.addressFromScope });
-        return;
-      }
-      const created = await withReauth(() => createInvite(member.id));
-      setInviteStep({ step: 'issued', invite: created, reason: mail?.reason ?? null });
-      setAccess({ state: 'ready', invite: created });
-    });
-
-  const create = (sendMail: boolean) =>
-    run(async () => {
-      try {
-        const created = await withReauth(() => createInvite(member.id, sendMail ? { lang: i18n.language } : undefined));
-        setInviteStep({ step: 'issued', invite: created });
-        setAccess({ state: 'ready', invite: created });
-      } catch (err) {
-        // The error shows in the section; a cancelled confirmation keeps the question open.
-        if (!(err instanceof ReauthCancelled)) setInviteStep(null);
-        throw err;
-      }
-    });
-
-  const revoke = (id: string) =>
-    run(async () => {
-      await revokeInvite(id);
-      setAccess({ state: 'ready' });
-      setStatus(t('accounts.notice.revoked'));
-    });
-
-  // The leaving section words its question by whether there is an account.
-  const has = access.state === 'loading' ? undefined : access.state === 'ready' && access.account !== undefined;
-  useEffect(() => onAccount(has), [has, onAccount]);
-
-  if (access.state === 'hidden') return null;
-  const left = member.status === 'left';
-
-  return (
-    <section aria-labelledby={titleId} className="flex flex-col gap-4 rounded-large bg-surface-container-low p-4">
-      <h2 id={titleId} className="text-title-large">
-        {t('accounts.access.title')}
-      </h2>
-
-      {access.state === 'loading' && (
-        <p role="status" className="text-body-medium">
-          {t('accounts.access.loading')}
-        </p>
-      )}
-
-      {access.state === 'error' && (
-        <div className="flex flex-col items-start gap-3">
-          <p role="alert" className="text-body-medium">
-            {t('accounts.access.error')}
-          </p>
-          <Button variant="outline" onClick={() => setAttempt((n) => n + 1)}>
-            {t('members.list.retry')}
-          </Button>
-        </div>
-      )}
-
-      {access.state === 'ready' && access.account && (
-        <p className="flex items-center gap-2 text-body-large">
-          <UserCheck aria-hidden="true" className="size-5 shrink-0 text-primary" />
-          <span className="wrap-anywhere">{t('accounts.access.hasAccount', { name: access.account.displayName })}</span>
-        </p>
-      )}
-      {access.state === 'ready' && access.account && grantsHave(grants, RIGHT_ROLES_READ) && (
-        <RoleOrigins principal={access.account.id} name={access.account.displayName} canReadGroups={grantsHave(grants, RIGHT_GROUPS_READ)} />
-      )}
-
-      {access.state === 'ready' && !access.account && access.invite && (
-        <>
-          <p className="text-body-large">
-            {t('accounts.access.invited', { date: formatDateTime(access.invite.expiresAt, i18n.language) })}
-          </p>
-          <div className="flex flex-wrap gap-2">
-            {!left && (
-              <Button variant="outline" aria-disabled={busy || undefined} onClick={() => void invite()}>
-                <Send aria-hidden="true" />
-                {t('accounts.access.newLink')}
-              </Button>
-            )}
-            <Button variant="ghost" aria-disabled={busy || undefined} onClick={() => void revoke(access.invite!.id)}>
-              <Link2Off aria-hidden="true" />
-              {t('accounts.access.revoke')}
-            </Button>
-          </div>
-        </>
-      )}
-
-      {access.state === 'ready' && !access.account && !access.invite && (
-        <>
-          <p className="text-body-large">{t('accounts.access.none')}</p>
-          {left ? (
-            <p className="text-body-medium text-on-surface-variant">{t('accounts.access.leftHint')}</p>
-          ) : (
-            <>
-              <p className="text-body-medium text-on-surface-variant">{t('accounts.access.intro')}</p>
-              <Button className="self-start" aria-disabled={busy || undefined} onClick={() => void invite()}>
-                <Send aria-hidden="true" />
-                {t('accounts.access.invite')}
-              </Button>
-            </>
-          )}
-        </>
-      )}
-
-      <div aria-live="polite" aria-atomic="true" className="text-body-medium empty:hidden">
-        {status}
-      </div>
-      <div aria-live="assertive" aria-atomic="true" className="text-body-medium text-error empty:hidden">
-        {error}
-      </div>
-      <InviteDialog
-        state={inviteStep}
-        busy={busy}
-        canSetupMail={grantsHave(grants, RIGHT_CLUB_WRITE)}
-        onCreate={(sendMail) => void create(sendMail)}
-        onClose={() => setInviteStep(null)}
-      />
-      {dialog}
     </section>
   );
 }

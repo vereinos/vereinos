@@ -104,7 +104,7 @@ describe('new member', () => {
     expect(describedBy(input(app.container, 'joined_on'))).toBe(text);
   });
 
-  it('goes to the list and says "Mitglied angelegt"', async () => {
+  it('goes to the new person page and says "Mitglied angelegt"', async () => {
     const { mock } = stubMembersApi();
     const app = await renderMembersApp({ path: '/verwaltung/mitglieder/neu' });
     await flush();
@@ -120,10 +120,10 @@ describe('new member', () => {
       family_name: 'Lovelace',
       joined_on: '2021-04-01',
     });
-    expect(app.current().pathname).toBe('/verwaltung/mitglieder');
+    expect(app.current().pathname).toMatch(/^\/verwaltung\/mitglieder\/[0-9a-f-]{36}$/);
     expect(byText(app.container, '[role="status"]', 'Mitglied angelegt.')).toBeTruthy();
-    expect(app.container.querySelector('main ul')?.textContent).toContain('Lovelace, Ada');
-    expect(app.container.querySelector('main ul')?.textContent).toContain('Mitglied seit 01.04.2021');
+    expect(app.container.querySelector('h1')?.textContent).toBe('Ada Lovelace');
+    expect(app.text()).toContain('Mitglied seit 01.04.2021');
     // The notice is gone from the history entry, so a reload does not repeat it.
     expect(app.current().state).toBeNull();
   });
@@ -596,6 +596,9 @@ describe('privacy', () => {
     await type(input(app.container, 'joined_on'), '2021-04-01');
     await click(byText(app.container, 'button', 'Anlegen'));
     await flush();
+    await flush();
+    // From the new person page back to the list.
+    await click(byText(app.container, 'main a', 'Abbrechen'));
     await flush();
     // Filter, edit, leave
     await click(app.container.querySelector('[role="radiogroup"] input[value="all"]'));
