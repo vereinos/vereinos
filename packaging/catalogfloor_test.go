@@ -57,7 +57,7 @@ func TestCatalogFloor(t *testing.T) {
 }
 
 func TestCheckFloor(t *testing.T) {
-	const c = "9c0a6852d09f49cea02bc674b02f994f735e23e6"
+	const c = "9a17420917129253933e4b4f2728acac44138156"
 	for _, tc := range []struct {
 		raw string
 		ok  bool
