@@ -36,6 +36,7 @@ import { RIGHT_TERMINAL_USE, TERMINAL_PATH } from '@/lib/terminal';
 import { RIGHT_TRANSPORT_APPLY, TRANSPORT_PATH } from '@/lib/transport';
 import { SYSTEM_PATH } from '@/lib/system';
 import { RIGHT_ACCOUNTS_MANAGE, RIGHT_ACCOUNTS_READ, RIGHT_MEMBERS_READ, RIGHT_MEMBERS_WRITE, RIGHT_ROLES_READ, RIGHT_ROLES_WRITE, ROLE_NEW_PATH, ROLES_PATH } from '@/lib/roles';
+import { WHO_MAY_WHAT_PATH } from '@/lib/who-may-what';
 import { AccountDataPage } from '@/pages/account-data';
 import { AccountsPage } from '@/pages/accounts';
 import { AdminAiPage } from '@/pages/admin-ai';
@@ -89,6 +90,7 @@ import { SECURITY_PATH, SecurityPage } from '@/pages/security';
 import { SetupPage } from '@/pages/setup';
 import { SignInPage } from '@/pages/sign-in';
 import { UnsubscribePage } from '@/pages/unsubscribe';
+import { WhoMayWhatPage } from '@/pages/who-may-what';
 
 // xterm is large and only for a few accounts: the terminal page and xterm
 // come in a chunk of their own, loaded when the page opens.
@@ -217,6 +219,7 @@ export function App() {
               </Route>
               <Route element={<RequireRight anyOf={[RIGHT_ROLES_READ]} />}>
                 <Route path={ROLES_PATH} element={<RolesPage />} />
+                <Route path={WHO_MAY_WHAT_PATH} element={<WhoMayWhatPage />} />
               </Route>
               <Route element={<RequireRight anyOf={[RIGHT_ROLES_WRITE]} />}>
                 <Route path={ROLE_NEW_PATH} element={<RoleEditPage />} />
