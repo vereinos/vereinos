@@ -133,7 +133,7 @@ export function StepRoles({
                 )}
                 {viaText && (
                   <span id={viaId} className="text-body-medium wrap-anywhere" data-role-via="">
-                    {viaText}
+                    {viaOnly ? t('personChange.roles.viaOnly', { via: viaText }) : viaText}
                   </span>
                 )}
                 {fixedText && (

@@ -22,13 +22,16 @@ export interface CompareRow {
 
 function Column({ title, items }: { title: string; items: CompareEntry[] }) {
   const { t } = useTranslation();
+  const titleId = useId();
   return (
     <div className="flex min-w-0 flex-col gap-1">
-      <p className="text-label-medium text-on-surface-variant">{title}</p>
+      <p id={titleId} className="text-label-medium text-on-surface-variant">
+        {title}
+      </p>
       {items.length === 0 ? (
         <p className="text-body-large">{t('personChange.compare.nothing')}</p>
       ) : (
-        <ul className="flex flex-col gap-1">
+        <ul aria-labelledby={titleId} className="flex flex-col gap-1">
           {items.map((item) => (
             <li key={item.key} className="flex items-start gap-2 text-body-large" data-compare-item={item.key} data-mark={item.mark}>
               {item.mark === 'new' && <Plus aria-hidden="true" className="mt-1 size-4 shrink-0 text-primary" />}
@@ -88,6 +91,7 @@ export function StepCompare({
   const grants = useGrants();
   const reasonText = useReasonText();
   const titleId = useId();
+  const ownId = useId();
   const mayOpenModules = grantsHave(grants, RIGHT_SYSTEM_READ) || grantsHave(grants, RIGHT_MODULES_MANAGE);
 
   return (
@@ -95,7 +99,7 @@ export function StepCompare({
       <div className="flex flex-col gap-4" data-wizard-compare="">
         {rows.map((r) => (
           <section key={r.key} className="flex flex-col gap-2 rounded-large border border-outline-variant p-4" data-compare-row={r.key}>
-            <h2 className="text-title-medium">{r.label}</h2>
+            <h2 className="text-title-medium wrap-anywhere">{r.label}</h2>
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <Column title={t('personChange.compare.before')} items={r.before} />
               <Column title={t('personChange.compare.after')} items={r.after} />
@@ -114,10 +118,19 @@ export function StepCompare({
         </p>
       )}
       {ownLoss && (
-        <div className="flex flex-col gap-2 rounded-medium bg-error-container p-3 text-on-error-container" data-own-loss="">
-          <p className="text-body-medium">{t('personChange.own.text', { roles: ownLoss })}</p>
+        <div role="group" aria-labelledby={ownId} className="flex flex-col gap-2 rounded-medium bg-error-container p-3 text-on-error-container" data-own-loss="">
+          <p id={ownId} className="text-body-medium wrap-anywhere">
+            {t('personChange.own.text', { roles: ownLoss })}
+          </p>
           <label className="flex cursor-pointer items-start gap-3 text-body-large">
-            <input type="checkbox" name="own-loss" checked={ownConfirmed} onChange={(e) => onOwnConfirmed(e.target.checked)} className={choiceInputClass} />
+            <input
+              type="checkbox"
+              name="own-loss"
+              checked={ownConfirmed}
+              aria-describedby={ownId}
+              onChange={(e) => onOwnConfirmed(e.target.checked)}
+              className={choiceInputClass}
+            />
             <span>{t('personChange.own.confirm')}</span>
           </label>
         </div>

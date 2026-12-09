@@ -5619,7 +5619,7 @@
     "loadError": "The person's current state could not be loaded just now.",
     "toPerson": "To the person page",
     "whoDone": "Step 1 done: {{name}}",
-    "skipHint": "“Later” keeps your choices in this tab until you sign out. “Not now” discards them. Nothing is saved before step 5.",
+    "skipHint": "“Later” keeps your choices in this tab until you sign out. “Not now” discards them. Nothing is saved before step 5. You can start the assistant again at any time on the person page under “Role and account”.",
     "saving": "Saving …",
     "where": {
       "intro": "Groups kept by hand for {{name}}. You change the department on the person page, together with leaving and fee.",
@@ -5630,9 +5630,11 @@
     "roles": {
       "intro": "This is what {{name}} has today. Untick what goes and tick what comes.",
       "lastAdmin": "Stays: this is the only active account with administration. Give administration to another person first.",
-      "several": "Stays: given more than once ({{list}}). Change each on the person page.",
+      "several": "Stays as it is: the person has this role for several departments ({{list}}). Change each on the person page.",
       "via": "through group {{groups}}",
-      "locked": "The account is locked, so the roles cannot change. Unlock it first on the person page under “More actions”."
+      "locked": "The account is locked, so the roles cannot change. Unlock it first on the person page under “More actions”.",
+      "viaOnly": "{{via}}. You can remove it only through the group in step 2.",
+      "hintsHidden": "You may not view roles or groups. So hints such as “through group …” or about the last administration are missing here. VereinOS still checks every change and tells you if something does not work."
     },
     "access": {
       "intro": "How {{name}} signs in.",
@@ -5651,10 +5653,10 @@
     },
     "check": {
       "intro": "Before and after for {{name}}. Only what changes is saved.",
-      "unchanged": "Nothing changed",
       "unchangedHint": "You have not changed anything yet. Go back to change groups, roles or access.",
-      "submit": "Confirm with passkey and change",
-      "submitPlain": "Change"
+      "submit": "Confirm with passkey and save",
+      "submitPlain": "Save changes",
+      "changedMeanwhile": "Not saved: someone changed this person meanwhile, and more would be written than you confirmed. Check before and after and confirm again."
     },
     "compare": {
       "before": "Before",
@@ -5666,7 +5668,7 @@
       "reissue": "The old invitation link stops working. Pass on the new one, or it goes by email."
     },
     "own": {
-      "text": "You are taking from yourself: {{roles}}. Afterwards you may lack rights, also to undo this.",
+      "text": "You are taking from yourself: {{roles}}. Afterwards you may lack the rights to undo this.",
       "confirm": "Yes, I am taking this from myself.",
       "hint": "First confirm that you are taking something from yourself."
     },
@@ -5682,6 +5684,7 @@
     },
     "done": {
       "title": "Role and access of {{name}} are changed"
-    }
+    },
+    "changedMeanwhile": "Since your choice someone changed the roles or groups of this person. Your choice now applies to today's state; what others changed stays. Check before and after in step 5."
   }
 }

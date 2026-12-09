@@ -1,8 +1,9 @@
 // The assistant "Funktion und Zugang ändern" (pages/person-change.tsx)
 // without React: the state a person has today, the difference to what the
 // assistant shows after the changes and the writes for it. A retry loads
-// the state again and writes only the difference that is left, so nothing
-// is given twice. The core checks every write again.
+// the state again and writes only what is left of the confirmed plan, so
+// nothing is given twice and nothing unconfirmed is written. The core
+// checks every write again.
 import type { Invite, InviteRole } from './accounts';
 import { MEMBERS_PATH } from './members';
 import { ACCESS_CHOICES, type AccessChoice, type RoleChoice } from './person-wizard';
@@ -31,13 +32,20 @@ export interface Current {
   roles: RoleChoice[];
 }
 
-/** What the assistant keeps between steps: the groups, roles and access after the change. */
+/** The state a draft was made from: groups and role keys. */
+export interface DraftBase {
+  groupIds: string[];
+  roles: string[];
+}
+
+/** What the assistant keeps between steps: the groups, roles and access after the change, and the state they were chosen on. */
 export interface ChangeDraft {
   memberId: string;
   step: number;
   groupIds: string[];
   roles: RoleChoice[];
   access: AccessChoice | null;
+  base: DraftBase;
 }
 
 export function roleKey(r: RoleChoice): string {
@@ -126,12 +134,13 @@ export function rolesAfter(current: Current, want: Wanted): RoleChoice[] {
 
 /**
  * The writes from current to want: templates still to create, groups to
- * join and leave, then for an account the roles to give (first, so a
- * change never leaves the club without administration on the way) and to
- * take, or a new invitation with the roles. A locked account keeps its
- * roles. Empty when nothing changes.
+ * join and leave, then for an account the roles, or a new invitation with
+ * the roles. Someone else's roles are taken first, so a failure never
+ * leaves the old and the new role together. The own roles are given
+ * first, so one does not lose the right to give before giving. A locked
+ * account keeps its roles. Empty when nothing changes.
  */
-export function planChange(current: Current, want: Wanted, toCreate: ReadonlySet<string>): ChangeTask[] {
+export function planChange(current: Current, want: Wanted, toCreate: ReadonlySet<string>, own = false): ChangeTask[] {
   const out: ChangeTask[] = [];
   const invite = issuesInvite(current, want);
   const roles = current.state === 'account' && want.rolesAllowed ? diff(current.roles, want.roles, roleKey) : null;
@@ -141,11 +150,22 @@ export function planChange(current: Current, want: Wanted, toCreate: ReadonlySet
   for (const id of groups.added) out.push({ kind: 'groupAdd', id });
   for (const id of groups.removed) out.push({ kind: 'groupRemove', id });
   if (roles) {
-    for (const role of roles.added) out.push({ kind: 'assign', role: plain(role) });
-    for (const role of roles.removed) out.push({ kind: 'unassign', role: plain(role) });
+    const give: ChangeTask[] = roles.added.map((role) => ({ kind: 'assign', role: plain(role) }));
+    const take: ChangeTask[] = roles.removed.map((role) => ({ kind: 'unassign', role: plain(role) }));
+    out.push(...(own ? [...give, ...take] : [...take, ...give]));
   }
   if (invite) out.push({ kind: 'invite' });
   return out;
+}
+
+/**
+ * What a retry may write: the tasks of the fresh plan, if each was in the
+ * plan shown and confirmed. Null when the fresh plan wants more, since
+ * someone changed the person meanwhile: then it must be shown again.
+ */
+export function retryPlan(fresh: readonly ChangeTask[], shown: readonly ChangeTask[]): ChangeTask[] | null {
+  const confirmed = new Set(shown.map(changeTaskKey));
+  return fresh.every((t) => confirmed.has(changeTaskKey(t))) ? [...fresh] : null;
 }
 
 /** Whether a write of the plan needs a fresh confirmation: everything but groups. */
@@ -155,27 +175,62 @@ export function changeNeedsConfirmation(tasks: readonly ChangeTask[]): boolean {
 
 /**
  * The roles the own account loses with the plan: those taken directly and
- * those of groups it leaves (unless they stay through another way). Empty
- * when the plan is not for the own account.
+ * those of groups it leaves, unless the same role for the same department
+ * (roleKey) stays through another way. Empty when the plan is not for the
+ * own account.
  */
 export function ownLoss(
   current: Current,
   tasks: readonly ChangeTask[],
   me: string | undefined,
-  afterRoleIds: ReadonlySet<string>,
+  afterKeys: ReadonlySet<string>,
   groupRoleIds: ReadonlyMap<string, readonly string[]>,
-): string[] {
+): RoleChoice[] {
   if (!me || current.accountId !== me) return [];
-  const lost = new Set<string>();
+  const lost = new Map<string, RoleChoice>();
   for (const t of tasks) {
-    if (t.kind === 'unassign') lost.add(t.role.role);
-    if (t.kind === 'groupRemove') for (const id of groupRoleIds.get(t.id) ?? []) lost.add(id);
+    if (t.kind === 'unassign') lost.set(roleKey(t.role), t.role);
+    if (t.kind === 'groupRemove') for (const id of groupRoleIds.get(t.id) ?? []) lost.set(id, { role: id });
   }
-  return [...lost].filter((id) => !afterRoleIds.has(id));
+  return [...lost].filter(([k]) => !afterKeys.has(k)).map(([, r]) => r);
+}
+
+function baseOf(current: Current): DraftBase {
+  return { groupIds: [...current.groupIds], roles: current.roles.map(roleKey) };
 }
 
 export function newChangeDraft(memberId: string, current: Current, step: number): ChangeDraft {
-  return { memberId, step, groupIds: [...current.groupIds], roles: current.roles.map(plain), access: null };
+  return { memberId, step, groupIds: [...current.groupIds], roles: current.roles.map(plain), access: null, base: baseOf(current) };
+}
+
+const sameSet = (a: readonly string[], b: readonly string[]) => {
+  const sa = new Set(a);
+  const sb = new Set(b);
+  return sa.size === sb.size && [...sa].every((x) => sb.has(x));
+};
+
+/**
+ * The draft moved onto the state of today: only what it added or took
+ * compared to its base stays, so what someone else changed meanwhile is
+ * neither given back nor taken again. changed says the state is not the
+ * one the draft was made on.
+ */
+export function rebaseDraft(d: ChangeDraft, current: Current): { draft: ChangeDraft; changed: boolean } {
+  const baseRoles = new Set(d.base.roles);
+  const draftRoles = new Set(d.roles.map(roleKey));
+  const nowRoles = new Set(current.roles.map(roleKey));
+  const roles = [
+    ...current.roles.filter((r) => !baseRoles.has(roleKey(r)) || draftRoles.has(roleKey(r))),
+    ...d.roles.filter((r) => !baseRoles.has(roleKey(r)) && !nowRoles.has(roleKey(r))),
+  ];
+  const baseGroups = new Set(d.base.groupIds);
+  const draftGroups = new Set(d.groupIds);
+  const groupIds = [
+    ...current.groupIds.filter((g) => !baseGroups.has(g) || draftGroups.has(g)),
+    ...d.groupIds.filter((g) => !baseGroups.has(g) && !current.groupIds.includes(g)),
+  ];
+  const changed = !sameSet(d.base.roles, [...nowRoles]) || !sameSet(d.base.groupIds, current.groupIds);
+  return { draft: { ...d, groupIds, roles: roles.map(plain), base: baseOf(current) }, changed };
 }
 
 const isString = (v: unknown): v is string => typeof v === 'string';
@@ -194,17 +249,33 @@ export function readChangeDraft(memberId: string, steps: number): ChangeDraft | 
   if (typeof o.step !== 'number' || !Number.isInteger(o.step) || o.step < 0 || o.step >= steps) return null;
   if (!Array.isArray(o.groupIds) || !o.groupIds.every(isString) || !Array.isArray(o.roles)) return null;
   if (!(o.access === null || ACCESS_CHOICES.includes(o.access as AccessChoice))) return null;
+  const b = (o.base ?? {}) as Record<string, unknown>;
+  if (!Array.isArray(b.groupIds) || !b.groupIds.every(isString) || !Array.isArray(b.roles) || !b.roles.every(isString)) return null;
   const roles: RoleChoice[] = [];
   for (const v of o.roles) {
     const r = (v ?? {}) as Record<string, unknown>;
     if (!isString(r.role) || !(r.department === undefined || isString(r.department))) return null;
     roles.push(plain({ role: r.role, department: r.department as string | undefined }));
   }
-  return { memberId, step: o.step, groupIds: o.groupIds as string[], roles, access: o.access as AccessChoice | null };
+  return {
+    memberId,
+    step: o.step,
+    groupIds: o.groupIds as string[],
+    roles,
+    access: o.access as AccessChoice | null,
+    base: { groupIds: b.groupIds as string[], roles: b.roles as string[] },
+  };
 }
 
 export function writeChangeDraft(d: ChangeDraft): void {
-  const only: ChangeDraft = { memberId: d.memberId, step: d.step, groupIds: d.groupIds, roles: d.roles.map(plain), access: d.access };
+  const only: ChangeDraft = {
+    memberId: d.memberId,
+    step: d.step,
+    groupIds: d.groupIds,
+    roles: d.roles.map(plain),
+    access: d.access,
+    base: { groupIds: d.base.groupIds, roles: d.base.roles },
+  };
   try {
     window.sessionStorage.setItem(CHANGE_DRAFT_KEY, JSON.stringify(only));
   } catch {

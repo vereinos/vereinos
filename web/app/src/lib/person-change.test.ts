@@ -10,6 +10,8 @@ import {
   ownLoss,
   planChange,
   readChangeDraft,
+  rebaseDraft,
+  retryPlan,
   rolesAfter,
   sameRoles,
   writeChangeDraft,
@@ -36,16 +38,16 @@ describe('planChange', () => {
     ['nothing changes', current(), want(), []],
     ['roles in another order', current(), want({ roles: [{ role: 'leitung', department: FB }, { role: 'kassenwart' }] }), []],
     [
-      'a role swapped: give first, then take',
+      "someone else's role swapped: take first, then give",
       current(),
       want({ roles: [{ role: 'pruefer' }, { role: 'leitung', department: FB }] }),
-      ['assign:pruefer', 'unassign:kassenwart'],
+      ['unassign:kassenwart', 'assign:pruefer'],
     ],
     [
       'another department is two writes',
       current(),
       want({ roles: [{ role: 'kassenwart' }, { role: 'leitung', department: TENNIS }] }),
-      [`assign:leitung@${TENNIS}`, `unassign:leitung@${FB}`],
+      [`unassign:leitung@${FB}`, `assign:leitung@${TENNIS}`],
     ],
     ['groups before roles', current(), want({ groupIds: ['g2'], roles: [{ role: 'kassenwart' }] }), ['groupAdd:g2', 'groupRemove:g1', `unassign:leitung@${FB}`]],
     ['a locked account keeps its roles', current({ state: 'locked' }), want({ roles: [] }), []],
@@ -68,6 +70,13 @@ describe('planChange', () => {
     expect(keys(current({ state: 'none', accountId: null, roles: [] }), want({ roles: [{ role: 'abteilungsleitung' }], access: 'none' }), new Set(['abteilungsleitung']))).toEqual([]);
   });
 
+  it('gives the own roles first, so one keeps the right to give', () => {
+    expect(planChange(current(), want({ roles: [{ role: 'pruefer' }, { role: 'leitung', department: FB }] }), new Set(), true).map(changeTaskKey)).toEqual([
+      'assign:pruefer',
+      'unassign:kassenwart',
+    ]);
+  });
+
   it('asks for a confirmation for everything but groups', () => {
     expect(changeNeedsConfirmation(planChange(current(), want({ groupIds: [] }), new Set()))).toBe(false);
     expect(changeNeedsConfirmation(planChange(current(), want({ roles: [] }), new Set()))).toBe(true);
@@ -77,15 +86,68 @@ describe('planChange', () => {
     const w = want({ groupIds: ['g2'], roles: [{ role: 'pruefer' }] });
     const first = planChange(current(), w, new Set());
     const ran: string[] = [];
-    const result = await runTasks(first, new Set(), async (t) => {
-      if (t.kind === 'assign') throw new Error('offline');
-      ran.push(changeTaskKey(t));
-    }, changeTaskKey);
+    const result = await runTasks(
+      first,
+      new Set(),
+      async (t) => {
+        if (t.kind === 'unassign') throw new Error('offline');
+        ran.push(changeTaskKey(t));
+      },
+      changeTaskKey,
+    );
     expect(ran).toEqual(['groupAdd:g2', 'groupRemove:g1']);
-    expect(result.failed?.task).toEqual({ kind: 'assign', role: { role: 'pruefer' } });
+    expect(result.failed?.task).toEqual({ kind: 'unassign', role: { role: 'kassenwart' } });
     // The state read again: the groups are done.
     const again = planChange(current({ groupIds: ['g2'] }), w, new Set()).map(changeTaskKey);
-    expect(again).toEqual(['assign:pruefer', 'unassign:kassenwart', `unassign:leitung@${FB}`]);
+    expect(again).toEqual(['unassign:kassenwart', `unassign:leitung@${FB}`, 'assign:pruefer']);
+    expect(retryPlan(planChange(current({ groupIds: ['g2'] }), w, new Set()), first)?.map(changeTaskKey)).toEqual(again);
+  });
+});
+
+describe('retryPlan', () => {
+  const shown = planChange(current(), want({ roles: [{ role: 'pruefer' }, { role: 'leitung', department: FB }] }), new Set());
+
+  it('writes only what is left of the confirmed plan', () => {
+    const fresh = planChange(current({ roles: [{ role: 'leitung', department: FB }] }), want({ roles: [{ role: 'pruefer' }, { role: 'leitung', department: FB }] }), new Set());
+    expect(retryPlan(fresh, shown)?.map(changeTaskKey)).toEqual(['assign:pruefer']);
+    expect(retryPlan([], shown)).toEqual([]);
+  });
+
+  it('refuses a plan that writes more than was confirmed', () => {
+    // A role taken meanwhile would be given back by the absolute draft: not without asking.
+    const fresh = planChange(current({ roles: [{ role: 'kassenwart' }] }), want({ roles: [{ role: 'pruefer' }, { role: 'leitung', department: FB }] }), new Set());
+    expect(fresh.map(changeTaskKey)).toContain(`assign:leitung@${FB}`);
+    expect(retryPlan(fresh, shown)).toBeNull();
+    // A role given meanwhile would be taken.
+    const more = planChange(current({ roles: [...current().roles, { role: 'leser' }] }), want({ roles: [{ role: 'pruefer' }, { role: 'leitung', department: FB }] }), new Set());
+    expect(retryPlan(more, shown)).toBeNull();
+    // The invitation was redeemed meanwhile: roles of an account instead of an invitation.
+    const invited = current({ state: 'invited', accountId: null, roles: [{ role: 'kassenwart' }] });
+    const w = want({ roles: [{ role: 'pruefer' }], access: 'link' });
+    expect(retryPlan(planChange(current({ roles: [{ role: 'kassenwart' }] }), w, new Set()), planChange(invited, w, new Set()))).toBeNull();
+  });
+});
+
+describe('rebaseDraft', () => {
+  const draft = () => ({ ...newChangeDraft('m1', current(), 4), groupIds: ['g1', 'g2'], roles: [{ role: 'pruefer' }, { role: 'leitung', department: FB }] });
+
+  it('keeps the draft as it is when nothing changed meanwhile', () => {
+    const out = rebaseDraft(draft(), current());
+    expect(out.changed).toBe(false);
+    expect(out.draft.roles).toEqual([{ role: 'leitung', department: FB }, { role: 'pruefer' }]);
+    expect(out.draft.groupIds).toEqual(['g1', 'g2']);
+  });
+
+  it('neither gives back a role taken meanwhile nor takes one given meanwhile', () => {
+    const now = current({ roles: [{ role: 'kassenwart' }, { role: 'leser' }], groupIds: [] });
+    const out = rebaseDraft(draft(), now);
+    expect(out.changed).toBe(true);
+    // leitung@FB was taken meanwhile, leser given: the draft only adds pruefer and takes kassenwart.
+    expect(out.draft.roles).toEqual([{ role: 'leser' }, { role: 'pruefer' }]);
+    // g1 was left meanwhile, g2 the draft adds.
+    expect(out.draft.groupIds).toEqual(['g2']);
+    expect(out.draft.base).toEqual({ groupIds: [], roles: ['kassenwart', 'leser'] });
+    expect(keys(now, want({ groupIds: out.draft.groupIds, roles: out.draft.roles }))).toEqual(['groupAdd:g2', 'unassign:kassenwart', 'assign:pruefer']);
   });
 });
 
@@ -108,10 +170,19 @@ describe('ownLoss', () => {
   const groupRoles = new Map([['g1', ['zeugwart']]]);
   it('names what the own account loses directly and through a group it leaves, unless it stays', () => {
     const c = current({ accountId: 'me' });
-    const tasks = planChange(c, want({ groupIds: [], roles: [{ role: 'leitung', department: FB }] }), new Set());
-    expect(ownLoss(c, tasks, 'me', new Set(['leitung']), groupRoles)).toEqual(['zeugwart', 'kassenwart']);
-    expect(ownLoss(c, tasks, 'me', new Set(['leitung', 'zeugwart']), groupRoles)).toEqual(['kassenwart']);
+    const tasks = planChange(c, want({ groupIds: [], roles: [{ role: 'leitung', department: FB }] }), new Set(), true);
+    const after = `leitung@${FB}`;
+    expect(ownLoss(c, tasks, 'me', new Set([after]), groupRoles)).toEqual([{ role: 'zeugwart' }, { role: 'kassenwart' }]);
+    expect(ownLoss(c, tasks, 'me', new Set([after, 'zeugwart']), groupRoles)).toEqual([{ role: 'kassenwart' }]);
     expect(ownLoss(c, tasks, 'someone-else', new Set(), groupRoles)).toEqual([]);
+  });
+
+  it('counts a role for one department apart from the same role club-wide', () => {
+    const c = current({ accountId: 'me', groupIds: [] });
+    // Club-wide Kassenwart goes, Kassenwart for Fußball comes: rights are lost all the same.
+    const w = want({ groupIds: [], roles: [{ role: 'kassenwart', department: FB }, { role: 'leitung', department: FB }] });
+    const tasks = planChange(c, w, new Set(), true);
+    expect(ownLoss(c, tasks, 'me', new Set([`kassenwart@${FB}`, `leitung@${FB}`]), groupRoles)).toEqual([{ role: 'kassenwart' }]);
   });
 });
 

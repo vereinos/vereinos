@@ -37,6 +37,8 @@ import {
   ownLoss,
   planChange,
   readChangeDraft,
+  rebaseDraft,
+  retryPlan,
   roleKey,
   rolesAfter,
   writeChangeDraft,
@@ -126,7 +128,9 @@ type Failure = { task: ChangeTask; text: string };
  * the steps of "Person einrichten" from step 2 for a person who exists,
  * prefilled with what she has today, and "Vorher / Nachher" in step 5.
  * One confirmation, then only the difference: groups, roles, invitation.
- * A retry reads the state again and writes what is still missing. The core
+ * A retry reads the state again and writes what is still missing of the
+ * confirmed plan; if someone else changed the person so that more would be
+ * written, step 5 shows the new state for a new confirmation. The core
  * checks every write; this page only explains.
  */
 export function PersonChangePage() {
@@ -158,6 +162,8 @@ export function PersonChangePage() {
   draftRef.current = draft;
   const update = useCallback((patch: Partial<ChangeDraft>) => setDraft((d) => (d ? { ...d, ...patch } : d)), []);
   const [stepError, setStepError] = useState('');
+  /** The state changed since the draft was kept or the plan was shown. */
+  const [changedMeanwhile, setChangedMeanwhile] = useState(false);
   const [mailBlock, setMailBlock] = useState<MailBlock>('loading');
   const [ownConfirmed, setOwnConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -224,7 +230,15 @@ export function PersonChangePage() {
         catalog,
       });
       const stored = readChangeDraft(id, STEP_COUNT);
-      setDraft(stored && stored.step >= FIRST_STEP ? stored : newChangeDraft(id, current, FIRST_STEP));
+      if (stored && stored.step >= FIRST_STEP) {
+        // A kept draft goes onto today's state: what others changed meanwhile is not undone.
+        const rebased = rebaseDraft(stored, current);
+        setDraft(rebased.draft);
+        setChangedMeanwhile(rebased.changed);
+      } else {
+        setDraft(newChangeDraft(id, current, FIRST_STEP));
+        setChangedMeanwhile(false);
+      }
     })().catch((err: unknown) => {
       if (signal.aborted) return;
       handleError(err);
@@ -327,10 +341,11 @@ export function PersonChangePage() {
   const name = `${loaded.member.givenName} ${loaded.member.familyName}`.trim();
   const step = draft.step;
   const key = STEP_KEYS[step]!;
-  const tasks = planChange(current, want, toCreate);
+  const own = !!me && current.accountId === me;
+  const tasks = planChange(current, want, toCreate, own);
   const after = rolesAfter(current, want);
-  const afterIds = new Set([...after.map((r) => r.role), ...via.keys()]);
-  const lost = ownLoss(current, tasks, me, afterIds, loaded.groupRoleIds);
+  const afterKeys = new Set([...after.map(roleKey), ...via.keys()]);
+  const lost = ownLoss(current, tasks, me, afterKeys, loaded.groupRoleIds);
   const unchanged = tasks.length === 0;
   const blockedByOwn = lost.length > 0 && !ownConfirmed;
   const confirmFirst = !confirmed.current && changeNeedsConfirmation(tasks);
@@ -378,6 +393,16 @@ export function PersonChangePage() {
     else clearChangeDraft();
     navigate(personPath);
   }
+
+  /** The link to the person page keeps the draft, like "Später". */
+  const keepDraft = () => {
+    if (draftRef.current) writeChangeDraft(draftRef.current);
+  };
+  const personLink = (label: string) => (
+    <Link to={personPath} onClick={keepDraft} className={textLinkClass} data-to-person="">
+      {label}
+    </Link>
+  );
 
   function failText(task: ChangeTask, err: unknown): string {
     if (err instanceof ApiError && err.status === 401) {
@@ -459,24 +484,41 @@ export function PersonChangePage() {
   }
 
   async function save() {
-    if (busy || !want) return;
+    if (busy || !want || !draft) return;
     setBusy(true);
     setFailure(null);
+    setStepError('');
     try {
-      // A retry reads the state again: only what is still missing is written.
       let cur = current!;
+      let w = want;
+      let plan = planChange(cur, w, toCreate, own);
       if (shown.length > 0) {
+        // A retry reads the state again and writes only what is left of the confirmed plan.
         cur = (await fetchCurrent(id, rolesRead)).current;
+        const rebased = rebaseDraft(draft, cur).draft;
+        w = { ...want, groupIds: rebased.groupIds, roles: rebased.roles };
         setLoaded((l) => (l ? { ...l, current: cur } : l));
+        setDraft(rebased);
+        const rest = retryPlan(planChange(cur, w, toCreate, own), shown);
+        if (!rest) {
+          // Someone changed the person so that more would be written: show it again, confirm again.
+          setShown([]);
+          setDone(new Set());
+          setOwnConfirmed(false);
+          confirmed.current = false;
+          setChangedMeanwhile(true);
+          setStepError(t('personChange.check.changedMeanwhile'));
+          return;
+        }
+        plan = rest;
       }
-      const plan = planChange(cur, want, toCreate);
       const first = shown.length === 0 ? plan : shown;
       if (shown.length === 0) setShown(plan);
       if (!confirmed.current && changeNeedsConfirmation(plan)) {
         await confirm();
         confirmed.current = true;
       }
-      const result = await runTasks(plan, new Set(), (task) => exec(task, cur, want), changeTaskKey);
+      const result = await runTasks(plan, new Set(), (task) => exec(task, cur, w), changeTaskKey);
       const planned = new Set(plan.map(changeTaskKey));
       // What the first plan wanted and is no longer missing is done, also when someone else did it.
       const now = new Set([...done, ...result.done, ...first.map(changeTaskKey).filter((k) => !planned.has(k))]);
@@ -625,6 +667,11 @@ export function PersonChangePage() {
         </PageHeading>
         <p className="text-body-large text-on-surface-variant">{t(`personChange.${key}.intro`, { name })}</p>
         <HelpLink href={helpHref('person-einrichten', 'aendern')}>{t('personChange.help')}</HelpLink>
+        {changedMeanwhile && (
+          <p role="note" className={noteClass} data-changed-meanwhile="">
+            {t('personChange.changedMeanwhile')}
+          </p>
+        )}
       </header>
 
       {key === 'where' && (
@@ -632,9 +679,7 @@ export function PersonChangePage() {
           <div className="flex flex-col gap-1" data-change-departments="">
             <p className="text-title-small text-on-surface-variant">{t('departments.member.department')}</p>
             <p className="text-body-large wrap-anywhere">{departments.length ? departments.join(', ') : t('personWizard.check.noDepartment')}</p>
-            <Link to={personPath} className={textLinkClass}>
-              {t('personChange.where.changeDepartment')}
-            </Link>
+            {personLink(t('personChange.where.changeDepartment'))}
           </div>
           {loaded.groups && loaded.groups.length > 0 ? (
             <GroupChoice
@@ -655,33 +700,44 @@ export function PersonChangePage() {
             <p role="note" className={noteClass} data-roles-note="">
               {rolesNote}
             </p>
+            {current.state === 'locked' && personLink(t('personChange.toPerson'))}
             {current.roles.length > 0 && <p className="text-body-large wrap-anywhere">{current.roles.map(roleName).join(', ')}</p>}
           </div>
         ) : (
-          <StepRoles
-            cards={cards}
-            chosen={draft.roles}
-            tree={loaded.tree}
-            defaultDepartment={loaded.departmentIds[0] ?? ''}
-            sentences={sentences}
-            phone={desk.blocked ? (desk.line ?? <></>) : null}
-            fixed={fixed}
-            via={viaText}
-            onChange={(roles) => {
-              // Fixed roles stay as they are, also with "Keine besondere Funktion".
-              update({ roles: [...roles.filter((r) => !fixed.has(r.role)), ...fixedChoices] });
-              setStepError('');
-            }}
-          />
+          <div className="flex flex-col gap-3">
+            {(!rolesRead || !groupsRead) && (
+              <p role="note" className={noteClass} data-roles-hidden="">
+                {t('personChange.roles.hintsHidden')}
+              </p>
+            )}
+            <StepRoles
+              cards={cards}
+              chosen={draft.roles}
+              tree={loaded.tree}
+              defaultDepartment={loaded.departmentIds[0] ?? ''}
+              sentences={sentences}
+              phone={desk.blocked ? (desk.line ?? <></>) : null}
+              fixed={fixed}
+              via={viaText}
+              onChange={(roles) => {
+                // Fixed roles stay as they are, also with "Keine besondere Funktion".
+                update({ roles: [...roles.filter((r) => !fixed.has(r.role)), ...fixedChoices] });
+                setStepError('');
+              }}
+            />
+          </div>
         ))}
 
       {key === 'access' && (
         <div className="flex flex-col gap-4" data-change-access={current.state}>
           {current.state === 'account' && <p className="text-body-large">{t('personChange.access.account')}</p>}
           {current.state === 'locked' && (
-            <p role="note" className={noteClass}>
-              {t('personChange.access.locked')}
-            </p>
+            <>
+              <p role="note" className={noteClass}>
+                {t('personChange.access.locked')}
+              </p>
+              {personLink(t('personChange.toPerson'))}
+            </>
           )}
           {current.state === 'invited' && !asksAccess && <p className="text-body-large">{t('personChange.access.invited')}</p>}
           {current.state === 'invited' && asksAccess && (
@@ -717,7 +773,7 @@ export function PersonChangePage() {
           sentences={sentences}
           money={money}
           reissue={invites && current.state === 'invited'}
-          ownLoss={lost.map((rid) => roleById.get(rid)?.name ?? '').join(', ')}
+          ownLoss={lost.map(roleName).join(', ')}
           ownConfirmed={ownConfirmed}
           onOwnConfirmed={setOwnConfirmed}
           noAccess={noAccessAfter}
@@ -776,11 +832,9 @@ export function PersonChangePage() {
               ? t('personWizard.next')
               : failure
                 ? t('personWizard.failure.retry')
-                : unchanged
-                  ? t('personChange.check.unchanged')
-                  : confirmFirst
-                    ? t('personChange.check.submit')
-                    : t('personChange.check.submitPlain')}
+                : confirmFirst
+                  ? t('personChange.check.submit')
+                  : t('personChange.check.submitPlain')}
           </Button>
           {failure && (
             <Button type="button" variant="outline" className={wrapButtonClass} aria-disabled={busy || undefined} onClick={() => !busy && leave(false)}>

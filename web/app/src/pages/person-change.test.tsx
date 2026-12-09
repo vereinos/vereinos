@@ -173,8 +173,9 @@ describe('opening', () => {
     const leser = input(app, '[data-role-card="leser"] input');
     expect(leser.checked).toBe(true);
     expect(leser.disabled).toBe(true);
-    expect(main(app).querySelector('[data-role-card="leser"] [data-role-via]')?.textContent).toBe('über Gruppe Übungsleiter');
-    expect(document.getElementById(leser.getAttribute('aria-describedby')!)?.textContent).toBe('über Gruppe Übungsleiter');
+    const viaText = 'über Gruppe Übungsleiter. Abwählen kannst du sie nur über die Gruppe in Schritt 2.';
+    expect(main(app).querySelector('[data-role-card="leser"] [data-role-via]')?.textContent).toBe(viaText);
+    expect(document.getElementById(leser.getAttribute('aria-describedby')!)?.textContent).toBe(viaText);
     expect(input(app, '[data-role-card="pruefer"] input').checked).toBe(false);
     expect(writes(mock)).toEqual([]);
   });
@@ -193,7 +194,7 @@ describe('Vorher / Nachher', () => {
     const { app, mock } = await open();
     await toCheck(app);
     expect(heading(app)).toBe('Prüfen');
-    expect(nextButton(app).textContent).toBe('Nichts geändert');
+    expect(nextButton(app).textContent).toBe('Änderungen speichern');
     expect(nextButton(app).getAttribute('aria-disabled')).toBe('true');
     expect(document.getElementById(nextButton(app).getAttribute('aria-describedby')!)?.textContent).toContain('noch nichts geändert');
     await next(app);
@@ -215,11 +216,15 @@ describe('Vorher / Nachher', () => {
     expect(column(app, 'access', 0)).toEqual(['Zugang ja']);
     expect(column(app, 'access', 1)).toEqual(['Zugang ja']);
     expect(main(app).querySelector('[data-person-rights] h2')?.textContent).toBe('Klaus Kasse darf dann:');
-    expect(nextButton(app).textContent).toBe('Mit Passkey bestätigen und ändern');
+    expect(nextButton(app).textContent).toBe('Mit Passkey bestätigen und speichern');
+    // The columns are named lists.
+    const lists = main(app).querySelectorAll('[data-compare-row="roles"] ul');
+    expect([...lists].map((ul) => document.getElementById(ul.getAttribute('aria-labelledby')!)?.textContent)).toEqual(['Vorher', 'Nachher']);
 
     await next(app);
     expect(h.confirm).toHaveBeenCalledTimes(1);
-    expect(writes(mock)).toEqual(['PUT /api/v1/roles/pruefer/principals/acc-2', 'DELETE /api/v1/roles/kassenwart/principals/acc-2']);
+    // Someone else's role: taken first, so a failure never leaves both.
+    expect(writes(mock)).toEqual(['DELETE /api/v1/roles/kassenwart/principals/acc-2', 'PUT /api/v1/roles/pruefer/principals/acc-2']);
     expect(api.holders.get('pruefer')?.has('acc-2')).toBe(true);
     expect(heading(app)).toBe('Funktion und Zugang von Klaus Kasse sind geändert');
     expect(window.sessionStorage.getItem(CHANGE_DRAFT_KEY)).toBeNull();
@@ -246,16 +251,16 @@ describe('Vorher / Nachher', () => {
     const failure = main(app).querySelector('[data-wizard-failure]')!;
     expect(failure.querySelector('[data-task="groupAdd:g2"]')?.getAttribute('data-task-state')).toBe('done');
     expect(failure.querySelector('[data-task="assign:pruefer"]')?.getAttribute('data-task-state')).toBe('failed');
-    expect(failure.querySelector('[data-task="unassign:kassenwart"]')?.getAttribute('data-task-state')).toBe('open');
+    expect(failure.querySelector('[data-task="unassign:kassenwart"]')?.getAttribute('data-task-state')).toBe('done');
     expect(document.activeElement).toBe(failure);
 
     await next(app);
     expect(h.confirm).toHaveBeenCalledTimes(1);
     expect(writes(mock)).toEqual([
       'POST /api/v1/groups/g2/members',
-      'PUT /api/v1/roles/pruefer/principals/acc-2',
-      'PUT /api/v1/roles/pruefer/principals/acc-2',
       'DELETE /api/v1/roles/kassenwart/principals/acc-2',
+      'PUT /api/v1/roles/pruefer/principals/acc-2',
+      'PUT /api/v1/roles/pruefer/principals/acc-2',
     ]);
     expect(heading(app)).toBe('Funktion und Zugang von Klaus Kasse sind geändert');
   });
@@ -270,7 +275,81 @@ describe('Vorher / Nachher', () => {
     await next(app);
     await next(app);
     await next(app);
-    expect(writes(mock)).toEqual([`PUT /api/v1/roles/leitung/scoped/acc-2/${deptId(2)}`, `DELETE /api/v1/roles/leitung/scoped/acc-2/${FB}`]);
+    expect(writes(mock)).toEqual([`DELETE /api/v1/roles/leitung/scoped/acc-2/${FB}`, `PUT /api/v1/roles/leitung/scoped/acc-2/${deptId(2)}`]);
+  });
+});
+
+describe('a retry after someone else changed the person', () => {
+  it('neither gives back a role taken meanwhile nor takes one given meanwhile', async () => {
+    let s: Awaited<ReturnType<typeof open>> | null = null;
+    let failOnce = true;
+    s = await open({
+      held: { admin: [ME, 'acc-3'], kassenwart: ['acc-2'], pruefer: ['acc-2'] },
+      fail: (method, url) => {
+        if (method === 'POST' && url.endsWith('/groups/g2/members') && failOnce) {
+          failOnce = false;
+          // Meanwhile someone takes Kassenprüfung and gives Leser.
+          s!.api.holders.get('pruefer')!.delete('acc-2');
+          s!.api.holders.get('leser')!.add('acc-2');
+          return jsonResponse({ error: 'internal' }, 500);
+        }
+        return undefined;
+      },
+    });
+    const { app, mock } = s;
+    await click(input(app, '[data-group-card="g2"] input'));
+    await toCheck(app, () => click(input(app, '[data-role-card="kassenwart"] input')));
+    await next(app);
+    expect(main(app).querySelector('[data-task="groupAdd:g2"]')?.getAttribute('data-task-state')).toBe('failed');
+
+    await next(app);
+    expect(h.confirm).toHaveBeenCalledTimes(1);
+    expect(writes(mock)).toEqual(['POST /api/v1/groups/g2/members', 'POST /api/v1/groups/g2/members', 'DELETE /api/v1/roles/kassenwart/principals/acc-2']);
+    expect(s.api.holders.get('pruefer')?.has('acc-2')).toBe(false);
+    expect(s.api.holders.get('leser')?.has('acc-2')).toBe(true);
+    expect(heading(app)).toBe('Funktion und Zugang von Klaus Kasse sind geändert');
+  });
+
+  it('goes back to Vorher / Nachher with a new confirmation when more would be written', async () => {
+    const invite: Invite = { id: 'inv-1', member_id: klaus.id, created_at: '2026-12-08T10:00:00Z', expires_at: '2026-12-15T10:00:00Z', roles: [{ role: 'kassenwart' }] };
+    const accounts = [account(ME, 'Erika', erika.id)];
+    let failOnce = true;
+    const { app, mock } = await open({
+      accounts,
+      invites: [invite],
+      held: { admin: [ME], kassenwart: ['acc-2'] },
+      fail: (method, url) => {
+        if (method === 'POST' && url.endsWith('/accounts/invites') && failOnce) {
+          failOnce = false;
+          // Meanwhile Klaus redeems the old invitation: now roles of an account would change.
+          accounts.push(account('acc-2', 'Klaus', klaus.id));
+          return jsonResponse({ error: 'internal' }, 500);
+        }
+        return undefined;
+      },
+    });
+    await next(app);
+    await click(input(app, '[data-role-card="kassenwart"] input'));
+    await click(input(app, '[data-role-card="pruefer"] input'));
+    await next(app);
+    await click(input(app, 'input[name="access"][value="link"]'));
+    await next(app);
+    await next(app);
+    expect(h.confirm).toHaveBeenCalledTimes(1);
+    expect(main(app).querySelector('[data-task="invite"]')?.getAttribute('data-task-state')).toBe('failed');
+
+    await next(app);
+    // Nothing beyond the confirmed plan: the new state is shown for a new confirmation.
+    expect(writes(mock)).toEqual(['POST /api/v1/accounts/invites']);
+    expect(heading(app)).toBe('Prüfen');
+    expect(main(app).querySelector('[role="alert"]')?.textContent).toContain('Nicht gespeichert');
+    expect(main(app).querySelector('[data-changed-meanwhile]')).not.toBeNull();
+    expect(column(app, 'access', 0)).toEqual(['Zugang ja']);
+    expect(nextButton(app).textContent).toBe('Mit Passkey bestätigen und speichern');
+
+    await next(app);
+    expect(h.confirm).toHaveBeenCalledTimes(2);
+    expect(writes(mock)).toEqual(['POST /api/v1/accounts/invites', 'DELETE /api/v1/roles/kassenwart/principals/acc-2', 'PUT /api/v1/roles/pruefer/principals/acc-2']);
   });
 });
 
@@ -302,6 +381,8 @@ describe('protection', () => {
     await toCheck(app, () => click(input(app, '[data-role-card="kassenwart"] input')));
     const own = main(app).querySelector('[data-own-loss]')!;
     expect(own.textContent).toContain('Du nimmst dir selbst: Kassenwart.');
+    expect(own.getAttribute('role')).toBe('group');
+    expect(document.getElementById(own.querySelector('input')!.getAttribute('aria-describedby')!)?.textContent).toContain('Du nimmst dir selbst');
     expect(nextButton(app).getAttribute('aria-disabled')).toBe('true');
     await next(app);
     expect(writes(mock)).toEqual([]);
@@ -312,13 +393,26 @@ describe('protection', () => {
     expect(reloadPage).toHaveBeenCalledTimes(1);
   });
 
+  it('gives the own new role before taking the old one', async () => {
+    const { app, mock } = await open({ held: { admin: [ME, 'acc-3'], kassenwart: [ME] }, entries: {}, scoped: {} }, erika);
+    await toCheck(app, async () => {
+      await click(input(app, '[data-role-card="kassenwart"] input'));
+      await click(input(app, '[data-role-card="pruefer"] input'));
+    });
+    await click(main(app).querySelector('[data-own-loss] input'));
+    await next(app);
+    expect(writes(mock)).toEqual([`PUT /api/v1/roles/pruefer/principals/${ME}`, `DELETE /api/v1/roles/kassenwart/principals/${ME}`]);
+  });
+
   it('changes no role of a locked account and says how to unlock', async () => {
     const { app } = await open({ accounts: [account(ME, 'Erika', null), account('acc-2', 'Klaus', klaus.id, { status: 'disabled', disabled_at: '2026-12-01T10:00:00Z', disabled_reason: 'admin' })] });
     await next(app);
     expect(main(app).querySelector('[data-role-card]')).toBeNull();
     expect(main(app).querySelector('[data-roles-note]')?.textContent).toContain('gesperrt');
+    expect(main(app).querySelector('[data-to-person]')?.getAttribute('href')).toBe(`/verwaltung/personen/${klaus.id}`);
     await next(app);
     expect(main(app).querySelector('[data-change-access="locked"]')?.textContent).toContain('Entsperren');
+    expect(main(app).querySelector('[data-change-access="locked"] [data-to-person]')).not.toBeNull();
   });
 });
 
@@ -373,13 +467,40 @@ describe('the draft', () => {
     await click(byText(main(first.app), 'button', 'Später'));
     expect(first.app.current().pathname).toBe(`/verwaltung/personen/${klaus.id}`);
     const stored = JSON.parse(window.sessionStorage.getItem(CHANGE_DRAFT_KEY)!) as Record<string, unknown>;
-    expect(Object.keys(stored).sort()).toEqual(['access', 'groupIds', 'memberId', 'roles', 'step']);
+    expect(Object.keys(stored).sort()).toEqual(['access', 'base', 'groupIds', 'memberId', 'roles', 'step']);
     unmountAll();
 
     const again = await open();
     expect(heading(again.app)).toBe('Welche Funktion?');
+    expect(main(again.app).querySelector('[data-changed-meanwhile]')).toBeNull();
     await click(byText(main(again.app), 'button', 'Jetzt nicht'));
     expect(window.sessionStorage.getItem(CHANGE_DRAFT_KEY)).toBeNull();
+  });
+
+  it('continues a kept draft on today\'s state: a role taken meanwhile is not given back', async () => {
+    const first = await open();
+    await click(input(first.app, '[data-group-card="g2"] input'));
+    await next(first.app);
+    await click(byText(main(first.app), 'button', 'Später'));
+    unmountAll();
+
+    // Meanwhile someone takes Kassenwart.
+    const again = await open({ held: { admin: [ME, 'acc-3'] } });
+    expect(main(again.app).querySelector('[data-changed-meanwhile]')?.textContent).toContain('hat jemand');
+    expect(input(again.app, '[data-role-card="kassenwart"] input').checked).toBe(false);
+    await next(again.app);
+    await next(again.app);
+    expect(column(again.app, 'roles', 1).some((x) => x?.startsWith('Kassenwart'))).toBe(false);
+    await next(again.app);
+    expect(writes(again.mock)).toEqual(['POST /api/v1/groups/g2/members']);
+  });
+
+  it('keeps the draft when leaving for the person page to change the department', async () => {
+    const { app } = await open();
+    await click(input(app, '[data-group-card="g2"] input'));
+    await click(byText(main(app), 'a', 'Abteilung ändern'));
+    expect(app.current().pathname).toBe(`/verwaltung/personen/${klaus.id}`);
+    expect((JSON.parse(window.sessionStorage.getItem(CHANGE_DRAFT_KEY)!) as { groupIds: string[] }).groupIds).toEqual(['g1', 'g2']);
   });
 });
 

@@ -5619,7 +5619,7 @@
     "loadError": "Der heutige Stand der Person ließ sich gerade nicht laden.",
     "toPerson": "Zur Personenseite",
     "whoDone": "Schritt 1 erledigt: {{name}}",
-    "skipHint": "„Später“ merkt sich deine Auswahl in diesem Tab, bis du dich abmeldest. „Jetzt nicht“ verwirft sie. Gespeichert wird erst in Schritt 5.",
+    "skipHint": "„Später“ merkt sich deine Auswahl in diesem Tab, bis du dich abmeldest. „Jetzt nicht“ verwirft sie. Gespeichert wird erst in Schritt 5. Neu starten kannst du den Assistenten jederzeit auf der Personenseite unter „Funktion und Zugang“.",
     "saving": "Wird gespeichert …",
     "where": {
       "intro": "Gruppen von Hand für {{name}}. Die Abteilung änderst du auf der Personenseite, dort stehen auch Austritt und Beitrag.",
@@ -5630,9 +5630,11 @@
     "roles": {
       "intro": "So ist es heute bei {{name}}. Wähle ab, was entfällt, und wähle dazu, was neu kommt.",
       "lastAdmin": "Bleibt: Das ist der einzige aktive Zugang mit Administration. Gib zuerst einer weiteren Person die Administration.",
-      "several": "Bleibt: mehrfach vergeben ({{list}}). Einzeln änderst du das auf der Personenseite.",
+      "several": "Bleibt, wie es ist: Die Person hat diese Funktion für mehrere Abteilungen ({{list}}). Ändere das einzeln auf der Personenseite.",
       "via": "über Gruppe {{groups}}",
-      "locked": "Der Zugang ist gesperrt, deshalb lassen sich die Funktionen nicht ändern. Entsperre ihn zuerst auf der Personenseite unter „Weitere Aktionen“."
+      "locked": "Der Zugang ist gesperrt, deshalb lassen sich die Funktionen nicht ändern. Entsperre ihn zuerst auf der Personenseite unter „Weitere Aktionen“.",
+      "viaOnly": "{{via}}. Abwählen kannst du sie nur über die Gruppe in Schritt 2.",
+      "hintsHidden": "Du darfst Funktionen oder Gruppen nicht ansehen. Deshalb fehlen hier Hinweise wie „über Gruppe …“ oder auf die letzte Administration. VereinOS prüft trotzdem jede Änderung und sagt dir, wenn etwas nicht geht."
     },
     "access": {
       "intro": "Wie {{name}} sich anmeldet.",
@@ -5651,10 +5653,10 @@
     },
     "check": {
       "intro": "Vorher und Nachher für {{name}}. Gespeichert wird nur, was sich ändert.",
-      "unchanged": "Nichts geändert",
       "unchangedHint": "Du hast noch nichts geändert. Gehe zurück, um Gruppen, Funktionen oder den Zugang zu ändern.",
-      "submit": "Mit Passkey bestätigen und ändern",
-      "submitPlain": "Ändern"
+      "submit": "Mit Passkey bestätigen und speichern",
+      "submitPlain": "Änderungen speichern",
+      "changedMeanwhile": "Nicht gespeichert: Inzwischen hat jemand diese Person geändert, und es käme mehr dazu, als du bestätigt hast. Prüfe Vorher und Nachher und bestätige erneut."
     },
     "compare": {
       "before": "Vorher",
@@ -5666,7 +5668,7 @@
       "reissue": "Der alte Einladungslink gilt danach nicht mehr. Gib den neuen weiter, oder er geht per E-Mail."
     },
     "own": {
-      "text": "Du nimmst dir selbst: {{roles}}. Danach fehlen dir womöglich Rechte, auch um das rückgängig zu machen.",
+      "text": "Du nimmst dir selbst: {{roles}}. Danach fehlen dir vielleicht Rechte, um das wieder rückgängig zu machen.",
       "confirm": "Ja, ich nehme mir das selbst.",
       "hint": "Bestätige zuerst, dass du dir selbst etwas nimmst."
     },
@@ -5682,6 +5684,7 @@
     },
     "done": {
       "title": "Funktion und Zugang von {{name}} sind geändert"
-    }
+    },
+    "changedMeanwhile": "Seit deiner Auswahl hat jemand Funktionen oder Gruppen dieser Person geändert. Deine Auswahl gilt jetzt für den heutigen Stand; was andere geändert haben, bleibt. Prüfe Vorher und Nachher in Schritt 5."
   }
 }

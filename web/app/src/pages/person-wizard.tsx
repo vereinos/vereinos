@@ -457,7 +457,7 @@ export function PersonWizardPage() {
         await confirm();
         confirmed.current = true;
       }
-      const result = await runTasks(tasks, done, (task) => exec(task, roles));
+      const result = await runTasks(tasks, done, (task) => exec(task, roles), taskKey);
       setDone(result.done);
       if (result.failed) {
         if (result.failed.error instanceof ReauthCancelled) return;
