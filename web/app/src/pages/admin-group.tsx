@@ -517,13 +517,12 @@ function RuleSection({
   );
 }
 
-
 type RolesOfClub = { state: 'loading' } | { state: 'error' } | { state: 'ready'; roles: Role[] };
 
 /**
  * "Roles of this group". With core.roles.read the names, linked; without
  * only how many. With core.roles.write and core.groups.read (and not on a
- * phone) "Funktion verbinden" and "Lösen" each, with the confirmation of
+ * phone) "Funktion verbinden" and "Trennen" each, with the confirmation of
  * the person and, when the core asks for it, of the reach; the core
  * decides (admin never, only roles whose rights one holds).
  */
@@ -668,6 +667,7 @@ function GroupRolesSection({
         open={binding}
         candidates={candidates}
         mayBind={(r) => grants.state === 'ready' && mayManage(grants.grants, r)}
+        missingOf={(r) => (grants.state === 'ready' && !grants.grants.admin ? r.rights.filter((x) => !grants.grants.rights.has(x)) : [])}
         memberCount={memberCount}
         rule={group.kind === 'rule'}
         onClose={() => setBinding(false)}
@@ -696,6 +696,7 @@ function BindRoleDialog({
   open,
   candidates,
   mayBind,
+  missingOf,
   memberCount,
   rule,
   onClose,
@@ -704,6 +705,8 @@ function BindRoleDialog({
   open: boolean;
   candidates: Role[];
   mayBind: (r: Role) => boolean;
+  /** The rights of the role the account lacks: why it may not bind it. */
+  missingOf: (r: Role) => string[];
   memberCount: number;
   rule: boolean;
   onClose: () => void;
@@ -722,6 +725,8 @@ function BindRoleDialog({
       setError('');
     }
   }, [open]);
+
+  const chosenRole = candidates.find((r) => r.id === chosen);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -756,6 +761,7 @@ function BindRoleDialog({
             <legend className="mb-2 text-body-medium">{t('groups.roles.bind.choose')}</legend>
             {candidates.map((r) => {
               const allowed = mayBind(r);
+              const missing = allowed ? [] : missingOf(r);
               const reasonId = `${name}-${r.id}-reason`;
               return (
                 <label key={r.id} className={cardClass(chosen === r.id, !allowed)} data-bind-card={r.id}>
@@ -781,8 +787,15 @@ function BindRoleDialog({
                       </span>
                     )}
                     {!allowed && (
-                      <span id={reasonId} className="text-body-small text-on-surface-variant">
-                        {t('roles.reason.missingRights')}
+                      <span id={reasonId} className="flex flex-col gap-1 text-body-small text-on-surface-variant" data-bind-missing="">
+                        {missing.length > 0 ? (
+                          <>
+                            <span>{t('groups.roles.bind.missing')}</span>
+                            <RightSentenceList groups={sentences.groupedSentences(missing)} />
+                          </>
+                        ) : (
+                          t('roles.reason.missingRights')
+                        )}
                       </span>
                     )}
                   </span>
@@ -791,7 +804,9 @@ function BindRoleDialog({
             })}
           </fieldset>
           <p className="text-body-medium" data-bind-reach="">
-            {t('groups.roles.bind.reach', { count: memberCount })}
+            {chosenRole
+              ? t('groups.roles.bind.reachRole', { count: memberCount, role: chosenRole.name })
+              : t('groups.roles.bind.reach', { count: memberCount })}
             {rule && ` ${t('groups.roles.bind.reachRule')}`}
           </p>
           <DialogError message={error} />

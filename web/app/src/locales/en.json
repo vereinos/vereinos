@@ -4773,23 +4773,26 @@
       "help": "Help: roles of a group",
       "lockedDelete": "Roles are connected to “{{name}}”. That is why it can only be deleted on a computer.",
       "bind": {
-        "intro": "Whoever is in the group and has an account has these roles. Binding and releasing apply at once.",
+        "intro": "Whoever is in the group and has an account has these roles. You confirm connecting and disconnecting in the dialog; then they apply at once.",
         "none": "No role is bound to this group yet.",
-        "open": "Bind a role",
-        "title": "Bind a role",
+        "open": "Connect a role",
+        "title": "Connect a role",
         "choose": "Which role should the group give?",
         "chooseRequired": "Choose a role.",
         "reach_one": "The {{count}} member of this group then gets this role as soon as they have an account.",
         "reach_other": "All {{count}} members of this group then get this role as soon as they have an account.",
         "reachRule": "As the group follows a rule, so does everyone who joins later.",
-        "submit": "Bind",
-        "noCandidates": "There is no other role you can bind to this group. Administration never goes through groups.",
-        "release": "Release",
-        "releaseTitle": "Release “{{role}}” from the group?",
-        "releaseText_one": "{{count}} member of the group “{{group}}” loses the role “{{role}}” at once unless they hold it otherwise.",
-        "releaseText_other": "{{count}} members of the group “{{group}}” lose the role “{{role}}” at once unless they hold it otherwise.",
-        "bound": "“{{role}}” is bound to the group.",
-        "released": "“{{role}}” is released from the group."
+        "submit": "Connect",
+        "noCandidates": "All other roles are already connected to this group. Administration can never be connected to a group; it is always given one by one.",
+        "release": "Disconnect",
+        "releaseTitle": "Disconnect “{{role}}” from the group?",
+        "releaseText_one": "{{count}} member of the group “{{group}}” loses the role “{{role}}” at once, unless they also hold it another way.",
+        "releaseText_other": "{{count}} members of the group “{{group}}” lose the role “{{role}}” at once, unless they also hold it another way.",
+        "bound": "“{{role}}” is connected to the group.",
+        "released": "“{{role}}” is disconnected from the group.",
+        "reachRole_one": "The {{count}} member of this group then gets “{{role}}” as soon as they have an account.",
+        "reachRole_other": "All {{count}} members of this group then get “{{role}}” as soon as they have an account.",
+        "missing": "You lack these rights for it, and nobody gives more than they have:"
       }
     },
     "addPerson": "Set up a new person"
@@ -5643,11 +5646,11 @@
     "revoke": "Revoke",
     "choose": "Appoint a person",
     "loading": "Loading …",
-    "noAccess": "Has no account yet.",
-    "toPerson": "To the person's page",
-    "createsRole": "The role department lead does not exist yet. Appointing creates it from the template.",
-    "noTemplate": "The role department lead does not exist yet, and its template is missing. Create the role under “Roles”.",
-    "templateError": "The template for the department lead could not be loaded. Please try again later.",
+    "noAccess": "Has no account yet and therefore cannot lead. Set up the account first, then appoint the person here.",
+    "toPerson": "Set up the account",
+    "createsRole": "The club has no role department lead yet. VereinOS creates it by itself at the first appointment.",
+    "noTemplate": "The club has no role department lead yet, and VereinOS cannot create it here by itself. Create it under “Roles” or ask the administration to.",
+    "templateError": "Whether VereinOS can create the role department lead could not be checked. Try again later or create it under “Roles”.",
     "confirmAppoint": "{{name}} becomes lead of {{department}}.",
     "confirmRevoke": "{{name}} is no longer lead of {{department}}.",
     "appointed": "{{name}} now leads {{department}}.",
@@ -5658,7 +5661,9 @@
       "notFound": "This department or role no longer exists. Reload the page.",
       "memberLeft": "The person has left and gets no new role.",
       "general": "That did not work. Check the connection and try again."
-    }
+    },
+    "noAccessDisabled": "The account is disabled, therefore the person cannot lead. Enable the account first, then appoint the person here.",
+    "toPersonDisabled": "Enable the account"
   },
   "personCopy": {
     "open": "Set up like another person",
@@ -5684,20 +5689,20 @@
     "other": "Choose another person",
     "cancel": "Cancel",
     "apply": "Take over",
-    "applied": "Taken over. Roles: {{roles}}, groups: {{groups}}. You can still change the choice.",
+    "applied": "Taken over. Roles: {{roles}}, groups: {{groups}}. If something does not fit, simply deselect it in step 3 or step 2.",
     "reason": {
       "admin": "Administration is only given one by one, on the person's page.",
       "notGrantable": "You cannot give this role.",
-      "ruleGroup": "Comes through a group with a rule and applies by itself once the person fits the rule.",
-      "viaGroup": "Comes through a group, not as a role of its own.",
-      "notOffered": "The assistant does not offer this role.",
-      "scopeMismatch": "The person holds it differently from how the assistant gives it (club-wide or for one department). Give it later on the person's page.",
+      "ruleGroup": "Comes through a group that fills itself (for example everyone over 65). If the new person fits, they get the role by themselves. You need not do anything.",
+      "viaGroup": "Comes through a group. Whoever is in the group gets the role by itself; add the person to the group in step 2 if they should have it too.",
+      "notOffered": "This role cannot be given here. If needed, give it later on the person's page.",
+      "scopeMismatch": "The other person holds this role for one department, here it is only given for the whole club (or the other way round). Give it later on the person's page as fits.",
       "duplicate": "Already taken over. Give a further department later on the person's page.",
       "limit": "More than {{count}} roles are not possible at once."
     },
     "groupReason": {
-      "rule": "Group by rule: whoever fits the rule is in it by itself.",
-      "notOffered": "You cannot add people to this group here."
+      "rule": "This group fills itself (for example everyone over 65). You need not do anything.",
+      "notOffered": "You cannot add the person to this group here. Whoever may edit groups adds them later on the page of the group."
     }
   }
 }

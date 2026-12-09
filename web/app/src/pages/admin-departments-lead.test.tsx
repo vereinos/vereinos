@@ -35,7 +35,13 @@ const account = (id: string, name: string, memberId: string | null, more: Record
   kind: 'regular',
   ...more,
 });
-const ACCOUNTS = [account('acc-anna', 'Anna A.', anna.id), account('acc-bert', 'Bert B.', bert.id), account('acc-carl', 'Carl C.', carl.id)];
+const eva = apiMember('Eva', 'Eck');
+const ACCOUNTS = [
+  account('acc-anna', 'Anna A.', anna.id),
+  account('acc-bert', 'Bert B.', bert.id),
+  account('acc-carl', 'Carl C.', carl.id),
+  account('acc-eva', 'Eva E.', eva.id, { status: 'disabled', disabled_at: '2026-11-01T10:00:00Z' }),
+];
 const LEAD = '/api/v1/roles/abteilungsleitung/scoped';
 
 interface Options {
@@ -50,7 +56,7 @@ async function open({ rights, scoped = [{ principal: 'acc-anna', department: dep
   const db = { scoped: scoped ? [...scoped] : null };
   const stub = stubDepartmentsApi({
     departments: TREE,
-    members: [anna, bert, carl, dora],
+    members: [anna, bert, carl, dora, eva],
     rights,
     fail: (method, path, body) => {
       const failed = fail?.(method, path, body);
@@ -146,7 +152,8 @@ describe('the lead of a department', () => {
     const { app, mock } = await open({ scoped: null });
     expect(line(app, 1)).toBe('Leitung: noch niemand');
     await openLead(app, 'Fußball');
-    expect(dialog().textContent).toContain('Sie wird beim Ernennen aus der Vorlage angelegt.');
+    expect(dialog().textContent).toContain('VereinOS legt sie beim ersten Ernennen von selbst an.');
+    expect(dialog().textContent).not.toContain('Vorlage');
     await click(pick('Abel'));
     await flush();
     expect(h.confirm).toHaveBeenCalledTimes(1);
@@ -161,9 +168,15 @@ describe('the lead of a department', () => {
     const { app, mock } = await open();
     await openLead(app, 'Turnen');
     const blocked = dialog().querySelector(`[data-picker-blocked="${dora.id}"]`)!;
-    expect(blocked.textContent).toContain('Hat noch keinen Zugang.');
+    expect(blocked.textContent).toContain('Hat noch keinen Zugang und kann deshalb nicht leiten. Richte zuerst den Zugang ein');
     expect(blocked.querySelector('button')).toBeNull();
     expect(blocked.querySelector('a')?.getAttribute('href')).toBe(`/verwaltung/personen/${dora.id}`);
+    expect(blocked.querySelector('a')?.textContent).toBe('Zugang einrichten');
+    // A disabled account is access all the same, only not usable now: the text says so.
+    const off = dialog().querySelector(`[data-picker-blocked="${eva.id}"]`)!;
+    expect(off.textContent).toContain('Der Zugang ist gesperrt');
+    expect(off.textContent).not.toContain('noch keinen Zugang');
+    expect(off.querySelector('a')?.textContent).toBe('Zugang freigeben');
     // Who leads the department already is not offered again.
     await openLead(app, 'Fußball');
     expect(dialog().querySelector('[data-member-picker]')?.textContent).not.toContain('Abel');
@@ -179,6 +192,32 @@ describe('the lead of a department', () => {
     expect(writes(mock)).toEqual([`DELETE /api/v1/roles/abteilungsleitung/scoped/acc-anna/${deptId(1)}`]);
     expect(line(app, 1)).toBe('Leitung: noch niemand');
     expect(line(app, 2)).toBe('Leitung: Carl C.');
+    // The button is gone with the lead: the focus stays in the dialog, on the section.
+    expect(document.activeElement?.textContent).toBe('Leitung jetzt');
+    expect(dialog().contains(document.activeElement)).toBe(true);
+  });
+
+  it('names someone who leads a department and the one above only once', async () => {
+    const { app } = await open({
+      scoped: [
+        { principal: 'acc-anna', department: deptId(1) },
+        { principal: 'acc-anna', department: deptId(2) },
+      ],
+    });
+    expect(line(app, 2)).toBe('Leitung: Anna A.');
+  });
+
+  it('keeps the dialog and the line when reloading fails after a change', async () => {
+    let reloads = 0;
+    const { app } = await open({
+      fail: (method, path) => (method === 'GET' && path === LEAD && ++reloads > 1 ? jsonResponse({ error: 'unavailable' }, 503) : undefined),
+    });
+    await openLead(app, 'Turnen');
+    await click(pick('Brandt'));
+    await flush();
+    expect(dialog().querySelector('h2')?.textContent).toBe('Abteilungsleitung von Turnen');
+    expect(dialog().textContent).toContain('Bert B. leitet jetzt Turnen.');
+    expect(line(app, 1)).toBe('Leitung: Anna A.');
   });
 
   it('writes nothing when the confirmation is cancelled', async () => {

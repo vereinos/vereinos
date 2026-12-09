@@ -63,6 +63,7 @@ export function CopyFromPerson({
     if (!open) return;
     setQuery('');
     setSource(null);
+    setApplied('');
     const controller = new AbortController();
     setAccounts({ state: 'loading' });
     listAccounts(controller.signal).then(
@@ -133,7 +134,7 @@ export function CopyFromPerson({
   );
 
   const dialog = (
-    <Dialog open={open} title={t('personCopy.title')} onClose={onClose}>
+    <Dialog open={open} title={t('personCopy.title')} onClose={onClose} step={source ? 'plan' : 'choose'}>
       {open && !source && (
         <div className="flex flex-col gap-4" data-copy-choose="">
           <p className="text-body-medium">{t('personCopy.intro')}</p>
@@ -255,7 +256,7 @@ export function CopyFromPerson({
             {cancel}
             <Button
               type="button"
-              className={wrapButtonClass}
+              className={`${wrapButtonClass} aria-disabled:opacity-38`}
               aria-disabled={source.state !== 'ready' || undefined}
               onClick={apply}
               data-copy-apply=""

@@ -355,7 +355,11 @@ export function AdminDepartmentsPage() {
           accounts={leads.accounts}
           roleExists={leads.roleExists}
           onClose={() => setOpen(null)}
-          onChanged={async () => setLeads(await fetchLeads())}
+          onChanged={async () => {
+            // The change is done; a failed reload keeps the last known leads rather than closing the dialog.
+            const next = await fetchLeads();
+            if (next.state === 'ready') setLeads(next);
+          }}
         />
       )}
       <ConfirmDialog
@@ -374,7 +378,6 @@ export function AdminDepartmentsPage() {
   );
 }
 
-/** One level of the tree as a list; each department heads its sub-departments. */
 /** The leads of the departments for the tree: the line, and whether "Abteilungsleitung ernennen" is offered. */
 interface LeadProps {
   /** null while they are not known (no right, loading). */
@@ -383,6 +386,7 @@ interface LeadProps {
   may: boolean;
 }
 
+/** One level of the tree as a list; each department heads its sub-departments. */
 function Branch({
   nodes,
   write,

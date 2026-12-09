@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@vereinos/ui/components/button';
@@ -41,7 +41,12 @@ export function leadsOf(departmentId: string, assignments: readonly ScopedAssign
     seen.add(up);
     const via = byId.get(up);
     if (!via) break;
-    for (const a of assignments) if (a.department === up) inherited.push({ principal: a.principal, via });
+    for (const a of assignments) {
+      // Someone who leads here and above, or at two levels above, shows once: the nearest.
+      if (a.department === up && !own.includes(a.principal) && !inherited.some((x) => x.principal === a.principal)) {
+        inherited.push({ principal: a.principal, via });
+      }
+    }
   }
   return { own, inherited };
 }
@@ -52,6 +57,17 @@ export function accountsByMember(accounts: readonly AdminAccount[]): Map<string,
   for (const a of accounts) if (a.memberId && a.kind === 'regular' && a.status === 'active') out.set(a.memberId, a);
   return out;
 }
+
+/** Members whose regular accounts are all disabled: they have access, but cannot use it now. */
+export function disabledMembers(accounts: readonly AdminAccount[]): Set<string> {
+  const active = accountsByMember(accounts);
+  const out = new Set<string>();
+  for (const a of accounts) if (a.memberId && a.kind === 'regular' && a.status === 'disabled' && !active.has(a.memberId)) out.add(a.memberId);
+  return out;
+}
+
+/** Buttons with aria-disabled stay focusable; this makes them look it too. */
+const ariaDisabledClass = 'aria-disabled:opacity-38';
 
 type Template = { state: 'loading' } | { state: 'error' } | { state: 'ready'; template: RoleTemplate | null };
 
@@ -92,6 +108,7 @@ export function DepartmentLeadDialog({
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
+  const currentHeading = useRef<HTMLHeadingElement>(null);
   const open = node !== null;
   const departmentId = node?.department.id ?? '';
   const departmentName = node?.department.name ?? '';
@@ -119,6 +136,7 @@ export function DepartmentLeadDialog({
   }, [open, roleExists, handleError]);
 
   const byMember = useMemo(() => accountsByMember(accounts), [accounts]);
+  const disabled = useMemo(() => disabledMembers(accounts), [accounts]);
   const nameOf = useCallback((principal: string) => accounts.find((a) => a.id === principal)?.displayName || t('departmentLead.unknown'), [accounts, t]);
   const leading = useMemo(() => {
     const out = new Set<string>();
@@ -156,6 +174,8 @@ export function DepartmentLeadDialog({
     await onChanged();
     setBusy(false);
     setNotice(done);
+    // The button just used is gone (a revoked lead, a member now leading): keep the focus in the dialog.
+    currentHeading.current?.focus();
   }
 
   function appoint(m: Member) {
@@ -207,7 +227,9 @@ export function DepartmentLeadDialog({
           <div className="flex flex-col gap-4" data-department-lead={departmentId}>
             <p className="text-body-medium">{t('departmentLead.intro')}</p>
             <section className="flex flex-col gap-2">
-              <h3 className="text-title-medium">{t('departmentLead.current')}</h3>
+              <h3 ref={currentHeading} tabIndex={-1} className="text-title-medium focus:outline-hidden">
+                {t('departmentLead.current')}
+              </h3>
               {own.length === 0 ? (
                 <p className="text-body-medium" data-lead-none="">
                   {t('departmentLead.currentNone')}
@@ -223,7 +245,7 @@ export function DepartmentLeadDialog({
                         <Button
                           type="button"
                           variant="ghost"
-                          className={wrapButtonClass}
+                          className={`${wrapButtonClass} ${ariaDisabledClass}`}
                           aria-describedby={`lead-${departmentId}-${p}`}
                           aria-disabled={busy || undefined}
                           onClick={() => revoke(p)}
@@ -249,7 +271,10 @@ export function DepartmentLeadDialog({
                   {blockedText}
                 </p>
               ) : (
-                choosing && <LeadPicker exclude={leading} hasAccess={(m) => byMember.has(m.id)} onPick={(m) => !busy && appoint(m)} />
+                choosing && <LeadPicker
+                    exclude={leading}
+                    access={(m) => (byMember.has(m.id) ? 'active' : disabled.has(m.id) ? 'disabled' : 'none')}
+                    onPick={(m) => !busy && appoint(m)} />
               )}
               {!roleExists && choosing && !desk.blocked && <p className="text-body-small text-on-surface-variant">{t('departmentLead.createsRole')}</p>}
             </section>
@@ -270,8 +295,16 @@ export function DepartmentLeadDialog({
   );
 }
 
-/** The active members; one without access cannot be chosen and links to its page instead. */
-function LeadPicker({ exclude, hasAccess, onPick }: { exclude: ReadonlySet<string>; hasAccess: (m: Member) => boolean; onPick: (m: Member) => void }) {
+/** The active members; one without active access cannot be chosen and links to its page instead. */
+function LeadPicker({
+  exclude,
+  access,
+  onPick,
+}: {
+  exclude: ReadonlySet<string>;
+  access: (m: Member) => 'active' | 'disabled' | 'none';
+  onPick: (m: Member) => void;
+}) {
   const { t } = useTranslation();
   const { members, retry } = useActiveMembers();
   return (
@@ -280,16 +313,18 @@ function LeadPicker({ exclude, hasAccess, onPick }: { exclude: ReadonlySet<strin
       onRetry={retry}
       exclude={exclude}
       onPick={onPick}
-      blocked={(m) =>
-        hasAccess(m) ? null : (
+      blocked={(m) => {
+        const state = access(m);
+        if (state === 'active') return null;
+        return (
           <>
-            {t('departmentLead.noAccess')}{' '}
+            {t(state === 'disabled' ? 'departmentLead.noAccessDisabled' : 'departmentLead.noAccess')}{' '}
             <Link to={`${MEMBERS_PATH}/${encodeURIComponent(m.id)}`} className={textLinkClass}>
-              {t('departmentLead.toPerson')}
+              {t(state === 'disabled' ? 'departmentLead.toPersonDisabled' : 'departmentLead.toPerson')}
             </Link>
           </>
-        )
-      }
+        );
+      }}
     />
   );
 }

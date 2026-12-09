@@ -6,7 +6,7 @@ import { dept, deptId, writes } from '@/test/departments';
 import { manualGroup, ruleGroup, stubGroupsApi } from '@/test/groups';
 import { ADMIN, apiRole, KASSE } from '@/test/roles';
 
-// "Funktion verbinden" and "Lösen" on the page of a group (part 3b-2).
+// "Funktion verbinden" and "Trennen" on the page of a group (part 3b-2).
 const PATH = '/verwaltung/gruppen';
 const anna = apiMember('Anna', 'Abel');
 const bert = apiMember('Bert', 'Brandt');
@@ -72,7 +72,7 @@ describe('binding a role at the group', () => {
     stub();
     let app = await open(trainers.id);
     expect(byText(section(app.container), 'button', 'Funktion verbinden')).not.toBeNull();
-    expect(byText(section(app.container), 'button', 'Lösen')).not.toBeNull();
+    expect(byText(section(app.container), 'button', 'Trennen')).not.toBeNull();
     expect(section(app.container).querySelector('a[data-group-role]')?.getAttribute('href')).toBe('/verwaltung/rollen/trainer');
     unmountAll();
 
@@ -167,22 +167,34 @@ describe('binding a role at the group', () => {
     await click(byText(section(app.container), 'button', 'Funktion verbinden'));
     const card = openDialog()!.querySelector('[data-bind-card="schriftfuehrung"]')!;
     expect(card.querySelector('input')?.disabled).toBe(true);
-    expect(card.textContent).toContain('Diese Funktion hat Rechte, die du selbst nicht hast.');
+    // The reason names the right that is missing, not only that one is.
+    expect(card.querySelector('[data-bind-missing]')?.textContent).toContain('Dafür fehlen dir diese Rechte');
+    expect([...card.querySelectorAll('[data-bind-missing] [data-right]')].map((li) => li.getAttribute('data-right'))).toEqual(['core.mail.broadcast']);
   });
 
-  it('"Lösen" names how many lose the role and asks before it deletes', async () => {
+  it('names the chosen role in the notice of the reach', async () => {
+    stub();
+    const app = await open(trainers.id);
+    await click(byText(section(app.container), 'button', 'Funktion verbinden'));
+    await click(openDialog()!.querySelector('[data-bind-card="schriftfuehrung"] input'));
+    expect(openDialog()!.querySelector('[data-bind-reach]')?.textContent).toBe(
+      'Alle 2 Mitglieder dieser Gruppe bekommen dann „Schriftführung“, sobald sie einen Zugang haben.',
+    );
+  });
+
+  it('"Trennen" names how many lose the role and asks before it deletes', async () => {
     const { mock } = stub();
     const app = await open(trainers.id);
-    await click(byText(section(app.container), 'button', 'Lösen'));
+    await click(byText(section(app.container), 'button', 'Trennen'));
     const dialog = openDialog()!;
     expect(dialog.getAttribute('role')).toBe('alertdialog');
-    expect(dialog.textContent).toContain('2 Mitglieder der Gruppe „Übungsleiter“ verlieren die Funktion „Übungsleitung“ sofort');
+    expect(dialog.textContent).toContain('2 Mitglieder der Gruppe „Übungsleiter“ verlieren die Funktion „Übungsleitung“ sofort, außer sie haben sie noch auf anderem Weg.');
     expect(bindWrites(mock)).toEqual([]);
     await click(dialog.querySelector('button[type="submit"]'));
     await flush();
     expect(bindWrites(mock)).toEqual([`DELETE /api/v1/roles/trainer/groups/${trainers.id}`]);
     expect(section(app.container).querySelector('[data-group-roles-none]')).not.toBeNull();
-    expect(app.text()).toContain('„Übungsleitung“ ist von der Gruppe gelöst.');
+    expect(app.text()).toContain('„Übungsleitung“ ist von der Gruppe getrennt.');
   });
 
   it('offers neither on a phone, and a group without a role says why in place', async () => {

@@ -136,6 +136,17 @@ describe('"Wie bei einer anderen Person einrichten"', () => {
     expect(byText(dialog(), 'button', 'Übernehmen')).not.toBeNull();
   });
 
+  it('moves the focus to the heading between choosing and the plan', async () => {
+    const { app } = await open();
+    await toRoles(app);
+    await copyFromVera(app);
+    expect(document.activeElement).toBe(dialog().querySelector('h2'));
+    await click(byText(dialog(), 'button', 'Andere Person wählen'));
+    await flush();
+    expect(dialog().querySelector('[data-copy-choose]')).not.toBeNull();
+    expect(document.activeElement).toBe(dialog().querySelector('h2'));
+  });
+
   it('"Übernehmen" fills step 3, adds the group of step 2 and step 5 names both; the draft holds nothing of the other person', async () => {
     const { app } = await open();
     await toRoles(app);
@@ -148,6 +159,13 @@ describe('"Wie bei einer anderen Person einrichten"', () => {
     expect(field<HTMLSelectElement>(app, '[data-role-department="abteilungsleitung"] select').value).toBe(FB);
     expect(field(app, '[data-role-card="admin"] input').checked).toBe(false);
     expect(main(app).querySelector('[data-copy-applied]')?.textContent).toContain('Funktionen: 2, Gruppen: 1');
+    expect(main(app).querySelector('[data-copy-applied]')?.textContent).toContain('wähle es in Schritt 3 oder Schritt 2 einfach wieder ab');
+    // Opened again, the old line goes: it would describe a choice no longer made.
+    await click(copyLink(app));
+    await flush();
+    expect(main(app).querySelector('[data-copy-applied]')?.textContent).toBe('');
+    await click(byText(dialog(), 'button', 'Abbrechen'));
+    await flush();
 
     await click(byText(main(app), 'button', 'Zurück'));
     await flush();

@@ -115,32 +115,32 @@ export function MemberPicker({
           {shown.map((m) => {
             const reason = onPick && blocked ? blocked(m) : null;
             return (
-            <li key={m.id} className="border-b border-outline-variant last:border-b-0">
-              {reason ? (
-                <div className="flex min-h-12 flex-col justify-center px-3 py-2" data-picker-blocked={m.id}>
-                  <span className="text-body-large text-on-surface-variant wrap-anywhere">{name(m)}</span>
-                  <span className="text-body-small text-on-surface-variant">{reason}</span>
-                </div>
-              ) : onPick ? (
-                <button
-                  type="button"
-                  onClick={() => onPick(m)}
-                  className="flex min-h-12 w-full items-center rounded-small px-3 py-2 text-start text-body-large wrap-anywhere hover:bg-on-surface/8 focus-visible:outline-3 focus-visible:outline-solid focus-visible:-outline-offset-3 focus-visible:outline-ring"
-                >
-                  {name(m)}
-                </button>
-              ) : (
-                <label className="flex min-h-12 cursor-pointer items-center gap-3 rounded-small px-3 py-2 text-body-large hover:bg-on-surface/8 has-focus-visible:outline-3 has-focus-visible:outline-solid has-focus-visible:-outline-offset-3 has-focus-visible:outline-ring">
-                  <input
-                    type="checkbox"
-                    checked={selected?.has(m.id) ?? false}
-                    onChange={(e) => onToggle?.(m, e.target.checked)}
-                    className="size-5 shrink-0 accent-primary"
-                  />
-                  <span className="wrap-anywhere">{name(m)}</span>
-                </label>
-              )}
-            </li>
+              <li key={m.id} className="border-b border-outline-variant last:border-b-0">
+                {reason ? (
+                  <div className="flex min-h-12 flex-col justify-center px-3 py-2" data-picker-blocked={m.id}>
+                    <span className="text-body-large text-on-surface-variant wrap-anywhere">{name(m)}</span>
+                    <span className="text-body-small text-on-surface-variant">{reason}</span>
+                  </div>
+                ) : onPick ? (
+                  <button
+                    type="button"
+                    onClick={() => onPick(m)}
+                    className="flex min-h-12 w-full items-center rounded-small px-3 py-2 text-start text-body-large wrap-anywhere hover:bg-on-surface/8 focus-visible:outline-3 focus-visible:outline-solid focus-visible:-outline-offset-3 focus-visible:outline-ring"
+                  >
+                    {name(m)}
+                  </button>
+                ) : (
+                  <label className="flex min-h-12 cursor-pointer items-center gap-3 rounded-small px-3 py-2 text-body-large hover:bg-on-surface/8 has-focus-visible:outline-3 has-focus-visible:outline-solid has-focus-visible:-outline-offset-3 has-focus-visible:outline-ring">
+                    <input
+                      type="checkbox"
+                      checked={selected?.has(m.id) ?? false}
+                      onChange={(e) => onToggle?.(m, e.target.checked)}
+                      className="size-5 shrink-0 accent-primary"
+                    />
+                    <span className="wrap-anywhere">{name(m)}</span>
+                  </label>
+                )}
+              </li>
             );
           })}
         </ul>

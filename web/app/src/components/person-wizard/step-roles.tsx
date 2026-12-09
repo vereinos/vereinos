@@ -86,7 +86,7 @@ export function StepRoles({
     <fieldset className="flex flex-col gap-3" data-wizard-roles="">
       <legend className="sr-only">{t('personWizard.roles.title')}</legend>
       {onCopy && (
-        <button type="button" onClick={onCopy} className={cn(textLinkClass, 'self-start text-label-large')} data-copy-open="">
+        <button type="button" onClick={onCopy} className={cn(textLinkClass, 'self-start text-start text-label-large')} data-copy-open="">
           {t('personCopy.open')}
         </button>
       )}

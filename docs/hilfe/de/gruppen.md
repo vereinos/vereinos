@@ -37,7 +37,7 @@ Auf der Kommandozeile zeigt `vos groups list` alle Gruppen mit Schlüssel, Name,
 
 ## Funktionen der Gruppe {#rollen}
 
-Mit einer Gruppe lassen sich Funktionen verbinden: Dann hat jedes Mitglied der Gruppe, das Zugang hat, diese Funktionen (siehe [Funktionen über Gruppen](/hilfe/rollen#gruppen)). Auf der Seite einer Gruppe stehen sie unter **Funktionen dieser Gruppe**, mit dem Recht „Funktionen sehen“ mit Namen und Link, sonst nur als Zahl. Mit dem Recht, Funktionen zu vergeben, verbindest du hier mit **Funktion verbinden** eine weitere Funktion (nie die Administration) oder löst eine mit **Lösen**; der Dialog nennt, wie viele Mitglieder das betrifft, bei einer Gruppe nach Regel auch alle künftigen. Sonst geht das auf der Seite der Funktion.
+Mit einer Gruppe lassen sich Funktionen verbinden: Dann hat jedes Mitglied der Gruppe, das Zugang hat, diese Funktionen (siehe [Funktionen über Gruppen](/hilfe/rollen#gruppen)). Auf der Seite einer Gruppe stehen sie unter **Funktionen dieser Gruppe**, mit dem Recht „Funktionen sehen“ mit Namen und Link, sonst nur als Zahl. Mit dem Recht, Funktionen zu vergeben, verbindest du hier mit **Funktion verbinden** eine weitere Funktion (nie die Administration) oder trennst eine mit **Trennen**; der Dialog nennt, wie viele Mitglieder das betrifft, bei einer Gruppe nach Regel auch alle künftigen. Sonst geht das auf der Seite der Funktion.
 
 Weil eine solche Gruppe Rechte verteilt, ist auf dem Handy bei ihr gesperrt, was Rechte bewegt: die Regel ändern, Mitglieder hinzufügen oder entfernen und die Gruppe löschen (siehe [Nur am Computer](/hilfe/am-computer)). Umbenennen und den Schlüssel ändern bleiben frei. Gruppen ohne Funktion sind auf dem Handy nicht gesperrt.
 
