@@ -159,7 +159,7 @@ describe('club wizard', () => {
     expect(heading(app.container)?.textContent).toBe('Sprache wählen');
     expect(api.state.puts).toEqual([]);
     expect(app.container.textContent).toContain(
-      `Die Sprache ließ sich nicht im Konto speichern und gilt vorerst nur in diesem Browser. Wähle noch einmal „${action}“, um trotzdem weiterzugehen.`,
+      `Die Sprache ließ sich nicht im Zugang speichern und gilt vorerst nur in diesem Browser. Wähle noch einmal „${action}“, um trotzdem weiterzugehen.`,
     );
     expect(document.documentElement.lang).toBe('de');
 
@@ -169,7 +169,7 @@ describe('club wizard', () => {
     expect(tries).toBe(1);
     expect(heading(app.container)?.textContent).toBe(next);
     expect(api.state.puts).toEqual(put ? [put] : []);
-    expect(app.container.textContent).not.toContain('Die Sprache ließ sich nicht im Konto speichern');
+    expect(app.container.textContent).not.toContain('Die Sprache ließ sich nicht im Zugang speichern');
   });
 
   it('tries the account again after another choice of language', async () => {
@@ -189,7 +189,7 @@ describe('club wizard', () => {
     await flush();
     await click(button(app.container, 'Später'));
     await flush();
-    expect(app.container.textContent).toContain('Die Sprache ließ sich nicht im Konto speichern');
+    expect(app.container.textContent).toContain('Die Sprache ließ sich nicht im Zugang speichern');
 
     // A new choice clears the hint and is sent on leaving.
     fail = false;
@@ -424,9 +424,9 @@ describe('club wizard', () => {
 
   it.each([
     ['open', 'Zur Sicherheit', SECURITY_PATH, 'later'],
-    ['later', 'Zu den Konten', ACCOUNTS_PATH, 'later'],
+    ['later', 'Zu den Zugängen', ACCOUNTS_PATH, 'later'],
     ['dismissed', 'Zur Sicherheit', SECURITY_PATH, 'later'],
-    ['done', 'Zu den Konten', ACCOUNTS_PATH, 'done'],
+    ['done', 'Zu den Zugängen', ACCOUNTS_PATH, 'done'],
   ] as const)('a link in step 5 (from %s) remembers the step: %s', async (from, link, path, state) => {
     const api = clubApi({ club: { name: 'TSV', color: null }, wizard: { state: from, step: 4 } });
     stubApi({ routes: api.routes });
@@ -506,11 +506,11 @@ describe('club wizard', () => {
     const security = main.querySelector(`a[href="${SECURITY_PATH}"]`);
     const accounts = main.querySelector(`a[href="${ACCOUNTS_PATH}"]`);
     expect(security?.textContent).toBe('Zur Sicherheit');
-    expect(accounts?.textContent).toBe('Zu den Konten');
+    expect(accounts?.textContent).toBe('Zu den Zugängen');
     expect(app.container.textContent).toContain('Zweite Anmeldemöglichkeit einrichten');
     expect(app.container.textContent).toContain('mit einem Code aus einer Authenticator-App');
     expect(app.container.textContent).not.toMatch(/TOTP|Reserve-Faktor/);
-    expect(app.container.textContent).toContain('zweite Person ein und gib ihr die Rolle admin');
+    expect(app.container.textContent).toContain('zweite Person ein und gib ihr die Funktion Administration');
     await click(button(app.container, 'Fertig'));
     await flush();
     expect(api.state.puts).toEqual([{ state: 'done', step: 4 }]);
@@ -632,7 +632,7 @@ describe('club wizard: you in the club', () => {
     expect(field('given_name')?.value).toBe('Erika Maria');
     expect(field('family_name')?.value).toBe('Mustermann');
     expect(field('joined_on')?.value).toBe('');
-    expect(app.text()).toContain('Solange dein Konto das einzige mit der Rolle admin ist');
+    expect(app.text()).toContain('Solange du die einzige Person mit Administration bist');
 
     await click(button(app.container, 'Weiter'));
     await flush();
@@ -651,7 +651,7 @@ describe('club wizard: you in the club', () => {
     await click(button(app.container, 'Zurück'));
     await flush();
     expect(memberSwitch(app.container)).toBeNull();
-    expect(app.text()).toContain('Dein Konto gehört zu einem Mitglied.');
+    expect(app.text()).toContain('Dein Zugang gehört zu einem Mitglied.');
   });
 
   it('shows the field errors of the core and stays', async () => {
@@ -682,7 +682,7 @@ describe('club wizard: you in the club', () => {
     const { app, bodies } = await atMemberStep({ member: true });
     expect(heading(app.container)?.textContent).toBe('Du im Verein');
     expect(memberSwitch(app.container)).toBeNull();
-    expect(app.text()).toContain('Dein Konto gehört zu einem Mitglied.');
+    expect(app.text()).toContain('Dein Zugang gehört zu einem Mitglied.');
     await click(button(app.container, 'Weiter'));
     await flush();
     expect(bodies).toEqual([]);

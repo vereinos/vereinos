@@ -129,7 +129,7 @@ func TestRolesDocumented(t *testing.T) {
 		want []string
 	}{
 		{"docs/hilfe/de/spenden.md", []string{"**Kassenprüfer**", "**Finanzen**",
-			"Alle bisherigen Inhaber bekommen das Recht sofort, ohne neue Zuweisung", "wie vielen Personen die Rolle zugewiesen ist",
+			"Alle bisherigen Inhaber bekommen das Recht sofort, ohne neue Zuweisung", "wie vielen Personen die Funktion zugewiesen ist",
 			"mit dem Namen der Person, die unterschreibt", "externe mit Namen, Postleitzahl und Ort", "Mitglieder nur als „Mitglied“",
 			"alle Zuwendungen mit Tag, Betrag, Zahlart, Zweck", "bei Sachspenden Bezeichnung, Alter, Zustand, Kaufpreis und Notiz zur Wertermittlung",
 			"Nummer, Spender, Tag, Betrag und Zustand, aber ohne Inhalt", "die Nummernliste, auch zum Drucken", "Eine CSV-Datei gibt es nicht",

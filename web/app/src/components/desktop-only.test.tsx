@@ -83,7 +83,7 @@ async function openRoles(status = 204) {
 
 const notice = () => document.querySelector<HTMLElement>('main [data-desktop-only="roles"]');
 const mainButtons = () => [...document.querySelectorAll('main button')].map((b) => b.textContent?.trim());
-const createLink = () => [...document.querySelectorAll('main a')].find((a) => a.textContent === 'Rolle anlegen');
+const createLink = () => [...document.querySelectorAll('main a')].find((a) => a.textContent === 'Funktion anlegen');
 const desktopViews = (mock: ReturnType<typeof stubMembersApi>['mock']) =>
   mock.mock.calls.filter(([url, init]) => String(url) === '/api/v1/auth/desktop-view' && init?.method === 'POST').map(([, init]) => JSON.parse(String(init?.body)));
 

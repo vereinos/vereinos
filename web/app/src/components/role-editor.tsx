@@ -3,7 +3,6 @@
 // itself is the page pages/role-edit.tsx.
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
-import { cn } from '@vereinos/ui/lib/utils';
 import { ApiError } from '@/lib/auth';
 import {
   CORE_GROUP,
@@ -117,29 +116,31 @@ export function rightName(right: string, groups: readonly RightGroup[], t: TFunc
   return null;
 }
 
-/** The id of a right in small monospace, under its name or in its place. */
-export function RightId({ right, small }: { right: string; small?: boolean }) {
-  return (
-    <code translate="no" className={cn('font-mono wrap-anywhere', small && 'text-body-small text-on-surface-variant')}>
-      {right}
-    </code>
-  );
+/** The group (core or module) a right belongs to, if the catalog knows it. */
+export function rightGroup(right: string, groups: readonly RightGroup[]): RightGroup | undefined {
+  return groups.find((g) => g.rights.some((r) => r.id === right));
 }
 
 /**
- * A right as text, or as its id where it has no name. A module right with
- * a name shows its id below it, so a module cannot pass its right off as
- * one of the core.
+ * A right as text; one without a name (or of a module no longer installed)
+ * as "Another right (under Details)", its ID stands there. A module right
+ * shows its module below it, so a module cannot pass its right off as one
+ * of the core.
  */
 export function RightLabel({ right, groups }: { right: string; groups: readonly RightGroup[] }) {
   const { t, i18n } = useTranslation();
   const name = rightName(right, groups, t, i18n.language);
-  if (name === null) return <RightId right={right} />;
+  if (name === null) return t('modules.wizard.otherRight');
   if (rightShortKey(right)) return name;
+  const group = rightGroup(right, groups);
   return (
     <span className="inline-flex min-w-0 flex-col">
       <span className="wrap-anywhere">{name}</span>
-      <RightId right={right} small />
+      {group && (
+        <span className="text-body-small wrap-anywhere text-on-surface-variant" data-right-module={group.module}>
+          {localText(group.name, i18n.language) ?? group.module}
+        </span>
+      )}
     </span>
   );
 }

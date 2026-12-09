@@ -117,8 +117,8 @@ describe('guest rights when adding a module', () => {
     expect(norm(section.querySelector('p')?.textContent)).toBe(
       'Gastgeber können Gästen diese Rechte geben, nur an Dingen, die sie selbst freigeben.',
     );
-    // A named right shows its name, one without a name its ID; the IDs stand under "Details".
-    expect(items(section, '[data-guest-right]')).toEqual(['Freigegebenen Völkern helfen', 'imkerei.ohne-name']);
+    // A named right shows its name, one without a name "Another right"; the IDs stand under "Details".
+    expect(items(section, '[data-guest-right]')).toEqual(['Freigegebenen Völkern helfen', 'Ein weiteres Recht (unter „Details“)']);
     expect(dialog.querySelector('[data-wizard-ids="rights"]')?.textContent).toContain('imkerei.helfen');
   });
 
@@ -154,7 +154,10 @@ describe('guest rights when updating a module', () => {
     expect(norm(change.textContent)).toContain('Ändert, was es VereinOS anbietet');
     expect(norm(change.textContent)).toContain('Neue Gast-Rechte:');
     expect(norm(change.textContent)).toContain('Gastgeber können Gästen diese Rechte geben');
-    expect(items(change, '[data-guest-right]')).toEqual(['Freigegebenen Völkern helfen imkerei.helfen']);
+    expect(items(change, '[data-guest-right]')).toEqual(['Freigegebenen Völkern helfen']);
+    const ids = change.querySelector<HTMLDetailsElement>('details[data-guest-right-ids="new"]')!;
+    expect(ids.open).toBe(false);
+    expect(ids.textContent).toContain('imkerei.helfen');
     // The install section is not part of the update.
     expect(dialog.querySelector('[data-guest-rights]')).toBeNull();
   });

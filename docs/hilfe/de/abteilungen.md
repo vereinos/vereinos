@@ -4,7 +4,7 @@ Mehrspartenvereine bilden in VereinOS ihre **Abteilungen** ab, etwa Fußball, Tu
 
 ## Einrichten {#einrichten}
 
-Hat der Verein noch keine Abteilungen, schlägt die Startseite der Verwaltung den Assistenten **Abteilungen einrichten** vor. Er fragt nach den Abteilungen und ihren Beitragsarten und legt sie an. Gibt es einen Grundbeitrag für alle, leg eine Abteilung „Gesamtverein“ an: Jedes Mitglied gehört ihr an, die Beitragsart sagt, welchen Grundbeitrag es zahlt. „Später“ erinnert dich weiter, „Jetzt nicht“ blendet den Hinweis aus. Neu starten kannst du den Assistenten über das Menü (drei Punkte) der Seite **Abteilungen**. Dafür brauchst du das Recht „Abteilungen und Beitragsarten verwalten“ (`core.departments.write`).
+Hat der Verein noch keine Abteilungen, schlägt die Startseite der Verwaltung den Assistenten **Abteilungen einrichten** vor. Er fragt nach den Abteilungen und ihren Beitragsarten und legt sie an. Gibt es einen Grundbeitrag für alle, leg eine Abteilung „Gesamtverein“ an: Jedes Mitglied gehört ihr an, die Beitragsart sagt, welchen Grundbeitrag es zahlt. „Später“ erinnert dich weiter, „Jetzt nicht“ blendet den Hinweis aus. Neu starten kannst du den Assistenten über das Menü (drei Punkte) der Seite **Abteilungen**. Dafür brauchst du das Recht „Abteilungen und Beitragsarten verwalten“.
 
 ## Abteilungen pflegen {#pflegen}
 
@@ -22,13 +22,13 @@ Tritt ein Mitglied aus dem Verein aus, enden seine Zugehörigkeiten am Austritts
 
 ## Als Abteilungsleitung {#abteilungsleitung}
 
-Hast du eine Rolle mit „Mitglieder ändern“ nur für eine Abteilung (siehe [Rolle nur für eine Abteilung](/hilfe/rollen#abteilung)), pflegst du die Mitglieder deiner Abteilungen selbst:
+Hast du eine Funktion mit „Mitglieder ändern“ nur für eine Abteilung (siehe [Funktion für eine Abteilung](/hilfe/rollen#abteilung)), pflegst du die Mitglieder deiner Abteilungen selbst:
 - **Mitglieder anlegen:** Unter **Mitglieder → Mitglied anlegen** wählst du gleich nach dem Namen eine deiner Abteilungen; sie ist Pflicht. Hast du nur eine, ist sie schon gewählt. Die Mitgliedsnummer trägst du selbst ein, einen Vorschlag gibt es hier nicht.
 - **Mitglied ändern:** Name, Eintrittsdatum und die übrigen Angaben änderst du auf der Seite des Mitglieds, ebenso seine Zugehörigkeiten zu deinen Abteilungen.
 
 Nicht für dich gedacht sind Austritt, Gruppen, Zugang und Einladung, Zustellung, Auskunft, Löschen, Import und Export: Das macht, wer das Recht für den ganzen Verein hat.
 
-**Warum lässt sich ein Mitglied nicht ändern?** Dann steht dort „Ändern kann hier nur jemand mit dem Recht für den ganzen Verein.“ Das ist so, wenn ein Mitglied auch in einer anderen Abteilung ist oder war oder ein eigenes Konto hat. Welcher Fall es ist, sagt VereinOS bewusst nicht, damit Zugehörigkeiten zu anderen Abteilungen verborgen bleiben (etwa zu Rehasport). Bitte in diesem Fall jemanden mit dem Recht für den ganzen Verein. Ein früheres Eintrittsdatum kann außerdem nur eintragen, wer auch Geburtsdaten sehen darf.
+**Warum lässt sich ein Mitglied nicht ändern?** Dann steht dort „Ändern kann hier nur jemand mit dem Recht für den ganzen Verein.“ Das ist so, wenn ein Mitglied auch in einer anderen Abteilung ist oder war oder einen eigenen Zugang hat. Welcher Fall es ist, sagt VereinOS bewusst nicht, damit Zugehörigkeiten zu anderen Abteilungen verborgen bleiben (etwa zu Rehasport). Bitte in diesem Fall jemanden mit dem Recht für den ganzen Verein. Ein früheres Eintrittsdatum kann außerdem nur eintragen, wer auch Geburtsdaten sehen darf.
 
 Lädt danach jemand das Mitglied ein und hast du die E-Mail-Adresse zuletzt eingetragen, weist der Einladungsdialog darauf hin und schickt den Link nicht von selbst per E-Mail.
 

@@ -14,7 +14,7 @@ Nutze es nur auf Geräten, die dir gehören und die außer dir niemand benutzt. 
 
 - Du bleibst angemeldet, solange du VereinOS mindestens alle 90 Tage auf dem Gerät öffnest. Auch ein Modul wie die Imkerei vom Startbildschirm zählt.
 - Spätestens 180 Tage nach der letzten Bestätigung mit Passkey oder Code fragt VereinOS dich wieder nach deinem Passkey. Bestätigst du zwischendurch etwas mit dem Passkey, beginnen die 180 Tage neu.
-- Heikle Änderungen, etwa Rollen vergeben, ein Konto sperren oder ein Mitglied löschen, verlangen weiter eine frische Bestätigung mit Passkey oder Code.
+- Heikle Änderungen, etwa Funktionen vergeben, einen Zugang sperren oder ein Mitglied löschen, verlangen weiter eine frische Bestätigung mit Passkey oder Code.
 - Ohne den Haken endest du nach 2 Stunden ohne Nutzung, spätestens nach 12 Stunden.
 
 ## Geräte ansehen und abmelden {#geraete}

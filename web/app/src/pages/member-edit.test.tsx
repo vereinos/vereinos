@@ -349,7 +349,7 @@ describe('leaving refused for the account roles', () => {
   });
 
   it('has the text in de and en', () => {
-    expect(de.members.leave.forbidden).toContain('Rollen, die du nicht entziehen darfst');
+    expect(de.members.leave.forbidden).toContain('Funktionen, die du nicht entziehen darfst');
     expect(en.members.leave.forbidden).toContain('roles you may not withdraw');
   });
 });
@@ -434,7 +434,7 @@ describe('cancelling a leaving', () => {
     await click(cancelButton(section));
     const dialog = openDialog();
     expect(dialog.textContent).toContain('Der Austritt zum 31.12.2026 wird gelöscht. Die Person bleibt Mitglied.');
-    expect(dialog.textContent).not.toContain('Konto');
+    expect(dialog.textContent).not.toContain('Zugang');
     expect(document.activeElement?.textContent).toBe('Abbrechen');
     expect(dialog.contains(document.activeElement)).toBe(true);
 
@@ -453,7 +453,7 @@ describe('cancelling a leaving', () => {
     const { section } = await openPage('2026-12-31', undefined, { account: true });
     await click(cancelButton(section));
     expect(openDialog().textContent).toContain(de.members.leave.cancelTextAccount.replace('{{date}}', '31.12.2026'));
-    expect(openDialog().textContent).toContain('Konto bleibt aktiv');
+    expect(openDialog().textContent).toContain('Zugang bleibt aktiv');
   });
 
   it('waits for the account lookup before it asks', async () => {
@@ -509,7 +509,7 @@ describe('cancelling a leaving', () => {
     expect(cancelButton(section)!.hasAttribute('aria-disabled')).toBe(false);
     await click(cancelButton(section));
     expect(openDialog().textContent).toContain(de.members.leave.cancelText.replace('{{date}}', '31.12.2026'));
-    expect(openDialog().textContent).not.toContain('Konto');
+    expect(openDialog().textContent).not.toContain('Zugang');
   });
 
   it('changes nothing when "Abbrechen" is chosen', async () => {

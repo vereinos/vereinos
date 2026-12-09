@@ -816,7 +816,7 @@ describe('updates in the import wizard', () => {
     const preview = { ...UPDATE_PREVIEW, new: 0, unknown_id: 0, invalid: 0, errors: [] };
     for (const [status, code, text] of [
       [409, 'last_admin', 'Ein Austritt in der Datei betrifft die letzte Person, die den Verein verwaltet. Nichts wurde importiert.'],
-      [403, 'forbidden', 'Ein Austritt in der Datei betrifft ein Konto mit Rollen, die du nicht entziehen darfst'],
+      [403, 'forbidden', 'Ein Austritt in der Datei betrifft eine Person mit Funktionen, die du nicht entziehen darfst'],
     ] as const) {
       const { api, app } = await toPreview(preview);
       api.routes[`POST ${API}/members`] = () => jsonResponse({ error: code }, status);

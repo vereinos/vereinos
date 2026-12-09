@@ -1,6 +1,6 @@
 # Helfer und Gäste
 
-Als Mitglied kannst du Menschen einladen, die dir in Modulen wie der Imkerei helfen, etwa deinen Partner, Freunde oder deine Kinder. Sie brauchen keine Mitgliedschaft, kein Passwort und keine E-Mail-Adresse. Wer so ein Konto hat, heißt **Gast**.
+Als Mitglied kannst du Menschen einladen, die dir in Modulen wie der Imkerei helfen, etwa deinen Partner, Freunde oder deine Kinder. Sie brauchen keine Mitgliedschaft, kein Passwort und keine E-Mail-Adresse. Wer so einen Zugang hat, heißt **Gast**.
 
 ## Einladen {#einladen}
 
@@ -12,7 +12,7 @@ Mit **Teilen** öffnet sich das Teilen-Menü deines Handys, etwa für WhatsApp o
 
 ## Einladung annehmen {#annehmen}
 
-Die eingeladene Person öffnet den Link, gibt einen Namen ein (ein Spitzname ist erlaubt) und tippt auf **Annehmen**. Damit ist sie auf diesem Handy angemeldet. Danach kann sie einen Passkey einrichten oder **Später** bzw. **Jetzt nicht** wählen. Ist schon jemand angemeldet, nimmt die Seite die Einladung auf Wunsch mit diesem Konto an.
+Die eingeladene Person öffnet den Link, gibt einen Namen ein (ein Spitzname ist erlaubt) und tippt auf **Annehmen**. Damit ist sie auf diesem Handy angemeldet. Danach kann sie einen Passkey einrichten oder **Später** bzw. **Jetzt nicht** wählen. Ist schon jemand angemeldet, nimmt die Seite die Einladung auf Wunsch mit diesem Zugang an.
 
 ## Neuer Link {#neuer-link}
 
@@ -28,11 +28,11 @@ Manche Messenger öffnen Links in einem eigenen, eingebauten Browser. Dann zeigt
 
 ## Mein Gastzugang {#gastzugang}
 
-Als Gast erreichst du **Mein Gastzugang** über den Knopf **Abmelden** oben rechts. Dort änderst du deinen Namen und die Sprache, verwaltest deine Passkeys, verlässt Gastgeber und forderst unter **Meine Daten** eine Auskunft an. Einen Passkey hinzufügen geht nur direkt nach dem Öffnen eines Links. Hattest du dabei **Später** gewählt, erinnert dich eine Karte oben auf der Seite, solange das noch geht. Verlässt du deinen letzten Gastgeber, wird dein Konto gesperrt und nach 7 Tagen gelöscht.
+Als Gast erreichst du **Mein Gastzugang** über den Knopf **Abmelden** oben rechts. Dort änderst du deinen Namen und die Sprache, verwaltest deine Passkeys, verlässt Gastgeber und forderst unter **Meine Daten** eine Auskunft an. Einen Passkey hinzufügen geht nur direkt nach dem Öffnen eines Links. Hattest du dabei **Später** gewählt, erinnert dich eine Karte oben auf der Seite, solange das noch geht. Verlässt du deinen letzten Gastgeber, wird dein Zugang gesperrt und nach 7 Tagen gelöscht.
 
 ## Auskunft und Löschung durch die Verwaltung {#verwaltung}
 
-Kommt ein Gast nicht mehr an **Meine Daten**, etwa weil sein Konto in der Frist von 7 Tagen gesperrt ist oder er sein Handy verloren hat, hilft die Verwaltung. Unter **Verwaltung → Konten** steht beim Gast **Auskunft**; mit dem Recht für Datenschutzanfragen forderst du dort die Auskunft an, bestätigst mit deinem Passkey und lädst die ZIP-Datei herunter. Gib sie dem Gast auf sicherem Weg, zum Beispiel persönlich; nach 24 Stunden löscht VereinOS sie von selbst. **Löschen** beim Gast (mit dem Recht, Konten zu löschen) löscht das Konto endgültig: Seine Anmeldungen und Passkeys sind weg, die Zusammenarbeit mit allen Gastgebern endet und die Module löschen seine Daten. Brauchst du vorher eine Auskunft, erzeuge sie zuerst.
+Kommt ein Gast nicht mehr an **Meine Daten**, etwa weil sein Zugang in der Frist von 7 Tagen gesperrt ist oder er sein Handy verloren hat, hilft die Verwaltung. Unter **Verwaltung → Zugänge** steht beim Gast **Auskunft**; mit dem Recht für Datenschutzanfragen forderst du dort die Auskunft an, bestätigst mit deinem Passkey und lädst die ZIP-Datei herunter. Gib sie dem Gast auf sicherem Weg, zum Beispiel persönlich; nach 24 Stunden löscht VereinOS sie von selbst. **Löschen** beim Gast (mit dem Recht, Zugänge zu löschen) löscht den Zugang endgültig: Seine Anmeldungen und Passkeys sind weg, die Zusammenarbeit mit allen Gastgebern endet und die Module löschen seine Daten. Brauchst du vorher eine Auskunft, erzeuge sie zuerst.
 
 ## Datenschutz {#datenschutz}
 

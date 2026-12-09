@@ -47,13 +47,13 @@ describe('access report of an account', () => {
     const main = app.container.querySelector('main')!;
     expect(main.querySelector('h1')?.textContent).toBe('Auskunft für Tom');
     // The name stays out of the browser history and the URL.
-    expect(document.title).toBe('Auskunft für ein Konto – VereinOS');
+    expect(document.title).toBe('Auskunft für einen Zugang – VereinOS');
     expect(main.textContent).toContain('Gast');
     expect(main.textContent).toContain('24 Stunden');
     expect(main.querySelector('[data-data-export]')?.textContent).toContain('Auskunft anfordern');
     expect(calls(mock)).toContain(`GET ${API}`);
     expect(calls(mock)).not.toContain('GET /api/v1/accounts');
-    expect(main.querySelector('a[href="/verwaltung/konten"]')?.textContent).toBe('Zurück zu den Konten');
+    expect(main.querySelector('a[href="/verwaltung/konten"]')?.textContent).toBe('Zurück zu den Zugängen');
   });
 
   it('has one heading with "Auskunft", which names the section', async () => {
@@ -76,7 +76,7 @@ describe('access report of an account', () => {
     await flush();
     await flush();
     const main = app.container.querySelector('main')!;
-    expect(main.querySelector('h1')?.textContent).toBe('Auskunft für ein Konto');
+    expect(main.querySelector('h1')?.textContent).toBe('Auskunft für einen Zugang');
     expect(main.textContent).not.toContain('Tom');
     expect(main.textContent).not.toContain('Gast');
     expect(main.querySelector('[data-data-export]')?.textContent).toContain('Auskunft anfordern');

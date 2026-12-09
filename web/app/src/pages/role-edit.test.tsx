@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SOURCE_LANGUAGES } from '@/i18n';
-import { click, flush, jsonResponse } from '@/test/render';
+import { click, flush, idsOutsideDetails, jsonResponse } from '@/test/render';
 import { PHONE, setDevice } from '@/test/media';
 import { renderMembersApp, requests, stubMembersApi, type } from '@/test/members';
 import { ADMIN, apiRole, GROUPS, IMKER, KASSE, LESER, rolesApi, ROLLEN } from '@/test/roles';
@@ -70,8 +70,8 @@ async function unfold(module: string) {
 
 describe('role editor page on a phone', () => {
   it.each([
-    ['create', '/verwaltung/rollen/neu', 'Rolle anlegen'],
-    ['edit', '/verwaltung/rollen/kassenwart', 'Rolle „Kassenwart“ bearbeiten'],
+    ['create', '/verwaltung/rollen/neu', 'Funktion anlegen'],
+    ['edit', '/verwaltung/rollen/kassenwart', 'Funktion „Kassenwart“ bearbeiten'],
   ])('shows the notice instead of the editor (%s)', async (_, path, title) => {
     setDevice(PHONE);
     const { mock } = await open({ held: { admin: [ME] }, path });
@@ -88,10 +88,14 @@ describe('role editor page on a phone', () => {
 describe('role editor page: create', () => {
   it('creates a role in three steps', async () => {
     const { mock, app } = await open({ held: { admin: [ME] } });
-    expect(main().querySelector('h1')?.textContent).toBe('Rolle anlegen');
+    expect(main().querySelector('h1')?.textContent).toBe('Funktion anlegen');
     expect(main().textContent).toContain('Schritt 1 von 3');
     expect(step()).toBe('name');
     await type(field('Name'), '  Übungsleitung Jugend ');
+    // The id is suggested from the name and waits under "Details", folded at first.
+    const idDetails = field('Kennung').closest('details')!;
+    expect(idDetails.open).toBe(false);
+    expect(idDetails.querySelector('summary')?.textContent).toBe('Details');
     expect(field('Kennung').value).toBe('uebungsleitung-jugend');
     await type(field('Kennung'), 'jugend');
     await type(field('Name'), 'Übungsleitung Jugend');
@@ -134,7 +138,9 @@ describe('role editor page: create', () => {
     expect(step()).toBe('summary');
     const summary = main().querySelector('[data-role-summary]')!;
     expect(summary.textContent).toContain('Übungsleitung Jugend');
-    expect(summary.textContent).toContain('jugend');
+    expect(summary.querySelector<HTMLDetailsElement>('details[data-summary-ids]')?.open).toBe(false);
+    expect(summary.querySelector('details[data-summary-ids]')?.textContent).toContain('Kennung: jugend');
+    expect(idsOutsideDetails(summary, ['jugend', 'core.members.read', 'core.members.write'])).toEqual([]);
     const core = summary.querySelector('[data-summary-group="core"]')!;
     expect(core.querySelector('h3')?.textContent).toBe('Verein (Kern)');
     expect(core.querySelector('[data-summary-right="core.members.read"] [data-auto]')?.textContent).toBe('automatisch ergänzt');
@@ -150,7 +156,7 @@ describe('role editor page: create', () => {
       rights: ['core.members.read', 'core.members.write', 'imkerei.staende.lesen'],
     });
     expect(app.current().pathname).toBe('/verwaltung/rollen');
-    expect(main().querySelector('[aria-live="polite"]')?.textContent).toContain('Die Rolle „Übungsleitung Jugend“ ist angelegt.');
+    expect(main().querySelector('[aria-live="polite"]')?.textContent).toContain('Die Funktion „Übungsleitung Jugend“ ist angelegt.');
   });
 
   it('asks before taking a prerequisite away and names what needs it', async () => {
@@ -196,9 +202,19 @@ describe('role editor page: create', () => {
       const reasons = box(right).getAttribute('aria-describedby')!.split(' ').map((id) => document.getElementById(id)?.textContent);
       expect(reasons).toContain('Du hast dieses Recht selbst nicht. Niemand vergibt mehr, als er selbst hat.');
     }
-    // A module right shows its name with the id, or only the id.
-    expect(row('imkerei.staende.lesen').textContent).toBe('Stände und Völker ansehenimkerei.staende.lesen');
-    expect(row('imkerei.nachweise.drucken').querySelector('label code')?.textContent).toBe('imkerei.nachweise.drucken');
+    // A module right shows its name, one without a name "Another right"; the IDs stand under
+    // "Details" of the group, folded at first.
+    expect(row('imkerei.staende.lesen').textContent).toBe('Stände und Völker ansehen');
+    expect(row('imkerei.nachweise.drucken').querySelector('label')?.textContent).toBe('Ein weiteres Recht (unter „Details“)');
+    const ids = group('imkerei').querySelector<HTMLDetailsElement>('details[data-right-ids="imkerei"]')!;
+    expect(ids.open).toBe(false);
+    expect([...ids.querySelectorAll('code')].map((c) => c.textContent)).toEqual([
+      'imkerei.staende.lesen',
+      'imkerei.staende.schreiben',
+      'imkerei.nachweise.drucken',
+    ]);
+    const all = ['core.roles.read', 'core.members.read', 'imkerei.staende.lesen', 'imkerei.staende.schreiben', 'imkerei.nachweise.drucken'];
+    expect(idsOutsideDetails(main(), all)).toEqual([]);
     expect(row('imkerei.nachweise.drucken').textContent).toContain('Benötigt: Stände und Völker ansehen');
     // 48 px per row and per header.
     expect(box('core.members.read').closest('label')?.className.split(' ')).toContain('min-h-12');
@@ -218,6 +234,7 @@ describe('role editor page: create', () => {
     await next();
     expect(main().textContent).toContain('„rights“ ist reserviert.');
     expect(document.activeElement).toBe(field('Kennung'));
+    expect(field('Kennung').closest('details')?.open).toBe(true);
     expect(writes(mock)).toEqual([]);
   });
 
@@ -308,7 +325,7 @@ describe('role editor page: edit', () => {
     await click(button(main(), 'Rechte bearbeiten: Kassenwart'));
     await flush();
     expect(app.current().pathname).toBe('/verwaltung/rollen/kassenwart');
-    expect(main().querySelector('h1')?.textContent).toBe('Rolle „Kassenwart“ bearbeiten');
+    expect(main().querySelector('h1')?.textContent).toBe('Funktion „Kassenwart“ bearbeiten');
     expect(field('Name').value).toBe('Kassenwart');
     expect(main().textContent).toContain('Die Kennung kassenwart bleibt.');
     expect(() => field('Kennung')).toThrow();
@@ -324,7 +341,7 @@ describe('role editor page: edit', () => {
     expect(body(mock, 'PUT')).toEqual({ rights: ['core.members.read', 'core.members.write', 'core.club.write'] });
     expect(body(mock, 'PATCH')).toEqual({ name: 'Kasse' });
     expect(app.current().pathname).toBe('/verwaltung/rollen');
-    expect(main().querySelector('[aria-live="polite"]')?.textContent).toContain('Die Rolle „Kasse“ ist gespeichert.');
+    expect(main().querySelector('[aria-live="polite"]')?.textContent).toContain('Die Funktion „Kasse“ ist gespeichert.');
   });
 
   it('fills the gaps of a role stored before the prerequisites and says so', async () => {
@@ -347,7 +364,10 @@ describe('role editor page: edit', () => {
     const { mock } = await open({ roles: [ADMIN, OLD], held: { admin: [ME] }, path: '/verwaltung/rollen/kasse' });
     await next();
     const removed = [...main().querySelectorAll('section')].find((s) => s.querySelector('h3')?.textContent === 'Rechte entfernter Module');
-    expect(removed?.querySelector('code')?.textContent).toBe('kasse.buchen');
+    expect(removed?.querySelector('li')?.textContent).toBe('Ein weiteres Recht (unter „Details“)');
+    expect(removed?.querySelector<HTMLDetailsElement>('details[data-removed-ids]')?.open).toBe(false);
+    expect(removed?.querySelector('details code')?.textContent).toBe('kasse.buchen');
+    expect(idsOutsideDetails(main(), ['kasse.buchen'])).toEqual([]);
     expect(removed?.querySelector('input')).toBeNull();
     await unfold('core');
     await click(box('core.club.write'));
@@ -379,13 +399,13 @@ describe('role editor page: edit', () => {
     await click(button(main(), 'Rechte bearbeiten: Neu'));
     await flush();
     expect(app.current().pathname + app.current().search).toBe('/verwaltung/rollen/neu?bearbeiten');
-    expect(main().querySelector('h1')?.textContent).toBe('Rolle „Neu“ bearbeiten');
+    expect(main().querySelector('h1')?.textContent).toBe('Funktion „Neu“ bearbeiten');
   });
 
   it('says a role is gone, and that admin or a role with foreign rights cannot be edited', async () => {
     await open({ held: { admin: [ME] }, path: '/verwaltung/rollen/fehlt' });
-    expect(main().textContent).toContain('Diese Rolle gibt es nicht mehr.');
-    expect(main().querySelector('a[href="/verwaltung/rollen"]')?.textContent).toBe('Zurück zu den Rollen');
+    expect(main().textContent).toContain('Diese Funktion gibt es nicht mehr.');
+    expect(main().querySelector('a[href="/verwaltung/rollen"]')?.textContent).toBe('Zurück zu den Funktionen');
   });
 
   it('shows why admin cannot be edited', async () => {
@@ -396,7 +416,7 @@ describe('role editor page: edit', () => {
 
   it('shows why a role with rights one lacks cannot be edited', async () => {
     await open({ held: { rollenwart: [ME] }, path: '/verwaltung/rollen/kassenwart' });
-    expect(main().textContent).toContain('Diese Rolle hat Rechte, die du selbst nicht hast.');
+    expect(main().textContent).toContain('Diese Funktion hat Rechte, die du selbst nicht hast.');
     expect(main().querySelector('form')).toBeNull();
   });
 
@@ -407,13 +427,13 @@ describe('role editor page: edit', () => {
     await click(box('core.club.write'));
     await next();
     await next('Speichern');
-    expect(main().textContent).toContain('Diese Rolle gibt es nicht mehr.');
+    expect(main().textContent).toContain('Diese Funktion gibt es nicht mehr.');
     expect(main().querySelector('form')).toBeNull();
   });
 
   const cases: { name: string; answer: () => Response; text: string; raw: string }[] = [
     { name: '403 forbidden', answer: () => jsonResponse({ error: 'forbidden' }, 403), text: 'Niemand vergibt mehr, als er selbst hat', raw: 'forbidden' },
-    { name: '409 builtin', answer: () => jsonResponse({ error: 'builtin' }, 409), text: 'Eingebaute Rolle kann nicht geändert werden.', raw: 'builtin' },
+    { name: '409 builtin', answer: () => jsonResponse({ error: 'builtin' }, 409), text: 'Eine eingebaute Funktion kann nicht geändert werden.', raw: 'builtin' },
     { name: '500', answer: () => jsonResponse({ error: 'internal' }, 500), text: 'Das hat nicht geklappt.', raw: 'internal' },
   ];
   for (const c of cases) {

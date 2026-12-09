@@ -6,7 +6,7 @@ Ist er an, bekommt ein Mitglied kurz nach dem Ausstellen einer Bestätigung (ein
 
 ## Wer sie bekommt {#wer}
 
-Nur Mitglieder mit Konto bei VereinOS. Externe Spender und Mitglieder ohne Konto bekommen keine E-Mail; gib ihnen die Bestätigung wie bisher. Die Adresse kennt nur VereinOS selbst, nicht das Modul.
+Nur Mitglieder mit Zugang zu VereinOS. Externe Spender und Mitglieder ohne Zugang bekommen keine E-Mail; gib ihnen die Bestätigung wie bisher. Die Adresse kennt nur VereinOS selbst, nicht das Modul.
 
 Die E-Mail gibt es nur für Bestätigungen, die nach dem Einschalten ausgestellt werden; ältere bleiben ohne. VereinOS verschickt die E-Mails nach und nach: Rechne mit Minuten, im Jahreslauf mit Stunden.
 
@@ -16,7 +16,7 @@ Die Administration muss den [E-Mail-Versand von VereinOS](/hilfe/e-mail) eingeri
 
 ## Was du siehst {#stand}
 
-Unter dem Schalter steht, wie viele E-Mails **vorgemerkt**, **an VereinOS übergeben**, **entfallen** (Mitglied ohne Konto, Bestätigung widerrufen) oder **fehlgeschlagen** sind. Übergeben heißt: VereinOS hat die E-Mail zum Versand angenommen.
+Unter dem Schalter steht, wie viele E-Mails **vorgemerkt**, **an VereinOS übergeben**, **entfallen** (Mitglied ohne Zugang, Bestätigung widerrufen) oder **fehlgeschlagen** sind. Übergeben heißt: VereinOS hat die E-Mail zum Versand angenommen.
 
 Ob eine einzelne E-Mail wirklich hinausging oder ankam, zeigt VereinOS hier noch nicht. Bei Fragen und bei Fehlschlägen hilft die Administration.
 

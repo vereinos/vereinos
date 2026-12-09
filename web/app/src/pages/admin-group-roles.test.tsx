@@ -54,7 +54,7 @@ describe('roles of a group', () => {
     stub();
     const app = await open(trainers.id);
     const s = rolesSection(app.container)!;
-    expect(s.querySelector('h2')?.textContent).toBe('Rollen dieser Gruppe');
+    expect(s.querySelector('h2')?.textContent).toBe('Funktionen dieser Gruppe');
     const links = [...s.querySelectorAll('a[data-group-role]')];
     expect(links.map((a) => a.textContent)).toEqual(['Übungsleitung', 'Kassenwart']);
     expect(links.map((a) => a.getAttribute('href'))).toEqual(['/verwaltung/rollen/trainer', '/verwaltung/rollen/kassenwart']);
@@ -66,7 +66,7 @@ describe('roles of a group', () => {
     const { mock } = stub({ rights: rightsOnly('core.members.read', 'core.groups.read', 'core.groups.write') });
     const app = await open(trainers.id);
     const s = rolesSection(app.container)!;
-    expect(s.querySelector('[data-group-roles-count]')?.textContent).toBe('Mit dieser Gruppe sind 2 Rollen verbunden.');
+    expect(s.querySelector('[data-group-roles-count]')?.textContent).toBe('Mit dieser Gruppe sind 2 Funktionen verbunden.');
     expect(s.querySelector('a[data-group-role]')).toBeNull();
     expect(s.textContent).not.toContain('Kassenwart');
     expect(requests(mock)).not.toContain('GET /api/v1/roles');
@@ -77,7 +77,7 @@ describe('roles of a group', () => {
     const app = await open(trainers.id);
     const s = rolesSection(app.container)!;
     const unknown = s.querySelector<HTMLElement>('[data-group-role="geheim-123"]')!;
-    expect(unknown.textContent).toBe('Unbekannte Rolle');
+    expect(unknown.textContent).toBe('Unbekannte Funktion');
     expect(unknown.tagName).not.toBe('A');
     expect(s.textContent).not.toContain('geheim-123');
     expect([...s.querySelectorAll('a[data-group-role]')].map((a) => a.textContent)).toEqual(['Übungsleitung']);
@@ -95,7 +95,7 @@ describe('roles of a group', () => {
     });
     const app = await open(trainers.id);
     const s = rolesSection(app.container)!;
-    expect(s.querySelector('[role="alert"]')?.textContent).toBe('Die Rollen konnten nicht geladen werden.');
+    expect(s.querySelector('[role="alert"]')?.textContent).toBe('Die Funktionen konnten nicht geladen werden.');
     const retry = byText(s, 'button', 'Erneut versuchen');
     expect(retry.getAttribute('type')).toBe('button');
     fail = false;
@@ -197,7 +197,7 @@ describe('the list of groups on a phone', () => {
     expect(requests(mock)).toContain(`GET /api/v1/groups/${trainers.id}`);
     expect(document.querySelector('dialog[open]')).toBeNull();
     expect(notices(app.container)).toHaveLength(1);
-    expect(main(app.container).textContent).toContain('An „Übungsleiter“ hängen Rollen. Löschen geht deshalb nur am Computer.');
+    expect(main(app.container).textContent).toContain('An „Übungsleiter“ hängen Funktionen. Löschen geht deshalb nur am Computer.');
 
     // A group without a role: the question as usual.
     await deleteFromList(app.container, 'Vorstand');

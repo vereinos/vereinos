@@ -103,7 +103,7 @@ describe('invitation page', () => {
     await submit(app.container.querySelector('form'));
     await flush();
     expect(app.text()).toContain('Bitte frag in deinem Verein nach einer neuen Einladung');
-    expect(app.text()).toContain('Ein Konto wurde nicht angelegt');
+    expect(app.text()).toContain('Ein Zugang wurde nicht eingerichtet');
     expect(app.text()).not.toContain('invite_rights_changed');
   });
 

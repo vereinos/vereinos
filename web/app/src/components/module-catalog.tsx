@@ -6,6 +6,7 @@ import { cn } from '@vereinos/ui/lib/utils';
 import { helpHref } from '@/lib/help';
 import { hintName, moduleName, openRoleHints, permissionLabelKey, PUBLISHER_VEREINOS, type CatalogModule } from '@/lib/modules';
 import { HelpLink } from './help-link';
+import { IdDetails, IdList } from './id-details';
 import { useModuleSummary } from './module-card';
 import { GuestRightsSection } from './module-guest-rights';
 import { LedgerSection } from './module-ledger';
@@ -211,7 +212,10 @@ function CatalogCard({ module: m, action }: { module: CatalogModule; action: Rea
   );
 }
 
-/** What a module may do in VereinOS, in everyday words; an unknown right as its code. */
+/**
+ * What a module may do in VereinOS, in everyday words; a permission this
+ * UI does not know as "Another right". The IDs stand under "Details".
+ */
 export function PermissionList({
   permissions,
   without,
@@ -222,7 +226,7 @@ export function PermissionList({
   without?: string;
   /** false below a heading that already says it (the page of a module). */
   label?: boolean;
-  /** false: a right without a name is not shown as its ID (that stands under "Details"). */
+  /** false: no "Details" with the IDs here, they stand under "Details" elsewhere. */
   ids?: boolean;
 }) {
   const { t } = useTranslation();
@@ -238,11 +242,16 @@ export function PermissionList({
           const key = permissionLabelKey(p);
           return (
             <li key={p} className="wrap-anywhere">
-              {key ? t(key) : ids ? <code>{p}</code> : t('modules.wizard.otherRight')}
+              {key ? t(key) : t('modules.wizard.otherRight')}
             </li>
           );
         })}
       </ul>
+      {ids && shown.length > 0 && (
+        <IdDetails data-permission-ids="">
+          <IdList ids={shown} />
+        </IdDetails>
+      )}
     </div>
   );
 }

@@ -1,8 +1,12 @@
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
-import { hintName } from '@/lib/modules';
+import { localText } from '@/lib/roles';
+import { IdDetails, IdList } from './id-details';
 
-/** The guest rights as a list: name in the language of the UI and the ID below, or the ID alone. */
+/**
+ * The guest rights as a list by name in the language of the UI; one
+ * without a name as "Another right". The IDs stand under "Details".
+ */
 export function GuestRightList({
   rights,
   names,
@@ -12,21 +16,25 @@ export function GuestRightList({
   rights: readonly string[];
   names: Record<string, Record<string, string>>;
   data: string;
-  /** false: names only; the IDs stand under "Details" elsewhere. */
+  /** false: no "Details" with the IDs here, they stand under "Details" elsewhere. */
   ids?: boolean;
 }) {
-  const { i18n } = useTranslation();
+  const { t, i18n } = useTranslation();
   return (
-    <ul className="list-disc ps-5 text-body-medium" data-guest-right-list={data}>
-      {rights.map((r) => (
-        <li key={r} data-guest-right={r}>
-          <span className="flex flex-col">
-            <span>{hintName(names[r], r, i18n.language)}</span>
-            {ids && names[r] && <code className="text-body-small wrap-anywhere opacity-80">{r}</code>}
-          </span>
-        </li>
-      ))}
-    </ul>
+    <>
+      <ul className="list-disc ps-5 text-body-medium" data-guest-right-list={data}>
+        {rights.map((r) => (
+          <li key={r} data-guest-right={r}>
+            {localText(names[r], i18n.language) ?? t('modules.wizard.otherRight')}
+          </li>
+        ))}
+      </ul>
+      {ids && rights.length > 0 && (
+        <IdDetails data-guest-right-ids={data}>
+          <IdList ids={rights} />
+        </IdDetails>
+      )}
+    </>
   );
 }
 

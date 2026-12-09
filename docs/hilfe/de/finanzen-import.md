@@ -4,7 +4,7 @@ Hast du das Kassenbuch bisher in Excel geführt, übernimmst du ein Jahr daraus 
 
 ## Wer darf importieren {#rechte}
 
-Du brauchst die Rechte **Kassenbuch, Konten und Auswertungen ansehen** und **Buchen**. Eine Teilkasse reicht nicht, auch nicht zusammen mit dem Leserecht: Der Import bucht auf alle Konten der Kasse. Die Rechte vergibt, wer im Verein Rollen verwalten darf.
+Du brauchst die Rechte **Kassenbuch, Konten und Auswertungen ansehen** und **Buchen**. Eine Teilkasse reicht nicht, auch nicht zusammen mit dem Leserecht: Der Import bucht auf alle Konten der Kasse. Die Rechte vergibt, wer im Verein Funktionen verwalten darf.
 
 Das Jahr muss offen sein, und jedes Konto der Datei braucht einen Anfangsbestand für dieses Jahr. Den trägst du unter **Einrichten** → **Konten** ein.
 

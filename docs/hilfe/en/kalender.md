@@ -15,7 +15,7 @@ Club events are entered by people with the right **Manage events**. Tap **Create
 Under **Who sees the event?** you choose:
 
 - **All members with an account**, for example for the general meeting.
-- **Holders of a role**, for example only the board. What counts is who holds the role when looking: whoever gets the role later sees the event too. This also needs the right **See roles**.
+- **Holders of a role**, for example only the auditors. What counts is who holds the role when looking: whoever gets the role later sees the event too. This also needs the right **See roles**.
 - **One person**, for example for a meeting. This also needs the right **See accounts**.
 
 Guests do not see club events.

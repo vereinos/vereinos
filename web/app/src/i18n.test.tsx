@@ -268,7 +268,7 @@ describe('external sign-in translations', () => {
       const signIn = await renderApp({ path: '/anmelden?fehler=external_unknown', settings, i18nOptions });
       await flush();
       expect(signIn.text()).toContain(isDe ? 'Mit Google anmelden' : 'Sign in with Google');
-      expect(signIn.text()).toContain(isDe ? 'Dieses Konto kennen wir nicht' : 'We do not know this account');
+      expect(signIn.text()).toContain(isDe ? 'Diesen Zugang kennen wir nicht' : 'We do not know this account');
       unmountAll();
 
       window.history.replaceState(null, '', '/anmelden?schritt=zweiter-faktor#c1');
@@ -359,7 +359,7 @@ describe('accounts and invitation translations', () => {
       await click(newLink!);
       await flush();
       const dialog = [...document.querySelectorAll('dialog')].find((d) => d.open);
-      expect(memberPage.text()).toContain(de ? 'Zugang zur Verwaltung' : 'Access to the administration');
+      expect(memberPage.text()).toContain(de ? 'Zugang' : 'Account');
       expect(dialog?.textContent).toContain(de ? 'nur jetzt angezeigt' : 'shown only now');
       unmountAll();
 
@@ -419,7 +419,7 @@ describe('home notice translations', () => {
       expect(home.text()).toContain(de ? 'Handlungsbedarf' : 'Action needed');
       expect(home.text()).toContain(de ? 'ausgetreten ist oder austreten wird' : 'member who has left or is leaving');
       expect(home.text()).toContain(de ? 'gelöschten Mitglied' : 'member who was deleted');
-      expect(home.text()).toContain(de ? 'Zu den Konten' : 'Go to accounts');
+      expect(home.text()).toContain(de ? 'Zu den Zugängen' : 'Go to accounts');
     });
   }
 });
@@ -482,20 +482,20 @@ describe('club wizard translations', () => {
       });
       const security = await renderApp({ path: '/verwaltung/verein/einrichten', settings, i18nOptions });
       await flush();
-      expect(security.text()).toContain(de ? 'Zweiten Admin einladen' : 'Invite a second admin');
+      expect(security.text()).toContain(de ? 'Zweite Person mit Administration einladen' : 'Invite a second person with administration');
       expect(security.text()).toContain(de ? 'Fertig' : 'Finish');
       unmountAll();
       stubApi({ routes: { 'GET /api/v1/club/wizard': () => jsonResponse({ error: 'forbidden' }, 403) } });
       const forbidden = await renderApp({ path: '/verwaltung/verein/einrichten', settings, i18nOptions });
       await flush();
-      expect(forbidden.text()).toContain(de ? 'Frag jemanden aus dem Vorstand' : 'Ask someone on the board');
+      expect(forbidden.text()).toContain(de ? 'Frag eine Person mit Administration' : 'Ask a person with administration');
       unmountAll();
       stubApi({ routes: { 'GET /api/v1/club/wizard': () => jsonResponse({ state: 'later', step: 1 }) } });
       const admin = await renderApp({ path: '/verwaltung', settings, i18nOptions });
       await flush();
       expect(admin.text()).toContain(de ? 'Der Verein ist noch nicht fertig eingerichtet' : 'The club is not fully set up yet');
       expect(admin.text()).toContain(de ? 'Übersicht' : 'Overview');
-      expect(admin.text()).toContain(de ? 'Welche Rolle welche Rechte hat.' : 'Which role holds which rights.');
+      expect(admin.text()).toContain(de ? 'Welche Funktion welche Rechte hat.' : 'Which role holds which rights.');
       unmountAll();
       const club = await renderApp({ path: '/verwaltung/verein', settings, i18nOptions });
       await flush();

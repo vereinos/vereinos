@@ -7,6 +7,7 @@ import { cn } from '@vereinos/ui/lib/utils';
 import { useDesktopOnly } from '@/components/desktop-only';
 import { Forbidden } from '@/components/forbidden';
 import { HelpLink } from '@/components/help-link';
+import { IdDetails, IdList } from '@/components/id-details';
 import { PageHeading } from '@/components/page-heading';
 import { useReauth } from '@/components/reauth-dialog';
 import { DeleteRoleDialog, RenameRoleDialog } from '@/components/role-dialogs';
@@ -287,12 +288,6 @@ function RoleCard({
           </span>
         )}
       </div>
-      <p className="text-body-small text-on-surface-variant">
-        {t('roles.list.id')}{' '}
-        <code translate="no" className="font-mono">
-          {role.id}
-        </code>
-      </p>
       <div className="flex flex-col gap-1">
         <h3 className="text-label-large text-on-surface-variant">{t('roles.list.rights')}</h3>
         {isAdminRole(role) ? (
@@ -300,7 +295,7 @@ function RoleCard({
         ) : role.rights.length === 0 ? (
           <p className="text-body-medium">{t('roles.list.noRights')}</p>
         ) : (
-          <ul className="flex list-disc flex-col gap-1 pl-5 text-body-medium">
+          <ul className="flex list-disc flex-col gap-1 pl-5 text-body-medium" data-rights="">
             {role.rights.map((right) => (
               <li key={right}>
                 <RightLabel right={right} groups={groups} />
@@ -309,6 +304,15 @@ function RoleCard({
           </ul>
         )}
       </div>
+      <IdDetails data-role-ids={role.id}>
+        <p>
+          {t('roles.list.id')}{' '}
+          <code translate="no" className="font-mono wrap-anywhere">
+            {role.id}
+          </code>
+        </p>
+        {role.rights.length > 0 && <IdList ids={role.rights} />}
+      </IdDetails>
       {manage !== null && (
         <div className="flex flex-col gap-2">
           <div className="flex flex-wrap gap-2">

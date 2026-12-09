@@ -307,7 +307,7 @@ describe('objection recorded by the administration', () => {
     expect(object).not.toBeNull();
     await click(object);
     expect(dialog()?.textContent).toContain('Die Abbestellung gilt für alle Rundmails des Vereins, auch für die Rundmails anderer Abteilungen.');
-    expect(dialog()?.textContent).toContain('Das Mitglied hat ein Konto und kann die Abbestellung selbst unter „Meine Daten“ aufheben.');
+    expect(dialog()?.textContent).toContain('Das Mitglied hat Zugang und kann die Abbestellung selbst unter „Meine Daten“ aufheben.');
   });
 
   it('offers nothing when the core says can_set: false, whatever the grants', async () => {
@@ -318,7 +318,7 @@ describe('objection recorded by the administration', () => {
   it('says nothing about an account when the member has none', async () => {
     await page({ rights: CLUB_WRITER });
     await click(buttonIn(box(), 'Rundmails abbestellen (auf Wunsch des Mitglieds)'));
-    expect(dialog()?.textContent).not.toContain('Konto');
+    expect(dialog()?.textContent).not.toContain('Zugang');
   });
 
   it('within a scope never offers to withdraw', async () => {

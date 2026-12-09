@@ -227,8 +227,11 @@ describe('the update dialog', () => {
     expect(dialog.textContent).toContain('startet Imkerei kurz neu');
     expect(dialog.textContent).toContain('sichert VereinOS sie vorher');
     const gains = [...dialog.querySelectorAll('[data-permissions="gains"] li')].map((li) => norm(li.textContent));
-    expect(gains).toEqual(['E-Mails senden', 'imkerei.unbekannt']);
-    expect(dialog.querySelector('[data-permissions="gains"] code')?.textContent).toBe('imkerei.unbekannt');
+    expect(gains).toEqual(['E-Mails senden', 'Ein weiteres Recht (unter „Details“)']);
+    expect(dialog.querySelector('[data-permissions="gains"] code')).toBeNull();
+    const ids = dialog.querySelector<HTMLDetailsElement>('details[data-permission-ids="gains"]')!;
+    expect(ids.open).toBe(false);
+    expect(ids.textContent).toContain('imkerei.unbekannt');
     const losses = [...dialog.querySelectorAll('[data-permissions="losses"] li')].map((li) => norm(li.textContent));
     expect(losses).toEqual(['KI nutzen (pseudonymisiert)']);
     expect(dialog.querySelector('[data-change="egress"]')?.textContent).toBe('Darf künftig ins Internet.');

@@ -5,7 +5,7 @@
 - **By hand:** you add members one by one and remove them again, such as the coaches or the board.
 - **By rule:** who belongs follows from the [departments](/hilfe/abteilungen) and their fee types, such as “Youth football”. When a membership changes, the group changes with it.
 
-You find them under **Administration → Structure → Groups**. To look at them you need the right “View groups” (`core.groups.read`), to change them “Manage groups” (`core.groups.write`).
+You find them under **Administration → Structure → Groups**. To look at them you need the right “View groups”, to change them “Manage groups”.
 
 ## Setting up {#einrichten}
 

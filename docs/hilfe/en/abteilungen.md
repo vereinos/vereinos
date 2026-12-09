@@ -4,7 +4,7 @@ Multi-sport clubs map their **departments** in VereinOS, such as football, gymna
 
 ## Set up {#einrichten}
 
-While the club has no departments, the start page of the administration offers the assistant **Set up departments**. It asks for the departments and their fee types and adds them. If there is a basic fee for everyone, add a department “Whole club”: every member belongs to it, and the fee type tells which basic fee they pay. “Later” keeps reminding you, “Not now” hides the reminder. Start the assistant again from the menu (three dots) of the page **Departments**. You need the right “Manage departments and fee types” (`core.departments.write`).
+While the club has no departments, the start page of the administration offers the assistant **Set up departments**. It asks for the departments and their fee types and adds them. If there is a basic fee for everyone, add a department “Whole club”: every member belongs to it, and the fee type tells which basic fee they pay. “Later” keeps reminding you, “Not now” hides the reminder. Start the assistant again from the menu (three dots) of the page **Departments**. You need the right “Manage departments and fee types”.
 
 ## Maintain departments {#pflegen}
 
