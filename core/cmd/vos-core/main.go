@@ -1135,6 +1135,10 @@ func newHandler(c *core) (h, back http.Handler, err error) {
 	if err != nil {
 		return nil, nil, err
 	}
+	roleTemplatesAPI, err := roles.NewTemplatesHandler(c.roles, authz)
+	if err != nil {
+		return nil, nil, err
+	}
 	accountsAPI, err := auth.NewAccountsHandler(c.auth, authz)
 	if err != nil {
 		return nil, nil, err
@@ -1276,6 +1280,7 @@ func newHandler(c *core) (h, back http.Handler, err error) {
 	h = c.clients.Middleware(c.ingress.Wrap(c.auth.RotateCookies(server.NewHandler(version.Version, append([]server.Option{
 		server.WithAPI(members.Prefix, membersAPI),
 		server.WithAPI(roles.Prefix, rolesAPI),
+		server.WithAPI(roles.TemplatesPrefix, roleTemplatesAPI),
 		server.WithAPI(roles.MeRightsPath, meRightsAPI),
 		server.WithAPI(auth.Prefix, auth.NewHandler(c.auth)),
 		server.WithAPI(auth.LanguagePath, auth.NewLanguageHandler(c.auth)),

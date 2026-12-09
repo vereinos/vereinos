@@ -25,6 +25,37 @@ export const IMKER = apiRole('imker', 'Imker', ['core.members.read', 'imkerei.st
 /** Can be given for one department only. */
 export const LEITUNG: ApiRole = { ...apiRole('leitung', 'Abteilungsleitung', ['core.members.read']), scopable: true };
 
+/** A ready-made role as GET /api/v1/role-templates sends it. */
+export interface ApiTemplate {
+  id: string;
+  scoped: boolean;
+  rights: string[];
+  state: 'create' | 'extend' | 'present';
+  missing: string[];
+  role_name: string;
+  role_rights: string[];
+  holders: number;
+  allowed: boolean;
+  reason: '' | 'escalation' | 'builtin' | 'empty';
+}
+
+export const apiTemplate = (id: string, rights: string[], over: Partial<ApiTemplate> = {}): ApiTemplate => ({
+  id,
+  scoped: false,
+  rights,
+  state: 'create',
+  missing: rights,
+  role_name: '',
+  role_rights: [],
+  holders: 0,
+  allowed: rights.length > 0,
+  reason: rights.length > 0 ? '' : 'empty',
+  ...over,
+});
+
+/** May answer POST /api/v1/role-templates/{id} first; otherwise it creates or completes the role and answers 204. */
+type TemplateWrite = (id: string, body: Record<string, unknown>) => Response | undefined;
+
 /** A role given for one department, as GET /api/v1/roles/{id}/scoped sends it. */
 export interface ApiScoped {
   principal: string;
@@ -99,6 +130,8 @@ export function rolesApi({
   viaGroups = {},
   scoped = {},
   scopedWrite,
+  templates = [],
+  templateWrite,
 }: {
   roles?: ApiRole[];
   held?: Record<string, string[]>;
@@ -113,6 +146,9 @@ export function rolesApi({
   /** Assignments for one department per role id. */
   scoped?: Record<string, ApiScoped[]>;
   scopedWrite?: ScopedWrite;
+  /** The answer of GET /api/v1/role-templates; [] by default. */
+  templates?: ApiTemplate[];
+  templateWrite?: TemplateWrite;
 } = {}) {
   const given = new Map(Object.entries(structuredClone(scoped)));
   const bound = new Map(Object.entries(structuredClone(bindings)));
@@ -162,6 +198,23 @@ export function rolesApi({
     bound,
     handle(method: string, url: string, init?: RequestInit): Response | undefined {
       const u = new URL(url, 'http://localhost');
+      if (u.pathname === '/api/v1/role-templates' && method === 'GET') return jsonResponse({ templates });
+      const tm = /^\/api\/v1\/role-templates\/([^/]+)$/.exec(u.pathname);
+      if (tm && method === 'POST') {
+        const id = decodeURIComponent(tm[1]!);
+        const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
+        const answer = templateWrite?.(id, body);
+        if (answer) return answer;
+        const rights = body.rights as string[];
+        const r = all.find((x) => x.id === id);
+        if (r) r.rights = [...new Set([...r.rights, ...rights])].sort();
+        else {
+          all.push(apiRole(id, String(body.name), [...rights].sort()));
+          all.sort((a, b) => a.id.localeCompare(b.id));
+          holders.set(id, new Set());
+        }
+        return new Response(null, { status: 204 });
+      }
       if (!u.pathname.startsWith('/api/v1/roles')) return undefined;
       if (list !== undefined) return jsonResponse({ error: 'forbidden' }, list);
       if (u.pathname === '/api/v1/roles/rights' && method === 'GET') {

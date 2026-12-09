@@ -21,6 +21,9 @@ type Catalog struct {
 	set      map[access.Right]bool
 	groups   []Group
 	requires map[access.Right][]access.Right
+	// hints are the rights of provides.role_hints by role ID, over all
+	// manifests; only HintRights reads them.
+	hints map[string][]access.Right
 }
 
 // CoreGroup is the module ID of the group of core rights.
@@ -49,7 +52,7 @@ type GroupRight struct {
 // each manifest, in order. A right that appears twice is an error, so is a
 // nil or invalid manifest.
 func NewCatalog(ms ...*manifest.Manifest) (Catalog, error) {
-	c := Catalog{set: map[access.Right]bool{}, requires: map[access.Right][]access.Right{}}
+	c := Catalog{set: map[access.Right]bool{}, requires: map[access.Right][]access.Right{}, hints: map[string][]access.Right{}}
 	add := func(r access.Right) error {
 		if r == "" || len(r) > maxRightLen {
 			return fmt.Errorf("roles: right %q must have 1–%d characters", r, maxRightLen)
@@ -95,6 +98,11 @@ func NewCatalog(ms ...*manifest.Manifest) (Catalog, error) {
 		if len(g.Rights) > 0 {
 			c.groups = append(c.groups, g)
 		}
+		for _, h := range m.Provides.RoleHints {
+			for _, r := range h.Rights {
+				c.hints[h.Role] = append(c.hints[h.Role], access.Right(r))
+			}
+		}
 	}
 	return c, nil
 }
@@ -139,6 +147,13 @@ func (c Catalog) WithRequirements(rs []access.Right) []access.Right {
 		}
 	}
 	return normRights(out)
+}
+
+// HintRights returns the rights the registered modules suggest for the
+// role ID role (provides.role_hints), over all modules, with every
+// prerequisite: sorted, each once, never nil.
+func (c Catalog) HintRights(role string) []access.Right {
+	return c.WithRequirements(c.hints[role])
 }
 
 // missingRequirement reports whether next lacks a prerequisite of one of

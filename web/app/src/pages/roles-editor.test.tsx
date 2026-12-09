@@ -26,7 +26,7 @@ async function open(options: Options = {}) {
 }
 
 function card(name: string): HTMLElement {
-  const s = [...document.querySelectorAll<HTMLElement>('main section')].find((e) => e.querySelector('h2')?.textContent === name);
+  const s = [...document.querySelectorAll<HTMLElement>('main ul[aria-labelledby="role-list"] section')].find((e) => e.querySelector('h3')?.textContent === name);
   if (!s) throw new Error(`no role "${name}"`);
   return s;
 }
@@ -69,15 +69,15 @@ async function save(dialog: HTMLDialogElement, label = 'Speichern') {
 describe('roles page with core.roles.write', () => {
   it('links to the editor pages', async () => {
     const { app } = await open({ held: { admin: [ME] } });
-    expect(document.querySelector('main a[href="/verwaltung/rollen/neu"]')?.textContent).toBe('Funktion anlegen');
-    await click(button(card('Kassenwart'), 'Rechte bearbeiten: Kassenwart'));
+    expect(document.querySelector('main a[href="/verwaltung/rollen/neu"]')?.textContent).toBe('Eigene Funktion anlegen');
+    await click(button(card('Kassenwart'), 'Funktion anpassen: Kassenwart'));
     await flush();
     expect(app.current().pathname).toBe('/verwaltung/rollen/kassenwart');
   });
 
   it('names the rights of a role by their short titles', async () => {
     await open({ held: { admin: [ME] } });
-    const items = [...card('Kassenwart').querySelectorAll('[data-rights] > li')].map((li) => li.textContent);
+    const items = [...card('Kassenwart').querySelectorAll('[data-role-can] li')].map((li) => li.textContent);
     expect(items).toEqual(['Mitglieder lesen', 'Mitglieder ändern']);
   });
 
@@ -94,7 +94,7 @@ describe('roles page with core.roles.write', () => {
     expect(admin.querySelectorAll('button')).toHaveLength(0);
     const kasse = card('Kassenwart');
     expect([...kasse.querySelectorAll('button')].map((b) => b.getAttribute('aria-label'))).toEqual([
-      'Rechte bearbeiten: Kassenwart',
+      'Funktion anpassen: Kassenwart',
       'Umbenennen: Kassenwart',
       'Löschen: Kassenwart',
     ]);
@@ -102,7 +102,7 @@ describe('roles page with core.roles.write', () => {
     // Rename has its own icon, not the pencil of "Edit rights".
     const icon = (label: string) => button(kasse, label).querySelector('svg')?.getAttribute('class');
     expect(icon('Umbenennen: Kassenwart')).toContain('lucide-pencil-line');
-    expect(icon('Umbenennen: Kassenwart')).not.toBe(icon('Rechte bearbeiten: Kassenwart'));
+    expect(icon('Umbenennen: Kassenwart')).not.toBe(icon('Funktion anpassen: Kassenwart'));
   });
 
   it('disables changing a role with rights one lacks, with the reason', async () => {

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { Pencil, PencilLine, Plus, Trash2 } from 'lucide-react';
@@ -11,12 +11,21 @@ import { IdDetails, IdList } from '@/components/id-details';
 import { PageHeading } from '@/components/page-heading';
 import { useReauth } from '@/components/reauth-dialog';
 import { DeleteRoleDialog, RenameRoleDialog } from '@/components/role-dialogs';
-import { RightLabel, rightGroup } from '@/components/role-editor';
+import { RightSentenceList } from '@/components/right-sentence-list';
+import { RoleHolders } from '@/components/role-holders';
+import { RoleTemplateCard } from '@/components/role-template-card';
+import { ReauthCancelled } from '@/components/reauth-dialog';
+import { ReachCancelled, useReachConfirm } from '@/components/reach-confirm-dialog';
+import { textLinkClass } from '@/components/text-link';
 import { wrapButtonClass } from '@/components/wrap-button';
 import { ACCOUNTS_PATH } from '@/lib/accounts';
+import { ApiError } from '@/lib/auth';
 import { useAuth } from '@/lib/auth-context';
 import { useReloadGrants } from '@/lib/grants-context';
+import { RIGHT_GROUPS_READ } from '@/lib/groups';
 import { helpHref } from '@/lib/help';
+import { makeRightSentences } from '@/lib/right-sentences';
+import { applyRoleTemplate, listRoleTemplates, type RoleTemplate } from '@/lib/role-templates';
 import {
   catalogGrants,
   hasRight,
@@ -24,6 +33,7 @@ import {
   listRightGroups,
   listRoles,
   mayManage,
+  RIGHT_ACCOUNTS_READ,
   RIGHT_ROLES_WRITE,
   ROLE_NEW_PATH,
   roleEditPath,
@@ -39,6 +49,9 @@ type PageState =
   | { state: 'forbidden' }
   | { state: 'error' };
 
+/** The ready-made roles load on their own: without them the roles of the club stay usable. */
+type TemplatesState = { state: 'loading' } | { state: 'ready'; templates: RoleTemplate[] } | { state: 'error' };
+
 type Open = { kind: 'none' } | { kind: 'rename'; role: Role } | { kind: 'delete'; role: Role };
 
 /** Router state of the roles page after the editor saved: what to say. */
@@ -52,14 +65,21 @@ function noticeOf(state: unknown): RolesNotice | null {
   return (s.notice === 'created' || s.notice === 'saved') && typeof s.role === 'string' ? { notice: s.notice, role: s.role } : null;
 }
 
+/** What the page says after a template was taken over, with a link to the accounts. */
+interface TemplateNotice {
+  text: string;
+  created: boolean;
+}
+
 /**
- * Which role bundles which rights. With core.roles.write roles can be
- * renamed and deleted here and created and edited on the editor page
- * (pages/role-edit.tsx); admin stays read only. Roles are given on the
- * accounts page.
+ * The roles ("Funktionen") of the club: ready-made ones to create with one
+ * click, then those of the club, each with what it can do in plain words
+ * and who has it. With core.roles.write roles can be renamed and deleted
+ * here and created and edited on the editor page (pages/role-edit.tsx);
+ * admin stays read only. Roles are given on the accounts page.
  */
 export function RolesPage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { auth } = useAuth();
   const handleError = useApiError();
   const reloadGrants = useReloadGrants();
@@ -68,11 +88,15 @@ export function RolesPage() {
   const me = auth.state === 'ready' ? auth.status.account?.id : undefined;
   const totp = auth.state === 'ready' && auth.status.account?.factors?.totp === true;
   const { withReauth, dialog: reauthDialog } = useReauth(totp);
+  const { withReach, dialog: reachDialog } = useReachConfirm();
   const [page, setPage] = useState<PageState>({ state: 'loading' });
+  const [templates, setTemplates] = useState<TemplatesState>({ state: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const [open, setOpen] = useState<Open>({ kind: 'none' });
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
+  const [templateNotice, setTemplateNotice] = useState<TemplateNotice | null>(null);
+  const [applying, setApplying] = useState(false);
   const list = useRef<HTMLUListElement>(null);
   const desktop = useDesktopOnly('roles');
 
@@ -88,6 +112,15 @@ export function RolesPage() {
         const problem = handleError(err);
         if (problem === 'forbidden') setPage({ state: 'forbidden' });
         else if (problem !== 'unauthenticated') setPage({ state: 'error' });
+      },
+    );
+    setTemplates((p) => (p.state === 'ready' ? p : { state: 'loading' }));
+    listRoleTemplates(signal).then(
+      (list) => !signal.aborted && setTemplates({ state: 'ready', templates: list }),
+      (err: unknown) => {
+        if (signal.aborted) return;
+        // The roles above say what is wrong with the session or the rights.
+        if (!(err instanceof ApiError && (err.status === 401 || err.status === 403))) setTemplates({ state: 'error' });
       },
     );
     return () => controller.abort();
@@ -113,11 +146,45 @@ export function RolesPage() {
   const canWrite = mayWrite && !desktop.blocked;
   const isOwn = (role: Role) => ready?.own.some((r) => r.id === role.id) === true;
   const close = () => setOpen({ kind: 'none' });
+  const sentences = makeRightSentences(ready?.groups ?? [], t, i18n.language);
+  const mayReadAccounts = grants !== null && hasRight(grants, RIGHT_ACCOUNTS_READ);
+  const mayReadGroups = grants !== null && hasRight(grants, RIGHT_GROUPS_READ);
 
   function start(next: Open) {
     setStatus('');
     setError('');
+    setTemplateNotice(null);
     setOpen(next);
+  }
+
+  /** Creates or completes the role of a template; the core checks it all again. */
+  async function apply(tpl: RoleTemplate) {
+    setStatus('');
+    setError('');
+    setTemplateNotice(null);
+    setApplying(true);
+    const name = t(`roles.templates.${tpl.id}.name`);
+    try {
+      await withReauth(() => withReach((n) => applyRoleTemplate(tpl, name, n)));
+      const created = tpl.state === 'create';
+      setTemplateNotice({ created, text: created ? t('roles.templates.created', { role: name }) : t('roles.templates.extended', { role: tpl.roleName }) });
+      reload();
+      if (ready?.own.some((r) => r.id === tpl.id)) reloadGrants();
+    } catch (err) {
+      if (err instanceof ReauthCancelled || err instanceof ReachCancelled || handleError(err) === 'unauthenticated') return;
+      const code = err instanceof ApiError ? `${err.status} ${err.code}` : '';
+      if (code === '409 changed' || code === '409 empty' || code === '404 not_found') reload();
+      setError(
+        t(
+          code === '409 changed' ? 'roles.templates.error.changed'
+          : code === '409 empty' ? 'roles.templates.error.empty'
+          : code.startsWith('403') ? 'roles.templates.error.forbidden'
+          : 'roles.templates.error.other',
+        ),
+      );
+    } finally {
+      setApplying(false);
+    }
   }
 
   /** A change to one of the own roles changes the own rights: load them again. */
@@ -145,13 +212,19 @@ export function RolesPage() {
     <div className="flex flex-col gap-6">
       <header className="flex flex-col gap-2">
         <PageHeading>{t('roles.list.title')}</PageHeading>
-        <p className="text-body-large text-on-surface-variant">{t('roles.list.intro')}</p>
+        <p className="text-body-large text-on-surface-variant">{t('roles.functions.intro')}</p>
         <HelpLink href={helpHref('rollen')}>{t('roles.list.help')}</HelpLink>
       </header>
 
       <div aria-live="polite" aria-atomic="true" className="text-body-medium empty:hidden">
         {status}
+        {templateNotice?.text}
       </div>
+      {templateNotice?.created && (
+        <Link to={ACCOUNTS_PATH} data-template-notice="" className={cn(textLinkClass, 'self-start')}>
+          {t('roles.templates.toAccounts')}
+        </Link>
+      )}
       <div aria-live="assertive" aria-atomic="true" className="text-body-medium text-error empty:hidden">
         {error}
       </div>
@@ -181,20 +254,49 @@ export function RolesPage() {
       {ready && grants && (
         <>
           {mayWrite && desktop.notice}
+          {templates.state === 'error' && (
+            <div data-templates-unavailable="" className="flex flex-col items-start gap-2">
+              <p role="alert" className="text-body-medium">
+                {t('roles.templates.unavailable')}
+              </p>
+              <Button variant="outline" className={wrapButtonClass} onClick={reload}>
+                {t('roles.templates.retry')}
+              </Button>
+            </div>
+          )}
+          {templates.state === 'ready' && templates.templates.length > 0 && (
+            <section aria-labelledby="role-templates" className="flex flex-col gap-3">
+              <h2 id="role-templates" className="text-headline-small">
+                {t('roles.templates.title')}
+              </h2>
+              <p className="text-body-medium text-on-surface-variant">{t('roles.templates.intro')}</p>
+              <ul className="grid gap-4 medium:grid-cols-2">
+                {templates.templates.map((tpl) => (
+                  <li key={tpl.id} className="flex flex-col">
+                    <RoleTemplateCard template={tpl} sentences={sentences} canWrite={canWrite} busy={applying} onApply={(x) => void apply(x)} />
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+          <h2 id="role-list" className="text-headline-small">
+            {t('roles.functions.clubTitle')}
+          </h2>
           {canWrite && (
             <Button asChild className={cn('self-start', wrapButtonClass)}>
               <Link to={ROLE_NEW_PATH}>
                 <Plus aria-hidden="true" />
-                {t('roles.list.create')}
+                {t('roles.functions.create')}
               </Link>
             </Button>
           )}
-          <ul ref={list} tabIndex={-1} aria-label={t('roles.list.title')} className="flex flex-col gap-4 focus:outline-hidden">
+          <ul ref={list} tabIndex={-1} aria-labelledby="role-list" className="flex flex-col gap-4 focus:outline-hidden">
             {ready.roles.map((role) => (
               <li key={role.id}>
                 <RoleCard
                   role={role}
-                  groups={ready.groups}
+                  sentences={sentences}
+                  holders={<RoleHolders role={role} mayReadAccounts={mayReadAccounts} mayReadGroups={mayReadGroups} />}
                   manage={canWrite && !isAdminRole(role) ? mayManage(grants, role) : null}
                   onEdit={() => navigate(roleEditPath(role.id))}
                   onRename={() => start({ kind: 'rename', role })}
@@ -205,10 +307,7 @@ export function RolesPage() {
           </ul>
           <p className="flex flex-wrap items-center gap-x-2 text-body-medium text-on-surface-variant">
             {t('roles.list.assignHint')}{' '}
-            <Link
-              to={ACCOUNTS_PATH}
-              className="inline-flex min-h-12 items-center rounded-small text-primary underline-offset-4 hover:underline focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-ring"
-            >
+            <Link to={ACCOUNTS_PATH} className={textLinkClass}>
               {t('roles.list.toAccounts')}
             </Link>
           </p>
@@ -240,24 +339,30 @@ export function RolesPage() {
         </>
       )}
       {reauthDialog}
+      {reachDialog}
     </div>
   );
 }
 
+
 /**
- * One role. manage is null without buttons (no core.roles.write, or admin),
- * otherwise whether the core would let the account change the role.
+ * One role: what it can do, derived from its rights on every render, and
+ * who has it; its ID and rights IDs only under "Details". manage is null
+ * without buttons (no core.roles.write, or admin), otherwise whether the
+ * core would let the account change the role.
  */
 function RoleCard({
   role,
-  groups,
+  sentences,
+  holders,
   manage,
   onEdit,
   onRename,
   onDelete,
 }: {
   role: Role;
-  groups: readonly RightGroup[];
+  sentences: ReturnType<typeof makeRightSentences>;
+  holders: ReactNode;
   manage: boolean | null;
   onEdit: () => void;
   onRename: () => void;
@@ -279,46 +384,31 @@ function RoleCard({
   return (
     <section aria-labelledby={titleId} className="flex flex-col gap-3 rounded-large bg-surface-container-low p-4 medium:p-6">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <h2 id={titleId} className="text-title-large wrap-anywhere">
+        <h3 id={titleId} className="text-title-large wrap-anywhere">
           {role.name}
-        </h2>
+        </h3>
         {role.builtin && (
           <span className="rounded-small bg-secondary-container px-2 py-0.5 text-label-medium text-on-secondary-container">
             {t('roles.list.builtin')}
           </span>
         )}
       </div>
-      <div className="flex flex-col gap-1">
-        <h3 className="text-label-large text-on-surface-variant">{t('roles.list.rights')}</h3>
+      <div className="flex flex-col gap-1" data-role-can="">
+        <p className="text-label-large text-on-surface-variant">{t('roles.functions.can')}</p>
         {isAdminRole(role) ? (
-          <p className="text-body-medium">{t('roles.list.allRights')}</p>
+          <p className="text-body-medium">{t('roles.functions.allRights')}</p>
         ) : role.rights.length === 0 ? (
-          <p className="text-body-medium">{t('roles.list.noRights')}</p>
+          <p className="text-body-medium">{t('roles.functions.canNothing')}</p>
         ) : (
-          <ul className="flex list-disc flex-col gap-1 pl-5 text-body-medium" data-rights="">
-            {role.rights.map((right) => (
-              <li key={right}>
-                <RightLabel right={right} groups={groups} pool={role.rights.filter((r) => !rightGroup(r, groups))} />
-              </li>
-            ))}
-          </ul>
+          <RightSentenceList groups={sentences.groupedSentences(role.rights)} />
         )}
       </div>
-      <IdDetails data-role-ids={role.id}>
-        <p>
-          {t('roles.list.id')}{' '}
-          <code translate="no" className="font-mono wrap-anywhere">
-            {role.id}
-          </code>
-        </p>
-        {role.rights.length > 0 && <IdList ids={role.rights} />}
-      </IdDetails>
       {manage !== null && (
         <div className="flex flex-col gap-2">
           <div className="flex flex-wrap gap-2">
-            <Button variant="outline" {...action(t('roles.list.editLabel', { role: role.name }), onEdit)}>
+            <Button variant="outline" {...action(t('roles.functions.editLabel', { role: role.name }), onEdit)}>
               <Pencil aria-hidden="true" />
-              {t('roles.list.edit')}
+              {t('roles.functions.edit')}
             </Button>
             <Button variant="outline" {...action(t('roles.list.renameLabel', { role: role.name }), onRename)}>
               <PencilLine aria-hidden="true" />
@@ -336,6 +426,21 @@ function RoleCard({
           )}
         </div>
       )}
+      {holders}
+      <IdDetails data-role-details="">
+        <p>
+          {t('roles.functions.id')}{' '}
+          <code translate="no" className="font-mono wrap-anywhere">
+            {role.id}
+          </code>
+        </p>
+        {role.rights.length > 0 && (
+          <>
+            <p>{t('roles.functions.rights')}</p>
+            <IdList ids={role.rights} />
+          </>
+        )}
+      </IdDetails>
     </section>
   );
 }
