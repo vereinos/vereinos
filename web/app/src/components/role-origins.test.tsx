@@ -169,7 +169,7 @@ describe('where the roles of an account come from', () => {
     await renderMembersApp({ path: `/verwaltung/mitglieder/${member.id}` });
     await flush();
     await flush();
-    expect(document.body.textContent).toContain('Zugang: Ja');
+    expect(document.body.textContent).toContain('Zugang: ja');
     expect(document.querySelector('[data-person-role]')).toBeNull();
     expect(document.querySelector('[data-person-rights]')).toBeNull();
     expect(principalRequests(mock)).toEqual([]);

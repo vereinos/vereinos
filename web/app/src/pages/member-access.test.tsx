@@ -96,7 +96,7 @@ describe('the access section on the member page', () => {
     const app = await renderMembersApp({ path: `/verwaltung/mitglieder/${m.id}` });
     await flush();
     const s = section(app.container)!;
-    expect(s.textContent).toContain('Kein Zugang');
+    expect(s.textContent).toContain('Zugang: keiner');
     await click(button(s, 'Einladen'));
     await flush();
     expect(requests(mock)).toContain('POST /api/v1/accounts/invites');
@@ -314,7 +314,7 @@ describe('the access section on the member page', () => {
     await click(button(s, 'Widerrufen'));
     await flush();
     expect(requests(mock)).toContain('DELETE /api/v1/accounts/invites/inv-1');
-    expect(s.textContent).toContain('Kein Zugang');
+    expect(s.textContent).toContain('Zugang: keiner');
     expect(s.textContent).toContain('Einladung widerrufen.');
   });
 
@@ -324,7 +324,7 @@ describe('the access section on the member page', () => {
     const app = await renderMembersApp({ path: `/verwaltung/mitglieder/${m.id}` });
     await flush();
     const s = section(app.container)!;
-    expect(s.textContent).toContain('Zugang: Ja');
+    expect(s.textContent).toContain('Zugang: ja');
     expect([...s.querySelectorAll('button')].filter((b) => !b.closest('[data-role-origins]'))).toHaveLength(0);
   });
 

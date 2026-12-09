@@ -65,6 +65,7 @@ export function MemberEditPage() {
   const membersTitleId = useId();
   const detailsTitleId = useId();
   const [hasAccount, setHasAccount] = useState<boolean | undefined>(undefined);
+  const [noAccess, setNoAccess] = useState(false);
   // Within a scope the sections that need rights club-wide are not loaded.
   // Writing there needs the member only in the scope and without an account:
   // the core says so in editable, without a reason.
@@ -267,9 +268,9 @@ export function MemberEditPage() {
               {t('people.membership.title')}
             </h2>
             <MemberDepartmentsSection member={member} nested />
-            <MemberGroupsSection member={member} name={personName} nested />
+            <MemberGroupsSection member={member} name={personName} nested withoutAccess={noAccess} />
           </section>
-          <PersonAccess member={member} name={personName} onAccount={setHasAccount} />
+          <PersonAccess member={member} name={personName} onAccount={setHasAccount} onNoAccess={setNoAccess} />
           <section aria-labelledby={detailsTitleId} className="flex flex-col gap-4" data-person-details="">
             <h2 id={detailsTitleId} className="text-title-large">
               {t('people.details.title')}

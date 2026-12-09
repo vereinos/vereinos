@@ -33,6 +33,8 @@ export function PersonRights({
   scoped,
   groupName,
   mayReadGroups,
+  locked = false,
+  left = false,
 }: {
   name: string;
   /** The account of the person: left out of "Who else has this role?". */
@@ -42,6 +44,10 @@ export function PersonRights({
   scoped: readonly ScopedRole[];
   groupName: (id: string) => string | null;
   mayReadGroups: boolean;
+  /** A locked account may do nothing at all. */
+  locked?: boolean;
+  /** The member has left: roles for a department no longer count. */
+  left?: boolean;
 }) {
   const { t, i18n } = useTranslation();
   const handleError = useApiError();
@@ -51,6 +57,7 @@ export function PersonRights({
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
+    if (locked) return;
     const controller = new AbortController();
     setCatalog({ state: 'loading' });
     listRightGroups(controller.signal).then(
@@ -62,12 +69,12 @@ export function PersonRights({
       },
     );
     return () => controller.abort();
-  }, [attempt, handleError]);
+  }, [attempt, handleError, locked]);
 
   const groups = catalog.state === 'ready' ? catalog.groups : null;
   const rights = useMemo(
-    () => (groups ? personRights({ roles: person.roles, scoped, catalog: groups, groupName }) : null),
-    [groups, person, scoped, groupName],
+    () => (groups ? personRights({ roles: person.roles, scoped: left ? [] : scoped, catalog: groups, groupName }) : null),
+    [groups, person, scoped, groupName, left],
   );
   const sentences = useMemo(() => (groups ? makeRightSentences(groups, t, i18n.language) : null), [groups, t, i18n.language]);
   const reasonText = useCallback(
@@ -92,12 +99,17 @@ export function PersonRights({
       <h2 id={titleId} className="text-title-large wrap-anywhere">
         {t('people.rights.title', { name })}
       </h2>
-      {catalog.state === 'loading' && (
+      {locked && (
+        <p className="text-body-large" data-rights-locked="">
+          {t('people.rights.locked', { name })}
+        </p>
+      )}
+      {!locked && catalog.state === 'loading' && (
         <p role="status" className="text-body-medium">
           {t('people.rights.loading')}
         </p>
       )}
-      {catalog.state === 'error' && (
+      {!locked && catalog.state === 'error' && (
         <div className="flex flex-col items-start gap-3">
           <p role="alert" className="text-body-medium">
             {t('people.rights.loadError')}
@@ -107,7 +119,7 @@ export function PersonRights({
           </Button>
         </div>
       )}
-      {rights && sentences && groups && (
+      {!locked && rights && sentences && groups && (
         <RightsBody
           rights={rights}
           sentences={sentences}
@@ -183,13 +195,13 @@ function RightsBody({
                 <Check aria-hidden="true" className="mt-1 size-5 shrink-0 text-primary" />
                 <span className="flex min-w-0 flex-col gap-1">
                   <span className="wrap-anywhere">{s.text}</span>
-                  <span className="flex flex-wrap gap-1">
+                  <ul className="flex flex-wrap gap-1">
                     {(rights.get(s.right) ?? []).map((r) => (
-                      <span key={reasonText(r)} className={reasonChipClass} data-reason={r.kind}>
+                      <li key={reasonText(r)} className={reasonChipClass} data-reason={r.kind}>
                         {reasonText(r)}
-                      </span>
+                      </li>
                     ))}
-                  </span>
+                  </ul>
                 </span>
               </li>
             ))}

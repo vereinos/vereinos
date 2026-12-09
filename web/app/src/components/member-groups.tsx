@@ -33,7 +33,18 @@ import { useApiError } from '@/lib/use-api-error';
  * roles the group brings (by name with core.roles.read, else how many).
  * nested: part of "Membership" on the person page, one heading level lower.
  */
-export function MemberGroupsSection({ member, name, nested = false }: { member: Member; name?: string; nested?: boolean }) {
+export function MemberGroupsSection({
+  member,
+  name,
+  nested = false,
+  withoutAccess = false,
+}: {
+  member: Member;
+  name?: string;
+  nested?: boolean;
+  /** Known to have no account: the roles a group brings take effect only with one. */
+  withoutAccess?: boolean;
+}) {
   const grants = useGrants();
   if (!grantsHave(grants, RIGHT_GROUPS_READ)) return null;
   return (
@@ -41,6 +52,7 @@ export function MemberGroupsSection({ member, name, nested = false }: { member: 
       member={member}
       name={name ?? `${member.givenName} ${member.familyName}`}
       nested={nested}
+      withoutAccess={withoutAccess}
       write={grantsHave(grants, RIGHT_GROUPS_WRITE)}
       readRoles={grantsHave(grants, RIGHT_ROLES_READ)}
     />
@@ -49,7 +61,21 @@ export function MemberGroupsSection({ member, name, nested = false }: { member: 
 
 type Load = { state: 'loading' } | { state: 'hidden' } | { state: 'error' } | { state: 'ready'; groups: MemberGroup[] };
 
-function Section({ member, name, nested, write, readRoles }: { member: Member; name: string; nested: boolean; write: boolean; readRoles: boolean }) {
+function Section({
+  member,
+  name,
+  nested,
+  withoutAccess,
+  write,
+  readRoles,
+}: {
+  member: Member;
+  name: string;
+  nested: boolean;
+  withoutAccess: boolean;
+  write: boolean;
+  readRoles: boolean;
+}) {
   const { t } = useTranslation();
   const handleError = useApiError();
   const errorText = useGroupErrorText();
@@ -161,6 +187,7 @@ function Section({ member, name, nested, write, readRoles }: { member: Member; n
       <AddToGroupDialog
         open={adding}
         name={name}
+        withoutAccess={withoutAccess}
         readRoles={readRoles}
         current={groups}
         onClose={() => setAdding(false)}
@@ -185,6 +212,7 @@ function Section({ member, name, nested, write, readRoles }: { member: Member; n
 function AddToGroupDialog({
   open,
   name,
+  withoutAccess,
   readRoles,
   current,
   onClose,
@@ -193,6 +221,7 @@ function AddToGroupDialog({
   open: boolean;
   /** The member's name, for what the group brings. */
   name: string;
+  withoutAccess: boolean;
   readRoles: boolean;
   current: MemberGroup[];
   onClose: () => void;
@@ -219,7 +248,9 @@ function AddToGroupDialog({
   }, [open, errorText]);
 
   const options = (groups ?? []).filter((g) => !current.some((c) => c.id === g.id));
-  const brings = useGroupRoles(open ? value : '', readRoles);
+  const [rolesAttempt, setRolesAttempt] = useState(0);
+  const brings = useGroupRoles(open ? value : '', readRoles, rolesAttempt);
+  const failed = brings !== null && 'failed' in brings;
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -256,12 +287,25 @@ function AddToGroupDialog({
             ))}
           </SelectField>
         )}
-        {brings && brings.count > 0 && (
-          <p role="note" className="rounded-medium bg-secondary-container p-3 text-body-medium text-on-secondary-container" data-group-brings="">
-            {brings.names
-              ? t('people.groups.brings', { count: brings.names.length, name, roles: brings.names.join(', ') })
-              : t('people.groups.bringsCount', { count: brings.count, name })}
-          </p>
+        <div role="status" className="empty:hidden">
+          {failed && (
+            <p className="text-body-medium" data-group-brings-error="">
+              {t('people.groups.loadError')}
+            </p>
+          )}
+          {brings && 'count' in brings && brings.count > 0 && (
+            <p className="rounded-medium bg-secondary-container p-3 text-body-medium text-on-secondary-container" data-group-brings="">
+              {brings.names
+                ? t('people.groups.brings', { count: brings.names.length, name, roles: brings.names.join(', ') })
+                : t('people.groups.bringsCount', { count: brings.count, name })}
+              {withoutAccess && ` ${t('people.groups.needsAccess', { count: brings.count, name })}`}
+            </p>
+          )}
+        </div>
+        {failed && (
+          <Button type="button" variant="outline" className="self-start" onClick={() => setRolesAttempt((n) => n + 1)}>
+            {t('members.list.retry')}
+          </Button>
         )}
         <p className="text-body-small text-on-surface-variant">{t('groups.member.manualOnly')}</p>
         <DialogError message={error} />
@@ -271,13 +315,15 @@ function AddToGroupDialog({
   );
 }
 
+type Brings = { count: number; names: string[] | null } | { failed: true };
+
 /**
  * The roles a group brings (GET /api/v1/groups/{id}): their names with
- * core.roles.read, else only how many. null while nothing is chosen, loading
- * or when the group cannot be read: the dialog then says nothing about it.
+ * core.roles.read, else only how many; failed when the group could not be
+ * read. null while nothing is chosen or loading.
  */
-function useGroupRoles(groupId: string, readRoles: boolean): { count: number; names: string[] | null } | null {
-  const [brings, setBrings] = useState<{ id: string; count: number; names: string[] | null } | null>(null);
+function useGroupRoles(groupId: string, readRoles: boolean, attempt: number): Brings | null {
+  const [brings, setBrings] = useState<({ id: string; attempt: number } & Brings) | null>(null);
   useEffect(() => {
     if (!groupId) return;
     const controller = new AbortController();
@@ -290,9 +336,11 @@ function useGroupRoles(groupId: string, readRoles: boolean): { count: number; na
         names = roles && group.roleIds.map((id) => roles.find((r) => r.id === id)?.name ?? '').filter((n) => n !== '');
         if (names && names.length !== group.roleIds.length) names = null;
       }
-      if (!signal.aborted) setBrings({ id: groupId, count: group.roleIds.length, names });
-    })().catch(() => undefined);
+      if (!signal.aborted) setBrings({ id: groupId, attempt, count: group.roleIds.length, names });
+    })().catch(() => {
+      if (!signal.aborted) setBrings({ id: groupId, attempt, failed: true });
+    });
     return () => controller.abort();
-  }, [groupId, readRoles]);
-  return brings && brings.id === groupId ? brings : null;
+  }, [groupId, readRoles, attempt]);
+  return brings && brings.id === groupId && brings.attempt === attempt ? brings : null;
 }

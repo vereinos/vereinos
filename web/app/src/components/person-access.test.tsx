@@ -127,7 +127,7 @@ describe('the person page', () => {
 
   it('names where each role comes from: directly, through a group (link), only for a department', async () => {
     await open(KLAUS);
-    expect(access().querySelector('[data-access-state]')?.textContent).toBe('Zugang: Ja');
+    expect(access().querySelector('[data-access-state]')?.textContent).toBe('Zugang: ja');
     expect(chip('kassenwart')?.querySelector('[data-origin="direct"]')?.textContent).toBe('direkt');
     const group = chip('leser')!.querySelector('[data-origin="group:g1"]')!;
     expect(group.textContent).toBe('über Gruppe Übungsleiter');
@@ -216,26 +216,45 @@ describe('the person page', () => {
     await click(button(more, 'Zugang von Klaus sperren'));
     await click(button(openDialog(), 'Sperren'));
     await flush();
-    expect(access().querySelector('[data-access-state]')?.textContent).toContain('Zugang gesperrt seit');
+    expect(access().querySelector('[data-access-state]')?.textContent).toContain('Zugang: gesperrt seit');
+    expect(rights()?.querySelector('[data-rights-locked]')?.textContent).toBe('Mit gesperrtem Zugang darf Klaus Kasse nichts.');
+    expect(rights()?.querySelector('[data-right-sentence]')).toBeNull();
     await click(button(access().querySelector('[data-more-actions]')!, 'Zugang von Klaus entsperren'));
     await click(button(openDialog(), 'Entsperren'));
     await flush();
-    expect(access().querySelector('[data-access-state]')?.textContent).toBe('Zugang: Ja');
+    expect(access().querySelector('[data-access-state]')?.textContent).toBe('Zugang: ja');
     await click(button(access().querySelector('[data-more-actions]')!, 'Zugang von Klaus löschen'));
     await click(button(openDialog(), 'Endgültig löschen'));
     await flush();
     await flush();
     expect(writes(mock)).toEqual(['POST /api/v1/accounts/acc-2/lock', 'POST /api/v1/accounts/acc-2/unlock', 'DELETE /api/v1/accounts/acc-2']);
-    expect(access().querySelector('[data-access-state]')?.textContent).toBe('Kein Zugang');
+    expect(access().querySelector('[data-access-state]')?.textContent).toBe('Zugang: keiner');
     expect(rights()).toBeNull();
   });
 
   it('says without an account that roles need one, and shows no rights', async () => {
     await open({ accounts: [account(ME, 'Erika', null)] }, sabine);
-    expect(access().querySelector('[data-access-state]')?.textContent).toBe('Kein Zugang');
+    expect(access().querySelector('[data-access-state]')?.textContent).toBe('Zugang: keiner');
     expect(access().querySelector('[data-roles-need-access]')?.textContent).toBe('Funktionen wirken erst mit Zugang.');
     expect(button(access(), 'Einladen')).toBeDefined();
     expect(rights()).toBeNull();
+  });
+
+  it('explains what an account is', async () => {
+    await open({ accounts: [account(ME, 'Erika', null)] }, sabine);
+    expect(access().textContent).toContain('Zugang heißt: Die Person kann sich anmelden.');
+  });
+
+  it('marks roles for a department as no longer in effect once the member has left, and does not count them', async () => {
+    await open({
+      ...KLAUS,
+      accounts: [account(ME, 'Erika', null), account('acc-2', 'Klaus', klaus.id, { member_left_on: '2020-01-01' })],
+    });
+    expect(chip('leitung', true)?.querySelector('[data-origin="left"]')?.textContent).toBe('wirkt nicht mehr (ausgetreten)');
+    expect(chip('kassenwart')?.querySelector('[data-origin="left"]')).toBeNull();
+    const r = rights()!;
+    expect(r.textContent).not.toContain('Abteilungsleitung · nur Fußball');
+    expect(r.querySelector('[data-reason="scoped"]')).toBeNull();
   });
 
   it('reads on a phone, without buttons to give, take, lock or delete', async () => {

@@ -707,13 +707,15 @@
       "title": "Funktion und Zugang",
       "help": "Mehr zu Funktion und Zugang",
       "state": {
-        "yes": "Zugang: Ja",
+        "yes": "Zugang: ja",
         "invited": "Zugang: eingeladen bis {{date}}",
-        "none": "Kein Zugang",
-        "locked": "Zugang gesperrt seit {{date}}",
-        "lockedNoDate": "Zugang gesperrt"
+        "none": "Zugang: keiner",
+        "locked": "Zugang: gesperrt seit {{date}}",
+        "lockedNoDate": "Zugang: gesperrt"
       },
       "rolesNeedAccess": "Funktionen wirken erst mit Zugang.",
+      "meaning": "Zugang heißt: Die Person kann sich anmelden.",
+      "leftScoped": "wirkt nicht mehr (ausgetreten)",
       "more": "Weitere Aktionen",
       "roles": "Funktionen",
       "rolesLoading": "Funktionen werden geladen …",
@@ -725,7 +727,8 @@
       "title": "Was darf {{name}}?",
       "loading": "Wird geladen …",
       "loadError": "Was die Person darf, ließ sich gerade nicht laden.",
-      "none": "{{name}} hat über Funktionen noch keine Rechte.",
+      "none": "{{name}} darf noch nichts Besonderes, weil keine Funktion vergeben ist.",
+      "locked": "Mit gesperrtem Zugang darf {{name}} nichts.",
       "reason": {
         "role": "Funktion {{role}}",
         "group": "Gruppe {{group}}",
@@ -736,16 +739,16 @@
       "not": {
         "core_members_write": "Mitglieder ändern",
         "core_roles_write": "Funktionen vergeben",
-        "core_accounts_manage": "Zugänge verwalten",
-        "core_club_write": "Verein einstellen",
+        "core_accounts_manage": "Zugänge sperren und löschen",
+        "core_club_write": "Vereinsdaten ändern",
         "core_modules_manage": "Module verwalten",
-        "core_system_read": "Sicherung und System ansehen"
+        "core_system_read": "Datensicherung ansehen"
       },
       "moduleNot": "{{module}} nicht nutzen",
       "technical": "Technische Rechte ansehen",
       "holdersTitle": "Wer hat noch diese Funktion?",
       "holders": "Wer hat noch „{{role}}“?",
-      "holdersNone": "Sonst hat niemand diese Funktion direkt oder für eine Abteilung.",
+      "holdersNone": "Außer dieser Person hat sie niemand.",
       "help": "Mehr zu „Was darf …?“"
     },
     "assign": {
@@ -758,7 +761,10 @@
       "brings_one": "{{name}} bekommt damit die Funktion {{roles}}.",
       "brings_other": "{{name}} bekommt damit die Funktionen {{roles}}.",
       "bringsCount_one": "Die Gruppe bringt {{count}} Funktion mit; {{name}} bekommt sie damit.",
-      "bringsCount_other": "Die Gruppe bringt {{count}} Funktionen mit; {{name}} bekommt sie damit."
+      "bringsCount_other": "Die Gruppe bringt {{count}} Funktionen mit; {{name}} bekommt sie damit.",
+      "needsAccess_one": "Die Funktion wirkt erst, wenn {{name}} einen Zugang hat.",
+      "needsAccess_other": "Die Funktionen wirken erst, wenn {{name}} einen Zugang hat.",
+      "loadError": "Welche Funktionen die Gruppe mitbringt, ließ sich gerade nicht laden."
     }
   },
   "roles": {

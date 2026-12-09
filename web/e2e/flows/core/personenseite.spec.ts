@@ -171,7 +171,7 @@ test('Personenseite: Bereiche, Herkunft und Was darf', async ({ page, vos }, inf
 
   const holders = rights.locator(`[data-role-holders="${ROLE.id}"]`);
   await holders.locator('summary').click();
-  await expect(holders).toHaveText(new RegExp(t('people.rights.holders', { role: ROLE.name }).replace(/[?„“]/g, '.')));
+  await expect(holders).toContainText(t('people.rights.holders', { role: ROLE.name }));
   await expect(holders).not.toContainText(t('roles.functions.holders.loading'));
   await vos.check('Wer hat noch diese Funktion');
 });

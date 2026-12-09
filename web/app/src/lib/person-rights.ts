@@ -27,6 +27,15 @@ export interface PersonRightsInput {
   groupName: (id: string) => string | null;
 }
 
+/**
+ * Whether a member with this leaving date has left by today (both
+ * YYYY-MM-DD): roles for a department then no longer count, as in the core
+ * (left_on > today keeps them).
+ */
+export function hasLeft(leftOn: string | null | undefined, today: string): boolean {
+  return !!leftOn && leftOn <= today;
+}
+
 /** The core rights whose absence the page names first, in this order. */
 export const NOT_PRIORITY = [
   'core.members.write',

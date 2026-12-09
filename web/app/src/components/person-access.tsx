@@ -28,7 +28,8 @@ import { RIGHT_CLUB_WRITE } from '@/lib/club';
 import { grantsHave, useGrants } from '@/lib/grants-context';
 import { GROUPS_PATH, listGroups } from '@/lib/groups';
 import { helpHref } from '@/lib/help';
-import { formatDate, type Member } from '@/lib/members';
+import { formatDate, today, type Member } from '@/lib/members';
+import { hasLeft } from '@/lib/person-rights';
 import { RIGHT_ROLES_READ, roleEditPath, type Role } from '@/lib/roles';
 import { useApiError } from '@/lib/use-api-error';
 
@@ -49,7 +50,7 @@ async function loadAccess(memberId: string, signal?: AbortSignal): Promise<Acces
   };
 }
 
-const chipClass = 'inline-flex min-h-8 items-center gap-2 rounded-small px-3 py-1 text-label-large';
+const chipClass = 'inline-flex min-h-8 max-w-full items-center gap-2 rounded-small px-3 py-1 text-label-large';
 
 /**
  * "Role and access" of the person page, only for whoever may read accounts:
@@ -62,12 +63,15 @@ export function PersonAccess({
   member,
   name,
   onAccount,
+  onNoAccess,
 }: {
   member: Member;
   /** The name of the person, for the texts. */
   name: string;
   /** Whether the member has an account; undefined while loading, false when hidden or failed. */
   onAccount: (has: boolean | undefined) => void;
+  /** Whether it is known that the member has no account (false while loading, hidden or failed). */
+  onNoAccess?: (none: boolean) => void;
 }) {
   const { t } = useTranslation();
   const handleError = useApiError();
@@ -105,6 +109,8 @@ export function PersonAccess({
   // The leaving section words its question by whether there is an account.
   const has = access.state === 'loading' ? undefined : access.state === 'ready' && access.account !== undefined;
   useEffect(() => onAccount(has), [has, onAccount]);
+  const none = access.state === 'ready' && access.account === undefined;
+  useEffect(() => onNoAccess?.(none), [none, onNoAccess]);
 
   if (access.state === 'hidden') return null;
   if (access.state === 'ready' && access.account) {
@@ -160,6 +166,7 @@ function Frame({ heading, children }: { heading: RefObject<HTMLHeadingElement | 
       <h2 ref={heading} id={titleId} tabIndex={-1} className="text-title-large focus:outline-hidden">
         {t('people.access.title')}
       </h2>
+      <p className="text-body-medium text-on-surface-variant">{t('people.access.meaning')}</p>
       {children}
       <HelpLink href={helpHref('personenseite', 'funktion-und-zugang')}>{t('people.access.help')}</HelpLink>
     </section>
@@ -344,6 +351,9 @@ function InviteAccess({
   );
 }
 
+/** Links in a chip: a 48 px target that reaches past the chip, which stays small. */
+const chipLinkClass = '-my-2 inline-flex min-h-12 items-center wrap-anywhere';
+
 const unassignClass =
   '-my-3 -mr-2 inline-flex size-12 shrink-0 items-center justify-center rounded-full focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-ring';
 
@@ -425,6 +435,8 @@ function AccountAccess({
   const assignable = view.state === 'ready' && view.roles.some((r) => !directIds.includes(r.id));
   const leavingOn = disabled ? null : account.memberLeftOn;
   const leavingId = `${baseId}-leaving`;
+  // Roles for a department end with leaving; the core no longer counts them.
+  const left = hasLeft(account.memberLeftOn, today());
 
   function unassignButton(role: Role, label: string, department?: string) {
     if (!editable || !grants) return null;
@@ -446,7 +458,7 @@ function AccountAccess({
   }
 
   const roleLink = (role: Role) => (
-    <Link to={roleEditPath(role.id)} className={cn(textLinkClass, 'min-h-8 text-label-large wrap-anywhere')}>
+    <Link to={roleEditPath(role.id)} className={cn(textLinkClass, chipLinkClass, 'text-label-large')}>
       {role.name}
     </Link>
   );
@@ -477,17 +489,17 @@ function AccountAccess({
                     className={cn(chipClass, 'flex-wrap border border-outline-variant bg-surface-container-low text-on-surface-variant')}
                   >
                     {roleLink(role)}
-                    {role.direct && <span data-origin="direct">{t('roles.origins.direct')}</span>}
+                    {role.direct && <span data-origin="direct" className="wrap-anywhere">{t('roles.origins.direct')}</span>}
                     {groupNames
                       ? role.groupIds.map((id) => {
                           const group = groupNames.get(id);
                           return (
-                            <span key={id} data-origin={`group:${id}`}>
+                            <span key={id} data-origin={`group:${id}`} className="min-w-0 wrap-anywhere">
                               {group ? (
                                 <Trans
                                   i18nKey="roles.origins.viaGroup"
                                   values={{ group }}
-                                  components={{ a: <Link to={`${GROUPS_PATH}/${encodeURIComponent(id)}`} className={cn(textLinkClass, 'min-h-8')} /> }}
+                                  components={{ a: <Link to={`${GROUPS_PATH}/${encodeURIComponent(id)}`} className={cn(textLinkClass, chipLinkClass)} /> }}
                                 />
                               ) : (
                                 t('roles.origins.viaHidden', { count: 1 })
@@ -495,7 +507,7 @@ function AccountAccess({
                             </span>
                           );
                         })
-                      : role.groupIds.length > 0 && <span data-origin="groups">{t('roles.origins.viaHidden', { count: role.groupIds.length })}</span>}
+                      : role.groupIds.length > 0 && <span data-origin="groups" className="wrap-anywhere">{t('roles.origins.viaHidden', { count: role.groupIds.length })}</span>}
                     {role.direct && unassignButton(role, role.name)}
                   </li>
                 ))}
@@ -509,7 +521,14 @@ function AccountAccess({
                       className={cn(chipClass, 'flex-wrap border border-outline-variant bg-surface-container-low text-on-surface-variant')}
                     >
                       {roleLink(role)}
-                      <span data-origin="scoped">{t('people.access.onlyFor', { department: where })}</span>
+                      <span data-origin="scoped" className="wrap-anywhere">
+                        {t('people.access.onlyFor', { department: where })}
+                      </span>
+                      {left && (
+                        <span data-origin="left" className="wrap-anywhere">
+                          {t('people.access.leftScoped')}
+                        </span>
+                      )}
                       {unassignButton(role, t('roles.account.scopedName', { role: role.name, department: where }), department)}
                     </li>
                   );
@@ -556,6 +575,8 @@ function AccountAccess({
           name={name}
           principal={account.id}
           person={person}
+          locked={disabled}
+          left={left}
           scoped={scoped.map(({ role, department }) => ({ role, department: departmentName(department) }))}
           groupName={(id) => groupNames?.get(id) ?? null}
           mayReadGroups={canReadGroups}

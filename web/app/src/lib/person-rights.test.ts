@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { GROUPS } from '@/test/roles';
-import { notAllowed, NOT_MAX, personRights, type PersonRightsInput } from './person-rights';
+import { hasLeft, notAllowed, NOT_MAX, personRights, type PersonRightsInput } from './person-rights';
 import { CORE_RIGHTS, EXPLICIT_RIGHTS, type HeldRole, type Role } from './roles';
 
 const held = (id: string, name: string, rights: string[], origin: { direct?: boolean; groups?: string[] } = { direct: true }, builtin = false): HeldRole => ({
@@ -87,5 +87,17 @@ describe('notAllowed', () => {
     const all = personRights(input({ roles: [held('admin', 'Administration', [], { direct: true }, true)] }));
     expect(notAllowed(all, GROUPS)).toEqual({ rights: [], modules: [] });
     expect(CORE_RIGHTS.length).toBeGreaterThan(NOT_MAX);
+  });
+});
+
+describe('hasLeft', () => {
+  it.each([
+    [null, false],
+    [undefined, false],
+    ['2026-12-08', true],
+    ['2026-12-09', true],
+    ['2026-12-10', false],
+  ])('leaving on %s, today 2026-12-09: %s', (leftOn, want) => {
+    expect(hasLeft(leftOn, '2026-12-09')).toBe(want);
   });
 });

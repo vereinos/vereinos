@@ -123,6 +123,48 @@ describe('groups of a member', () => {
     expect(mock.mock.calls.map(([u]) => String(u))).not.toContain('/api/v1/roles');
   });
 
+  it('says the roles take effect only with an account, when the person has none', async () => {
+    const { app } = await renderMember({
+      roleIds: { [BOARD.id]: ['kassenwart'] },
+      rights: rightsOnly('core.members.read', 'core.members.write', 'core.groups.read', 'core.groups.write', 'core.accounts.read'),
+      fail: (method, path) => {
+        if (method === 'GET' && path === '/api/v1/accounts') return jsonResponse({ accounts: [] });
+        if (method === 'GET' && path === '/api/v1/accounts/invites') return jsonResponse({ invites: [] });
+        return undefined;
+      },
+    });
+    await flush();
+    await click(byText(section(app.container)!, 'button', 'Zu Gruppe hinzufügen'));
+    await flush();
+    const dialog = document.querySelector<HTMLDialogElement>('dialog[open]')!;
+    await choose(dialog.querySelector<HTMLSelectElement>('select[name="group"]'), BOARD.id);
+    await flush();
+    const note = dialog.querySelector('[data-group-brings]')!;
+    expect(note.textContent).toBe('Die Gruppe bringt 1 Funktion mit; Anna Abel bekommt sie damit. Die Funktion wirkt erst, wenn Anna Abel einen Zugang hat.');
+    expect(note.closest('[role="status"]')).not.toBeNull();
+  });
+
+  it('says when the roles of a group could not be loaded, and tries again', async () => {
+    let fails = true;
+    const { app } = await renderMember({
+      roleIds: { [BOARD.id]: ['kassenwart'] },
+      rights: rightsOnly('core.members.read', 'core.members.write', 'core.groups.read', 'core.groups.write'),
+      fail: (method, path) => (fails && method === 'GET' && path === `/api/v1/groups/${BOARD.id}` ? jsonResponse({ error: 'internal' }, 500) : undefined),
+    });
+    await click(byText(section(app.container)!, 'button', 'Zu Gruppe hinzufügen'));
+    await flush();
+    const dialog = document.querySelector<HTMLDialogElement>('dialog[open]')!;
+    await choose(dialog.querySelector<HTMLSelectElement>('select[name="group"]'), BOARD.id);
+    await flush();
+    expect(dialog.querySelector('[data-group-brings-error]')?.textContent).toBe('Welche Funktionen die Gruppe mitbringt, ließ sich gerade nicht laden.');
+    expect(dialog.querySelector('[data-group-brings]')).toBeNull();
+    fails = false;
+    await click(byText(dialog, 'button', 'Erneut versuchen'));
+    await flush();
+    expect(dialog.querySelector('[data-group-brings-error]')).toBeNull();
+    expect(dialog.querySelector('[data-group-brings]')?.textContent).toBe('Die Gruppe bringt 1 Funktion mit; Anna Abel bekommt sie damit.');
+  });
+
   it('says nothing about roles for a group without any', async () => {
     const { app } = await renderMember();
     await click(byText(section(app.container)!, 'button', 'Zu Gruppe hinzufügen'));

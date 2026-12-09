@@ -709,11 +709,13 @@
       "state": {
         "yes": "Account: yes",
         "invited": "Account: invited until {{date}}",
-        "none": "No account",
-        "locked": "Account locked since {{date}}",
-        "lockedNoDate": "Account locked"
+        "none": "Account: none",
+        "locked": "Account: locked since {{date}}",
+        "lockedNoDate": "Account: locked"
       },
       "rolesNeedAccess": "Roles only take effect once the person has an account.",
+      "meaning": "An account means: the person can sign in.",
+      "leftScoped": "no longer applies (left)",
       "more": "More actions",
       "roles": "Roles",
       "rolesLoading": "Loading roles …",
@@ -725,7 +727,8 @@
       "title": "What may {{name}} do?",
       "loading": "Loading …",
       "loadError": "What the person may do could not be loaded just now.",
-      "none": "{{name}} has no rights through roles yet.",
+      "none": "{{name}} may not do anything in particular yet, because no role is given.",
+      "locked": "With a locked account, {{name}} may do nothing.",
       "reason": {
         "role": "Role {{role}}",
         "group": "Group {{group}}",
@@ -736,16 +739,16 @@
       "not": {
         "core_members_write": "Change members",
         "core_roles_write": "Give roles",
-        "core_accounts_manage": "Manage accounts",
-        "core_club_write": "Set up the club",
+        "core_accounts_manage": "Lock and delete accounts",
+        "core_club_write": "Change club details",
         "core_modules_manage": "Manage modules",
-        "core_system_read": "View backup and system"
+        "core_system_read": "View backups"
       },
       "moduleNot": "Use {{module}}",
       "technical": "View technical rights",
       "holdersTitle": "Who else has this role?",
       "holders": "Who else has “{{role}}”?",
-      "holdersNone": "Nobody else has this role directly or for a department.",
+      "holdersNone": "Nobody but this person has it.",
       "help": "More about “What may … do?”"
     },
     "assign": {
@@ -758,7 +761,10 @@
       "brings_one": "{{name}} gets the role {{roles}} with it.",
       "brings_other": "{{name}} gets the roles {{roles}} with it.",
       "bringsCount_one": "The group brings {{count}} role; {{name}} gets it with the group.",
-      "bringsCount_other": "The group brings {{count}} roles; {{name}} gets them with the group."
+      "bringsCount_other": "The group brings {{count}} roles; {{name}} gets them with the group.",
+      "needsAccess_one": "The role only takes effect once {{name}} has an account.",
+      "needsAccess_other": "The roles only take effect once {{name}} has an account.",
+      "loadError": "Which roles the group brings could not be loaded just now."
     }
   },
   "roles": {
