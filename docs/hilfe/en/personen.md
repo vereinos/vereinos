@@ -2,7 +2,7 @@
 
 Under **Administration → People** all people of the club are in one list, former members too if you want: for each person the name, since when they are in the club, their departments, their roles and whether they can sign in. Selecting a row opens the [person page](/hilfe/personenseite).
 
-**Set up a person** at the top right adds a new member. You need the right “Change members” for it.
+**Set up a person** at the top right adds a new person, as a member of the club. You need the right “Change members” for it.
 
 ## What a row shows {#zeile}
 
@@ -36,4 +36,4 @@ As a department lead you only see the active people of your departments, without
 
 ## Other accounts {#weitere-zugaenge}
 
-The tab **Other accounts** shows accounts that belong to no person: **guests** (see [Guests](/hilfe/gaeste)) and accounts without a member, such as the first account from the setup. There you lock, unlock and delete them and request an access report. Only for these accounts without a person you also give and take roles there. You give roles of a person on their person page, where you also invite them. The tab names open invitations only as a number; view and revoke them under **People** with the filter **Account: Invited**.
+The tab **Other accounts** shows accounts that belong to no person: **guests** (see [Guests](/hilfe/gaeste)) and accounts without a person, such as the first account from the setup. There you lock, unlock and delete them and request an access report. Only for these accounts without a person you also give and take roles there. You give roles of a person on their person page, where you also invite them. The tab names open invitations only as a number; view and revoke them under **People** with the filter **Account: Invited**.

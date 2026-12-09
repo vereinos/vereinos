@@ -12,7 +12,7 @@ The page shows the departments as a tree, each with its fee types and the number
 
 ## Add members {#mitglieder}
 
-The page of a member has the section **Departments**. Add a department with fee type and start there. With “Add member” you can choose the department right away; it then applies from the joining date.
+The page of a member has the section **Departments**. Add a department with fee type and start there. With **Set up a person** you can choose the department right away; it then applies from the joining date.
 - **Change fee type:** the current membership ends the day before, the new one applies from the chosen day. Both stay as a record.
 - **End:** when someone leaves the department.
 - **Correct:** for typing mistakes only, such as a wrong start.
@@ -23,7 +23,7 @@ When a member leaves the club, their memberships end on the leaving day by thems
 ## As a department leader {#abteilungsleitung}
 
 If you hold a role with “Edit members” for one department only (see [Role for one department only](/hilfe/rollen#abteilung)), you look after the members of your departments yourself:
-- **Adding members:** Under **Members → Add member** you choose one of your departments right after the name; it is required. If you have only one, it is already chosen. You enter the membership number yourself; there is no suggestion here.
+- **Adding members:** Under **Administration → People → Set up a person** you choose one of your departments right after the name; it is required. If you have only one, it is already chosen. You enter the membership number yourself; there is no suggestion here.
 - **Edit a member:** You change name, joining date and the other details on the member’s page, and also their memberships in your departments.
 
 Leaving, groups, access and invitation, delivery, access report, erasure, import and export are not for you: whoever holds the right for the whole club does that.

@@ -2,7 +2,7 @@
 
 Unter **Verwaltung → Personen** stehen alle Personen des Vereins in einer Liste, auf Wunsch auch die ausgetretenen: je Person der Name, seit wann sie dabei ist, ihre Abteilungen, ihre Funktionen und ob sie sich anmelden kann. Ein Klick auf eine Zeile öffnet die [Personenseite](/hilfe/personenseite).
 
-**Person einrichten** oben rechts legt ein neues Mitglied an. Dafür brauchst du das Recht „Mitglieder ändern“.
+**Person einrichten** oben rechts legt eine neue Person an, als Mitglied des Vereins. Dafür brauchst du das Recht „Mitglieder ändern“.
 
 ## Was eine Zeile zeigt {#zeile}
 
@@ -36,4 +36,4 @@ Als Abteilungsleitung siehst du nur die aktiven Personen deiner Abteilungen, ohn
 
 ## Weitere Zugänge {#weitere-zugaenge}
 
-Der Reiter **Weitere Zugänge** zeigt Zugänge, die zu keiner Person gehören: **Gäste** (siehe [Gäste](/hilfe/gaeste)) und Zugänge ohne Mitglied, etwa den ersten Zugang aus der Einrichtung. Dort sperrst, entsperrst und löschst du sie und forderst eine Auskunft an. Nur für diese Zugänge ohne Person vergibst und entziehst du dort auch Funktionen. Funktionen einer Person vergibst du auf ihrer Personenseite, dort lädst du sie auch ein. Offene Einladungen nennt der Reiter nur als Zahl; ansehen und widerrufen kannst du sie unter **Personen** mit dem Filter **Zugang: Eingeladen**.
+Der Reiter **Weitere Zugänge** zeigt Zugänge, die zu keiner Person gehören: **Gäste** (siehe [Gäste](/hilfe/gaeste)) und Zugänge ohne Person, etwa den ersten Zugang aus der Einrichtung. Dort sperrst, entsperrst und löschst du sie und forderst eine Auskunft an. Nur für diese Zugänge ohne Person vergibst und entziehst du dort auch Funktionen. Funktionen einer Person vergibst du auf ihrer Personenseite, dort lädst du sie auch ein. Offene Einladungen nennt der Reiter nur als Zahl; ansehen und widerrufen kannst du sie unter **Personen** mit dem Filter **Zugang: Eingeladen**.
