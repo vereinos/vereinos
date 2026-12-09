@@ -199,7 +199,7 @@ func TestInviteCreateAndAccept(t *testing.T) {
 
 	list := e.accounts("GET", "/invites", nil, e.admin)
 	wantStatus(t, list, http.StatusOK, "")
-	want := []any{map[string]any{"id": inviteID, "member_id": memberA, "created_at": created, "expires_at": expires}}
+	want := []any{map[string]any{"id": inviteID, "member_id": memberA, "created_at": created, "expires_at": expires, "roles": []any{}}}
 	if fmt.Sprint(list.body["invites"]) != fmt.Sprint(want) {
 		t.Fatalf("invites = %v, want %v", list.body["invites"], want)
 	}
