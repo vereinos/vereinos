@@ -67,7 +67,7 @@ function stub(member: ApiMember, a: Accounts = {}) {
 }
 
 function section(root: Element): HTMLElement | null {
-  return [...root.querySelectorAll<HTMLElement>('section')].find((s) => s.querySelector('h2')?.textContent === 'Zugang zur Verwaltung') ?? null;
+  return [...root.querySelectorAll<HTMLElement>('section')].find((s) => s.querySelector('h2')?.textContent === 'Zugang') ?? null;
 }
 
 function button(root: ParentNode, text: string) {
@@ -80,7 +80,7 @@ function openDialog(): HTMLDialogElement | undefined {
   return [...document.querySelectorAll('dialog')].filter((e) => e.open).pop();
 }
 
-describe('access to the administration on the member page', () => {
+describe('the access section on the member page', () => {
   it('is hidden without the right to read accounts', async () => {
     const m = apiMember('Erika', 'Mustermann');
     stub(m, { status: 403 });
@@ -96,7 +96,7 @@ describe('access to the administration on the member page', () => {
     const app = await renderMembersApp({ path: `/verwaltung/mitglieder/${m.id}` });
     await flush();
     const s = section(app.container)!;
-    expect(s.textContent).toContain('Kein Zugang zur Verwaltung.');
+    expect(s.textContent).toContain('Hat keinen Zugang.');
     await click(button(s, 'Einladen'));
     await flush();
     expect(requests(mock)).toContain('POST /api/v1/accounts/invites');
@@ -314,7 +314,7 @@ describe('access to the administration on the member page', () => {
     await click(button(s, 'Widerrufen'));
     await flush();
     expect(requests(mock)).toContain('DELETE /api/v1/accounts/invites/inv-1');
-    expect(s.textContent).toContain('Kein Zugang zur Verwaltung.');
+    expect(s.textContent).toContain('Hat keinen Zugang.');
     expect(s.textContent).toContain('Einladung widerrufen.');
   });
 
@@ -324,7 +324,7 @@ describe('access to the administration on the member page', () => {
     const app = await renderMembersApp({ path: `/verwaltung/mitglieder/${m.id}` });
     await flush();
     const s = section(app.container)!;
-    expect(s.textContent).toContain('Hat ein Konto: Kassenwart');
+    expect(s.textContent).toContain('Hat Zugang: Kassenwart');
     expect([...s.querySelectorAll('button')].filter((b) => !b.closest('[data-role-origins]'))).toHaveLength(0);
   });
 
@@ -371,7 +371,7 @@ describe('access to the administration on the member page', () => {
     const s = section(app.container)!;
     await click(button(s, 'Einladen'));
     await flush();
-    expect(s.textContent).toContain('Das Mitglied hat schon ein Konto.');
+    expect(s.textContent).toContain('Das Mitglied hat schon Zugang.');
     expect(openDialog()).toBeUndefined();
   });
 });

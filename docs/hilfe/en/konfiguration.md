@@ -20,7 +20,7 @@ sudo vos-core config unset addr
 - `set` sets a new value. VereinOS checks it first. If it is not valid, nothing changes and you see why.
 - `unset` removes your setting, then the default applies again.
 
-`sudo` at the start means: run as the administrator of the server, because only the administrator may change the settings. The server then asks for your password. **Nothing appears while you type, not even asterisks.** That is normal: type it anyway and press Enter.
+`sudo` at the start means: run as the administrator of the server, because only they may change the settings. The server then asks for your password. **Nothing appears while you type, not even asterisks.** That is normal: type it anyway and press Enter.
 
 ## The public address {#public-url}
 

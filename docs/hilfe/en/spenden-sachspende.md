@@ -32,4 +32,4 @@ For a receipt the club must be able to show how it found the value: with an invo
 
 A gift in kind from private assets with documents gets a **receipt for a gift in kind**: the list shows “Item” with the description, and there you use **Issue receipt**. The receipt names value, day, description with age, condition and purchase price. Gifts in kind are never in a collective receipt or in the year-end run, and there is no simplified proof for them. Revoking and replacing work as for money.
 
-If the list says “Item: details locked”, the key of this VereinOS installation is missing right now; the details are stored encrypted. Please ask the administrators.
+If the list says “Item: details locked”, the key of this VereinOS installation is missing right now; the details are stored encrypted. Please ask the administration.

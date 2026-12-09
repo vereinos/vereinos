@@ -199,9 +199,9 @@ describe('suggested roles when adding a module', () => {
     await click(openDialog()!.querySelector('[data-wizard-next]'));
     expect(openDialog()!.querySelector('[data-wizard-step]')?.textContent).toBe('Schritt 2 von 3');
     expect(document.activeElement).toBe(openDialog()!.querySelector('[data-wizard-heading="roles"]'));
-    expect(openDialog()!.textContent).toContain('Damit jemand mit Imkerei arbeiten kann, braucht er eine Rolle.');
+    expect(openDialog()!.textContent).toContain('Damit jemand mit Imkerei arbeiten kann, braucht er eine Funktion.');
     const section = openDialog()!.querySelector('[data-role-hints]')!;
-    expect(section.querySelector('legend')?.textContent).toBe('Vorgeschlagene Rollen');
+    expect(section.querySelector('legend')?.textContent).toBe('Vorgeschlagene Funktionen');
     // The IDs of roles and rights only under "Details".
     expect(section.querySelector('code')).toBeNull();
     const ids = openDialog()!.querySelector('[data-wizard-ids="roles"]')!;
@@ -216,7 +216,7 @@ describe('suggested roles when adding a module', () => {
     const create = section.querySelector('[data-role-hint="imkerei-lesen"]')!;
     expect(box('imkerei-lesen').checked).toBe(true);
     expect(leaves(create.querySelector('label'))).toBe('Imkerei ansehen');
-    expect(norm(create.querySelector('[data-role-hint-text]')?.textContent)).toBe('Neue Rolle mit 1 Recht:');
+    expect(norm(create.querySelector('[data-role-hint-text]')?.textContent)).toBe('Neue Funktion mit 1 Recht:');
     expect(leaves(create.querySelector('[data-role-hint-rights]'))).toBe('Stände und Völker ansehen');
 
     const extend = section.querySelector('[data-role-hint="imker"]')!;
@@ -224,7 +224,7 @@ describe('suggested roles when adding a module', () => {
     expect(box('imker').checked).toBe(true);
     expect(extend.className).toContain('bg-tertiary-container');
     expect(norm(extend.querySelector('[data-role-hint-text]')?.textContent)).toBe(
-      'Die Rolle „Imkerinnen <b>&</b> Imker“ gibt es schon. Sie bekommt zusätzlich 2 Rechte – wirkt für 2 Personen:',
+      'Die Funktion „Imkerinnen <b>&</b> Imker“ gibt es schon. Sie bekommt zusätzlich 2 Rechte – wirkt für 2 Personen:',
     );
     // The name is text, never HTML.
     expect(extend.querySelector('b')).toBeNull();
@@ -237,7 +237,7 @@ describe('suggested roles when adding a module', () => {
     expect(box('imkerei-drucken').disabled).toBe(true);
     expect(box('imkerei-drucken').checked).toBe(false);
     expect(forbidden.querySelector('[data-role-hint-reason="escalation"]')?.textContent).toBe(
-      'Dafür fehlen dir Rechte: Du kannst nur Rollen anlegen oder ändern, deren Rechte du alle selbst hast.',
+      'Dafür fehlen dir Rechte: Du kannst nur Funktionen anlegen oder ändern, deren Rechte du alle selbst hast.',
     );
     // In the assistant a right without a name is a phrase; its ID is under "Details" only.
     expect(leaves(forbidden.querySelector('[data-role-hint-rights]'))).toBe('Ein weiteres Recht (unter „Details“)');
@@ -276,13 +276,13 @@ describe('suggested roles when adding a module', () => {
     expect(finish.querySelector('h3')?.textContent).toBe('Imkerei ist bereit.');
     expect(document.activeElement).toBe(finish.querySelector('h3'));
     expect(norm(finish.querySelector('[data-finish-roles="applied"]')?.textContent)).toBe(
-      '1 Rolle ist angelegt – noch hat sie niemand. 1 Rolle hat mehr Rechte bekommen.',
+      '1 Funktion ist angelegt – noch hat sie niemand. 1 Funktion hat mehr Rechte bekommen.',
     );
     const roles = finish.querySelector('[data-next-step="roles"]')!;
     expect(roles.querySelector('[data-next-accounts]')?.getAttribute('href')).toBe('/verwaltung/konten');
     expect([...roles.querySelectorAll('[data-next-role]')].map((a) => a.textContent)).toEqual([
-      'Zur Rolle „Imkerei ansehen“',
-      'Zur Rolle „Imkerinnen <b>&</b> Imker“',
+      'Zur Funktion „Imkerei ansehen“',
+      'Zur Funktion „Imkerinnen <b>&</b> Imker“',
     ]);
     expect(main().querySelector('[data-role-hints-outcome]')).toBeNull();
     await tick();
@@ -324,8 +324,8 @@ describe('suggested roles when adding a module', () => {
   it('keeps the module when the roles fail, with a link to the roles', async () => {
     await install([hint()], [() => jsonResponse({ error: 'forbidden' }, 403)]);
     const failed = openDialog()!.querySelector('[data-finish-roles="failed"]')!;
-    expect(failed.textContent).toContain('Die vorgeschlagenen Rollen wurden nicht übernommen. Das Modul ist trotzdem installiert');
-    expect(failed.querySelector('a[href="/verwaltung/rollen"]')?.textContent).toBe('Zu den Rollen');
+    expect(failed.textContent).toContain('Die vorgeschlagenen Funktionen wurden nicht übernommen. Das Modul ist trotzdem installiert');
+    expect(failed.querySelector('a[href="/verwaltung/rollen"]')?.textContent).toBe('Zu den Funktionen');
   });
 
   it('shows the fresh suggestions when a role or the suggestion changed meanwhile', async () => {
@@ -370,12 +370,12 @@ describe('suggested roles when adding a module', () => {
     await tick();
     await flush();
     const dialog = openDialog()!;
-    expect(dialog.querySelector('h2')?.textContent).toBe('Vorgeschlagene Rollen für Imkerei');
+    expect(dialog.querySelector('h2')?.textContent).toBe('Vorgeschlagene Funktionen für Imkerei');
     expect(dialog.querySelector('[data-role-hints-changed]')).not.toBeNull();
     // Now an extension, preselected as well, and highlighted.
     expect(box('imkerei-lesen').checked).toBe(true);
-    expect(button(dialog, 'Rollen übernehmen')?.getAttribute('aria-disabled')).not.toBe('true');
-    await click(button(dialog, 'Rollen übernehmen')!);
+    expect(button(dialog, 'Funktionen übernehmen')?.getAttribute('aria-disabled')).not.toBe('true');
+    await click(button(dialog, 'Funktionen übernehmen')!);
     await flush();
     expect(bodies).toEqual([
       { lang: 'de', apply: [{ role: 'imkerei-lesen', rights: ['imkerei.staende.lesen'] }] },
@@ -414,7 +414,7 @@ describe('suggested roles when adding a module', () => {
     await flush();
     await tick();
     await flush();
-    await click(button(openDialog()!, 'Ohne Rollen fortfahren')!);
+    await click(button(openDialog()!, 'Ohne Funktionen fortfahren')!);
     await flush();
     expect(openDialog()?.querySelector('[data-role-hints-changed]')).toBeFalsy();
     expect(openDialog()?.querySelector('[data-finish-roles]')).toBeNull();

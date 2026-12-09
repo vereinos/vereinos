@@ -55,7 +55,7 @@ describe('where the roles of an account come from', () => {
     expect(principalRequests(mock)).toEqual([]);
 
     const klaus = row('Klaus');
-    expect(disclosure(klaus).textContent).toBe('Warum hat Klaus diese Rollen?');
+    expect(disclosure(klaus).textContent).toBe('Warum hat Klaus diese Funktionen?');
     expect(disclosure(klaus).getAttribute('aria-expanded')).toBe('false');
     await click(disclosure(klaus));
     await flush();
@@ -101,10 +101,10 @@ describe('where the roles of an account come from', () => {
     const klaus = row('Klaus');
     await click(disclosure(klaus));
     await flush();
-    await click(klaus.querySelector('button[aria-label="Rolle Kassenwart von Klaus entziehen"]'));
+    await click(klaus.querySelector('button[aria-label="Funktion Kassenwart von Klaus entziehen"]'));
     const dialog = document.querySelector<HTMLDialogElement>('dialog[open]')!;
     expect(dialog.querySelector('[data-unassign-stays]')?.textContent).toBe(
-      'Die Rolle bleibt trotzdem über die Gruppe „Übungsleiter“. Entziehen nimmt nur die direkte Rolle.',
+      'Die Funktion bleibt trotzdem über die Gruppe „Übungsleiter“. Entziehen nimmt nur die direkte Funktion.',
     );
   });
 
@@ -113,7 +113,7 @@ describe('where the roles of an account come from', () => {
     await renderMembersApp({ path: '/verwaltung/konten' });
     await flush();
     const klaus = row('Klaus');
-    await click(klaus.querySelector('button[aria-label="Rolle Kassenwart von Klaus entziehen"]'));
+    await click(klaus.querySelector('button[aria-label="Funktion Kassenwart von Klaus entziehen"]'));
     expect(document.querySelector('dialog[open] [data-unassign-stays]')).toBeNull();
   });
 
@@ -158,7 +158,7 @@ describe('where the roles of an account come from', () => {
     await flush();
     await flush();
     const origins = document.querySelector<HTMLElement>('main [data-role-origins="acc-2"]')!;
-    expect(origins.querySelector('h3')?.textContent).toBe('Warum hat Klaus diese Rollen?');
+    expect(origins.querySelector('h3')?.textContent).toBe('Warum hat Klaus diese Funktionen?');
     expect(origins.querySelector('button[aria-expanded]')).toBeNull();
     expect(originsOf(origins, 'kassenwart')?.textContent).toContain('über Gruppe Übungsleiter');
     expect(principalRequests(mock)).toEqual(['GET /api/v1/roles?principal=acc-2']);
@@ -169,7 +169,7 @@ describe('where the roles of an account come from', () => {
     await renderMembersApp({ path: `/verwaltung/mitglieder/${member.id}` });
     await flush();
     await flush();
-    expect(document.body.textContent).toContain('Hat ein Konto: Klaus');
+    expect(document.body.textContent).toContain('Hat Zugang: Klaus');
     expect(document.querySelector('[data-role-origins]')).toBeNull();
     expect(principalRequests(mock)).toEqual([]);
   });

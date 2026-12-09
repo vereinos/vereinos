@@ -19,6 +19,7 @@ import {
 import { Checking } from './checking';
 import { Dialog } from './dialog';
 import { HelpLink } from './help-link';
+import { IdDetails, IdList } from './id-details';
 import { AddressConsentBox, AddressConsentWaiting } from './module-address-consent';
 import { useManageErrorText } from './module-dialogs';
 import { GuestRightList } from './module-guest-rights';
@@ -368,9 +369,14 @@ function Permissions({ label, list, data }: { label: string; list: string[]; dat
       <ul className="list-disc ps-5" data-permissions={data}>
         {list.map((p) => {
           const key = permissionLabelKey(p);
-          return <li key={p} className="wrap-anywhere">{key ? t(key) : <code>{p}</code>}</li>;
+          return <li key={p} className="wrap-anywhere">{key ? t(key) : t('modules.wizard.otherRight')}</li>;
         })}
       </ul>
+      {list.length > 0 && (
+        <IdDetails data-permission-ids={data}>
+          <IdList ids={list} />
+        </IdDetails>
+      )}
     </div>
   );
 }

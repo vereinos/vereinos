@@ -1,6 +1,6 @@
 # Backups
 
-VereinOS sichert jede Nacht den Kern (Mitglieder, Konten, Postfach) und die Datenbanken der Module, verschlüsselt. Damit das losgeht, braucht es einmal einen Schlüssel. Ohne ihn sichert VereinOS nichts.
+VereinOS sichert jede Nacht den Kern (Mitglieder, Zugänge, Postfach) und die Datenbanken der Module, verschlüsselt. Damit das losgeht, braucht es einmal einen Schlüssel. Ohne ihn sichert VereinOS nichts.
 
 ## In der Verwaltung einrichten {#einrichten}
 

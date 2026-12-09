@@ -4,13 +4,13 @@ Jeder Verein, der personenbezogene Daten verarbeitet, muss ein Verzeichnis seine
 
 ## Was drinsteht {#inhalt}
 
-- **Kern:** alles, was VereinOS selbst verarbeitet, etwa Mitglieder, Konten, Prüfprotokoll, Postfach, Backups, Auskünfte und Löschungen.
+- **Kern:** alles, was VereinOS selbst verarbeitet, etwa Mitglieder, Zugänge, Prüfprotokoll, Postfach, Backups, Auskünfte und Löschungen.
 - **Module:** jedes installierte Modul beschreibt seine Verarbeitungen selbst. VereinOS fragt sie bei jedem Öffnen der Seite neu ab.
 - **Je Verarbeitung:** Zweck, Betroffene, Datenarten, Rechtsgrundlage, Empfänger, Empfängerkategorien, Drittlandübermittlung (Land, Empfänger, Garantie wie ein Angemessenheitsbeschluss), Frist und Speicherort. Module können zusätzlich eigene Maßnahmen nennen.
 - **Ältere Module:** Ein Modul, das Empfängerkategorien, Drittlandübermittlung und eigene Maßnahmen noch nicht liefert, trägt den Hinweis „Angaben fehlen“. Das ist kein Fehler; eine neuere Version des Moduls ergänzt sie. Bis dahin tragt ihr sie bei Bedarf im Ausdruck von Hand nach.
 - **Maßnahmen:** was VereinOS zum Schutz der Daten tut, etwa Verschlüsselung, Anmeldung mit Passkey, Rechte, Prüfprotokoll und verschlüsselte Backups.
 
-Namen von Mitgliedern oder Konten stehen nicht darin. Im Kopf stehen nur der Name des Vereins und die Angaben zum Verantwortlichen, die ihr selbst eintragt (siehe unten).
+Namen von Mitgliedern oder Zugängen stehen nicht darin. Im Kopf stehen nur der Name des Vereins und die Angaben zum Verantwortlichen, die ihr selbst eintragt (siehe unten).
 
 ## Wenn ein Modul fehlt {#fehlende-module}
 

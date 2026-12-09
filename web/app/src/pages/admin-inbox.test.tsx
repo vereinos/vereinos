@@ -169,8 +169,8 @@ describe('print list', () => {
     const groups = [...app.container.querySelectorAll('main section h2')].map((h) => h.textContent);
     expect(groups).toEqual(['Einladung MV', 'Beitragsbescheid']);
     expect(app.text()).toContain('Alt, Anna');
-    expect(app.text()).toContain('Hat kein Konto im Portal (oder das Konto ist gesperrt) und bekommt Dokumente darum immer per Post.');
-    expect(app.text()).toContain('Hat ein Konto, aber nicht in die digitale Zustellung eingewilligt. Bekommt das Dokument per Post.');
+    expect(app.text()).toContain('Hat keinen Zugang zum Portal (oder der Zugang ist gesperrt) und bekommt Dokumente darum immer per Post.');
+    expect(app.text()).toContain('Hat Zugang, aber nicht in die digitale Zustellung eingewilligt. Bekommt das Dokument per Post.');
     expect(app.text()).toContain('Hat das Dokument nach der Frist nicht geöffnet und bekommt es zusätzlich per Post.');
     expect(app.text()).toContain('Gelöschtes Mitglied');
     const download = byText<HTMLAnchorElement>(app.container, 'main a', 'PDF zum Drucken herunterladen');
@@ -287,7 +287,7 @@ describe('delivery record', () => {
     expect(app.container.querySelectorAll('[data-delivery="d1"] time')).toHaveLength(5);
     expect(steps('d2').map(([, at]) => at)).toEqual([expect.not.stringMatching(/^–$/), '–', '–', expect.not.stringMatching(/^–$/), '–']);
     expect(app.container.querySelector('[data-delivery="d2"] h3')?.textContent).toBe('Gelöschtes Mitglied');
-    expect(app.container.querySelector('[data-delivery="d2"]')?.textContent).toContain('Per Post: kein Konto im Portal');
+    expect(app.container.querySelector('[data-delivery="d2"]')?.textContent).toContain('Per Post: kein Zugang zum Portal');
   });
 });
 
@@ -358,7 +358,7 @@ describe('wizard "Dokument zustellen"', () => {
     );
     const app = await toSummary();
     expect(app.container.querySelector('[data-preview]')?.textContent).toBe(
-      '12 bekommen es digital, 5 per Post (3 ohne Konto, 2 ohne Einwilligung)',
+      '12 bekommen es digital, 5 per Post (3 ohne Zugang, 2 ohne Einwilligung)',
     );
     expect(app.text()).toContain('Zugestellt ist zugestellt: Das Dokument lässt sich danach nicht mehr ändern.');
     expect(app.text()).toContain('Einladung zur MV 2027');
@@ -588,7 +588,7 @@ describe('member detail', () => {
     await click(byText(section, 'button', 'Papier-Einwilligung eintragen'));
     expect(calls(mock).filter((c) => c.startsWith('PUT'))).toEqual([]);
     expect(section.textContent).toContain('Liegt dir die unterschriebene Einwilligung auf Papier vor?');
-    expect(section.textContent).toContain('sofern es ein Konto im Portal hat. Ohne Konto kommt weiter Post.');
+    expect(section.textContent).toContain('sofern es Zugang zum Portal hat. Ohne Zugang kommt weiter Post.');
     await click(byText(section, 'button', 'Ja, eintragen'));
     await flush();
     const put = mock.mock.calls.find(([, init]) => init?.method === 'PUT');

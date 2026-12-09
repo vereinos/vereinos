@@ -747,19 +747,19 @@ describe('role steps', () => {
     stub({ [PLAN]: answer(rolesPlan()) });
     const app = await toPlan();
     const section = app.container.querySelector('[data-transport-roles]')!;
-    expect(document.getElementById(section.getAttribute('aria-labelledby')!)?.textContent).toBe('2 Rollen');
+    expect(document.getElementById(section.getAttribute('aria-labelledby')!)?.textContent).toBe('2 Funktionen');
     const [create, change] = roleItems(app);
     // The name from the file with its hidden character escaped.
-    expect(create!.textContent).toContain('Neue Rolle „Kasse\\u202e“ (kasse)');
+    expect(create!.textContent).toContain('Neue Funktion „Kasse\\u202e“ (kasse)');
     expect(create!.textContent).not.toContain('‮');
     expect(create!.querySelector('[data-role-remove]')).toBeNull();
-    expect(change!.textContent).toContain('Rolle imker heißt künftig „Imkerei“');
+    expect(change!.textContent).toContain('Funktion imker heißt künftig „Imkerei“');
     expect([...change!.querySelectorAll('[data-role-add] > li')].map((li) => li.textContent)).toEqual(['imkerei.nachweise.drucken']);
     const lost = change!.querySelector('[data-role-remove]')!;
     expect(lost.className).toContain('bg-error-container');
     expect(document.getElementById(lost.querySelector('ul')!.getAttribute('aria-labelledby')!)?.textContent).toBe(T.roles.removeTitle);
     expect(lost.textContent).toContain('imkerei.staende.schreiben');
-    expect(lost.textContent).toContain('Konten mit dieser Rolle verlieren diese Rechte, wenn keine andere Rolle sie gibt (3 Konten)');
+    expect(lost.textContent).toContain('Personen mit dieser Funktion verlieren diese Rechte, wenn keine andere Funktion sie gibt (3 Personen)');
     const notes = app.container.querySelector('[data-transport-notes]')!.textContent;
     expect(notes).toContain(T.note.role_only_current);
     expect(notes).toContain(T.note.role_builtin);

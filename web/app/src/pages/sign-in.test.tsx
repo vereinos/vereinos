@@ -280,7 +280,7 @@ describe('errors after the provider', () => {
     ['external_failed', 'hat nicht geklappt oder wurde abgebrochen'],
     [
       'external_unknown',
-      'Dieses Konto kennen wir nicht. Nutze deine Einladung oder melde dich mit Passkey an. Bei Fragen hilft der Vorstand.',
+      'Diesen Zugang kennen wir nicht. Nutze deine Einladung oder melde dich mit Passkey an. Bei Fragen hilft der Vorstand.',
     ],
     ['external_in_use', 'gehört schon zu einem anderen Zugang'],
     ['invalid_token', 'Dieser Einladungslink gilt nicht'],

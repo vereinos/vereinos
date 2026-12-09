@@ -5,7 +5,7 @@ import { dept, deptId } from '@/test/departments';
 import { ADMIN, KASSE, LEITUNG, rolesApi } from '@/test/roles';
 
 const RULE =
-  'Für eine Abteilung lassen sich nur Rollen vergeben, die nichts als „Mitglieder lesen“ und „Mitglieder ändern“ enthalten; alle anderen Rechte gelten immer für den ganzen Verein.';
+  'Für eine Abteilung lassen sich nur Funktionen vergeben, die nichts als „Mitglieder lesen“ und „Mitglieder ändern“ enthalten; alle anderen Rechte gelten immer für den ganzen Verein.';
 
 // "Given for departments" in the role editor (part 4-ii, AC 6).
 
@@ -52,7 +52,7 @@ describe('roles given for departments in the editor', () => {
     await unfold();
     const entries = [...section()!.querySelectorAll('[data-role-scoped-entry]')].map((e) => e.textContent);
     expect(entries).toEqual(['KlausFußball / Jugend']);
-    expect(section()!.querySelector('a[href="/verwaltung/konten"]')?.textContent).toBe('Zu den Konten');
+    expect(section()!.querySelector('a[href="/verwaltung/konten"]')?.textContent).toBe('Zu den Zugängen');
     expect(section()!.querySelector('a[href="/hilfe/rollen#abteilung"]')).not.toBeNull();
     expect(section()!.querySelectorAll('[data-role-scoped-entry] button')).toHaveLength(0);
     expect(requests(mock)).toContain('GET /api/v1/roles/leitung/scoped');
@@ -62,7 +62,7 @@ describe('roles given for departments in the editor', () => {
     await open({ accounts: 403, scoped: { leitung: [{ principal: 'acc-2', department: deptId(1) }] } });
     await toRights();
     await unfold();
-    expect(section()!.querySelector('[data-role-scoped-entry]')?.textContent).toBe('Konto (nicht sichtbar)Fußball');
+    expect(section()!.querySelector('[data-role-scoped-entry]')?.textContent).toBe('Zugang (nicht sichtbar)Fußball');
     expect(section()!.querySelector('[role="alert"]')).toBeNull();
   });
 
@@ -70,7 +70,7 @@ describe('roles given for departments in the editor', () => {
     const { mock } = await open();
     await toRights();
     await unfold();
-    expect(section()!.textContent).toContain('Diese Rolle ist noch für keine Abteilung vergeben.');
+    expect(section()!.textContent).toContain('Diese Funktion ist noch für keine Abteilung vergeben.');
     expect(requests(mock)).not.toContain('GET /api/v1/accounts');
   });
 
@@ -80,7 +80,7 @@ describe('roles given for departments in the editor', () => {
     expect(section()!.textContent).toContain('Nur für den ganzen Verein');
     await unfold();
     // The rule in the words of the accounts dialog, with the names of the rights as the editor shows them.
-    expect(section()!.querySelector('[data-role-scoped-club-only]')?.textContent).toBe(`Diese Rolle gilt nur für den ganzen Verein. ${RULE}`);
+    expect(section()!.querySelector('[data-role-scoped-club-only]')?.textContent).toBe(`Diese Funktion gilt nur für den ganzen Verein. ${RULE}`);
     expect(requests(mock)).not.toContain('GET /api/v1/roles/kassenwart/scoped');
   });
 
@@ -99,7 +99,7 @@ describe('roles given for departments in the editor', () => {
     await click(save);
     await flush();
     const error = main().querySelector('form [aria-live="assertive"]')?.textContent ?? '';
-    expect(error).toContain('Nicht gespeichert: Diese Rolle ist für eine Abteilung vergeben.');
+    expect(error).toContain('Nicht gespeichert: Diese Funktion ist für eine Abteilung vergeben.');
     expect(error).toContain(RULE);
     expect(main().textContent).not.toContain('not_scopable');
   });

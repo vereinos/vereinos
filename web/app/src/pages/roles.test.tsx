@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { SOURCE_LANGUAGES } from '@/i18n';
-import { click, expectForbidden, flush, jsonResponse } from '@/test/render';
+import { click, expectForbidden, flush, idsOutsideDetails, jsonResponse } from '@/test/render';
 import { renderMembersApp, requests, stubMembersApi } from '@/test/members';
 import { dept, deptId } from '@/test/departments';
 import { groupId, manualGroup } from '@/test/groups';
-import { ADMIN, apiRole, apiTemplate, GROUPS, KASSE, LEITUNG, LESER, rolesApi, ROLLEN, type ApiTemplate } from '@/test/roles';
+import { ADMIN, apiRole, apiTemplate, CHAT, GROUPS, KASSE, LEITUNG, LESER, rolesApi, ROLLEN, type ApiTemplate } from '@/test/roles';
 import type { RightGroup } from '@/lib/roles';
 
 const ME = 'acc-1';
@@ -47,6 +47,13 @@ function stub(options: Parameters<typeof rolesApi>[0] = {}, extra?: (method: str
 }
 
 const main = () => document.querySelector('main')!;
+
+/** The text of an element without its "Details". */
+function withoutDetails(e: Element | undefined): string {
+  const c = e?.cloneNode(true) as Element | undefined;
+  c?.querySelectorAll('details').forEach((d) => d.remove());
+  return c?.textContent ?? '';
+}
 
 function card(name: string): HTMLElement {
   const s = [...main().querySelectorAll<HTMLElement>('ul[aria-labelledby="role-list"] section')].find((e) => e.querySelector('h3')?.textContent === name);
@@ -96,20 +103,29 @@ describe('roles page', () => {
     expect(admin.textContent).toContain('Eingebaut – alle Rechte');
     expect(admin.textContent).toContain('Alles, auch was künftig installierte Module mitbringen.');
     expect(can(card('Kassenwart'))).toEqual([['Verein', ['Mitglieder lesen', 'Mitglieder ändern']]]);
-    // A module right under the module's name, so it cannot pass for one of the club; without a name, and for a removed module, its ID.
-    expect(can(card('Imker'))).toEqual([
+    // A module right under the module's name, so it cannot pass for one of the club; without a name, and for
+    // a removed module, "Another right" with its own folded "Details" holding its ID.
+    const imker = card('Imker');
+    expect(
+      [...imker.querySelectorAll('[data-sentence-group]')].map((g) => [g.querySelector('p')?.textContent, [...g.querySelectorAll('li[data-right]')].map(withoutDetails)]),
+    ).toEqual([
       ['Verein', ['Mitglieder lesen']],
-      ['Imkerei', ['Stände und Völker ansehen', 'imkerei.nachweise.drucken']],
-      ['kasse', ['kasse.buchen']],
+      ['Imkerei', ['Stände und Völker ansehen', 'Weiteres Recht aus „Imkerei“ (Kennung unter „Details“)']],
+      ['kasse', ['Ein weiteres Recht (unter „Details“)']],
+    ]);
+    expect([...imker.querySelectorAll('[data-role-can] details[data-right-id]')].map((d) => [(d as HTMLDetailsElement).open, d.querySelector('code')?.textContent])).toEqual([
+      [false, 'imkerei.nachweise.drucken'],
+      [false, 'kasse.buchen'],
     ]);
     expect(card('Neu').textContent).toContain('Kann noch nichts sehen oder ändern.');
     // The ID and the rights IDs under "Details".
     const details = card('Imker').querySelector('details[data-role-details]')!;
     expect(details.querySelector('summary')?.textContent).toBe('Details');
     expect([...details.querySelectorAll('code')].map((c) => c.textContent)).toEqual(['imker', ...MODULE.rights]);
+    expect(idsOutsideDetails(card('Imker'), ['imker', ...MODULE.rights])).toEqual([]);
 
     const accounts = main().querySelector('a[href="/verwaltung/konten"]')!;
-    expect(accounts.textContent).toBe('Zu den Konten');
+    expect(accounts.textContent).toBe('Zu den Zugängen');
     expect(accounts.className.split(' ')).toContain('min-h-12');
     // Read only without core.roles.write: nothing to press, only links and disclosures.
     expect(main().querySelectorAll('button')).toHaveLength(0);
@@ -123,6 +139,17 @@ describe('roles page', () => {
     const text = visibleText();
     expect(text).toContain('Fertige Funktionen');
     for (const id of ['core.', 'finanzen.', 'imkerei.', 'vorstand', 'kassenwart', 'schriftfuehrung']) expect(text).not.toContain(id);
+  });
+
+  it('tells two rights without a name apart, each with its own ID', async () => {
+    stub({ roles: [ADMIN, apiRole('chat', 'Chat', ['chat.lesen', 'chat.schreiben'])], groups: [...GROUPS, CHAT] });
+    await renderMembersApp({ path: '/verwaltung/rollen' });
+    await flush();
+    const rights = [...card('Chat').querySelectorAll('[data-sentence-group] li[data-right]')];
+    expect(rights.map((li) => [withoutDetails(li), li.querySelector('details[data-right-id] code')?.textContent])).toEqual([
+      ['Weiteres Recht 1 von 2 aus „Chat“ (Kennung unter „Details“)', 'chat.lesen'],
+      ['Weiteres Recht 2 von 2 aus „Chat“ (Kennung unter „Details“)', 'chat.schreiben'],
+    ]);
   });
 
   it('says so without the right to read roles', async () => {
@@ -141,7 +168,7 @@ describe('roles page', () => {
     });
     await renderMembersApp({ path: '/verwaltung/rollen' });
     await flush();
-    expect(main().querySelector('[role="alert"]')?.textContent).toContain('Die Rollen konnten nicht geladen werden');
+    expect(main().querySelector('[role="alert"]')?.textContent).toContain('Die Funktionen konnten nicht geladen werden');
     fail = false;
     await click(main().querySelector('button'));
     await flush();
@@ -278,7 +305,7 @@ describe('ready-made roles: money, reach and outage', () => {
     await click(button(template('vorstand'), 'Funktion ergänzen: Vorsitz'));
     await flush();
     const dialog = document.querySelector<HTMLElement>('dialog[open] [data-reach-confirm]')!;
-    expect(dialog.querySelector('[data-reach-count]')?.textContent).toBe('Diese Rolle wirkt dann für 4 Personen.');
+    expect(dialog.querySelector('[data-reach-count]')?.textContent).toBe('Diese Funktion wirkt dann für 4 Personen.');
     await click(button(dialog, 'Für 4 Personen freigeben'));
     await flush();
     const posts = mock.mock.calls.filter(([url, init]) => String(url) === '/api/v1/role-templates/vorstand' && init?.method === 'POST');
@@ -430,15 +457,15 @@ describe('roles translations', () => {
       const buttons = [...accounts.container.querySelectorAll('main button')];
       // Give a role (admin, with its hint), then the question before taking one from oneself.
       const label = (de: string, en: string) => buttons.find((b) => b.getAttribute('aria-label') === (language === 'de' ? de : en));
-      await click(label('Rolle vergeben an B', 'Give role to B')!);
+      await click(label('Funktion vergeben an B', 'Give role to B')!);
       await click(document.querySelector('dialog[open] input[value="admin"]'));
       expect(document.querySelector('dialog[open] [role="note"]')).not.toBeNull();
-      await click(label('Rolle Administration von A entziehen', 'Take role Administration from A')!);
+      await click(label('Funktion Administration von A entziehen', 'Take role Administration from A')!);
       expect(document.querySelector('dialog[open] [role="note"]')).not.toBeNull();
 
       expect(missing).toEqual([]);
       expect(roles.text()).toContain(language === 'de' ? 'Fertige Funktionen' : 'Ready-made roles');
-      expect(accounts.text()).toContain(language === 'de' ? 'Keine Rolle' : 'No role');
+      expect(accounts.text()).toContain(language === 'de' ? 'Keine Funktion' : 'No role');
     });
   }
 });

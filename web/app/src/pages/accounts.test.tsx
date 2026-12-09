@@ -44,14 +44,14 @@ describe('accounts page', () => {
     stub();
     const app = await renderMembersApp({ path: '/verwaltung' });
     await flush();
-    const nav = [...app.container.querySelectorAll('nav a')].find((a) => a.textContent === 'Konten');
+    const nav = [...app.container.querySelectorAll('nav a')].find((a) => a.textContent === 'Zugänge');
     expect(nav?.getAttribute('href')).toBe('/verwaltung/konten');
     await click(nav!);
     await flush();
-    expect(app.container.querySelector('h1')?.textContent).toBe('Konten');
-    expect(document.title).toBe('Konten – VereinOS');
+    expect(app.container.querySelector('h1')?.textContent).toBe('Zugänge');
+    expect(document.title).toBe('Zugänge – VereinOS');
 
-    const accounts = section(app.container, 'Konten');
+    const accounts = section(app.container, 'Zugänge');
     const rows = [...accounts.querySelectorAll('li')].map((li) => li.textContent);
     expect(rows[0]).toContain('Vorstand');
     expect(rows[0]).toContain('Mit keinem Mitglied verknüpft');
@@ -83,7 +83,7 @@ describe('accounts page', () => {
     stub({ members: false });
     const app = await renderMembersApp({ path: '/verwaltung/konten' });
     await flush();
-    expect(section(app.container, 'Konten').textContent).toContain('Mit einem Mitglied verknüpft');
+    expect(section(app.container, 'Zugänge').textContent).toContain('Mit einem Mitglied verknüpft');
     expect(section(app.container, 'Offene Einladungen').textContent).toContain('Eingeladenes Mitglied');
     expect(app.text()).not.toContain('Kasse, Klaus');
   });
@@ -254,8 +254,8 @@ describe('locking, unlocking and deleting accounts', () => {
 
     expect(actionTexts(row('Klaus'))).toEqual(['Sperren', 'Löschen']);
     expect(actionTexts(row('Sabine'))).toEqual(['Entsperren', 'Löschen']);
-    expect(button(row('Sabine'), 'Konto Sabine entsperren').getAttribute('aria-disabled')).toBeNull();
-    const udo = button(row('Udo'), 'Konto Udo entsperren');
+    expect(button(row('Sabine'), 'Zugang von Sabine entsperren').getAttribute('aria-disabled')).toBeNull();
+    const udo = button(row('Udo'), 'Zugang von Udo entsperren');
     expect(udo.getAttribute('aria-disabled')).toBe('true');
     expect(reason(udo)).toContain('Das Mitglied ist ausgetreten');
     await click(udo);
@@ -288,10 +288,10 @@ describe('locking, unlocking and deleting accounts', () => {
 
   it('disables the buttons of the own account with a reason', async () => {
     const { mock } = await open();
-    for (const label of ['Konto Vorstand sperren', 'Konto Vorstand löschen']) {
+    for (const label of ['Zugang von Vorstand sperren', 'Zugang von Vorstand löschen']) {
       const b = button(row('Vorstand'), label);
       expect(b.getAttribute('aria-disabled')).toBe('true');
-      expect(reason(b)).toContain('Dein eigenes Konto');
+      expect(reason(b)).toContain('Deinen eigenen Zugang');
       await click(b);
     }
     expect(document.querySelector('dialog[open]')).toBeNull();
@@ -299,30 +299,30 @@ describe('locking, unlocking and deleting accounts', () => {
   });
 
   it.each([
-    ['the only active administration', { kontenwart: [ME], admin: ['acc-2'] }, 'Ernenne zuerst eine weitere Administration'],
-    ['a role out of reach', { kontenwart: [ME], kassenwart: ['acc-2'] }, 'eine Rolle, die du nicht entziehen darfst'],
+    ['the only active administration', { kontenwart: [ME], admin: ['acc-2'] }, 'Gib zuerst einer weiteren Person die Administration'],
+    ['a role out of reach', { kontenwart: [ME], kassenwart: ['acc-2'] }, 'eine Funktion, die du nicht entziehen darfst'],
   ])('explains before locking or deleting %s', async (_, held, text) => {
     await open({ held });
-    for (const label of ['Konto Klaus sperren', 'Konto Klaus löschen']) {
+    for (const label of ['Zugang von Klaus sperren', 'Zugang von Klaus löschen']) {
       const b = button(row('Klaus'), label);
       expect(b.getAttribute('aria-disabled')).toBe('true');
       expect(reason(b)).toContain(text);
     }
-    expect(button(row('Sabine'), 'Konto Sabine löschen').getAttribute('aria-disabled')).toBeNull();
+    expect(button(row('Sabine'), 'Zugang von Sabine löschen').getAttribute('aria-disabled')).toBeNull();
   });
 
   it.each([
     [
       'Klaus',
-      'Konto Klaus sperren',
-      'Konto sperren?',
+      'Zugang von Klaus sperren',
+      'Zugang sperren?',
       ['entzogen und gemerkt', 'Alle Anmeldungen enden', 'niemand mehr anmelden', 'später wieder entsperren'],
     ],
-    ['Sabine', 'Konto Sabine entsperren', 'Konto entsperren?', ['wieder anmelden', 'Leser']],
+    ['Sabine', 'Zugang von Sabine entsperren', 'Zugang entsperren?', ['wieder anmelden', 'Leser']],
     [
       'Klaus',
-      'Konto Klaus löschen',
-      'Konto endgültig löschen?',
+      'Zugang von Klaus löschen',
+      'Zugang endgültig löschen?',
       ['endgültig', 'Passkeys', 'Authenticator-App', 'Anmeldungen', 'gemerkten', 'neu eingeladen'],
     ],
   ])('asks before acting on %s (%s); Cancel has the focus, Escape sends nothing', async (name, label, title, texts) => {
@@ -342,10 +342,10 @@ describe('locking, unlocking and deleting accounts', () => {
 
   it('says once that the account can sign in again, then asks for the roles', async () => {
     await open();
-    await click(button(row('Sabine'), 'Konto Sabine entsperren'));
+    await click(button(row('Sabine'), 'Zugang von Sabine entsperren'));
     const dialog = openDialog();
     expect(dialog.textContent?.split('kann sich danach wieder anmelden').length).toBe(2);
-    expect(dialog.querySelector('legend')?.textContent).toBe('Diese Rollen hatte das Konto vor dem Sperren. Welche soll es wieder bekommen?');
+    expect(dialog.querySelector('legend')?.textContent).toBe('Diese Funktionen hatte die Person vor dem Sperren. Welche soll sie wieder bekommen?');
   });
 
   it('offers the access report of every account with core.privacy.manage only', async () => {
@@ -371,35 +371,35 @@ describe('locking, unlocking and deleting accounts', () => {
     await open({ rights: rightsOnly('core.accounts.read', 'core.accounts.manage', 'core.roles.read', 'core.roles.write', 'core.members.read') });
     expect(actionTexts(row('Klaus'))).toEqual(['Sperren', 'Löschen']);
     expect(document.querySelector('main a[href$="/auskunft"]')).toBeNull();
-    await click(button(row('Tom'), 'Konto Tom löschen'));
+    await click(button(row('Tom'), 'Zugang von Tom löschen'));
     expect(openDialog().textContent).not.toContain('Auskunft');
   });
 
   it('tells what deleting a guest ends, and offers the report first', async () => {
     await open();
-    await click(button(row('Tom'), 'Konto Tom löschen'));
+    await click(button(row('Tom'), 'Zugang von Tom löschen'));
     const dialog = openDialog();
     const text = dialog.textContent ?? '';
-    expect(dialog.querySelector('h2')?.textContent).toBe('Konto endgültig löschen?');
+    expect(dialog.querySelector('h2')?.textContent).toBe('Zugang endgültig löschen?');
     for (const want of ['Geräte-Anmeldungen und Passkeys', 'allen Gastgebern', 'sehen den Helfer nicht mehr', 'in den Modulen', 'Brauchst du vorher eine Auskunft?'])
       expect(text).toContain(want);
-    for (const not of ['Mitglied', 'Rollen', 'Authenticator-App', 'eingeladen']) expect(text).not.toContain(not);
+    for (const not of ['Mitglied', 'Funktionen', 'Authenticator-App', 'eingeladen']) expect(text).not.toContain(not);
     expect(dialog.querySelector('a')?.getAttribute('href')).toBe('/verwaltung/konten/acc-5/auskunft');
     expect(document.activeElement?.textContent).toBe('Abbrechen');
   });
 
   it('keeps the questions for a regular account', async () => {
     await open();
-    await click(button(row('Klaus'), 'Konto Klaus löschen'));
+    await click(button(row('Klaus'), 'Zugang von Klaus löschen'));
     const text = openDialog().textContent ?? '';
-    for (const want of ['alle Passkeys', 'die Authenticator-App', 'alle Anmeldungen', 'alle Rollen, auch die gemerkten', 'neu eingeladen']) expect(text).toContain(want);
+    for (const want of ['alle Passkeys', 'die Authenticator-App', 'alle Anmeldungen', 'alle Funktionen, auch die gemerkten', 'neu eingeladen']) expect(text).toContain(want);
     expect(text).not.toContain('Gastgeber');
     expect(text).not.toContain('Auskunft');
   });
 
   it('does not offer a new invitation when deleting the account of a member who left', async () => {
     await open();
-    await click(button(row('Udo'), 'Konto Udo löschen'));
+    await click(button(row('Udo'), 'Zugang von Udo löschen'));
     const text = openDialog().textContent ?? '';
     expect(text).toContain('eine neue Einladung gibt es erst nach einer Neuaufnahme');
     expect(text).not.toContain('neu eingeladen');
@@ -408,16 +408,16 @@ describe('locking, unlocking and deleting accounts', () => {
   it('dims all buttons while a call runs', async () => {
     let finish: (r: Response) => void = () => {};
     await open({ answer: (k) => (k === 'lock' ? new Promise<Response>((resolve) => (finish = resolve)) : undefined) });
-    await click(button(row('Klaus'), 'Konto Klaus sperren'));
+    await click(button(row('Klaus'), 'Zugang von Klaus sperren'));
     await click(button(openDialog(), 'Sperren'));
     await flush();
-    for (const b of [button(row('Sabine'), 'Konto Sabine entsperren'), button(row('Klaus'), 'Konto Klaus löschen')]) {
+    for (const b of [button(row('Sabine'), 'Zugang von Sabine entsperren'), button(row('Klaus'), 'Zugang von Klaus löschen')]) {
       expect(b.getAttribute('aria-disabled')).toBe('true');
       expect(b.className.split(' ')).toContain('opacity-38');
     }
     finish(jsonResponse({ error: 'self' }, 409));
     await flush();
-    const sabine = button(row('Sabine'), 'Konto Sabine entsperren');
+    const sabine = button(row('Sabine'), 'Zugang von Sabine entsperren');
     expect(sabine.getAttribute('aria-disabled')).toBeNull();
     expect(sabine.className.split(' ')).not.toContain('opacity-38');
   });
@@ -425,7 +425,7 @@ describe('locking, unlocking and deleting accounts', () => {
   it('preselects the remembered roles that can be given back and sends exactly the choice', async () => {
     const { mock, bodies } = await open({ held: { kontenwart: [ME] } });
     const rolesBefore = count(mock, 'GET /api/v1/roles');
-    await click(button(row('Sabine'), 'Konto Sabine entsperren'));
+    await click(button(row('Sabine'), 'Zugang von Sabine entsperren'));
     const dialog = openDialog();
     const boxes = [...dialog.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')];
     // A remembered role that no longer exists is not shown.
@@ -449,15 +449,15 @@ describe('locking, unlocking and deleting accounts', () => {
     expect(bodies).toEqual([{ restore_roles: ['leser'] }]);
     expect(manageRequests(mock)).toEqual(['POST /api/v1/accounts/acc-3/unlock']);
     expect(row('Sabine').textContent).not.toContain('Gesperrt');
-    expect(politeText()).toContain('Das Konto von Sabine ist entsperrt.');
-    expect(document.activeElement).toBe(button(row('Sabine'), 'Konto Sabine sperren'));
+    expect(politeText()).toContain('Der Zugang von Sabine ist entsperrt.');
+    expect(document.activeElement).toBe(button(row('Sabine'), 'Zugang von Sabine sperren'));
     expect(count(mock, 'GET /api/v1/roles')).toBe(rolesBefore + 1);
     expect([...row('Sabine').querySelectorAll('[role="group"] li')].map((c) => c.textContent)).toEqual(['Leser']);
   });
 
   it('sends an empty restore_roles when nothing is chosen', async () => {
     const { bodies } = await open();
-    await click(button(row('Sabine'), 'Konto Sabine entsperren'));
+    await click(button(row('Sabine'), 'Zugang von Sabine entsperren'));
     const dialog = openDialog();
     const boxes = [...dialog.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')];
     expect(boxes.map((b) => b.checked)).toEqual([true, true, true]);
@@ -470,39 +470,39 @@ describe('locking, unlocking and deleting accounts', () => {
   it('locks, reloads the roles and moves the focus to Unlock', async () => {
     const { mock } = await open({ held: { admin: [ME], kassenwart: ['acc-2'] } });
     const rolesBefore = count(mock, 'GET /api/v1/roles');
-    await click(button(row('Klaus'), 'Konto Klaus sperren'));
+    await click(button(row('Klaus'), 'Zugang von Klaus sperren'));
     await click(button(openDialog(), 'Sperren'));
     await flush();
     expect(manageRequests(mock)).toEqual(['POST /api/v1/accounts/acc-2/lock']);
     expect(row('Klaus').textContent).toContain('Gesperrt seit 23.10.2026');
-    expect(politeText()).toContain('Das Konto von Klaus ist gesperrt.');
-    expect(document.activeElement).toBe(button(row('Klaus'), 'Konto Klaus entsperren'));
+    expect(politeText()).toContain('Der Zugang von Klaus ist gesperrt.');
+    expect(document.activeElement).toBe(button(row('Klaus'), 'Zugang von Klaus entsperren'));
     expect(count(mock, 'GET /api/v1/roles')).toBe(rolesBefore + 1);
   });
 
   it('deletes, removes the account and moves the focus to the heading', async () => {
     const { mock } = await open();
-    await click(button(row('Klaus'), 'Konto Klaus löschen'));
+    await click(button(row('Klaus'), 'Zugang von Klaus löschen'));
     const items = [...openDialog().querySelectorAll('li')].map((li) => li.textContent);
-    expect(items.at(-1)).toBe('die Daten des Kontos in den Modulen, außer was gesetzlich aufbewahrt werden muss');
+    expect(items.at(-1)).toBe('die Daten des Zugangs in den Modulen, außer was gesetzlich aufbewahrt werden muss');
     await click(button(openDialog(), 'Endgültig löschen'));
     await flush();
     expect(manageRequests(mock)).toEqual(['DELETE /api/v1/accounts/acc-2']);
     expect(() => row('Klaus')).toThrow();
     expect(document.activeElement?.tagName).toBe('H2');
-    expect(document.activeElement?.textContent).toBe('Konten');
-    expect(politeText()).toContain('Das Konto von Klaus ist gelöscht.');
+    expect(document.activeElement?.textContent).toBe('Zugänge');
+    expect(politeText()).toContain('Der Zugang von Klaus ist gelöscht.');
   });
 
   const targets: Record<Kind, [string, string, string]> = {
-    lock: ['Klaus', 'Konto Klaus sperren', 'Sperren'],
-    unlock: ['Sabine', 'Konto Sabine entsperren', 'Entsperren'],
-    delete: ['Klaus', 'Konto Klaus löschen', 'Endgültig löschen'],
+    lock: ['Klaus', 'Zugang von Klaus sperren', 'Sperren'],
+    unlock: ['Sabine', 'Zugang von Sabine entsperren', 'Entsperren'],
+    delete: ['Klaus', 'Zugang von Klaus löschen', 'Endgültig löschen'],
   };
 
   it.each([
-    ['self', 'lock', 409, 'Dein eigenes Konto kannst du nicht sperren oder löschen.'],
-    ['last_admin', 'delete', 409, 'Ernenne zuerst eine weitere Administration.'],
+    ['self', 'lock', 409, 'Deinen eigenen Zugang kannst du nicht sperren oder löschen.'],
+    ['last_admin', 'delete', 409, 'Gib zuerst einer weiteren Person die Administration.'],
     ['member_left', 'unlock', 409, 'Wende dich an den Vorstand'],
     ['forbidden', 'lock', 403, 'Niemand vergibt oder entzieht mehr, als er selbst hat'],
     ['not_found', 'delete', 404, 'Das gibt es nicht mehr. Die Anzeige ist jetzt aktuell.'],
@@ -524,10 +524,10 @@ describe('locking, unlocking and deleting accounts', () => {
         k === 'unlock' ? jsonResponse({ error: 'invalid', fields: { restore_roles: 'not_locked' } }, 400) : undefined,
     });
     const listBefore = count(mock, 'GET /api/v1/accounts');
-    await click(button(row('Sabine'), 'Konto Sabine entsperren'));
+    await click(button(row('Sabine'), 'Zugang von Sabine entsperren'));
     await click(button(openDialog(), 'Entsperren'));
     await flush();
-    expect(alertText()).toContain('Die gemerkten Rollen haben sich inzwischen geändert');
+    expect(alertText()).toContain('Die gemerkten Funktionen haben sich inzwischen geändert');
     expect(count(mock, 'GET /api/v1/accounts')).toBe(listBefore + 1);
   });
 
@@ -537,11 +537,11 @@ describe('locking, unlocking and deleting accounts', () => {
         k === 'unlock' ? jsonResponse({ error: 'invalid', fields: { restore_roles: 'member_leaving' } }, 400) : undefined,
     });
     const listBefore = count(mock, 'GET /api/v1/accounts');
-    await click(button(row('Sabine'), 'Konto Sabine entsperren'));
+    await click(button(row('Sabine'), 'Zugang von Sabine entsperren'));
     await click(button(openDialog(), 'Entsperren'));
     await flush();
     expect(alertText()).toContain('Für diese Person ist ein Austritt eingetragen');
-    expect(alertText()).toContain('ohne Rollen zu entsperren');
+    expect(alertText()).toContain('ohne Funktionen zu entsperren');
     expect(document.querySelector('main')?.textContent).not.toContain('Erneut versuchen');
     expect(count(mock, 'GET /api/v1/accounts')).toBe(listBefore);
     expect(row('Sabine').textContent).toContain('Gesperrt');
@@ -552,7 +552,7 @@ describe('locking, unlocking and deleting accounts', () => {
     const { mock } = await open({
       answer: (k) => (k === 'lock' && fail ? jsonResponse({ error: 'internal' }, 500) : undefined),
     });
-    await click(button(row('Klaus'), 'Konto Klaus sperren'));
+    await click(button(row('Klaus'), 'Zugang von Klaus sperren'));
     await click(button(openDialog(), 'Sperren'));
     await flush();
     expect(alertText()).toContain('Das hat nicht geklappt');
@@ -570,7 +570,7 @@ describe('locking, unlocking and deleting accounts', () => {
     it('asks for it and repeats the call once', async () => {
       stubWebAuthn();
       const { mock } = await open({ status });
-      await click(button(row('Klaus'), 'Konto Klaus sperren'));
+      await click(button(row('Klaus'), 'Zugang von Klaus sperren'));
       await click(button(openDialog(), 'Sperren'));
       await flush();
       const dialog = openDialog();
@@ -585,7 +585,7 @@ describe('locking, unlocking and deleting accounts', () => {
     it('shows no error when cancelled', async () => {
       stubWebAuthn();
       const { mock } = await open({ status });
-      await click(button(row('Klaus'), 'Konto Klaus löschen'));
+      await click(button(row('Klaus'), 'Zugang von Klaus löschen'));
       await click(button(openDialog(), 'Endgültig löschen'));
       await flush();
       await click(button(openDialog(), 'Abbrechen'));

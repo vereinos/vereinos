@@ -14,29 +14,30 @@ function sentences(lang: 'de' | 'en', groups = GROUPS) {
 describe('makeRightSentences', () => {
   it('says core and module rights in plain words', () => {
     const de = sentences('de');
-    expect(de.rightSentence('core.members.write')).toEqual({ right: 'core.members.write', text: 'Mitglieder ändern', module: 'core' });
+    expect(de.rightSentence('core.members.write')).toEqual({ right: 'core.members.write', text: 'Mitglieder ändern', module: 'core', named: true });
     // Its own sentence where the short title is no sentence.
     expect(de.rightSentence('core.system.read').text).toBe('Domain und Zertifikate ansehen');
-    expect(de.rightSentence('imkerei.staende.lesen')).toEqual({ right: 'imkerei.staende.lesen', text: 'Stände und Völker ansehen', module: 'imkerei' });
+    expect(de.rightSentence('imkerei.staende.lesen')).toEqual({ right: 'imkerei.staende.lesen', text: 'Stände und Völker ansehen', module: 'imkerei', named: true });
     expect(sentences('en').rightSentence('imkerei.staende.lesen').text).toBe('View apiaries and hives');
   });
 
-  it('falls back to English, then to the ID', () => {
+  it('falls back to English, then to "Another right", never the ID', () => {
     const groups = [
       ...GROUPS.slice(0, 1),
       { module: 'kasse', rights: [{ id: 'kasse.buchen', name: { en: 'Book' }, requires: [] }, { id: 'kasse.x', requires: [] }] },
     ];
     const de = sentences('de', groups);
     expect(de.rightSentence('kasse.buchen').text).toBe('Book');
-    expect(de.rightSentence('kasse.x').text).toBe('kasse.x');
-    // A right of a removed module: its ID, under its prefix.
-    expect(de.rightSentence('alt.lesen')).toEqual({ right: 'alt.lesen', text: 'alt.lesen', module: 'alt' });
+    expect(de.rightSentence('kasse.x')).toEqual({ right: 'kasse.x', text: 'Weiteres Recht aus „kasse“ (Kennung unter „Details“)', module: 'kasse', named: false });
+    // A right of a removed module: under its prefix.
+    expect(de.rightSentence('alt.lesen')).toEqual({ right: 'alt.lesen', text: 'Ein weiteres Recht (unter „Details“)', module: 'alt', named: false });
   });
 
   it('groups the core first, then the modules in catalogue order, each right once', () => {
     const got = sentences('de').groupedSentences([
       'imkerei.staende.schreiben',
       'alt.lesen',
+      'alt.schreiben',
       'core.members.write',
       'imkerei.staende.lesen',
       'core.members.read',
@@ -45,7 +46,8 @@ describe('makeRightSentences', () => {
     expect(got.map((g) => [g.module, g.title, g.sentences.map((s) => s.text)])).toEqual([
       ['core', 'Verein', ['Mitglieder lesen', 'Mitglieder ändern']],
       ['imkerei', 'Imkerei', ['Stände und Völker ansehen', 'Stände pflegen']],
-      ['alt', 'alt', ['alt.lesen']],
+      // Rights of removed modules numbered among themselves.
+      ['alt', 'alt', ['Weiteres Recht 1 von 2 (Kennung unter „Details“)', 'Weiteres Recht 2 von 2 (Kennung unter „Details“)']],
     ]);
     expect(sentences('de').groupedSentences([])).toEqual([]);
   });
@@ -93,9 +95,9 @@ describe('useRightSentences', () => {
     expect(fetch.mock.calls.map(([url]) => String(url))).toEqual(['/api/v1/roles/rights', '/api/v1/roles/rights']);
   });
 
-  it('keeps the ID of a module right when the catalogue fails', async () => {
+  it('shows no ID for a module right when the catalogue fails', async () => {
     const { texts } = await show(() => jsonResponse({ error: 'internal' }, 500));
     await flush();
-    expect(texts()).toEqual(['imkerei.staende.lesen', 'Mitglieder ändern']);
+    expect(texts()).toEqual(['Ein weiteres Recht (unter „Details“)', 'Mitglieder ändern']);
   });
 });

@@ -10,13 +10,14 @@ import { Dialog } from '@/components/dialog';
 import { EditorPage } from '@/components/editor-page';
 import { Forbidden } from '@/components/forbidden';
 import { HelpLink } from '@/components/help-link';
+import { IdDetails, IdList } from '@/components/id-details';
 import { TextField } from '@/components/text-field';
 import { PageHeading } from '@/components/page-heading';
 import { useReachConfirm } from '@/components/reach-confirm-dialog';
 import { useReauth } from '@/components/reauth-dialog';
 import { RoleGroupsSection } from '@/components/role-groups';
 import { RoleScopedSection } from '@/components/role-scoped';
-import { checkRoleFields, groupTitle, RightId, rightName, useRoleWrite, type RoleField } from '@/components/role-editor';
+import { checkRoleFields, groupTitle, RightIdDetails, rightName, rightText, useRoleWrite, type RoleField } from '@/components/role-editor';
 import { wrapButtonClass } from '@/components/wrap-button';
 import { useAuth } from '@/lib/auth-context';
 import { useReloadGrants } from '@/lib/grants-context';
@@ -24,7 +25,6 @@ import { RIGHT_GROUPS_READ } from '@/lib/groups';
 import { helpHref } from '@/lib/help';
 import {
   catalogGrants,
-  CORE_GROUP,
   createRole,
   dependents,
   EDIT_NEU_QUERY,
@@ -33,7 +33,6 @@ import {
   hasRight,
   isAdminRole,
   listRightGroups,
-  localText,
   mayManage,
   prerequisites,
   renameRole,
@@ -212,6 +211,7 @@ function RoleForm({
   const inFlight = useRef(false);
   const nameInput = useRef<HTMLInputElement>(null);
   const idInput = useRef<HTMLInputElement>(null);
+  const idDetails = useRef<HTMLDetailsElement>(null);
   const stepHeading = useRef<HTMLHeadingElement>(null);
   const firstStep = useRef(true);
 
@@ -224,7 +224,13 @@ function RoleForm({
     stepHeading.current?.focus();
   }, [step]);
 
-  const label = (right: string) => rightName(right, groups, t, i18n.language) ?? right;
+  const label = (right: string) => rightText(right, groups, t, i18n.language, removed);
+  const unnamed = (right: string) => rightName(right, groups, t, i18n.language) === null;
+  // The ID field stands under "Details": open them before it gets the focus.
+  const focusId = () => {
+    if (idDetails.current) idDetails.current.open = true;
+    idInput.current?.focus();
+  };
   const list = (rights: Iterable<string>) => [...rights].map(label).join(', ');
   const dirty = role
     ? name.trim() !== role.name || !sameSet(new Set([...chosen, ...removed]), role.rights)
@@ -301,7 +307,7 @@ function RoleForm({
     const found = checkRoleFields(role ? { name } : { id, name });
     setFields(found);
     if (found.name) nameInput.current?.focus();
-    else if (found.id) idInput.current?.focus();
+    else if (found.id) focusId();
     return Object.keys(found).length === 0;
   }
 
@@ -355,7 +361,7 @@ function RoleForm({
   useEffect(() => {
     if (step !== 0) return;
     if (fields.name) nameInput.current?.focus();
-    else if (fields.id) idInput.current?.focus();
+    else if (fields.id) focusId();
   }, [step, fields]);
 
   const key = STEPS[step]!;
@@ -398,30 +404,32 @@ function RoleForm({
                 setFields((f) => ({ ...f, name: undefined }));
               }}
             />
-            {role ? (
-              <p className="text-body-medium text-on-surface-variant">
-                {t('roles.editor.idFixed', { id: role.id })}
-              </p>
-            ) : (
-              <TextField
-                ref={idInput}
-                label={t('roles.editor.id')}
-                hint={t('roles.editor.idHint')}
-                error={fields.id ? t(fields.id) : undefined}
-                name="id"
-                translate="no"
-                autoComplete="off"
-                autoCapitalize="none"
-                spellCheck={false}
-                maxLength={ROLE_ID_MAX}
-                value={id}
-                onChange={(e) => {
-                  setId(e.target.value);
-                  setIdEdited(true);
-                  setFields((f) => ({ ...f, id: undefined }));
-                }}
-              />
-            )}
+            <IdDetails ref={idDetails} data-role-id-details="">
+              {role ? (
+                <p className="text-body-medium text-on-surface-variant">
+                  {t('roles.editor.idFixed', { id: role.id })}
+                </p>
+              ) : (
+                <TextField
+                  ref={idInput}
+                  label={t('roles.editor.id')}
+                  hint={t('roles.editor.idHint')}
+                  error={fields.id ? t(fields.id) : undefined}
+                  name="id"
+                  translate="no"
+                  autoComplete="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  maxLength={ROLE_ID_MAX}
+                  value={id}
+                  onChange={(e) => {
+                    setId(e.target.value);
+                    setIdEdited(true);
+                    setFields((f) => ({ ...f, id: undefined }));
+                  }}
+                />
+              )}
+            </IdDetails>
           </div>
         )}
 
@@ -448,6 +456,7 @@ function RoleForm({
                 chosen={chosen}
                 grantable={(r) => rightsGrantable(grants, r)}
                 label={label}
+                unnamed={unnamed}
                 onToggle={toggle}
               />
             ))}
@@ -465,14 +474,14 @@ function RoleForm({
             {withGroups && (
               <RoleScopedSection role={role} open={open.has(SCOPED_SECTION)} onToggleOpen={() => toggleGroup(SCOPED_SECTION)} />
             )}
-            {removed.length > 0 && <Removed rights={removed} />}
+            {removed.length > 0 && <Removed rights={removed} label={label} />}
             <HelpLink href={helpHref('rollen', 'voraussetzungen')}>{t('roles.editor.helpRequires')}</HelpLink>
             <HelpLink href={helpHref('rollen', 'ausweitung')}>{t('roles.editor.helpEscalation')}</HelpLink>
           </div>
         )}
 
         {step === 2 && (
-          <Summary role={role} name={name.trim()} id={id} groups={groups} chosen={chosen} auto={auto} removed={removed} label={label} />
+          <Summary role={role} name={name.trim()} id={id} groups={groups} chosen={chosen} auto={auto} removed={removed} label={label} unnamed={unnamed} />
         )}
 
         <DialogError message={message} />
@@ -535,6 +544,7 @@ function GroupBox({
   chosen,
   grantable,
   label,
+  unnamed,
   onToggle,
 }: {
   group: RightGroup;
@@ -545,6 +555,7 @@ function GroupBox({
   chosen: ReadonlySet<string>;
   grantable: (right: string) => boolean;
   label: (right: string) => string;
+  unnamed: (right: string) => boolean;
   onToggle: (right: string) => void;
 }) {
   const panel = useId();
@@ -564,8 +575,13 @@ function GroupBox({
       <fieldset id={panel} hidden={!open} className="flex flex-col gap-1 px-2 pb-2">
         <legend className="sr-only">{title}</legend>
         {group.rights.map((r) => (
-          <RightRow key={r.id} right={r} core={group.module === CORE_GROUP} chosen={chosen.has(r.id)} allowed={grantable(r.id)} label={label} onToggle={onToggle} />
+          <RightRow key={r.id} right={r} chosen={chosen.has(r.id)} allowed={grantable(r.id)} label={label} withId={unnamed(r.id)} onToggle={onToggle} />
         ))}
+        {group.rights.length > 0 && (
+          <IdDetails className="px-2" data-right-ids={group.module}>
+            <IdList ids={group.rights.map((r) => r.id)} />
+          </IdDetails>
+        )}
       </fieldset>
     </section>
   );
@@ -574,23 +590,23 @@ function GroupBox({
 /** A right: title, what it allows (core) or its id (module), what it needs, and why it is off. */
 function RightRow({
   right,
-  core,
   chosen,
   allowed,
   label,
+  withId,
   onToggle,
 }: {
   right: CatalogRight;
-  core: boolean;
   chosen: boolean;
   allowed: boolean;
   label: (right: string) => string;
+  /** A right without a name: its ID under its own "Details". */
+  withId: boolean;
   onToggle: (right: string) => void;
 }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const base = useId();
   const explanation = rightLabelKey(right.id);
-  const moduleName = core ? null : localText(right.name, i18n.language);
   const described = [explanation && `${base}-text`, right.requires.length > 0 && `${base}-needs`, !allowed && `${base}-reason`].filter(Boolean).join(' ');
   return (
     <div
@@ -613,7 +629,7 @@ function RightRow({
           className="size-6 shrink-0 accent-primary"
         />
         <span className={cn('min-w-0 wrap-anywhere', !allowed && 'opacity-38')}>
-          {core || moduleName ? label(right.id) : <RightId right={right.id} />}
+          {label(right.id)}
         </span>
       </label>
       <div className="flex min-w-0 flex-col gap-0.5 pl-9">
@@ -622,7 +638,6 @@ function RightRow({
             {t(explanation)}
           </p>
         )}
-        {!core && moduleName && <RightId right={right.id} small />}
         {right.requires.length > 0 && (
           <p id={`${base}-needs`} className="text-body-small text-on-surface-variant" data-right-needs="">
             {t('roles.editor.needs', { rights: right.requires.map(label).join(', ') })}
@@ -633,12 +648,13 @@ function RightRow({
             {t('roles.editor.missing')}
           </p>
         )}
+        {withId && <RightIdDetails right={right.id} />}
       </div>
     </div>
   );
 }
 
-function Removed({ rights }: { rights: readonly string[] }) {
+function Removed({ rights, label }: { rights: readonly string[]; label: (right: string) => string }) {
   const { t } = useTranslation();
   const heading = useId();
   return (
@@ -649,8 +665,9 @@ function Removed({ rights }: { rights: readonly string[] }) {
       <p className="text-body-small text-on-surface-variant">{t('roles.editor.removedText')}</p>
       <ul className="flex list-disc flex-col gap-1 pl-5 text-body-medium">
         {rights.map((r) => (
-          <li key={r}>
-            <RightId right={r} />
+          <li key={r} data-removed-right={r}>
+            <span className="wrap-anywhere">{label(r)}</span>
+            <RightIdDetails right={r} />
           </li>
         ))}
       </ul>
@@ -668,6 +685,7 @@ function Summary({
   auto,
   removed,
   label,
+  unnamed,
 }: {
   role: Role | null;
   name: string;
@@ -677,6 +695,7 @@ function Summary({
   auto: ReadonlySet<string>;
   removed: readonly string[];
   label: (right: string) => string;
+  unnamed: (right: string) => boolean;
 }) {
   const { t, i18n } = useTranslation();
   const used = groups.filter((g) => g.rights.some((r) => chosen.has(r.id)));
@@ -686,13 +705,16 @@ function Summary({
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-body-large">
         <dt className="text-on-surface-variant">{t('roles.editor.name')}</dt>
         <dd className="wrap-anywhere">{name}</dd>
-        <dt className="text-on-surface-variant">{t('roles.editor.id')}</dt>
-        <dd>
+      </dl>
+      <IdDetails data-summary-ids="">
+        <p>
+          {t('roles.editor.idLabel')}{' '}
           <code translate="no" className="font-mono wrap-anywhere">
             {role?.id ?? id}
           </code>
-        </dd>
-      </dl>
+        </p>
+        {chosen.size > 0 && <IdList ids={[...chosen]} />}
+      </IdDetails>
       {used.length === 0 && removed.length === 0 && <p className="text-body-large">{t('roles.editor.noRights')}</p>}
       {used.map((g) => (
         <section key={g.module} className="flex flex-col gap-1 rounded-medium bg-surface-container-low p-4" data-summary-group={g.module}>
@@ -708,12 +730,13 @@ function Summary({
                       {t('roles.editor.auto')}
                     </span>
                   )}
+                  {unnamed(r.id) && <RightIdDetails right={r.id} />}
                 </li>
               ))}
           </ul>
         </section>
       ))}
-      {removed.length > 0 && <Removed rights={removed} />}
+      {removed.length > 0 && <Removed rights={removed} label={label} />}
     </div>
   );
 }

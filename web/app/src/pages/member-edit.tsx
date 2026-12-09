@@ -386,7 +386,7 @@ async function loadAccess(memberId: string, signal?: AbortSignal): Promise<Acces
 }
 
 /**
- * "Access to the administration": invite the member, show the open
+ * "Account": invite the member, show the open
  * invitation or the account. Only shown to whoever may read accounts.
  */
 function AccessSection({

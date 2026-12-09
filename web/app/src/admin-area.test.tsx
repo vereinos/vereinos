@@ -135,7 +135,7 @@ describe('admin', () => {
     stubApi({ rights: RIGHTS_ADMIN, routes: { 'GET /api/v1/topbar': topbar(true) } });
     const app = await renderApp({ path: '/verwaltung' });
     await flush();
-    expect(navLabels(app.container)).toEqual(['Übersicht', 'Mitglieder', 'Struktur', 'Postfach', 'Konten', 'Verein', 'Funktionen']);
+    expect(navLabels(app.container)).toEqual(['Übersicht', 'Mitglieder', 'Struktur', 'Postfach', 'Zugänge', 'Verein', 'Funktionen']);
     expect(app.container.querySelector('nav')?.getAttribute('aria-label')).toBe('Navigation der Verwaltung');
     expect(app.container.querySelector('nav [aria-current="page"]')?.textContent).toBe('Übersicht');
 
@@ -302,7 +302,7 @@ describe('while the rights load or fail', () => {
     };
     rights = RIGHTS_ADMIN;
     await visible();
-    expect(navLabels(app.container)).toEqual(['Übersicht', 'Mitglieder', 'Struktur', 'Postfach', 'Konten', 'Verein', 'Funktionen']);
+    expect(navLabels(app.container)).toEqual(['Übersicht', 'Mitglieder', 'Struktur', 'Postfach', 'Zugänge', 'Verein', 'Funktionen']);
 
     fail = true;
     await visible();

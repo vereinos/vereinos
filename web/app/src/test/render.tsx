@@ -264,8 +264,24 @@ export function expectForbidden(container: HTMLElement) {
   const h1 = box.querySelector('h1');
   if (h1?.textContent !== 'Dafür fehlt dir die Berechtigung') throw new Error(`heading: ${h1?.textContent}`);
   if (document.activeElement !== h1) throw new Error('the heading has no focus');
-  if (!box.textContent?.includes('Frag jemanden aus dem Vorstand, der die Rollen vergibt.')) throw new Error('text missing');
+  if (!box.textContent?.includes('Frag eine Person mit Administration, die die Funktionen vergibt.')) throw new Error('text missing');
   const link = box.querySelector('a');
   if (link?.getAttribute('href') !== '/' || link.textContent !== 'Zum Schreibtisch') throw new Error('no link to the desk');
   if (/error/.test(box.innerHTML)) throw new Error('error colours');
+}
+
+/**
+ * The texts under root that are one of the IDs but stand outside a closed
+ * "Details": IDs of rights and roles are never the main text.
+ */
+export function idsOutsideDetails(root: Node, ids: readonly string[]): string[] {
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const out: string[] = [];
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    const text = n.textContent?.trim() ?? '';
+    if (!ids.includes(text)) continue;
+    const details = n.parentElement?.closest('details');
+    if (!details || details.open) out.push(text);
+  }
+  return out;
 }

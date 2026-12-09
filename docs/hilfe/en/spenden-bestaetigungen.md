@@ -45,7 +45,7 @@ For a donation of up to 300 € by transfer, direct debit or cash paid in at a b
 
 ## List of numbers {#nummernliste}
 
-The **list of numbers** (under **Receipts**) shows every number of a year for the audit of the books, with day, kind, state, amount and replacement, plus gaps – without names or reasons of revocations. On top it says whether the **chain** is complete: every receipt carries a check value built on the one before, so a missing or changed one shows. If the chain is broken, tell the administrators the number and compare with the papers. A gap after a restore is explained and fine. **Print** opens the list to print.
+The **list of numbers** (under **Receipts**) shows every number of a year for the audit of the books, with day, kind, state, amount and replacement, plus gaps – without names or reasons of revocations. On top it says whether the **chain** is complete: every receipt carries a check value built on the one before, so a missing or changed one shows. If the chain is broken, tell the administration the number and compare with the papers. A gap after a restore is explained and fine. **Print** opens the list to print.
 
 ## Email to members {#mail}
 

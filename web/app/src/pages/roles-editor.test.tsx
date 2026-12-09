@@ -109,7 +109,7 @@ describe('roles page with core.roles.write', () => {
     await open({ held: { rollenwart: [ME], standwart: [ME] } });
     const kasse = card('Kassenwart');
     const reason = kasse.querySelector('p[id]:last-child')!;
-    expect(reason.textContent).toContain('Diese Rolle hat Rechte, die du selbst nicht hast.');
+    expect(reason.textContent).toContain('Diese Funktion hat Rechte, die du selbst nicht hast.');
     for (const b of kasse.querySelectorAll('button')) {
       expect(b.getAttribute('aria-disabled')).toBe('true');
       expect(b.getAttribute('aria-describedby')).toBe(reason.id);
@@ -142,8 +142,8 @@ describe('rename and delete', () => {
     await flush();
     const dialog = openDialog();
     expect(dialog.getAttribute('role')).toBe('alertdialog');
-    expect(dialog.textContent).toContain('2 Konten haben diese Rolle.');
-    expect(dialog.textContent).toContain('verlieren ihre Rechte, wenn keine andere Rolle sie gibt');
+    expect(dialog.textContent).toContain('2 Personen haben diese Funktion.');
+    expect(dialog.textContent).toContain('verlieren ihre Rechte, wenn keine andere Funktion sie gibt');
     expect(dialog.querySelector('[role="note"]')).toBeNull();
     expect(document.activeElement?.textContent).toBe('Abbrechen');
     expect(writes(mock)).toEqual([]);
@@ -165,8 +165,8 @@ describe('rename and delete', () => {
     await click(button(card('Leser'), 'Löschen: Leser'));
     await flush();
     const dialog = openDialog();
-    expect(dialog.textContent).toContain('1 Konto hat diese Rolle.');
-    expect(dialog.querySelector('[role="note"]')?.textContent).toContain('Du hast diese Rolle selbst');
+    expect(dialog.textContent).toContain('1 Person hat diese Funktion.');
+    expect(dialog.querySelector('[role="note"]')?.textContent).toContain('Du hast diese Funktion selbst');
     await click(button(dialog, 'Löschen'));
     await flush();
     expect(requests(mock).filter((r) => r === `GET /api/v1/roles?principal=${ME}`)).toHaveLength(2);
@@ -219,7 +219,7 @@ describe('fresh confirmation', () => {
     expect(api.roles.some((r) => r.id === 'kassenwart')).toBe(true);
     // The question is still open, without an error.
     const dialog = openDialog();
-    expect(dialog.querySelector('h2')?.textContent).toBe('Rolle löschen?');
+    expect(dialog.querySelector('h2')?.textContent).toBe('Funktion löschen?');
     expect(dialogError(dialog)).toBe('');
   });
 });
@@ -232,7 +232,7 @@ describe('errors', () => {
     await click(button(openDialog(), 'Löschen'));
     await flush();
     expect(document.querySelector('dialog[open]')).toBeNull();
-    expect(alertText()).toBe('Diese Rolle gibt es nicht mehr. Die Anzeige ist jetzt aktuell.');
+    expect(alertText()).toBe('Diese Funktion gibt es nicht mehr. Die Anzeige ist jetzt aktuell.');
     expect(requests(mock).filter((r) => r === 'GET /api/v1/roles')).toHaveLength(2);
   });
 });

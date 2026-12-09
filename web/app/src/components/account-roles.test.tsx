@@ -92,7 +92,7 @@ describe('roles on the accounts page', () => {
     const { mock } = await open({ held: { admin: [ME], kassenwart: ['acc-2'], leser: ['acc-2'] } });
     expect(chips(row('Vorstand'))).toEqual(['Administration']);
     expect(chips(row('Klaus'))).toEqual(['Kassenwart', 'Leser']);
-    expect(row('Sabine').textContent).toContain('Keine Rolle – kann nichts sehen oder ändern');
+    expect(row('Sabine').textContent).toContain('Keine Funktion – kann nichts sehen oder ändern');
     // Roles once, own roles once, holders once per role: independent of the number of accounts.
     const gets = requests(mock).filter((r) => r.startsWith('GET /api/v1/roles'));
     expect(gets).toHaveLength(2 + 5);
@@ -101,7 +101,7 @@ describe('roles on the accounts page', () => {
 
   it('shows accounts as before without the right to read roles', async () => {
     const { app } = await open({ list: 403 });
-    expect(row('Vorstand').textContent).not.toContain('Rollen');
+    expect(row('Vorstand').textContent).not.toContain('Funktionen');
     expect(document.querySelectorAll('[role="group"]')).toHaveLength(0);
     expect(app.container.querySelector('[role="alert"]')).toBeNull();
     expect(alertText()).toBe('');
@@ -118,18 +118,18 @@ describe('roles on the accounts page', () => {
   it('explains to a non-admin which roles are out of reach', async () => {
     const { mock } = await open({ held: { rollenwart: [ME], kassenwart: ['acc-2'], leser: ['acc-2'], admin: ['acc-3'] } });
     const klaus = row('Klaus');
-    const kasse = button(klaus, 'Rolle Kassenwart von Klaus entziehen');
+    const kasse = button(klaus, 'Funktion Kassenwart von Klaus entziehen');
     expect(kasse.getAttribute('aria-disabled')).toBe('true');
     const reason = document.getElementById(kasse.getAttribute('aria-describedby')!);
     expect(reason?.textContent).toContain('Rechte, die du selbst nicht hast');
-    expect(button(klaus, 'Rolle Leser von Klaus entziehen').getAttribute('aria-disabled')).toBeNull();
-    const admin = button(row('Sabine'), 'Rolle Administration von Sabine entziehen');
+    expect(button(klaus, 'Funktion Leser von Klaus entziehen').getAttribute('aria-disabled')).toBeNull();
+    const admin = button(row('Sabine'), 'Funktion Administration von Sabine entziehen');
     expect(admin.getAttribute('aria-disabled')).toBe('true');
     expect(document.getElementById(admin.getAttribute('aria-describedby')!)?.textContent).toContain('wer sie selbst hat');
     await click(kasse);
     expect(document.querySelector('dialog[open]')).toBeNull();
 
-    await click(button(klaus, 'Rolle vergeben an Klaus'));
+    await click(button(klaus, 'Funktion vergeben an Klaus'));
     const dialog = openDialog();
     const option = (name: string) =>
       [...dialog.querySelectorAll('label')].find((l) => l.textContent === name)!.querySelector('input')!;
@@ -145,15 +145,15 @@ describe('roles on the accounts page', () => {
     expect(option('Imker').checked).toBe(false);
     await submitDialog(dialog);
     expect(dialog.open).toBe(true);
-    expect(dialog.textContent).toContain('Bitte wähle eine Rolle.');
+    expect(dialog.textContent).toContain('Bitte wähle eine Funktion.');
     expect(roleRequests(mock)).toEqual([]);
   });
 
   it('assigns a role with PUT and shows the chip at once', async () => {
     const { mock, holders } = await open({ held: { admin: [ME] } });
-    await click(button(row('Klaus'), 'Rolle vergeben an Klaus'));
+    await click(button(row('Klaus'), 'Funktion vergeben an Klaus'));
     const dialog = openDialog();
-    expect(dialog.querySelector('h2')?.textContent).toBe('Rolle vergeben');
+    expect(dialog.querySelector('h2')?.textContent).toBe('Funktion vergeben');
     await choose(dialog, 'Kassenwart');
     expect(dialog.textContent).not.toContain('alle Rechte');
     await submitDialog(dialog);
@@ -161,7 +161,7 @@ describe('roles on the accounts page', () => {
     expect(roleRequests(mock)).toEqual(['PUT /api/v1/roles/kassenwart/principals/acc-2']);
     expect(holders.get('kassenwart')?.has('acc-2')).toBe(true);
     expect(chips(row('Klaus'))).toEqual(['Kassenwart']);
-    expect(statusText()).toBe('Klaus hat jetzt die Rolle „Kassenwart“.');
+    expect(statusText()).toBe('Klaus hat jetzt die Funktion „Kassenwart“.');
     // No new load of the lists.
     expect(requests(mock).filter((r) => r === 'GET /api/v1/roles')).toHaveLength(1);
     expect(requests(mock).filter((r) => r === 'GET /api/v1/accounts')).toHaveLength(1);
@@ -169,7 +169,7 @@ describe('roles on the accounts page', () => {
 
   it('warns before giving administration', async () => {
     const { mock } = await open({ held: { admin: [ME] } });
-    await click(button(row('Sabine'), 'Rolle vergeben an Sabine'));
+    await click(button(row('Sabine'), 'Funktion vergeben an Sabine'));
     const dialog = openDialog();
     await choose(dialog, 'Administration');
     expect(dialog.querySelector('[role="note"]')?.textContent).toContain('alle Rechte außer „KI-Anwendungen verbinden“, auch die künftig installierter Module');
@@ -184,7 +184,7 @@ describe('roles on the accounts page', () => {
       held: { admin: [ME] },
       extra: (_, url) => (url === '/api/v1/accounts' ? jsonResponse({ accounts: [...ACCOUNTS, odd] }) : undefined),
     });
-    await click(button(row('Ute'), 'Rolle vergeben an Ute'));
+    await click(button(row('Ute'), 'Funktion vergeben an Ute'));
     await choose(openDialog(), 'Leser');
     await submitDialog(openDialog());
     expect(roleRequests(mock)).toEqual(['PUT /api/v1/roles/leser/principals/acc%204%2Fx']);
@@ -192,23 +192,23 @@ describe('roles on the accounts page', () => {
 
   it('asks before taking a role, then removes the chip', async () => {
     const { mock } = await open({ held: { admin: [ME], kassenwart: ['acc-2'], leser: ['acc-2'] } });
-    await click(button(row('Klaus'), 'Rolle Kassenwart von Klaus entziehen'));
+    await click(button(row('Klaus'), 'Funktion Kassenwart von Klaus entziehen'));
     let dialog = openDialog();
-    expect(dialog.querySelector('h2')?.textContent).toBe('Rolle entziehen?');
-    expect(dialog.textContent).toContain('Klaus verliert die Rolle „Kassenwart“');
-    expect(dialog.textContent).not.toContain('eigenes Konto');
+    expect(dialog.querySelector('h2')?.textContent).toBe('Funktion entziehen?');
+    expect(dialog.textContent).toContain('Klaus verliert die Funktion „Kassenwart“');
+    expect(dialog.textContent).not.toContain('eigener Zugang');
     expect(document.activeElement?.textContent).toBe('Abbrechen');
     await click(button(dialog, 'Abbrechen'));
     expect(roleRequests(mock)).toEqual([]);
     expect(chips(row('Klaus'))).toEqual(['Kassenwart', 'Leser']);
 
-    await click(button(row('Klaus'), 'Rolle Kassenwart von Klaus entziehen'));
+    await click(button(row('Klaus'), 'Funktion Kassenwart von Klaus entziehen'));
     dialog = openDialog();
     await click(button(dialog, 'Entziehen'));
     await flush();
     expect(roleRequests(mock)).toEqual(['DELETE /api/v1/roles/kassenwart/principals/acc-2']);
     expect(chips(row('Klaus'))).toEqual(['Leser']);
-    expect(statusText()).toBe('Klaus hat die Rolle „Kassenwart“ nicht mehr.');
+    expect(statusText()).toBe('Klaus hat die Funktion „Kassenwart“ nicht mehr.');
     expect(document.activeElement).toBe(row('Klaus').querySelector('[role="group"]'));
     expect(reloadPage).not.toHaveBeenCalled();
   });
@@ -216,9 +216,9 @@ describe('roles on the accounts page', () => {
   it('warns before taking a role from oneself and reloads the page afterwards', async () => {
     vi.mocked(reloadPage).mockClear();
     const { mock } = await open({ held: { admin: [ME, 'acc-2'] } });
-    await click(button(row('Vorstand'), 'Rolle Administration von Vorstand entziehen'));
+    await click(button(row('Vorstand'), 'Funktion Administration von Vorstand entziehen'));
     const dialog = openDialog();
-    expect(dialog.querySelector('[role="note"]')?.textContent).toContain('Das ist dein eigenes Konto');
+    expect(dialog.querySelector('[role="note"]')?.textContent).toContain('Das ist dein eigener Zugang');
     await click(button(dialog, 'Entziehen'));
     await flush();
     expect(roleRequests(mock)).toEqual([`DELETE /api/v1/roles/admin/principals/${ME}`]);
@@ -230,7 +230,7 @@ describe('roles on the accounts page', () => {
       {
         name: 'last admin',
         answer: jsonResponse({ error: 'last_admin' }, 409),
-        text: 'Letztes Konto mit Administration – erst einem zweiten Konto',
+        text: 'Letzter Zugang mit Administration – erst einer zweiten Person',
         reloads: false,
       },
       {
@@ -239,10 +239,10 @@ describe('roles on the accounts page', () => {
         text: 'Niemand vergibt oder entzieht mehr, als er selbst hat',
         reloads: false,
       },
-      { name: 'role gone', answer: jsonResponse({ error: 'not_found' }, 404), text: 'Diese Rolle gibt es nicht mehr.', reloads: true },
+      { name: 'role gone', answer: jsonResponse({ error: 'not_found' }, 404), text: 'Diese Funktion gibt es nicht mehr.', reloads: true },
     ])('$name', async ({ answer, text, reloads }) => {
       const { mock } = await open({ held: { admin: [ME] }, write: () => answer.clone() });
-      await click(button(row('Vorstand'), 'Rolle Administration von Vorstand entziehen'));
+      await click(button(row('Vorstand'), 'Funktion Administration von Vorstand entziehen'));
       await click(button(openDialog(), 'Entziehen'));
       await flush();
       expect(alertText()).toContain(text);
@@ -257,10 +257,10 @@ describe('roles on the accounts page', () => {
         held: { admin: [ME] },
         write: () => jsonResponse({ error: 'invalid', fields: { principal: 'unknown_account' } }, 400),
       });
-      await click(button(row('Klaus'), 'Rolle vergeben an Klaus'));
+      await click(button(row('Klaus'), 'Funktion vergeben an Klaus'));
       await choose(openDialog(), 'Leser');
       await submitDialog(openDialog());
-      expect(alertText()).toContain('Dieses Konto gibt es nicht mehr.');
+      expect(alertText()).toContain('Diesen Zugang gibt es nicht mehr.');
       // Accounts and roles are read again.
       expect(requests(mock).filter((r) => r === 'GET /api/v1/accounts')).toHaveLength(2);
       expect(requests(mock).filter((r) => r === 'GET /api/v1/roles')).toHaveLength(2);
@@ -271,7 +271,7 @@ describe('roles on the accounts page', () => {
         held: { admin: [ME] },
         write: () => jsonResponse({ error: 'invalid', fields: { principal: 'member_leaving' } }, 400),
       });
-      await click(button(row('Klaus'), 'Rolle vergeben an Klaus'));
+      await click(button(row('Klaus'), 'Funktion vergeben an Klaus'));
       await choose(openDialog(), 'Leser');
       await submitDialog(openDialog());
       expect(alertText()).toContain('Für diese Person ist ein Austritt eingetragen.');
@@ -291,7 +291,7 @@ describe('roles on the accounts page', () => {
         extra: (_, url) =>
           url === '/api/v1/auth/status' && !signedIn ? jsonResponse({ setup_required: false, authenticated: false }) : undefined,
       });
-      await click(button(row('Klaus'), 'Rolle Leser von Klaus entziehen'));
+      await click(button(row('Klaus'), 'Funktion Leser von Klaus entziehen'));
       await click(button(openDialog(), 'Entziehen'));
       await flush();
       expect(app.current().pathname).toBe('/anmelden');
@@ -303,7 +303,7 @@ describe('roles on the accounts page', () => {
         held: { admin: [ME] },
         write: () => (fail ? jsonResponse({ error: 'internal' }, 500) : undefined),
       });
-      await click(button(row('Klaus'), 'Rolle vergeben an Klaus'));
+      await click(button(row('Klaus'), 'Funktion vergeben an Klaus'));
       await choose(openDialog(), 'Leser');
       await submitDialog(openDialog());
       expect(alertText()).toContain('Das hat nicht geklappt.');
@@ -343,7 +343,7 @@ describe('roles on the accounts page', () => {
     it('asks for it and repeats the action once', async () => {
       stubWebAuthn();
       const { mock } = await open({ status, held: { admin: [ME] }, ...reauth() });
-      await click(button(row('Klaus'), 'Rolle vergeben an Klaus'));
+      await click(button(row('Klaus'), 'Funktion vergeben an Klaus'));
       await choose(openDialog(), 'Leser');
       await submitDialog(openDialog());
       const dialog = openDialog();
@@ -361,7 +361,7 @@ describe('roles on the accounts page', () => {
     it('changes nothing when cancelled', async () => {
       stubWebAuthn();
       const { mock, holders } = await open({ status, held: { admin: [ME], leser: ['acc-2'] }, ...reauth() });
-      await click(button(row('Klaus'), 'Rolle Leser von Klaus entziehen'));
+      await click(button(row('Klaus'), 'Funktion Leser von Klaus entziehen'));
       await click(button(openDialog(), 'Entziehen'));
       await flush();
       await click(button(openDialog(), 'Abbrechen'));
@@ -398,7 +398,7 @@ describe('roles on the accounts page', () => {
     await flush();
     expect(chips(container)).toEqual(['Leser']);
     expect(ownButtons(container)).toHaveLength(0);
-    expect(container.textContent).toContain('Das Konto ist gesperrt.');
+    expect(container.textContent).toContain('Der Zugang ist gesperrt.');
   });
 
   it('gives no new role to an active account whose member is leaving, and says why', async () => {
@@ -407,21 +407,21 @@ describe('roles on the accounts page', () => {
       held: { admin: [ME], leser: ['acc-2'] },
       extra: (_, url) => (url === '/api/v1/accounts' ? jsonResponse({ accounts: [ACCOUNTS[0], leaving, ACCOUNTS[2]] }) : undefined),
     });
-    const assign = button(row('Klaus'), 'Rolle vergeben an Klaus');
+    const assign = button(row('Klaus'), 'Funktion vergeben an Klaus');
     expect(assign.getAttribute('aria-disabled')).toBe('true');
     const hint = document.getElementById(assign.getAttribute('aria-describedby')!);
     expect(hint?.textContent).toContain('31.12.2026');
-    expect(hint?.textContent).toContain('Keine neue Rolle');
+    expect(hint?.textContent).toContain('Keine neue Funktion');
     await click(assign);
     expect(document.querySelector('dialog[open]')).toBeNull();
     // Chips and taking a role stay.
     expect(chips(row('Klaus'))).toEqual(['Leser']);
-    expect(button(row('Klaus'), 'Rolle Leser von Klaus entziehen').getAttribute('aria-disabled')).toBeNull();
+    expect(button(row('Klaus'), 'Funktion Leser von Klaus entziehen').getAttribute('aria-disabled')).toBeNull();
     // Without a leaving date nothing changes.
-    const other = button(row('Sabine'), 'Rolle vergeben an Sabine');
+    const other = button(row('Sabine'), 'Funktion vergeben an Sabine');
     expect(other.getAttribute('aria-disabled')).toBeNull();
     expect(other.getAttribute('aria-describedby')).toBeNull();
-    expect(row('Sabine').textContent).not.toContain('Keine neue Rolle');
+    expect(row('Sabine').textContent).not.toContain('Keine neue Funktion');
     expect(roleRequests(mock)).toEqual([]);
   });
 
@@ -433,8 +433,8 @@ describe('roles on the accounts page', () => {
       extra: (_, url) => (url === '/api/v1/accounts' ? jsonResponse({ accounts: [ACCOUNTS[0], leaving, ACCOUNTS[2]] }) : undefined),
     });
     expect(chips(row('Klaus'))).toEqual(['Administration', 'Leser']);
-    expect(() => button(row('Klaus'), 'Rolle vergeben an Klaus')).toThrow();
-    expect(row('Klaus').textContent).not.toContain('Keine neue Rolle');
+    expect(() => button(row('Klaus'), 'Funktion vergeben an Klaus')).toThrow();
+    expect(row('Klaus').textContent).not.toContain('Keine neue Funktion');
     expect(row('Klaus').textContent).not.toContain('31.12.2026');
   });
 
@@ -460,8 +460,8 @@ describe('roles on the accounts page', () => {
     );
     await flush();
     await flush();
-    expect(container.textContent).toContain('Das Konto ist gesperrt.');
-    expect(container.textContent).not.toContain('Keine neue Rolle');
+    expect(container.textContent).toContain('Der Zugang ist gesperrt.');
+    expect(container.textContent).not.toContain('Keine neue Funktion');
     expect(container.textContent).not.toContain('31.12.2026');
   });
 
@@ -476,7 +476,7 @@ describe('roles on the accounts page', () => {
       held: { kassenwart: ['acc-2'] },
       extra: (_, url) => (fail && url === '/api/v1/roles' ? jsonResponse({ error: 'internal' }, 500) : undefined),
     });
-    expect(document.querySelector('main')?.textContent).toContain('Die Rollen der Konten konnten nicht geladen werden.');
+    expect(document.querySelector('main')?.textContent).toContain('Die Funktionen der Zugänge konnten nicht geladen werden.');
     expect(row('Klaus').querySelector('[role="group"]')).toBeNull();
     fail = false;
     await click(button(document.querySelector('main')!, 'Erneut versuchen'));

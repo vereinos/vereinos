@@ -1,10 +1,11 @@
 // Rights in plain words: what a role lets someone do, as short sentences
 // ("Mitglieder ändern"), grouped by the core and the modules. The ID of a
-// right is never part of the text, only of the field right; pages show it
-// under "Details" at most.
+// right is never part of the text, only of the field right; a right without
+// a name reads as "Weiteres Recht …" and pages show its ID under "Details".
 import { useEffect, useMemo, useState } from 'react';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
+import { otherRightText } from '@/components/role-editor';
 import { CORE_GROUP, CORE_RIGHTS, listRightGroups, localText, type RightGroup } from './roles';
 
 export interface RightSentence {
@@ -12,6 +13,8 @@ export interface RightSentence {
   text: string;
   /** 'core' or the module ID. */
   module: string;
+  /** False for a right without a name: text is then "Weiteres Recht …" and the ID belongs under "Details". */
+  named: boolean;
 }
 
 export interface SentenceGroup {
@@ -37,11 +40,13 @@ function moduleOf(right: string, groups: readonly RightGroup[]): string {
 }
 
 export function makeRightSentences(groups: readonly RightGroup[], t: TFunction, lang: string) {
-  function rightSentence(rightId: string): RightSentence {
+  /** pool: the rights of removed modules shown alongside, to number those without a name. */
+  function rightSentence(rightId: string, pool: readonly string[] = []): RightSentence {
     const module = moduleOf(rightId, groups);
-    if (isCoreRight(rightId)) return { right: rightId, text: t(coreSentenceKeys(rightId)), module };
-    const name = groups.flatMap((g) => g.rights).find((r) => r.id === rightId)?.name;
-    return { right: rightId, text: localText(name, lang) ?? rightId, module };
+    if (isCoreRight(rightId)) return { right: rightId, text: t(coreSentenceKeys(rightId)), module, named: true };
+    const name = localText(groups.flatMap((g) => g.rights).find((r) => r.id === rightId)?.name, lang);
+    if (name) return { right: rightId, text: name, module, named: true };
+    return { right: rightId, text: otherRightText(rightId, groups, t, lang, pool), module, named: false };
   }
 
   function title(module: string): string {
@@ -56,9 +61,11 @@ export function makeRightSentences(groups: readonly RightGroup[], t: TFunction, 
       const g = groups.find((x) => x.rights.some((r) => r.id === right));
       return g ? g.rights.findIndex((r) => r.id === right) : Number.MAX_SAFE_INTEGER;
     };
+    const unique = [...new Set(rightIds)];
+    const pool = unique.filter((r) => !isCoreRight(r) && !groups.some((g) => g.rights.some((x) => x.id === r)));
     const byModule = new Map<string, RightSentence[]>();
-    for (const right of new Set(rightIds)) {
-      const s = rightSentence(right);
+    for (const right of unique) {
+      const s = rightSentence(right, pool);
       byModule.set(s.module, [...(byModule.get(s.module) ?? []), s]);
     }
     const modules = [...byModule.keys()].sort((a, b) => {
@@ -79,7 +86,7 @@ export function makeRightSentences(groups: readonly RightGroup[], t: TFunction, 
 /**
  * makeRightSentences over the catalogue (GET /api/v1/roles/rights), loaded
  * once per mount. Core rights read as sentences at once; a module right
- * shows its ID until the catalogue is there, and if it has no name.
+ * reads as "Ein weiteres Recht" until the catalogue is there, and if it has no name.
  */
 export function useRightSentences(): ReturnType<typeof makeRightSentences> {
   const { t, i18n } = useTranslation();

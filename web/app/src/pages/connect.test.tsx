@@ -57,7 +57,7 @@ describe('consent page', () => {
     await flush();
     expect(container.querySelector('h1')?.textContent).toBe('KI-Anwendung verbinden');
     expect(document.title).toBe('KI-Anwendung verbinden – VereinOS');
-    expect(text()).toContain('„Claude“ möchte sich mit deinem Konto verbinden.');
+    expect(text()).toContain('„Claude“ möchte sich mit deinem Zugang verbinden.');
     expect(container.querySelector('[data-client-host]')?.textContent).toBe('claude.ai');
     const tools = [...container.querySelectorAll('li')].map((li) => li.textContent);
     // In a fixed order, unknown names left out.
@@ -100,7 +100,7 @@ describe('consent page', () => {
     await click(button(container, 'Erlauben'));
     await flush();
     const reauth = openDialog();
-    expect(reauth.querySelector('[data-reauth-detail]')?.textContent).toBe('Du verbindest die KI-Anwendung claude.ai mit deinem Konto.');
+    expect(reauth.querySelector('[data-reauth-detail]')?.textContent).toBe('Du verbindest die KI-Anwendung claude.ai mit deinem Zugang.');
     await click(button(reauth, 'Mit Passkey bestätigen'));
     await flush();
     await flush();
@@ -129,7 +129,7 @@ describe('consent page', () => {
     stubApi({ routes: { 'GET /api/v1/mcp/requests/abc': () => jsonResponse({ ...REQUEST, allowed: false, name: '' }) } });
     const { container, text } = await renderApp({ path: PATH });
     await flush();
-    expect(container.querySelector('[data-not-allowed]')?.textContent).toContain('Dein Konto darf keine KI-Anwendungen verbinden');
+    expect(container.querySelector('[data-not-allowed]')?.textContent).toContain('Dein Zugang darf keine KI-Anwendungen verbinden');
     expect([...container.querySelectorAll('button')].map((b) => b.textContent)).not.toContain('Erlauben');
     expect(text()).toContain('KI-Anwendungen verbinden');
   });
@@ -213,7 +213,7 @@ describe('consent page', () => {
     stubApi({ routes: { 'GET /api/v1/mcp/requests/abc': () => jsonResponse({ ...REQUEST, client: { ...REQUEST.client, name: '' } }) } });
     const { text } = await renderApp({ path: PATH });
     await flush();
-    expect(text()).toContain('Eine KI-Anwendung möchte sich mit deinem Konto verbinden.');
+    expect(text()).toContain('Eine KI-Anwendung möchte sich mit deinem Zugang verbinden.');
   });
 
   it.each([

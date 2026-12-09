@@ -108,7 +108,7 @@ async function giveLeitungForFB(dialog: HTMLDialogElement) {
 describe('roles for one department on the accounts page', () => {
   it('offers the choice only for a role that can be given for one department', async () => {
     const { mock } = await open({ held: { admin: [ME] } });
-    await click(button(row('Klaus'), 'Rolle vergeben an Klaus'));
+    await click(button(row('Klaus'), 'Funktion vergeben an Klaus'));
     const dialog = openDialog();
     await choose(dialog, 'Kassenwart');
     expect(dialog.querySelector('[data-scope-choice]')).toBeNull();
@@ -135,7 +135,7 @@ describe('roles for one department on the accounts page', () => {
 
   it('gives the role for the whole club as before', async () => {
     const { mock } = await open({ held: { admin: [ME] } });
-    await click(button(row('Klaus'), 'Rolle vergeben an Klaus'));
+    await click(button(row('Klaus'), 'Funktion vergeben an Klaus'));
     const dialog = openDialog();
     await choose(dialog, 'Abteilungsleitung');
     await click(button(dialog, 'Vergeben'));
@@ -162,7 +162,7 @@ describe('roles for one department on the accounts page', () => {
         return undefined;
       },
     });
-    await click(button(row('Klaus'), 'Rolle vergeben an Klaus'));
+    await click(button(row('Klaus'), 'Funktion vergeben an Klaus'));
     await giveLeitungForFB(openDialog());
     const confirm = openDialog();
     expect(confirm.querySelector('h2')?.textContent).toBe('Bitte bestätigen');
@@ -172,17 +172,17 @@ describe('roles for one department on the accounts page', () => {
     expect(given.get('leitung')).toEqual([{ principal: 'acc-2', department: FB }]);
     expect(clubChips(row('Klaus'))).toEqual(['Leser']);
     expect(scopedChips(row('Klaus'))).toEqual(['Abteilungsleitung · Fußball']);
-    expect(document.querySelector('main')?.textContent).toContain('Klaus hat jetzt die Rolle „Abteilungsleitung“ für „Fußball“.');
+    expect(document.querySelector('main')?.textContent).toContain('Klaus hat jetzt die Funktion „Abteilungsleitung“ für „Fußball“.');
   });
 
   it('shows the path of the department and takes the role after asking', async () => {
     const { mock, given } = await open({ held: { admin: [ME] }, scoped: { leitung: [{ principal: 'acc-2', department: JUGEND }] } });
     expect(scopedChips(row('Klaus'))).toEqual(['Abteilungsleitung · Fußball / Jugend']);
-    expect(row('Klaus').textContent).not.toContain('Keine Rolle');
-    const take = 'Rolle Abteilungsleitung · Fußball / Jugend von Klaus entziehen';
+    expect(row('Klaus').textContent).not.toContain('Keine Funktion');
+    const take = 'Funktion Abteilungsleitung · Fußball / Jugend von Klaus entziehen';
     await click(button(row('Klaus'), take));
     let dialog = openDialog();
-    expect(dialog.textContent).toContain('Klaus verliert die Rolle „Abteilungsleitung · Fußball / Jugend“');
+    expect(dialog.textContent).toContain('Klaus verliert die Funktion „Abteilungsleitung · Fußball / Jugend“');
     expect(document.activeElement?.textContent).toBe('Abbrechen');
     await click(button(dialog, 'Abbrechen'));
     expect(writes(mock)).toEqual([]);
@@ -200,7 +200,7 @@ describe('roles for one department on the accounts page', () => {
 
   it('says where the members are, and what changing them allows within a department', async () => {
     await open({ held: { admin: [ME] }, roles: [ADMIN, KASSE, LESER, LEITUNG, WRITER, MAILER] });
-    await click(button(row('Klaus'), 'Rolle vergeben an Klaus'));
+    await click(button(row('Klaus'), 'Funktion vergeben an Klaus'));
     const dialog = openDialog();
     const hints = () => {
       const select = dialog.querySelector('select')!;
@@ -223,7 +223,7 @@ describe('roles for one department on the accounts page', () => {
     expect(dialog.querySelector('[data-scope-write]')?.textContent).toBe(de.roles.assign.scopeWrite);
     for (const lang of [de, en]) {
       expect(lang.roles.assign).not.toHaveProperty('writeLater');
-      expect(lang.roles.assign.scopeWrite).toMatch(/(Konto|account).*(Abteilung|department)/);
+      expect(lang.roles.assign.scopeWrite).toMatch(/(Zugang|account).*(Abteilung|department)/);
     }
   });
 
@@ -231,7 +231,7 @@ describe('roles for one department on the accounts page', () => {
     const { mock } = await open({ held: { admin: [ME] }, departments: 403, scoped: { leitung: [{ principal: 'acc-2', department: FB }] } });
     expect(scopedChips(row('Klaus'))).toEqual(['Abteilungsleitung · Abteilung (nicht sichtbar)']);
     expect(row('Klaus').textContent).not.toContain('Fußball');
-    await click(button(row('Klaus'), 'Rolle vergeben an Klaus'));
+    await click(button(row('Klaus'), 'Funktion vergeben an Klaus'));
     const dialog = openDialog();
     await choose(dialog, 'Abteilungsleitung');
     expect(dialog.querySelector('[data-scope-choice]')).toBeNull();
@@ -248,7 +248,7 @@ describe('roles for one department on the accounts page', () => {
       { name: 'unknown department', answer: { error: 'invalid', fields: { department: 'unknown' } }, status: 400, text: de.roles.error.departmentUnknown },
     ])('$name', async ({ answer, status, text }) => {
       const { mock } = await open({ held: { admin: [ME] }, scopedWrite: () => jsonResponse(answer, status) });
-      await click(button(row('Klaus'), 'Rolle vergeben an Klaus'));
+      await click(button(row('Klaus'), 'Funktion vergeben an Klaus'));
       await giveLeitungForFB(openDialog());
       expect(alertText()).toBe(text);
       expect(scopedChips(row('Klaus'))).toEqual([]);

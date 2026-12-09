@@ -12,7 +12,7 @@ Festhalten lässt sich ein Ergebnis bis 15 Minuten nach der Abstimmung. In Prüf
 
 Es läuft immer nur eine Abstimmung zur Zeit, und nach einer Abstimmung kommt eure nächste erst ein paar Sekunden später. Die Seite wartet diese Pause selbst ab („Gleich geht es weiter“). Steht danach da, dass gerade eine Abstimmung läuft, tippt kurz darauf noch einmal.
 
-Für die Abstimmung braucht ihr neben **Kasse prüfen** auch das Recht, das Kassenbuch zu lesen. Die Rolle Kassenprüfer hat beide.
+Für die Abstimmung braucht ihr neben **Kasse prüfen** auch das Recht, das Kassenbuch zu lesen. Die Funktion Kassenprüfer hat beide.
 
 Oben steht das Ergebnis über alle Quellen:
 

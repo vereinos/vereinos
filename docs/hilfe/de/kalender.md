@@ -14,15 +14,15 @@ Termine des Vereins trägt ein, wer das Recht **Termine pflegen** hat. Tippe auf
 
 Unter **Wer sieht den Termin?** wählst du:
 
-- **Alle Mitglieder mit Konto**, zum Beispiel für die Mitgliederversammlung.
-- **Wer eine Rolle hat**, zum Beispiel nur der Vorstand. Es zählt, wer die Rolle beim Ansehen hat: Wer die Rolle später bekommt, sieht den Termin dann auch. Dafür brauchst du zusätzlich das Recht **Rollen sehen**.
-- **Eine Person**, zum Beispiel für ein Gespräch. Dafür brauchst du zusätzlich das Recht **Konten sehen**.
+- **Alle Mitglieder mit Zugang**, zum Beispiel für die Mitgliederversammlung.
+- **Wer eine Funktion hat**, zum Beispiel nur die Kassenprüfung. Es zählt, wer die Funktion beim Ansehen hat: Wer die Funktion später bekommt, sieht den Termin dann auch. Dafür brauchst du zusätzlich das Recht **Funktionen sehen**.
+- **Eine Person**, zum Beispiel für ein Gespräch. Dafür brauchst du zusätzlich das Recht **Zugänge sehen**.
 
 Gäste sehen keine Termine des Vereins.
 
 ## Ändern und löschen {#aendern}
 
-Bei Terminen des Vereins stehen für dich **Ändern** und **Löschen**. Löschen fragt vorher nach. Bei einem Termin für eine einzelne Person stehen **Ändern** und **Löschen** nur, wenn du auch das Recht **Konten sehen** hast. Ein gelöschter Termin verschwindet sofort aus dem Kalender und in deiner Kalender-App kann es etwas dauern, bis er dort verschwindet. Termine aus Modulen änderst du im Modul.
+Bei Terminen des Vereins stehen für dich **Ändern** und **Löschen**. Löschen fragt vorher nach. Bei einem Termin für eine einzelne Person stehen **Ändern** und **Löschen** nur, wenn du auch das Recht **Zugänge sehen** hast. Ein gelöschter Termin verschwindet sofort aus dem Kalender und in deiner Kalender-App kann es etwas dauern, bis er dort verschwindet. Termine aus Modulen änderst du im Modul.
 
 ## Kalender-Abo {#abo}
 
@@ -30,4 +30,4 @@ Unten auf der Seite erzeugst du einen Abo-Link für deine Kalender-App. Die App 
 
 ## Datenschutz {#datenschutz}
 
-Ein Termin für eine Person gehört zu ihren Daten. Er steht in ihrer Auskunft und wird mit ihrem Konto gelöscht. Jeder Termin des Vereins wird 90 Tage nach seinem Ende gelöscht. Das Prüfprotokoll hält fest, wer einen Termin angelegt, geändert oder gelöscht hat, aber nicht Titel, Text, Ort oder Person.
+Ein Termin für eine Person gehört zu ihren Daten. Er steht in ihrer Auskunft und wird mit ihrem Zugang gelöscht. Jeder Termin des Vereins wird 90 Tage nach seinem Ende gelöscht. Das Prüfprotokoll hält fest, wer einen Termin angelegt, geändert oder gelöscht hat, aber nicht Titel, Text, Ort oder Person.

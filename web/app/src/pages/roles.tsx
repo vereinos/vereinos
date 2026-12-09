@@ -7,6 +7,7 @@ import { cn } from '@vereinos/ui/lib/utils';
 import { useDesktopOnly } from '@/components/desktop-only';
 import { Forbidden } from '@/components/forbidden';
 import { HelpLink } from '@/components/help-link';
+import { IdDetails, IdList } from '@/components/id-details';
 import { PageHeading } from '@/components/page-heading';
 import { useReauth } from '@/components/reauth-dialog';
 import { DeleteRoleDialog, RenameRoleDialog } from '@/components/role-dialogs';
@@ -15,7 +16,7 @@ import { RoleHolders } from '@/components/role-holders';
 import { RoleTemplateCard } from '@/components/role-template-card';
 import { ReauthCancelled } from '@/components/reauth-dialog';
 import { ReachCancelled, useReachConfirm } from '@/components/reach-confirm-dialog';
-import { summaryClass, textLinkClass } from '@/components/text-link';
+import { textLinkClass } from '@/components/text-link';
 import { wrapButtonClass } from '@/components/wrap-button';
 import { ACCOUNTS_PATH } from '@/lib/accounts';
 import { ApiError } from '@/lib/auth';
@@ -426,31 +427,20 @@ function RoleCard({
         </div>
       )}
       {holders}
-      <details data-role-details="" className="text-body-medium">
-        <summary className={summaryClass}>{t('roles.functions.details')}</summary>
-        <div className="flex flex-col gap-1 pt-1 text-body-small text-on-surface-variant">
-          <p>
-            {t('roles.functions.id')}{' '}
-            <code translate="no" className="font-mono wrap-anywhere">
-              {role.id}
-            </code>
-          </p>
-          {role.rights.length > 0 && (
-            <>
-              <p>{t('roles.functions.rights')}</p>
-              <ul className="flex flex-col gap-0.5 pl-5">
-                {role.rights.map((right) => (
-                  <li key={right}>
-                    <code translate="no" className="font-mono wrap-anywhere">
-                      {right}
-                    </code>
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
-        </div>
-      </details>
+      <IdDetails data-role-details="">
+        <p>
+          {t('roles.functions.id')}{' '}
+          <code translate="no" className="font-mono wrap-anywhere">
+            {role.id}
+          </code>
+        </p>
+        {role.rights.length > 0 && (
+          <>
+            <p>{t('roles.functions.rights')}</p>
+            <IdList ids={role.rights} />
+          </>
+        )}
+      </IdDetails>
     </section>
   );
 }

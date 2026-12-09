@@ -1,6 +1,6 @@
 # Roles and rights
 
-In VereinOS nobody gets rights directly. A **role** such as “Treasurer” bundles rights, and accounts get roles. Without a role an account can neither see nor change anything. You find the roles under **Administration → Roles**. To create, change and delete them you need the right “Give, take and manage roles”; without it the page is read only. You give and take roles on the **Accounts** page.
+In VereinOS nobody gets rights directly: a **role** such as “Treasurer” bundles rights, and people with an account get roles. Without a role an account can neither see nor change anything. You find the roles under **Administration → Roles**. To create, change and delete them you need the right “Give, take and manage roles”; without it the page is read only. You give and take roles on the **Accounts** page.
 
 ## Ready-made roles {#vorlagen}
 
@@ -23,11 +23,11 @@ Below the ready-made roles are the **Roles of the club**. Each card says in plai
 
 ## Create your own role {#anlegen}
 
-**Create your own role** opens a page of its own with three steps: **Name**, **Rights** and **Summary**. **Next** and **Back** move between the steps; only **Save** in the last step creates the role. **Cancel** asks first if you have changed something. In the first step you enter a name and an identifier. The name is shown everywhere; you can change it later. VereinOS suggests the identifier from the name, for example `uebungsleitung-jugend` for “Übungsleitung Jugend”. You can change it until you save; after that it is fixed. It has 2 to 32 characters: lowercase letters, digits and dashes, starting with a letter. If it is taken already, the field says so.
+**Create your own role** opens a page of its own with three steps: **Name**, **Rights** and **Summary**. **Next** and **Back** move between the steps; only **Save** in the last step creates the role. **Cancel** asks first if you have changed something. In the first step you enter a name. The name is shown everywhere; you can change it later. Under **Details** is the identifier VereinOS uses for the role internally. It is suggested from the name, for example `uebungsleitung-jugend` for “Übungsleitung Jugend”; usually you need not touch it. You can change it until you save; after that it is fixed. It has 2 to 32 characters: lowercase letters, digits and dashes, starting with a letter. If it is taken already, VereinOS opens the details and the field says so.
 
 ## Choose rights {#rechte}
 
-The rights come in areas: first **Club (core)**, then one area per installed module with the name of the module. The areas are folded at first; their header says how many rights are chosen. Each right has a short title and below it what it allows. Choose only what the task needs. **Edit rights** opens the same page for an existing role; there you can also change the name, the identifier stays. Whoever has the role gets the new rights as soon as you save. If a module gives no name for a right, its identifier is shown. Rights of a module that is no longer installed are listed under **Rights of removed modules**. They stay stored and take effect again when the module comes back. The built-in role **Administration** has all rights, also those of modules installed later, except “Connect AI applications”. It can neither be changed nor deleted.
+The rights come in areas: first **Club (core)**, then one area per installed module with the name of the module. The areas are folded at first; their header says how many rights are chosen. Each right has a short title and below it what it allows. Choose only what the task needs. **Edit rights** opens the same page for an existing role; there you can also change the name, the identifier stays. Whoever has the role gets the new rights as soon as you save. If a module gives no name for a right, it shows as “Another right (under “Details”)”. The technical identifiers of the rights are at the end of each area under **Details**, for whoever needs them. Rights of a module that is no longer installed are listed under **Rights of removed modules**. They stay stored and take effect again when the module comes back. The built-in role **Administration** has all rights, also those of modules installed later, except “Connect AI applications”. It can neither be changed nor deleted.
 
 ## Rights that need others {#voraussetzungen}
 
@@ -47,7 +47,7 @@ A role can be connected to a [group](/hilfe/gruppen), for example “Coaching”
 
 **Confirming the reach.** If the role has the right “Manage roles” or a right for accounts, and the group is a group by rule, VereinOS asks in a dialog highlighted in red: “This role will then apply to N people”, with the rights it is about. Only **Grant to N people** connects the role. The same holds when such a right is newly added to a role already connected to a group by rule. The reason: a rule grows without anyone choosing a person. If the number changes while the dialog is open, it shows the new number. **Cancel** changes nothing. A [transport](/hilfe/transport) cannot confirm this and refuses; add the right here instead.
 
-**Origin.** Under **Accounts**, **Why does … have these roles?** unfolds every role of an account with “directly”, “through group …” or both. The page of a member shows the same under **Access to the administration**. Without the right “View groups” it only says “through a group”. The role chips under accounts still show only the roles given directly. If you take away a direct role the account also has through a group, the question tells you that it stays through the group.
+**Origin.** Under **Accounts**, **Why does … have these roles?** unfolds every role of an account with “directly”, “through group …” or both. The page of a member shows the same under **Account**. Without the right “View groups” it only says “through a group”. The role chips under accounts still show only the roles given directly. If you take away a direct role the account also has through a group, the question tells you that it stays through the group.
 
 ## Role for one department only {#abteilung}
 

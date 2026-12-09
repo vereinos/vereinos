@@ -50,17 +50,17 @@ describe('home page notices', () => {
     jsonResponse({ notices: [{ id: 'last_admin_left', account_id: 'acc-1', reason }] });
 
   it.each([
-    ['de', 'member_left', 'gehört zu einem Mitglied, das ausgetreten ist oder austreten wird', 'Zu den Konten'],
-    ['de', 'member_erased', 'gib einem anderen Konto die Rolle admin. Danach wird dieses Konto gesperrt und gelöscht', 'Zu den Konten'],
+    ['de', 'member_left', 'gehört zu einem Mitglied, das ausgetreten ist oder austreten wird', 'Zu den Zugängen'],
+    ['de', 'member_erased', 'gib einer anderen Person die Funktion Administration. Danach wird dieser Zugang gesperrt und gelöscht', 'Zu den Zugängen'],
     ['en', 'member_left', 'belongs to a member who has left or is leaving', 'Go to accounts'],
-    ['en', 'member_erased', 'give another account the role admin. This account will then be locked and deleted', 'Go to accounts'],
+    ['en', 'member_erased', 'give another person the administration role. This account will then be locked and deleted', 'Go to accounts'],
   ] as const)('shows the %s text for %s with a link to the accounts', async (language, reason, text, link) => {
     stubApi({ routes: { 'GET /api/v1/accounts/notices': notice(reason) } });
     const app = await renderApp({ settings: { scheme: 'system', language } });
     await flush();
     const alert = app.container.querySelector('[role="alert"]');
     expect(alert?.textContent).toContain(text);
-    expect(alert?.textContent).toContain(language === 'de' ? 'gib einem anderen Konto die Rolle admin' : 'give another account the role admin');
+    expect(alert?.textContent).toContain(language === 'de' ? 'gib einer anderen Person die Funktion Administration' : 'give another person the administration role');
     const a = alert?.querySelector('a');
     expect(a?.textContent).toBe(link);
     expect(a?.getAttribute('href')).toBe(ACCOUNTS_PATH);
@@ -83,7 +83,7 @@ describe('home page notices', () => {
     await flush();
     expect(calls(fetchMock)).toContain('GET /api/v1/accounts/notices');
     expect(app.container.querySelector('[role="alert"]')).toBeNull();
-    expect(app.text()).not.toContain('Zu den Konten');
+    expect(app.text()).not.toContain('Zu den Zugängen');
     expect(app.text()).toContain('Der Kern läuft');
   });
 

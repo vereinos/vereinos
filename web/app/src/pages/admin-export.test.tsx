@@ -476,7 +476,7 @@ describe('export wizard', () => {
     await flush();
     await click(input(app.container, 'vos-export-kind', 'role_assignments')!);
     expect(checked(app.container, 'vos-export-kind')).toEqual(['role_assignments']);
-    expect(app.text()).toContain('Wer welche Rolle hat, mit Vor- und Nachnamen.');
+    expect(app.text()).toContain('Wer welche Funktion hat, mit Vor- und Nachnamen.');
 
     await click(button(app.container, 'Weiter'));
     expect(checked(app.container, 'vos-export-column')).toEqual(['role_name', 'given_name', 'family_name']);
@@ -488,12 +488,12 @@ describe('export wizard', () => {
       'member_id',
       'account_id',
     ]);
-    expect(app.text()).toContain('Rollenzuordnungen sind personenbezogene Daten');
+    expect(app.text()).toContain('Funktionszuordnungen sind personenbezogene Daten');
     expect(app.container.querySelector('input[name="vos-export-status"]')).toBeNull();
 
     await click(button(app.container, 'Weiter'));
     expect(formats(app.container)).toEqual(['xlsx', 'csv', 'json']);
-    expect(app.container.querySelector('[data-export-summary]')?.textContent).toBe('Spalten: Rolle, Vorname und Nachname. Format XLSX');
+    expect(app.container.querySelector('[data-export-summary]')?.textContent).toBe('Spalten: Funktion, Vorname und Nachname. Format XLSX');
 
     await click(button(app.container, 'Herunterladen'));
     await flush();
@@ -594,7 +594,7 @@ describe('export wizard', () => {
     await click(input(app.container, 'vos-export-kind', 'roles')!);
     await click(button(app.container, 'Weiter'));
     expect(checked(app.container, 'vos-export-column')).toEqual(['name', 'rights']);
-    expect(app.text()).toContain('Rollen und Rechte nennen keine Personen.');
+    expect(app.text()).toContain('Funktionen und Rechte nennen keine Personen.');
     await click(button(app.container, 'Weiter'));
     expect(checked(app.container, 'vos-export-format')).toEqual(['xlsx']);
     expect(app.container.querySelector('input[name="vos-export-format"][value="vcard"]')).toBeNull();

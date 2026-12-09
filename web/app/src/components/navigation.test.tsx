@@ -44,7 +44,7 @@ describe('the navigation bar below 600px', () => {
     const list = moreList(app.container)!;
     expect(button.getAttribute('aria-controls')).toBe(list.id);
     expect([...list.querySelectorAll('a')].map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
-      ['Konten', '/verwaltung/konten'],
+      ['Zugänge', '/verwaltung/konten'],
       ['Verein', '/verwaltung/verein'],
       ['Funktionen', '/verwaltung/rollen'],
     ]);

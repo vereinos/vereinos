@@ -26,7 +26,7 @@ Danach meldet die Kasse „… beantragt – wartet auf Freigabe“ mit einem Li
 
 ## Wer bekommt Bescheid? {#bescheid}
 
-Die **Rolle für Benachrichtigungen** (Einrichten → Einstellungen, Vorgabe Vorstand) bekommt beim Antrag eine Nachricht „Freigabe wartet“ in VereinOS: dass und bis wann etwas wartet, beim Abschluss das Jahr, bei einer Kasse ihr Kürzel – keine Namen, Beträge oder Gründe. Ein Tipp darauf führt zu den Freigaben. Die Kasse sagt dann: „Wer die Rolle für Benachrichtigungen hat, bekommt eine Nachricht.“ **Tipp:** Wähle eine Rolle, deren Mitglieder bestätigen dürfen. Abschalten kann jedes Konto die Art „Freigabe wartet“ in seinen Einstellungen.
+Die **Rolle für Benachrichtigungen** (Einrichten → Einstellungen, Vorgabe Vorstand) bekommt beim Antrag eine Nachricht „Freigabe wartet“ in VereinOS: dass und bis wann etwas wartet, beim Abschluss das Jahr, bei einer Kasse ihr Kürzel – keine Namen, Beträge oder Gründe. Ein Tipp darauf führt zu den Freigaben. Die Kasse sagt dann: „Wer die Rolle für Benachrichtigungen hat, bekommt eine Nachricht.“ **Tipp:** Wähle eine Funktion, deren Inhaber bestätigen dürfen. Abschalten kann jede Person die Art „Freigabe wartet“ in ihren Einstellungen.
 
 Kam die Nachricht nicht an, sagt die Kasse: „Sag ihr Bescheid – sie bekommt keine Nachricht.“ Dann sag der zweiten Person selbst Bescheid; sie sieht den Antrag, sobald sie Kassenbuch oder Freigaben öffnet. Steht der Satz dauerhaft da, fehlt meist ein Handgriff nach dem Update auf 2026.11.51 – für die **Administration**: Ein Update über **Verwaltung → Module** fragt nach Zustimmung zur neuen Art; stimme zu. Wer das Modul auf der Kommandozeile registriert hat, ruft `vos-core oidc-client set --manifest …` erneut auf (siehe README der Vereinskasse).
 
@@ -38,7 +38,7 @@ Jede Karte zeigt, wann beantragt wurde, bis wann die Freigabe läuft und was sic
 - **Jahresabschluss {Jahr}:** die Zahl der Kontoauszüge und Übertragskorrekturen; der Dialog zeigt jeden Betrag und Grund.
 - **Festkasse {Kürzel} öffnen:** Name, Bereich, Herkunft und Betrag des Wechselgelds, Tag. **Kasse {Kürzel} schließen:** Zielkonto, Tag der Zählung, Bestand.
 - **Kasse {Kürzel}: Zählung mit Differenz:** Tag, Gezählt, Laut Kassenbuch, Differenz, Begründung, Bereich und Kategorie; der Dialog zeigt dazu die Stückelung.
-- **Konto {Kürzel}: {Feld}:** „vorher → nachher“ (Rollen mit Namen, Beträge in Euro, beim Deaktivieren und Aktivieren den Bestand).
+- **Konto {Kürzel}: {Feld}:** „vorher → nachher“ (Funktionen mit Namen, Beträge in Euro, beim Deaktivieren und Aktivieren den Bestand).
 - **Unbekannte Freigabe:** nur ihr Code, kein „Bestätigen“.
 
 Wer entscheidet:

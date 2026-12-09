@@ -308,3 +308,6 @@ Doppelt zu einer Backlog-Zeile:
 - Hinweis auf Updates auch auf der Startseite der Verwaltung / am Menüpunkt Module.
 - de-Hilfetexte: `verein.example.org` als eigene Domain und als Subdomain – im Text „set“ z. B. meinverein.example.org (aus repo-oeffnen-vorbereiten).
 - Store-Abruf (store-abruf-und-liste-8918): Effekt beim Sprachwechsel in `module-publishers.tsx` setzt Meldung neu; „Jetzt abrufen“ ohne Mindestabstand (gewollt); `since` wird nach `refresh` gelesen – Antwort könnte `last_fetch_at` vorher mitliefern.
+- Personen W1a (Begriffe): vom Kern in Go erzeugte Texte (Einladungsmail, Spaltenköpfe der Exportdatei) sprechen noch von Konto/Rolle; später auf Zugang/Funktion umstellen.
+- Modul-Oberflächen (Finanzen, Spenden) sagen noch „Rolle …“ statt „Funktion“; Ausnahmen im Hilfetest nach dem Umstellen entfernen.
+- Vereinskasse-Oberfläche (web/finanzen) zeigt noch „Verwaltung → Rollen“ und „Rollenverwaltung öffnen“; auf Funktion/Zugang umstellen (Modul-Texte, Folge von Personen W1a).

@@ -302,6 +302,7 @@ export const MODULE_PERMISSIONS = [
   'core.calendar.write',
   'core.tiles.write',
   'core.inbox.deliver',
+  'core.counters.write',
   'core.helpers.read',
   'core.departments.read',
   'core.memberships.read',

@@ -111,7 +111,7 @@ describe('role editor: groups', () => {
     expect(document.querySelector('dialog[open]')).toBeNull();
     expect(binding('g2')!.textContent).toContain('Vorstand');
     expect(header().textContent).toContain('Mit 2 Gruppen verbunden');
-    expect(section()!.textContent).toContain('Die Rolle ist mit „Vorstand“ verbunden.');
+    expect(section()!.textContent).toContain('Die Funktion ist mit „Vorstand“ verbunden.');
     expect(requests(mock).filter((r) => r === 'GET /api/v1/roles/kassenwart/groups')).toHaveLength(2);
 
     // Unbind: asked once more, then DELETE.
@@ -121,7 +121,7 @@ describe('role editor: groups', () => {
     await flush();
     expect(writes(mock).slice(2)).toEqual(['DELETE /api/v1/roles/kassenwart/groups/g1']);
     expect(binding('g1')).toBeNull();
-    expect(section()!.textContent).toContain('Die Rolle ist von „Übungsleiter“ getrennt.');
+    expect(section()!.textContent).toContain('Die Funktion ist von „Übungsleiter“ getrennt.');
     expect(requests(mock).filter((r) => r === 'GET /api/v1/roles/kassenwart/groups')).toHaveLength(3);
   });
 
@@ -131,7 +131,7 @@ describe('role editor: groups', () => {
     await toRights();
     await click(main().querySelector('[data-fold-all]'));
     expect(header().getAttribute('aria-expanded')).toBe('true');
-    expect(section()!.textContent).toContain('Diese Rolle ist mit keiner Gruppe verbunden.');
+    expect(section()!.textContent).toContain('Diese Funktion ist mit keiner Gruppe verbunden.');
     expect(header().textContent).toContain('Mit keiner Gruppe verbunden');
     await click(main().querySelector('[data-fold-all]'));
     expect(header().getAttribute('aria-expanded')).toBe('false');
@@ -176,9 +176,9 @@ describe('role editor: confirmation of the reach', () => {
     // In the colour of a warning, Cancel focused.
     const warning = dialog.querySelector('[data-reach-warning]')!;
     expect(warning.className).toContain('bg-error-container');
-    expect(warning.textContent).toContain('Diese Rolle wirkt dann für 7 Personen.');
+    expect(warning.textContent).toContain('Diese Funktion wirkt dann für 7 Personen.');
     // The rights the core named, not a list of the client.
-    expect(dialog.querySelector('[data-reach-rights]')?.textContent).toBe('Sensible Rechte der Rolle: Konten sehen');
+    expect(dialog.querySelector('[data-reach-rights]')?.textContent).toBe('Sensible Rechte der Funktion: Zugänge sehen');
     expect(document.activeElement?.textContent).toBe('Abbrechen');
     expect(writes(mock)).toEqual(['PUT /api/v1/roles/kontenwart/groups/g1']);
 
@@ -186,8 +186,8 @@ describe('role editor: confirmation of the reach', () => {
     await click(button(dialog, 'Für 7 Personen freigeben'));
     await flush();
     expect(writes(mock)[1]).toBe('PUT /api/v1/roles/kontenwart/groups/g1 {"confirm_reach":7}');
-    expect(reachDialog()?.querySelector('[data-reach-count]')?.textContent).toBe('Diese Rolle wirkt dann für 8 Personen.');
-    expect(reachDialog()?.querySelector('[data-reach-rights]')?.textContent).toBe('Sensible Rechte der Rolle: Konten sperren und löschen, Konten sehen');
+    expect(reachDialog()?.querySelector('[data-reach-count]')?.textContent).toBe('Diese Funktion wirkt dann für 8 Personen.');
+    expect(reachDialog()?.querySelector('[data-reach-rights]')?.textContent).toBe('Sensible Rechte der Funktion: Zugänge sperren und löschen, Zugänge sehen');
     await click(button(reachDialog()!, 'Für 8 Personen freigeben'));
     await flush();
     expect(writes(mock)).toEqual([
@@ -233,8 +233,8 @@ describe('role editor: confirmation of the reach', () => {
     await flush();
     await click(button(main(), 'Speichern'));
     await flush();
-    expect(reachDialog()?.textContent).toContain('Diese Rolle wirkt dann für 3 Personen.');
-    expect(reachDialog()?.querySelector('[data-reach-rights]')?.textContent).toBe('Sensible Rechte der Rolle: Rollen verwalten');
+    expect(reachDialog()?.textContent).toContain('Diese Funktion wirkt dann für 3 Personen.');
+    expect(reachDialog()?.querySelector('[data-reach-rights]')?.textContent).toBe('Sensible Rechte der Funktion: Funktionen verwalten');
     await click(button(reachDialog()!, 'Für 3 Personen freigeben'));
     await flush();
     const puts = writes(mock);
@@ -270,8 +270,8 @@ describe('role editor: confirmation of the reach', () => {
 describe('role editor: errors of binding', () => {
   it.each([
     ['admin_not_allowed', 400, 'Die Administration lässt sich nicht mit einer Gruppe verbinden.'],
-    ['forbidden', 403, 'Verbinden und trennen kann nur, wer alle Rechte der Rolle selbst hat.'],
-    ['not_found', 404, 'Diese Gruppe oder Rolle gibt es nicht mehr.'],
+    ['forbidden', 403, 'Verbinden und trennen kann nur, wer alle Rechte der Funktion selbst hat.'],
+    ['not_found', 404, 'Diese Gruppe oder Funktion gibt es nicht mehr.'],
   ])('names %s in words', async (code, status, text) => {
     await open({ bind: () => jsonResponse({ error: code }, status) });
     await toRights();
@@ -292,7 +292,7 @@ describe('role editor: errors of binding', () => {
     await toRights();
     await unfold();
     expect(header().textContent).toContain('Mit 2 Gruppen verbunden');
-    expect(section()!.querySelector('[data-role-groups-hidden]')?.textContent).toContain('Die Rolle ist mit 2 Gruppen verbunden.');
+    expect(section()!.querySelector('[data-role-groups-hidden]')?.textContent).toContain('Die Funktion ist mit 2 Gruppen verbunden.');
     expect(section()!.textContent).not.toContain('Übungsleiter');
     expect(() => button(section()!, 'Gruppe hinzufügen')).toThrow();
     expect(requests(mock)).not.toContain('GET /api/v1/groups');

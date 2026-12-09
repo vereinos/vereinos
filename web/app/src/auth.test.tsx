@@ -324,7 +324,7 @@ describe('sign-in page', () => {
     expect(liveText(container)).toContain('Die Anmeldung hat nicht geklappt');
     // Same text for a locked and an unknown account: nothing to tell them apart.
     expect(liveText(container)).toContain(
-      'Wenn dein Konto gesperrt wurde oder du ausgetreten bist, wende dich bitte an den Vorstand.',
+      'Wenn dein Zugang gesperrt wurde oder du ausgetreten bist, wende dich bitte an den Vorstand.',
     );
     answer = jsonResponse({ error: 'too_many_requests' }, 429);
     await click(button(container, 'Mit Passkey anmelden'));

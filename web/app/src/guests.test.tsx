@@ -839,7 +839,7 @@ describe('My helpers', () => {
     const app = await renderMembersApp({ path: '/konto/helfer' });
     await flush();
     expect(app.text()).toContain('Verwaltung → Verein → Gäste zulassen');
-    expect(app.text()).toContain('Frag im Vorstand.');
+    expect(app.text()).toContain('Frag eine Person mit Administration.');
     expect(app.container.querySelector('main a[href^="/verwaltung/verein"]')).toBeNull();
   });
 
@@ -983,7 +983,7 @@ describe('administration', () => {
     const toggle = app.container.querySelector<HTMLInputElement>('input[role="switch"]');
     expect(toggle?.checked).toBe(false);
     expect(app.text()).toContain('Gäste zulassen');
-    expect(app.text()).toContain('Auskunft und Löschung je Gast erledigt die Verwaltung unter „Konten“.');
+    expect(app.text()).toContain('Auskunft und Löschung je Gast erledigt die Verwaltung unter „Zugänge“.');
     expect(app.text()).not.toContain('späteren Version');
     await click(toggle);
     await flush();
