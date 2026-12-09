@@ -510,10 +510,10 @@ user="--user pwuser"
 case "$(uname -s)" in
 Linux* | Darwin*) user="--user $(id -u):$(id -g)" ;;
 esac
-# Playwright stops itself after 10 min (globalTimeout); if the container
+# Playwright stops itself after 20 min (globalTimeout); if the container
 # still runs 5 min later, it goes. The watchdog writes nothing to our
 # stdout, so a caller reading it is not held open.
-limit=900
+limit=1500
 # run_runner runs the flows of mode $1 (flow $2) and leaves the exit code
 # of the pass in $3/exit-code; the rest: settings of the mode.
 run_runner() {

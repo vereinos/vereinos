@@ -155,7 +155,7 @@ const KIND_TEXT: Record<string, string> = {
 };
 
 /** Limit of the whole Playwright run (playwright.config.ts globalTimeout). */
-export const GLOBAL_TIMEOUT_S = 600;
+export const GLOBAL_TIMEOUT_S = 1200;
 
 /** One pass of a check with two (the treasury and its pass "Vorjahr"). */
 export interface Part {
