@@ -13,6 +13,8 @@ const trainers = manualGroup(1, 'Übungsleiter');
 const board = manualGroup(2, 'Vorstand');
 const youth = ruleGroup(3, 'Jugend', [{ department_id: deptId(1), subtree: false, fee_type_id: null }]);
 const DESKTOP_VIEW = '/api/v1/auth/desktop-view';
+/** Reads groups and roles, gives none. */
+const READER = rightsOnly('core.members.read', 'core.groups.read', 'core.roles.read');
 
 function stub(options: { rights?: unknown; roleIds?: Record<string, string[]> } = {}) {
   return stubGroupsApi({
@@ -39,7 +41,8 @@ async function open(id: string) {
 
 const main = (root: HTMLElement) => root.querySelector('main')!;
 const rolesSection = (root: HTMLElement) => main(root).querySelector<HTMLElement>('[data-group-roles]');
-const notices = (root: HTMLElement) => main(root).querySelectorAll('[data-desktop-only="groups"]');
+/** The notice at the top, not the line in place of "Funktion verbinden". */
+const notices = (root: HTMLElement) => main(root).querySelectorAll('[data-desktop-only="groups"]:not([data-desktop-only-line])');
 const buttonTexts = (root: Element) => [...root.querySelectorAll('button')].map((b) => b.textContent?.trim());
 
 async function menuItems(root: HTMLElement, name: string): Promise<string[]> {
@@ -51,15 +54,17 @@ async function menuItems(root: HTMLElement, name: string): Promise<string[]> {
 
 describe('roles of a group', () => {
   it('names the roles with a link to each', async () => {
-    stub();
+    stub({ rights: READER });
     const app = await open(trainers.id);
     const s = rolesSection(app.container)!;
     expect(s.querySelector('h2')?.textContent).toBe('Funktionen dieser Gruppe');
     const links = [...s.querySelectorAll('a[data-group-role]')];
     expect(links.map((a) => a.textContent)).toEqual(['Übungsleitung', 'Kassenwart']);
-    expect(links.map((a) => a.getAttribute('href'))).toEqual(['/verwaltung/rollen/trainer', '/verwaltung/rollen/kassenwart']);
-    // Read only: binding happens on the page of the role.
+    // Without core.roles.write the links go to the list of roles.
+    expect(links.map((a) => a.getAttribute('href'))).toEqual(['/verwaltung/rollen', '/verwaltung/rollen']);
+    // Read only without core.roles.write: binding happens on the page of the role.
     expect(s.querySelectorAll('button')).toHaveLength(0);
+    expect(s.textContent).toContain('Verbinden und trennen kannst du sie auf der Seite der Funktion.');
   });
 
   it('only counts them without the right to read roles', async () => {
@@ -126,8 +131,8 @@ describe('roles of a group', () => {
     expect(key.getAttribute('aria-invalid')).toBe('true');
   });
 
-  it('has no such section without a role', async () => {
-    const { mock } = stub();
+  it('has no such section without a role and without core.roles.write', async () => {
+    const { mock } = stub({ rights: rightsOnly('core.members.read', 'core.groups.read', 'core.groups.write') });
     const app = await open(board.id);
     expect(main(app.container).querySelector('h1')?.textContent).toBe('Vorstand');
     expect(rolesSection(app.container)).toBeNull();
@@ -163,6 +168,8 @@ describe('a group on a phone', () => {
     stub();
     const app = await open(board.id);
     expect(notices(app.container)).toHaveLength(0);
+    // Only binding a role waits for a computer, said in its place.
+    expect(rolesSection(app.container)?.querySelector('[data-desktop-only-line]')).not.toBeNull();
     expect(buttonTexts(main(app.container).querySelector('[data-group-members]')!)).toEqual(['Mitglied hinzufügen', 'Entfernen']);
     expect(await menuItems(app.container, 'Vorstand')).toEqual(['Drucken', 'Umbenennen', 'Löschen']);
   });

@@ -2,7 +2,7 @@
 
 Unter **Verwaltung → Personen** stehen alle Personen des Vereins in einer Liste, auf Wunsch auch die ausgetretenen: je Person der Name, seit wann sie dabei ist, ihre Abteilungen, ihre Funktionen und ob sie sich anmelden kann. Ein Klick auf eine Zeile öffnet die [Personenseite](/hilfe/personenseite).
 
-**Person einrichten** oben rechts legt eine neue Person an, als Mitglied des Vereins. Dafür brauchst du das Recht „Mitglieder ändern“. Ein Assistent führt dabei durch Abteilung, Gruppen, Funktion und Zugang, siehe [Person einrichten](/hilfe/person-einrichten). Hast du ihn mit **Später** unterbrochen, steht oben „Angefangene Einrichtung von … fortsetzen“.
+**Person einrichten** oben rechts legt eine neue Person an, als Mitglied des Vereins. Dafür brauchst du das Recht „Mitglieder ändern“. Ein Assistent führt dabei durch Abteilung, Gruppen, Funktion und Zugang, siehe [Person einrichten](/hilfe/person-einrichten). Hast du ihn mit **Später** unterbrochen, steht oben „Angefangene Einrichtung von … fortsetzen“. Daneben zeigt **Wer darf was?** auf einer Seite, wer welche Funktion hat (siehe [Wer darf was?](/hilfe/wer-darf-was)).
 
 ## Was eine Zeile zeigt {#zeile}
 

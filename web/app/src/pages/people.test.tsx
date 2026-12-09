@@ -493,8 +493,8 @@ describe('list layout', () => {
     const targets = [
       ...app.container.querySelectorAll('main li[data-person] > a, main [role="radiogroup"] label, main button, main [data-people-tabs] a, main header a'),
     ];
-    // 50 rows, 3 filter segments, "Filter", "show more", two tabs and "Person einrichten"
-    expect(targets).toHaveLength(58);
+    // 50 rows, 3 filter segments, "Filter", "show more", two tabs, "Wer darf was?" and "Person einrichten"
+    expect(targets).toHaveLength(59);
     for (const el of targets) expect(el.className, el.outerHTML.slice(0, 80)).toMatch(TALL);
   });
 

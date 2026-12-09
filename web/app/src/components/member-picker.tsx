@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@vereinos/ui/components/button';
 import { TextField } from '@/components/text-field';
@@ -42,7 +42,8 @@ export function matchMembers(members: readonly Member[], query: string, language
  * Search among the active members: a search field and the first PICKER_MAX
  * matches. With onPick each match is a button that picks it; with
  * selected/onToggle each is a checkbox, for choosing several. exclude
- * leaves out members already chosen elsewhere.
+ * leaves out members already chosen elsewhere; blocked shows a member
+ * with onPick as not choosable, with the reason it returns.
  */
 export function MemberPicker({
   members,
@@ -51,6 +52,7 @@ export function MemberPicker({
   onPick,
   selected,
   onToggle,
+  blocked,
 }: {
   members: ActiveMembers;
   onRetry: () => void;
@@ -58,6 +60,7 @@ export function MemberPicker({
   onPick?: (m: Member) => void;
   selected?: ReadonlySet<string>;
   onToggle?: (m: Member, on: boolean) => void;
+  blocked?: (m: Member) => ReactNode | null;
 }) {
   const { t, i18n } = useTranslation();
   const [query, setQuery] = useState('');
@@ -109,29 +112,37 @@ export function MemberPicker({
       </p>
       {shown.length > 0 && (
         <ul className="flex flex-col" aria-label={t('groups.picker.results')}>
-          {shown.map((m) => (
-            <li key={m.id} className="border-b border-outline-variant last:border-b-0">
-              {onPick ? (
-                <button
-                  type="button"
-                  onClick={() => onPick(m)}
-                  className="flex min-h-12 w-full items-center rounded-small px-3 py-2 text-start text-body-large wrap-anywhere hover:bg-on-surface/8 focus-visible:outline-3 focus-visible:outline-solid focus-visible:-outline-offset-3 focus-visible:outline-ring"
-                >
-                  {name(m)}
-                </button>
-              ) : (
-                <label className="flex min-h-12 cursor-pointer items-center gap-3 rounded-small px-3 py-2 text-body-large hover:bg-on-surface/8 has-focus-visible:outline-3 has-focus-visible:outline-solid has-focus-visible:-outline-offset-3 has-focus-visible:outline-ring">
-                  <input
-                    type="checkbox"
-                    checked={selected?.has(m.id) ?? false}
-                    onChange={(e) => onToggle?.(m, e.target.checked)}
-                    className="size-5 shrink-0 accent-primary"
-                  />
-                  <span className="wrap-anywhere">{name(m)}</span>
-                </label>
-              )}
-            </li>
-          ))}
+          {shown.map((m) => {
+            const reason = onPick && blocked ? blocked(m) : null;
+            return (
+              <li key={m.id} className="border-b border-outline-variant last:border-b-0">
+                {reason ? (
+                  <div className="flex min-h-12 flex-col justify-center px-3 py-2" data-picker-blocked={m.id}>
+                    <span className="text-body-large text-on-surface-variant wrap-anywhere">{name(m)}</span>
+                    <span className="text-body-small text-on-surface-variant">{reason}</span>
+                  </div>
+                ) : onPick ? (
+                  <button
+                    type="button"
+                    onClick={() => onPick(m)}
+                    className="flex min-h-12 w-full items-center rounded-small px-3 py-2 text-start text-body-large wrap-anywhere hover:bg-on-surface/8 focus-visible:outline-3 focus-visible:outline-solid focus-visible:-outline-offset-3 focus-visible:outline-ring"
+                  >
+                    {name(m)}
+                  </button>
+                ) : (
+                  <label className="flex min-h-12 cursor-pointer items-center gap-3 rounded-small px-3 py-2 text-body-large hover:bg-on-surface/8 has-focus-visible:outline-3 has-focus-visible:outline-solid has-focus-visible:-outline-offset-3 has-focus-visible:outline-ring">
+                    <input
+                      type="checkbox"
+                      checked={selected?.has(m.id) ?? false}
+                      onChange={(e) => onToggle?.(m, e.target.checked)}
+                      className="size-5 shrink-0 accent-primary"
+                    />
+                    <span className="wrap-anywhere">{name(m)}</span>
+                  </label>
+                )}
+              </li>
+            );
+          })}
         </ul>
       )}
     </div>

@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { cn } from '@vereinos/ui/lib/utils';
 import { SelectField } from '@/components/member-departments';
 import { RightSentenceList } from '@/components/right-sentence-list';
+import { textLinkClass } from '@/components/text-link';
 import { pathText, type TreeNode } from '@/lib/departments';
 import type { CardReason, RoleCard, RoleChoice } from '@/lib/person-wizard';
 import type { makeRightSentences } from '@/lib/right-sentences';
@@ -44,6 +45,7 @@ export function StepRoles({
   fixed,
   via,
   onChange,
+  onCopy,
 }: {
   cards: RoleCard[];
   chosen: RoleChoice[];
@@ -58,6 +60,8 @@ export function StepRoles({
   /** Changing a person: cards held through a group, with "über Gruppe X"; checked and not to be unchecked. */
   via?: ReadonlyMap<string, string>;
   onChange: (roles: RoleChoice[]) => void;
+  /** Opens "Wie bei einer anderen Person einrichten"; without it there is no such link. */
+  onCopy?: () => void;
 }) {
   const { t } = useTranslation();
   const id = useId();
@@ -87,6 +91,11 @@ export function StepRoles({
   return (
     <fieldset className="flex flex-col gap-3" data-wizard-roles="">
       <legend className="sr-only">{t('personWizard.roles.title')}</legend>
+      {onCopy && (
+        <button type="button" onClick={onCopy} className={cn(textLinkClass, 'self-start text-start text-label-large')} data-copy-open="">
+          {t('personCopy.open')}
+        </button>
+      )}
       {/* A radio, not a checkbox: choosing it clears the others, and it is left by choosing a role. */}
       <label className={cardClass(chosen.length === 0, false)} data-role-card="">
         <input type="radio" name="roles-none" checked={chosen.length === 0} onChange={() => onChange([])} className={choiceInputClass} />
