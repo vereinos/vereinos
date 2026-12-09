@@ -10,13 +10,16 @@ import { formatDateTime } from '@/components/invite-dialog';
 import { PageHeading } from '@/components/page-heading';
 import { textLinkClass } from '@/components/text-link';
 import { PeopleTabs } from '@/components/people-tabs';
-import { listAccounts, type AdminAccount } from '@/lib/accounts';
+import { listAccounts, listInvites, type AdminAccount } from '@/lib/accounts';
+import { grantsHaveSomewhere, useGrants } from '@/lib/grants-context';
 import { MEMBERS_PATH } from '@/lib/members';
+import { ACCESS_PARAM, ACCESS_VALUES } from '@/lib/people';
+import { RIGHT_MEMBERS_READ } from '@/lib/roles';
 import { useApiError } from '@/lib/use-api-error';
 
 type PageState =
   | { state: 'loading' }
-  | { state: 'ready'; accounts: AdminAccount[] }
+  | { state: 'ready'; accounts: AdminAccount[]; invites: number | null }
   | { state: 'forbidden' }
   | { state: 'error' };
 
@@ -24,7 +27,8 @@ type PageState =
  * "Other access": guests and accounts without a person (such as the first
  * account of the setup), with locking, unlocking, deleting, the access
  * report and their functions. Accounts of people and invitations are on
- * the list of people and the person page.
+ * the list of people and the person page; here only the number of open
+ * invitations, with a way there.
  */
 export function AccountsPage() {
   const { t, i18n } = useTranslation();
@@ -33,6 +37,7 @@ export function AccountsPage() {
   const [attempt, setAttempt] = useState(0);
   const roles = useRoleAssignments(() => setAttempt((n) => n + 1));
   const accountsHeading = useRef<HTMLHeadingElement>(null);
+  const membersRead = grantsHaveSomewhere(useGrants(), RIGHT_MEMBERS_READ);
   const actions = useAccountActions({
     accounts: page.state === 'ready' ? page.accounts : [],
     roles,
@@ -51,9 +56,14 @@ export function AccountsPage() {
     const controller = new AbortController();
     const { signal } = controller;
     setPage({ state: 'loading' });
-    listAccounts(signal).then(
-      (accounts) => {
-        if (!signal.aborted) setPage({ state: 'ready', accounts });
+    // Only the number of open invitations: whose they are is on the list of people.
+    const invites = listInvites(signal).then(
+      (list) => list.length,
+      () => null,
+    );
+    Promise.all([listAccounts(signal), invites]).then(
+      ([accounts, open]) => {
+        if (!signal.aborted) setPage({ state: 'ready', accounts, invites: open });
       },
       (err: unknown) => {
         if (signal.aborted) return;
@@ -147,6 +157,18 @@ export function AccountsPage() {
               ))}
             </ul>
           </section>
+          {page.invites !== null && page.invites > 0 && (
+            <p className="text-body-medium text-on-surface-variant" data-open-invites="">
+              {t('accounts.list.openInvites', { count: page.invites })}{' '}
+              {membersRead ? (
+                <Link to={`${MEMBERS_PATH}?${ACCESS_PARAM}=${ACCESS_VALUES.invited}`} className={textLinkClass}>
+                  {t('accounts.list.openInvitesLink')}
+                </Link>
+              ) : (
+                t('accounts.list.openInvitesNoRead')
+              )}
+            </p>
+          )}
         </>
       )}
     </div>

@@ -76,7 +76,7 @@ interface TemplateNotice {
  * click, then those of the club, each with what it can do in plain words
  * and who has it. With core.roles.write roles can be renamed and deleted
  * here and created and edited on the editor page (pages/role-edit.tsx);
- * admin stays read only. Roles are given on the accounts page.
+ * admin stays read only. Roles are given on the person page.
  */
 export function RolesPage() {
   const { t, i18n } = useTranslation();

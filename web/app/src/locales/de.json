@@ -529,7 +529,7 @@
       "loading": "Zugänge werden geladen …",
       "error": "Die Zugänge konnten nicht geladen werden. Bitte prüfe die Verbindung und versuche es erneut.",
       "accountsTitle": "Zugänge ohne Person",
-      "noMember": "Mit keinem Mitglied verknüpft",
+      "noMember": "Mit keiner Person verknüpft",
       "created": "Angelegt am {{date}}",
       "disabledSince": "Gesperrt seit {{date}} ({{reason}})",
       "disabled": "Gesperrt",
@@ -541,16 +541,20 @@
       "guest": "Gast",
       "hosts_one": "{{count}} Gastgeber",
       "hosts_other": "{{count}} Gastgeber",
-      "rolesOnPersonPage": "Funktionen für Personen vergibst du auf der Personenseite.",
+      "rolesOnPersonPage": "Funktionen für Personen vergibst du auf der Seite der Person.",
       "toPeople": "Zu den Personen",
-      "none": "Keine weiteren Zugänge."
+      "none": "Keine weiteren Zugänge.",
+      "openInvites_one": "{{count}} Einladung ist noch offen.",
+      "openInvites_other": "{{count}} Einladungen sind noch offen.",
+      "openInvitesLink": "Unter „Personen“ mit dem Filter „Zugang: Eingeladen“ ansehen",
+      "openInvitesNoRead": "Ansehen und widerrufen kann sie nur, wer das Recht „Mitglieder lesen“ hat."
     },
     "access": {
       "title": "Zugang",
       "loading": "Zugang wird geladen …",
       "error": "Der Zugang konnte nicht geladen werden.",
       "none": "Hat keinen Zugang.",
-      "intro": "Mit einer Einladung richtet das Mitglied seinen Zugang mit Passkey ein, zunächst ohne Rechte. Funktionen vergibst du danach.",
+      "intro": "Mit einer Einladung richtet die Person ihren Zugang mit Passkey ein, zunächst ohne Rechte. Funktionen vergibst du danach.",
       "invite": "Einladen",
       "leftHint": "Ausgetretene Mitglieder können nicht eingeladen werden.",
       "invited": "Eingeladen. Der Link gilt bis {{date}}.",
@@ -754,7 +758,7 @@
       "addFirst": "Erste Person einrichten",
       "loading": "Personen werden geladen …",
       "error": "Die Liste der Personen konnte nicht geladen werden. Bitte prüfe die Verbindung und versuche es erneut.",
-      "empty": "Hier steht bald die Liste der Personen. Für eine Person brauchst du nur Vorname, Nachname und Eintrittsdatum.",
+      "empty": "Noch ist niemand eingetragen. Für eine Person brauchst du nur Vorname, Nachname und Eintrittsdatum.",
       "count_one": "{{count}} Person",
       "count_other": "{{count}} Personen",
       "truncated": "Liste unvollständig: Es werden nur die ersten {{n}} Personen angezeigt.",
@@ -775,8 +779,7 @@
     },
     "filter": {
       "toggle": "Filter",
-      "toggleActive_one": "Filter ({{count}})",
-      "toggleActive_other": "Filter ({{count}})",
+      "toggleActive": "Filter ({{n}})",
       "role": "Funktion",
       "allRoles": "Alle Funktionen",
       "roleGone": "Funktion nicht mehr vorhanden",
@@ -907,7 +910,7 @@
     "notice": {
       "assigned": "{{name}} hat jetzt die Funktion „{{role}}“.",
       "unassigned": "{{name}} hat die Funktion „{{role}}“ nicht mehr.",
-      "created": "Die Funktion „{{role}}“ ist angelegt. Vergeben kannst du sie bei den Zugängen.",
+      "created": "Die Funktion „{{role}}“ ist angelegt. Vergeben kannst du sie auf der Seite einer Person.",
       "saved": "Die Funktion „{{role}}“ ist gespeichert.",
       "renamed": "Die Funktion heißt jetzt „{{role}}“.",
       "deleted": "Die Funktion „{{role}}“ ist gelöscht.",
@@ -951,7 +954,7 @@
         "forbidden": "Das darfst du nicht: Niemand vergibt mehr, als er selbst hat. Du kannst nur Funktionen ändern, deren Rechte du alle selbst hast, und nur Rechte geben oder nehmen, die du selbst hast.",
         "unknownRight": "Ein gewähltes Recht gibt es nicht mehr, etwa weil ein Modul entfernt wurde. Die Liste der Rechte ist jetzt aktuell; bitte prüfe die Auswahl und speichere erneut.",
         "missingRequirement": "Einem gewählten Recht fehlt ein Recht, das es braucht. Bitte prüfe die Auswahl; der Editor wählt solche Rechte mit aus.",
-        "notScopable": "Nicht gespeichert: Diese Funktion ist für eine Abteilung vergeben. Entziehe sie bei den Zugängen erst für die Abteilungen, oder lass das neue Recht weg."
+        "notScopable": "Nicht gespeichert: Diese Funktion ist für eine Abteilung vergeben. Entziehe sie erst auf den Seiten der Personen für die Abteilungen, oder lass das neue Recht weg."
       },
       "loading": "Funktion wird geladen …",
       "loadError": "Die Funktion konnte nicht geladen werden. Bitte prüfe die Verbindung und versuche es erneut.",
@@ -1093,7 +1096,7 @@
     },
     "scoped": {
       "title": "Für Abteilungen vergeben",
-      "intro": "Wem diese Funktion nur für eine Abteilung (mit Unterabteilungen) gegeben ist. Vergeben und entziehen kannst du sie bei den Zugängen.",
+      "intro": "Wem diese Funktion nur für eine Abteilung (mit Unterabteilungen) gegeben ist. Vergeben und entziehen kannst du sie auf der Seite einer Person.",
       "clubOnly": "Diese Funktion gilt nur für den ganzen Verein.",
       "clubOnlyShort": "Nur für den ganzen Verein",
       "countNone": "Für keine Abteilung vergeben",
@@ -1153,7 +1156,7 @@
       "present": "Gibt es schon als „{{role}}“.",
       "adjustLabel": "Funktion anpassen: {{name}}",
       "empty": "Dafür fehlt noch ein Baustein für die Kasse: Finanzen, Beiträge oder Spenden. Du fügst ihn unter „Module“ hinzu; danach kannst du die Funktion anlegen.",
-      "scoped": "Gilt nur für eine Abteilung. Vergeben bei den Zugängen mit „Nur für eine Abteilung“.",
+      "scoped": "Gilt nur für eine Abteilung. Vergeben auf der Seite einer Person mit „Nur für eine Abteilung“.",
       "escalation": "Dafür fehlen dir Rechte: Du kannst nur Funktionen anlegen oder ergänzen, deren Rechte du alle selbst hast. Bitte die Administration, das zu tun, oder lass dir die fehlenden Rechte geben.",
       "builtin": "Diese Funktion ist eingebaut und lässt sich nicht ändern.",
       "created": "Funktion „{{role}}“ angelegt. Vergeben kannst du sie auf der Seite einer Person.",
@@ -1826,7 +1829,7 @@
       "guests": {
         "title": "Gäste",
         "label": "Gäste zulassen",
-        "hint": "Mitglieder mit dem Recht „Gäste und Helfer einladen“ können dann Helfer ohne Mitgliedschaft einladen. Auskunft und Löschung je Gast erledigt die Verwaltung unter „Zugänge“.",
+        "hint": "Mitglieder mit dem Recht „Gäste und Helfer einladen“ können dann Helfer ohne Mitgliedschaft einladen. Auskunft und Löschung je Gast erledigt die Verwaltung unter „Personen → Weitere Zugänge“.",
         "on": "Gäste sind zugelassen.",
         "off": "Gäste sind nicht mehr zugelassen. Offene Links funktionieren nicht mehr.",
         "loadError": "Der Schalter ließ sich nicht laden.",
@@ -2034,7 +2037,7 @@
         "all": "Alle aktiven Mitglieder",
         "member": "Das ausgewählte Mitglied",
         "memberNamed": "Nur an {{name}}",
-        "oneMemberHint": "Für ein einzelnes Mitglied öffne das Mitglied unter „Mitglieder“ und wähle dort „Dokument an dieses Mitglied zustellen“."
+        "oneMemberHint": "Für ein einzelnes Mitglied öffne die Person unter „Verwaltung → Personen“ und wähle dort „Dokument an dieses Mitglied zustellen“."
       },
       "more": "Mehr Optionen",
       "retainLabel": "Aufbewahrung des Nachweises",
@@ -4038,7 +4041,7 @@
       "group_kind_differs": "Lege bei Bedarf eine neue Gruppe mit anderem Schlüssel an.",
       "key_missing": "Schalte oben „Abteilungen und Beitragsarten mitnehmen“ ein oder lege sie unter „Verwaltung → Struktur“ an.",
       "binding_only_current": "Soll sie weg, löse sie unter „Verwaltung → Funktionen“.",
-      "binding_admin": "Vergib die Administration bei Bedarf direkt an einzelne Personen unter „Verwaltung → Zugänge“.",
+      "binding_admin": "Vergib die Administration bei Bedarf direkt an einzelne Personen, auf ihrer Seite unter „Verwaltung → Personen“.",
       "binding_role_missing": "Prüfe die Funktionen in der Datei der anderen Installation."
     }
   },

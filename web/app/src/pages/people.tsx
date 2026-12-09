@@ -15,6 +15,7 @@ import { listAccounts, listInvites, type AdminAccount, type Invite } from '@/lib
 import {
   buildTree,
   DEPARTMENT_PARAM,
+  type Department,
   flatten,
   listDepartments,
   pathText,
@@ -66,7 +67,7 @@ export const STEP = 50;
 
 /** What the list needs beyond the members; null where it may not or could not be read. */
 interface Extras {
-  departments: TreeNode[];
+  departments: Department[];
   groups: Group[] | null;
   accounts: AdminAccount[] | null;
   invites: Invite[] | null;
@@ -80,7 +81,7 @@ type ListState =
   | { state: 'error' };
 
 /** Cross-page notices (router state). They never carry names. */
-export type MembersNotice = 'created' | 'erased';
+export type PeopleNotice = 'created' | 'erased';
 
 /** Second line of a row and of the detail page: since, leaving on, left on. */
 export function MemberDates({ member }: { member: Member }) {
@@ -99,7 +100,7 @@ export function MemberDates({ member }: { member: Member }) {
  * rights are not known. The core filters; the page only leaves out what
  * a scope cannot ask for (former members, groups, writing).
  */
-export function useMembersScope(grants: GrantsState): readonly string[] {
+export function usePeopleScope(grants: GrantsState): readonly string[] {
   return grants.state === 'ready' ? scopeOf(grants.grants, RIGHT_MEMBERS_READ) : NO_SCOPE;
 }
 const NO_SCOPE: readonly string[] = [];
@@ -110,7 +111,7 @@ const NO_SCOPE: readonly string[] = [];
  * at all or the rights are not known. Reading and writing scope may differ;
  * the core checks either way.
  */
-export function useMembersWriteScope(grants: GrantsState): readonly string[] {
+export function usePeopleWriteScope(grants: GrantsState): readonly string[] {
   return grants.state === 'ready' ? scopeOf(grants.grants, RIGHT_MEMBERS_WRITE) : NO_SCOPE;
 }
 
@@ -130,7 +131,7 @@ export function PeoplePage() {
   const location = useLocation();
   const navigate = useNavigate();
   const grants = useGrants();
-  const scope = useMembersScope(grants);
+  const scope = usePeopleScope(grants);
   const scoped = scope.length > 0;
   const status: StatusFilter = !scoped && isStatusFilter(params.get('status')) ? (params.get('status') as StatusFilter) : 'active';
   const groupsRead = grantsHave(grants, RIGHT_GROUPS_READ);
@@ -147,7 +148,8 @@ export function PeoplePage() {
   const [attempt, setAttempt] = useState(0);
   const [shown, setShown] = useState(STEP);
   const [search, setSearch] = useState('');
-  const [filtersOpen, setFiltersOpen] = useState(false);
+  // Filters from a link stay visible on a phone, not only as a number on the button.
+  const [filtersOpen, setFiltersOpen] = useState(() => FILTER_PARAMS.some((k) => params.get(k)));
   const [notice, setNotice] = useState('');
   const listRef = useRef<HTMLUListElement>(null);
   const focusRow = useRef<number | null>(null);
@@ -160,7 +162,7 @@ export function PeoplePage() {
     const { signal } = controller;
     setList({ state: 'loading' });
     const extras = Promise.all([
-      optional(listDepartments(signal)).then((d) => (d ? flatten(buildTree(d, i18n.language)) : [])),
+      optional(listDepartments(signal)).then((d) => d ?? []),
       groupsRead ? optional(listGroups(signal)) : null,
       accountsRead ? optional(listAccounts(signal)) : null,
       accountsRead ? optional(listInvites(signal)) : null,
@@ -182,11 +184,11 @@ export function PeoplePage() {
       },
     );
     return () => controller.abort();
-  }, [attempt, handleError, scoped, ready, groupsRead, accountsRead, rolesRead, i18n.language]);
+  }, [attempt, handleError, scoped, ready, groupsRead, accountsRead, rolesRead]);
 
   // Shows a notice from the previous page once, after the live region exists,
   // and drops it from the history entry so a reload does not repeat it.
-  const incoming = (location.state as { notice?: MembersNotice } | null)?.notice;
+  const incoming = (location.state as { notice?: PeopleNotice } | null)?.notice;
   useEffect(() => {
     if (incoming !== 'created' && incoming !== 'erased') return;
     setNotice(t(`members.notice.${incoming}`));
@@ -194,7 +196,12 @@ export function PeoplePage() {
   }, [incoming, location.pathname, location.search, navigate, t]);
 
   const extras = list.state === 'ready' ? list.extras : null;
-  const departments = extras?.departments ?? NO_NODES;
+  const rawDepartments = extras?.departments;
+  const departments = useMemo(
+    () => (rawDepartments ? flatten(buildTree(rawDepartments, i18n.language)) : NO_NODES),
+    [rawDepartments, i18n.language],
+  );
+  const departmentById = useMemo(() => new Map(departments.map((n) => [n.department.id, n.department.name])), [departments]);
   const people = useMemo(
     () =>
       list.state === 'ready'
@@ -267,7 +274,6 @@ export function PeoplePage() {
   const roles = extras?.holders?.roles ?? [];
   const roleLabel = (r: Role) => (isAdminRole(r) ? t('people.list.admin') : r.name);
   const roleById = new Map(roles.map((r) => [r.id, r]));
-  const departmentName = (id: string) => departments.find((n) => n.department.id === id)?.department.name;
 
   return (
     <div className="flex flex-col gap-6">
@@ -321,7 +327,7 @@ export function PeoplePage() {
             data-filter-toggle=""
           >
             <ListFilter aria-hidden="true" />
-            {active > 0 ? t('people.filter.toggleActive', { count: active }) : t('people.filter.toggle')}
+            {active > 0 ? t('people.filter.toggleActive', { n: active }) : t('people.filter.toggle')}
           </Button>
         </div>
         <div id={filtersId} className={cn('flex-col gap-4 medium:flex', filtersOpen ? 'flex' : 'hidden')} data-filters="">
@@ -405,6 +411,11 @@ export function PeoplePage() {
         </p>
       )}
 
+      {/* Present from the first render, so screen readers announce the first count too. */}
+      <p role="status" aria-atomic="true" className="text-body-medium text-on-surface-variant empty:sr-only" data-people-count="">
+        {list.state === 'ready' && list.members.length > 0 ? countText() : ''}
+      </p>
+
       {list.state === 'ready' && list.members.length === 0 && scoped && <p className="text-body-large">{t('members.scope.empty')}</p>}
 
       {list.state === 'ready' && list.members.length === 0 && !scoped && (
@@ -421,9 +432,6 @@ export function PeoplePage() {
 
       {list.state === 'ready' && list.members.length > 0 && (
         <>
-          <p aria-live="polite" aria-atomic="true" className="text-body-medium text-on-surface-variant" data-people-count="">
-            {countText()}
-          </p>
           {filtered.length === 0 && !(group && inGroup.state === 'loading') && (
             <div className="flex flex-col items-start gap-3">
               <p className="text-body-large">{t('people.list.noMatch')}</p>
@@ -439,7 +447,7 @@ export function PeoplePage() {
                   key={p.member.id}
                   person={p}
                   status={status}
-                  departmentName={departmentName}
+                  departmentName={(id) => departmentById.get(id)}
                   roleName={(id) => {
                     const r = roleById.get(id);
                     return r ? roleLabel(r) : id;
@@ -466,6 +474,9 @@ const NO_NODES: TreeNode[] = [];
 
 /** The address of the group filter before the list of people; links and bookmarks may still carry it. */
 const LEGACY_GROUP_PARAM = 'group';
+
+/** The filters a link may set: with one of them the filters start open on a phone. */
+const FILTER_PARAMS = [DEPARTMENT_PARAM, GROUP_PARAM, LEGACY_GROUP_PARAM, ROLE_PARAM, ACCESS_PARAM, 'status'];
 
 const chipClass = 'inline-flex min-h-6 max-w-full items-center rounded-small px-2 text-label-medium wrap-anywhere';
 
@@ -503,7 +514,7 @@ function PersonRow({
           <span className="text-body-large text-on-surface wrap-anywhere" data-person-name="">
             {t('members.list.name', { family: member.familyName, given: member.givenName })}
           </span>
-          <span className="text-body-medium text-on-surface-variant">
+          <span className="text-body-medium text-on-surface-variant wrap-anywhere" data-person-second="">
             <MemberDates member={member} />
             {names.length > 0 && <span data-person-departments="">{` · ${names.join(', ')}`}</span>}
           </span>
@@ -556,7 +567,7 @@ function StatusFilterButtons({ value, onChange }: { value: StatusFilter; onChang
           )}
         >
           <input type="radio" name="member-status" value={s} checked={value === s} onChange={() => onChange(s)} className="sr-only" />
-          {value === s && <Check aria-hidden="true" className="hidden size-4.5 shrink-0 medium:block" />}
+          {value === s && <Check aria-hidden="true" className="size-4.5 shrink-0" />}
           <span className="truncate">{t(`members.filter.${s}`)}</span>
         </label>
       ))}

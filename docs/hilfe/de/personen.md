@@ -1,6 +1,6 @@
 # Personen
 
-Unter **Verwaltung → Personen** stehen alle Mitglieder in einer Liste: je Person der Name, seit wann sie dabei ist, ihre Abteilungen, ihre Funktionen und ob sie sich anmelden kann. Ein Klick auf eine Zeile öffnet die [Personenseite](/hilfe/personenseite).
+Unter **Verwaltung → Personen** stehen alle Personen des Vereins in einer Liste, auf Wunsch auch die ausgetretenen: je Person der Name, seit wann sie dabei ist, ihre Abteilungen, ihre Funktionen und ob sie sich anmelden kann. Ein Klick auf eine Zeile öffnet die [Personenseite](/hilfe/personenseite).
 
 **Person einrichten** oben rechts legt ein neues Mitglied an. Dafür brauchst du das Recht „Mitglieder ändern“.
 
@@ -30,10 +30,10 @@ Die **Filter** lassen sich beliebig kombinieren:
 
 Die Filter stehen in der Adresse. So kannst du die gefilterte Liste als Lesezeichen speichern, und die Zahl der Mitglieder auf den Seiten [Abteilungen](/hilfe/abteilungen) und [Gruppen](/hilfe/gruppen) öffnet die Liste schon gefiltert. Findet nichts, setzt **Filter zurücksetzen** Suche und Filter zurück.
 
-Auf dem Handy ist die Suche immer zu sehen; die Filter klappst du mit **Filter** auf.
+Auf dem Handy ist die Suche immer zu sehen; die Filter klappst du mit **Filter** auf. Kommst du über einen Link mit Filter, sind sie schon aufgeklappt.
 
 Als Abteilungsleitung siehst du nur die aktiven Personen deiner Abteilungen, ohne Status-Filter.
 
 ## Weitere Zugänge {#weitere-zugaenge}
 
-Der Reiter **Weitere Zugänge** zeigt Zugänge, die zu keiner Person gehören: **Gäste** (siehe [Gäste](/hilfe/gaeste)) und Zugänge ohne Mitglied, etwa den ersten Zugang aus der Einrichtung. Dort sperrst, entsperrst und löschst du sie und forderst eine Auskunft an. Funktionen für Zugänge ohne Person vergibst und entziehst du ebenfalls dort. Funktionen für Personen und Einladungen findest du auf der Personenseite.
+Der Reiter **Weitere Zugänge** zeigt Zugänge, die zu keiner Person gehören: **Gäste** (siehe [Gäste](/hilfe/gaeste)) und Zugänge ohne Mitglied, etwa den ersten Zugang aus der Einrichtung. Dort sperrst, entsperrst und löschst du sie und forderst eine Auskunft an. Nur für diese Zugänge ohne Person vergibst und entziehst du dort auch Funktionen. Funktionen einer Person vergibst du auf ihrer Personenseite, dort lädst du sie auch ein. Offene Einladungen nennt der Reiter nur als Zahl; ansehen und widerrufen kannst du sie unter **Personen** mit dem Filter **Zugang: Eingeladen**.

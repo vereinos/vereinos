@@ -263,11 +263,11 @@ describe('the list of people', () => {
 
   it('hides the filters behind "Filter" on a phone, the search stays', async () => {
     stubPeople();
-    const app = await renderMembersApp({ path: '/verwaltung/personen?zugang=ja' });
+    const app = await renderMembersApp({ path: '/verwaltung/personen' });
     await flush();
     const toggle = app.container.querySelector<HTMLButtonElement>('[data-filter-toggle]')!;
     const filters = app.container.querySelector<HTMLElement>('[data-filters]')!;
-    expect(toggle.textContent).toBe('Filter (1)');
+    expect(toggle.textContent).toBe('Filter');
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
     expect(toggle.getAttribute('aria-controls')).toBe(filters.id);
     expect(filters.className).toMatch(/(?:^|\s)hidden(?:\s|$)/);
@@ -276,6 +276,37 @@ describe('the list of people', () => {
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
     expect(filters.className).not.toMatch(/(?:^|\s)hidden(?:\s|$)/);
     expect(toggle.className).toContain('medium:hidden');
+  });
+
+  it('starts with the filters open on a phone when a link set one', async () => {
+    stubPeople();
+    const app = await renderMembersApp({ path: '/verwaltung/personen?zugang=ja' });
+    await flush();
+    const toggle = app.container.querySelector<HTMLButtonElement>('[data-filter-toggle]')!;
+    expect(toggle.textContent).toBe('Filter (1)');
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(app.container.querySelector<HTMLElement>('[data-filters]')!.className).not.toMatch(/(?:^|\s)hidden(?:\s|$)/);
+  });
+
+  it('shows the administration of former members too, as the notice on the start page links it', async () => {
+    const left = apiMember('Lea', 'Alt', { left_on: '2025-06-30' });
+    stubPeople({
+      members: [left, DORA],
+      override: (_, url) => (url === '/api/v1/accounts' ? jsonResponse({ accounts: [account('acc-1', left.id)] }) : undefined),
+    });
+    const app = await renderMembersApp({ path: '/verwaltung/personen?funktion=admin&status=all' });
+    await flush();
+    expect(rowNames(app.container)).toEqual(['Alt, Lea']);
+    expect(functions(row(app.container, 'Alt, Lea'))).toEqual(['Administration']);
+  });
+
+  it('marks the chosen status with a check mark on a phone too, not only by colour', async () => {
+    stubPeople();
+    const app = await renderMembersApp({ path: '/verwaltung/personen' });
+    await flush();
+    const svg = radio(app.container, 'active')!.closest('label')!.querySelector('svg')!;
+    expect(svg.getAttribute('class')).not.toMatch(/(?:^|\s)hidden(?:\s|$)/);
+    expect(radio(app.container, 'all')!.closest('label')!.querySelector('svg')).toBeNull();
   });
 
   it('switches the status filter without a new request and keeps it in the URL', async () => {
@@ -366,11 +397,14 @@ describe('the list of people', () => {
 });
 
 describe('list states', () => {
-  it('loading: role="status"', async () => {
+  it('loading: role="status", and the live region of the count is there already, empty', async () => {
     stubMembersApi({ override: (_, url) => (url.startsWith('/api/v1/members') ? new Promise<Response>(() => {}) : undefined) });
     const app = await renderMembersApp({ path: '/verwaltung/personen' });
     await flush();
     expect(byText(app.container, '[role="status"]', 'Personen werden geladen').tagName).toBe('P');
+    const count = app.container.querySelector('main [data-people-count]');
+    expect(count?.getAttribute('role')).toBe('status');
+    expect(count?.textContent).toBe('');
     expect(document.activeElement).toBe(app.container.querySelector('h1'));
     expect(document.title).toBe('Personen – VereinOS');
   });
@@ -471,6 +505,7 @@ describe('list layout', () => {
     const html = app.container.querySelector('main')!.innerHTML;
     expect(html).not.toMatch(/\b(?:min-)?w-(?:\[|\d{2,})/);
     expect(app.container.querySelector('main [data-person-name]')?.className).toContain('wrap-anywhere');
+    expect(app.container.querySelector('main [data-person-second]')?.className).toContain('wrap-anywhere');
     expect(app.container.querySelector('[role="radiogroup"]')?.className).toMatch(/(?:^|\s)w-full(?:\s|$)/);
     // Side by side from 600px, below each other on a phone.
     expect(app.container.querySelector('main li[data-person] > a')?.className).toMatch(/(?:^|\s)flex-col(?:\s|$)/);

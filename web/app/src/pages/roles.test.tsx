@@ -206,7 +206,7 @@ describe('ready-made roles', () => {
     expect(present.querySelector('a[href="/verwaltung/rollen/schriftfuehrung"]')?.textContent).toBe('Funktion anpassen');
     expect(present.querySelectorAll('button')).toHaveLength(0);
 
-    expect(template('abteilungsleitung').textContent).toContain('Gilt nur für eine Abteilung. Vergeben bei den Zugängen mit „Nur für eine Abteilung“.');
+    expect(template('abteilungsleitung').textContent).toContain('Gilt nur für eine Abteilung. Vergeben auf der Seite einer Person mit „Nur für eine Abteilung“.');
 
     for (const [id, name, text] of [
       ['abteilungskassierer', 'Abteilungskassierer', 'Dafür fehlt noch ein Baustein für die Kasse: Finanzen, Beiträge oder Spenden.'],

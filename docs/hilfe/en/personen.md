@@ -1,6 +1,6 @@
 # People
 
-Under **Administration → People** all members are in one list: for each person the name, since when they are in the club, their departments, their roles and whether they can sign in. Selecting a row opens the [person page](/hilfe/personenseite).
+Under **Administration → People** all people of the club are in one list, former members too if you want: for each person the name, since when they are in the club, their departments, their roles and whether they can sign in. Selecting a row opens the [person page](/hilfe/personenseite).
 
 **Set up a person** at the top right adds a new member. You need the right “Change members” for it.
 
@@ -30,10 +30,10 @@ The **filters** combine freely:
 
 The filters are part of the address. So you can bookmark the filtered list, and the number of members on the pages [Departments](/hilfe/abteilungen) and [Groups](/hilfe/gruppen) opens the list already filtered. If nothing matches, **Reset filters** clears search and filters.
 
-On a phone the search is always visible; open the filters with **Filters**.
+On a phone the search is always visible; open the filters with **Filters**. If you come from a link with a filter, they are open already.
 
 As a department lead you only see the active people of your departments, without the status filter.
 
 ## Other accounts {#weitere-zugaenge}
 
-The tab **Other accounts** shows accounts that belong to no person: **guests** (see [Guests](/hilfe/gaeste)) and accounts without a member, such as the first account from the setup. There you lock, unlock and delete them and request an access report. You also give and take roles of accounts without a person there. Roles of people and invitations are on the person page.
+The tab **Other accounts** shows accounts that belong to no person: **guests** (see [Guests](/hilfe/gaeste)) and accounts without a member, such as the first account from the setup. There you lock, unlock and delete them and request an access report. Only for these accounts without a person you also give and take roles there. You give roles of a person on their person page, where you also invite them. The tab names open invitations only as a number; view and revoke them under **People** with the filter **Account: Invited**.

@@ -55,16 +55,41 @@ describe('other accounts', () => {
     const rows = [...accounts.querySelectorAll(':scope > ul > li')].map((li) => li.textContent);
     expect(rows).toHaveLength(2);
     expect(rows[0]).toContain('Vorstand');
-    expect(rows[0]).toContain('Mit keinem Mitglied verknüpft');
+    expect(rows[0]).toContain('Mit keiner Person verknüpft');
     expect(rows[1]).toContain('Gert');
     expect(rows[1]).toContain('Gast');
     expect(app.text()).not.toContain('Kassenwart');
     expect(app.text()).not.toContain('Offene Einladungen');
     const toPeople = app.container.querySelector('[data-to-people] a');
-    expect(app.container.querySelector('[data-to-people]')?.textContent).toContain('Funktionen für Personen vergibst du auf der Personenseite.');
+    expect(app.container.querySelector('[data-to-people]')?.textContent).toContain('Funktionen für Personen vergibst du auf der Seite der Person.');
+    // No open invitations: no line about them.
+    expect(app.container.querySelector('[data-open-invites]')).toBeNull();
     expect(toPeople?.getAttribute('href')).toBe('/verwaltung/personen');
-    // The page reads no invitations; names of members it does not need.
-    expect(requests(mock).filter((r) => r.includes('/api/v1/accounts/invites') && r.startsWith('GET')).length).toBeLessThanOrEqual(1);
+    // The list of people before it read the invitations once, this page reads only their number.
+    expect(requests(mock).filter((r) => r.includes('/api/v1/accounts/invites') && r.startsWith('GET')).length).toBeLessThanOrEqual(2);
+  });
+
+  it.each([
+    ['with', ['core.accounts.read', 'core.members.read'], '2 Einladungen sind noch offen.', '/verwaltung/personen?zugang=eingeladen'],
+    ['without', ['core.accounts.read'], '2 Einladungen sind noch offen. Ansehen und widerrufen kann sie nur, wer das Recht „Mitglieder lesen“ hat.', null],
+  ])('names the number of open invitations, without names, %s core.members.read', async (_, rights, text, href) => {
+    stubMembersApi({
+      rights: rightsOnly(...rights),
+      override: (method, url) => {
+        if (method === 'GET' && url === '/api/v1/accounts') return jsonResponse({ accounts: ACCOUNTS });
+        if (method === 'GET' && url === '/api/v1/accounts/invites') {
+          const invite = (id: string, memberId: string) => ({ id, member_id: memberId, created_at: '2026-10-21T08:00:00Z', expires_at: '2026-10-28T08:00:00Z' });
+          return jsonResponse({ invites: [invite('i1', kasse.id), invite('i2', schrift.id)] });
+        }
+        return undefined;
+      },
+    });
+    const app = await renderMembersApp({ path: '/verwaltung/konten' });
+    await flush();
+    const line = app.container.querySelector('[data-open-invites]');
+    expect(line?.textContent).toContain(text);
+    expect(line?.textContent).not.toContain('Klaus');
+    expect(line?.querySelector('a')?.getAttribute('href') ?? null).toBe(href);
   });
 
   it('says so without the right to read accounts', async () => {
@@ -249,7 +274,7 @@ describe('locking, unlocking and deleting accounts', () => {
     const notices = document.querySelectorAll('main [data-desktop-only="accounts"]');
     expect(notices).toHaveLength(1);
     expect(notices[0]?.textContent).toContain('Bitte am Computer erledigen');
-    expect(row('Klaus').textContent).toContain('Mit keinem Mitglied verknüpft');
+    expect(row('Klaus').textContent).toContain('Mit keiner Person verknüpft');
     expect(row('Vorstand').textContent).toContain('Administration');
     for (const name of ['Vorstand', 'Klaus', 'Sabine', 'Udo']) {
       expect(actionTexts(row(name))).toEqual([]);

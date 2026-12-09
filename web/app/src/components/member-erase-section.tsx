@@ -14,7 +14,7 @@ import { eraseMember, getErasePreview, type ErasePreview } from '@/lib/erasures'
 import { grantsHave, useGrants } from '@/lib/grants-context';
 import { MEMBERS_PATH } from '@/lib/members';
 import { useApiError } from '@/lib/use-api-error';
-import type { MembersNotice } from '@/pages/people';
+import type { PeopleNotice } from '@/pages/people';
 
 /**
  * "Erase on request" (Art. 17 GDPR): erases the member, its account and
@@ -75,7 +75,7 @@ function EraseSection({ memberId }: { memberId: string }) {
     setError('');
     try {
       await withReauth(() => eraseMember(memberId));
-      const notice: MembersNotice = 'erased';
+      const notice: PeopleNotice = 'erased';
       navigate(MEMBERS_PATH, { state: { notice } });
     } catch (err) {
       if (!(err instanceof ReauthCancelled)) setError(errorText(err));
