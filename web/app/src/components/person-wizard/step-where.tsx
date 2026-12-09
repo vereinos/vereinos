@@ -42,8 +42,6 @@ export function StepWhere({
   onChange: (patch: Partial<PersonDraft>) => void;
 }) {
   const { t } = useTranslation();
-  const toggle = (id: string, on: boolean) =>
-    onChange({ groupIds: on ? [...draft.groupIds.filter((g) => g !== id), id] : draft.groupIds.filter((g) => g !== id) });
 
   return (
     <div className="flex flex-col gap-6">
@@ -77,30 +75,48 @@ export function StepWhere({
           {draft.departmentId && <p className="text-body-medium text-on-surface-variant">{t('departments.member.newHint')}</p>}
         </fieldset>
       )}
-      {groups && groups.length > 0 && (
-        <fieldset className="flex flex-col gap-3" data-wizard-groups="">
-          <legend className="mb-1 text-title-small text-on-surface-variant">{t('personWizard.where.groups')}</legend>
-          <p className="text-body-medium text-on-surface-variant">{t('personWizard.where.groupsText')}</p>
-          {groups.map((g) => {
-            const chosen = draft.groupIds.includes(g.id);
-            const roles = groupRoles.get(g.id) ?? [];
-            return (
-              <label key={g.id} className={cardClass(chosen, false)} data-group-card={g.id}>
-                <input type="checkbox" checked={chosen} onChange={(e) => toggle(g.id, e.target.checked)} className={choiceInputClass} />
-                <span className="flex min-w-0 flex-col gap-1">
-                  <span className="text-title-medium wrap-anywhere">{g.name}</span>
-                  {roles.length > 0 && (
-                    <span className="text-body-medium wrap-anywhere" data-group-brings="">
-                      {t('personWizard.where.brings', { roles: roles.join(', ') })}
-                    </span>
-                  )}
-                </span>
-              </label>
-            );
-          })}
-        </fieldset>
-      )}
+      {groups && groups.length > 0 && <GroupChoice groups={groups} chosen={draft.groupIds} groupRoles={groupRoles} onChange={(groupIds) => onChange({ groupIds })} />}
       {!scoped && !loadFailed && tree.length === 0 && (!groups || groups.length === 0) && <p className="text-body-large">{t('personWizard.where.nothing')}</p>}
     </div>
+  );
+}
+
+/** The groups kept by hand as cards, each with the roles it brings; also for changing a person. */
+export function GroupChoice({
+  groups,
+  chosen,
+  groupRoles,
+  onChange,
+}: {
+  groups: Group[];
+  chosen: readonly string[];
+  /** The names of the roles a group brings, by group id. */
+  groupRoles: ReadonlyMap<string, string[]>;
+  onChange: (groupIds: string[]) => void;
+}) {
+  const { t } = useTranslation();
+  const toggle = (id: string, on: boolean) => onChange(on ? [...chosen.filter((g) => g !== id), id] : chosen.filter((g) => g !== id));
+  return (
+    <fieldset className="flex flex-col gap-3" data-wizard-groups="">
+      <legend className="mb-1 text-title-small text-on-surface-variant">{t('personWizard.where.groups')}</legend>
+      <p className="text-body-medium text-on-surface-variant">{t('personWizard.where.groupsText')}</p>
+      {groups.map((g) => {
+        const on = chosen.includes(g.id);
+        const roles = groupRoles.get(g.id) ?? [];
+        return (
+          <label key={g.id} className={cardClass(on, false)} data-group-card={g.id}>
+            <input type="checkbox" checked={on} onChange={(e) => toggle(g.id, e.target.checked)} className={choiceInputClass} />
+            <span className="flex min-w-0 flex-col gap-1">
+              <span className="text-title-medium wrap-anywhere">{g.name}</span>
+              {roles.length > 0 && (
+                <span className="text-body-medium wrap-anywhere" data-group-brings="">
+                  {t('personWizard.where.brings', { roles: roles.join(', ') })}
+                </span>
+              )}
+            </span>
+          </label>
+        );
+      })}
+    </fieldset>
   );
 }

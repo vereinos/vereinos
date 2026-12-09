@@ -42,6 +42,8 @@ export function StepRoles({
   defaultDepartment,
   sentences,
   phone,
+  fixed,
+  via,
   onChange,
   onCopy,
 }: {
@@ -53,6 +55,10 @@ export function StepRoles({
   sentences: ReturnType<typeof makeRightSentences> | null;
   /** On a phone: the line of the desktop-only notice instead of the cards. */
   phone: ReactNode | null;
+  /** Changing a person: chosen cards that stay as they are, with the reason (last administration, not yours to take). */
+  fixed?: ReadonlyMap<string, string>;
+  /** Changing a person: cards held through a group, with "über Gruppe X"; checked and not to be unchecked. */
+  via?: ReadonlyMap<string, string>;
   onChange: (roles: RoleChoice[]) => void;
   /** Opens "Wie bei einer anderen Person einrichten"; without it there is no such link. */
   onCopy?: () => void;
@@ -100,22 +106,28 @@ export function StepRoles({
       </label>
       {cards.map((card) => {
         const choice = chosen.find((c) => c.role === card.id);
-        const blocked = card.reason !== null || (full && !choice);
+        const fixedText = fixed?.get(card.id);
+        const viaText = via?.get(card.id);
+        const viaOnly = !!viaText && !choice;
+        const blocked = card.reason !== null || (full && !choice) || !!fixedText || viaOnly;
         const reasonId = `${id}-${card.id}-reason`;
+        const viaId = `${id}-${card.id}-via`;
+        const hasReason = !!fixedText || card.reason !== null || (full && !choice);
+        const describedBy = [viaText ? viaId : '', hasReason ? reasonId : ''].filter(Boolean).join(' ') || undefined;
         const cardName = name(card);
         return (
           <div key={card.id} className="flex flex-col gap-2">
             <label className={cardClass(!!choice, blocked)} data-role-card={card.id}>
               <input
                 type="checkbox"
-                checked={!!choice}
-                disabled={blocked && !choice}
-                aria-describedby={blocked ? reasonId : undefined}
+                checked={!!choice || viaOnly}
+                disabled={(blocked && !choice) || !!fixedText}
+                aria-describedby={describedBy}
                 onChange={(e) => toggle(card, e.target.checked)}
                 className={choiceInputClass}
               />
               <span className="flex min-w-0 flex-col gap-1">
-                <span className={cn('text-title-medium wrap-anywhere', blocked && !choice && 'opacity-38')}>{cardName}</span>
+                <span className={cn('text-title-medium wrap-anywhere', blocked && !choice && !viaOnly && 'opacity-38')}>{cardName}</span>
                 {card.template && <span className="text-body-medium">{t(`roles.templates.${card.id}.for`)}</span>}
                 {card.admin ? (
                   <span className="text-body-medium">{t('personWizard.roles.adminCan')}</span>
@@ -128,19 +140,29 @@ export function StepRoles({
                     </span>
                   )
                 )}
-                {card.reason !== null && (
+                {viaText && (
+                  <span id={viaId} className="text-body-medium wrap-anywhere" data-role-via="">
+                    {viaOnly ? t('personChange.roles.viaOnly', { via: viaText }) : viaText}
+                  </span>
+                )}
+                {fixedText && (
+                  <span id={reasonId} className="text-body-small text-on-surface-variant" data-role-fixed="">
+                    {fixedText}
+                  </span>
+                )}
+                {!fixedText && card.reason !== null && (
                   <span id={reasonId} className="text-body-small text-on-surface-variant" data-role-reason={card.reason}>
                     {t(cardReasonKey(card.reason))}
                   </span>
                 )}
-                {card.reason === null && full && !choice && (
+                {!fixedText && card.reason === null && full && !choice && (
                   <span id={reasonId} className="text-body-small text-on-surface-variant">
                     {t('personWizard.roles.full', { count: MAX_INVITE_ROLES })}
                   </span>
                 )}
               </span>
             </label>
-            {choice && card.scoped && (
+            {choice && card.scoped && !fixedText && (
               <div className="pl-4" data-role-department={card.id}>
                 <SelectField
                   label={t('personWizard.roles.department', { role: cardName })}

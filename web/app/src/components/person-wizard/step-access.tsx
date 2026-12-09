@@ -23,6 +23,7 @@ export function StepAccess({
   email,
   emailError,
   rolesWithout,
+  choices = ACCESS_CHOICES,
   onChange,
   onEmail,
 }: {
@@ -34,6 +35,8 @@ export function StepAccess({
   emailError?: string;
   /** With "none": the roles chosen in step 3 that are then not given; '' if none. */
   rolesWithout: string;
+  /** The ways offered; a new invitation for an invited person offers no "none". */
+  choices?: readonly AccessChoice[];
   onChange: (c: AccessChoice) => void;
   onEmail: (email: string) => void;
 }) {
@@ -46,7 +49,7 @@ export function StepAccess({
       </p>
       <fieldset className="flex flex-col gap-3" data-wizard-access="">
         <legend className="sr-only">{t('personWizard.access.title')}</legend>
-        {ACCESS_CHOICES.map((c) => {
+        {choices.map((c) => {
           const blocked = c === 'mail' && mailBlock !== null;
           return (
             <div key={c} className="flex flex-col gap-2">

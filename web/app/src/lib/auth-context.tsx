@@ -3,6 +3,7 @@ import { fetchStatus, signOut as apiSignOut, type AuthStatus } from './auth';
 import { forgetDesktopViews } from './desktop-only';
 import { fetchMe, type Me } from './guests';
 import { clearPendingInstall } from './module-next-steps';
+import { clearChangeDraft } from './person-change';
 import { clearDraft as clearPersonDraft } from './person-wizard';
 import { clearPublisherDraft } from './publishers';
 import { clearLater, forgetAllDevices, forgetThisDevice } from './push';
@@ -63,6 +64,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         clearLater();
         forgetTransport();
         clearPersonDraft();
+        clearChangeDraft();
       }
       setAuth(next);
     } catch {
@@ -87,6 +89,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // account, and the next one does not resume this one's assistant.
     forgetDesktopViews();
     clearPersonDraft();
+    clearChangeDraft();
     clearPendingInstall();
     clearPublisherDraft();
     // While the session still holds: this device gets no push any more;

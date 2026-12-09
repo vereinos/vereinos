@@ -43,3 +43,11 @@ Am Ende siehst du den Link mit QR-Code. Er erscheint nur dieses eine Mal und gil
 ## Wenn etwas nicht klappt {#teilfehler}
 
 Schlägt ein Teil fehl, etwa die Aufnahme in eine Gruppe, zeigt der Assistent eine Liste: Erledigtes mit Häkchen, beim fehlgeschlagenen Teil der Grund. **Erneut versuchen** wiederholt nur das Offene; die Person wird nie doppelt angelegt, auch nicht nach dem Neuladen der Seite. **Ohne diesen Teil abschließen** führt zur Personenseite, wo du den Rest von Hand erledigst.
+
+## Ändern {#aendern}
+
+Für eine Person, die schon da ist, öffnet **Funktion und Zugang ändern** auf ihrer [Personenseite](/hilfe/personenseite#funktion-und-zugang) denselben Assistenten. Er beginnt bei Schritt 2 mit dem heutigen Stand. Die Abteilung steht dort nur zum Lesen; Abteilung, Beitrag und Austritt änderst du auf der Personenseite.
+
+In Schritt 3 sind die Funktionen von heute gewählt. Eine Funktion über eine Gruppe steht mit „über Gruppe …“ da und ändert sich nur über die Gruppe in Schritt 2. Die einzige Administration des Vereins bleibt, ebenso Funktionen, die du nicht vergeben darfst. Ist der Zugang gesperrt, ändern sich die Funktionen erst nach dem Entsperren.
+
+Ist die Person eingeladen und ändern sich ihre Funktionen, wird die Einladung neu ausgestellt; der alte Link gilt dann nicht mehr. Schritt 5 zeigt **Vorher** und **Nachher** mit „neu“ und „entfällt“. Ändert sich nichts, bleibt der Knopf aus. Nimmst du dir selbst eine Funktion, bestätigst du das ausdrücklich. **Mit Passkey bestätigen und speichern** fragt einmal nach deinem Passkey, also deiner Anmeldung mit Fingerabdruck, Gesicht oder Geräte-PIN. Gespeichert wird nur die Änderung; **Erneut versuchen** liest den Stand neu und vergibt nichts doppelt. Hat inzwischen jemand anderes die Person geändert, bleibt dessen Änderung; käme dadurch mehr dazu, als du bestätigt hast, zeigt Schritt 5 den neuen Stand und du bestätigst erneut. Dasselbe gilt, wenn du mit **Später** gemerkte Eingaben fortsetzt.

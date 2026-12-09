@@ -1922,63 +1922,6 @@
     "text": "Frag eine Person mit Administration, die die Funktionen vergibt.",
     "toDesk": "Zum Schreibtisch"
   },
-  "whoMayWhat": {
-    "title": "Wer darf was?",
-    "titleDepartment": "Wer darf was? – {{department}}",
-    "intro": "Alle Personen mit einer besonderen Funktion auf einen Blick. Ein Klick auf eine Funktion zeigt, was sie kann.",
-    "introDepartment": "Nur die Funktionen, die für {{department}} oder eine Abteilung darüber vergeben sind. Funktionen für den ganzen Verein stehen hier nicht.",
-    "forbidden": "Diese Übersicht braucht das Recht, Zugänge zu sehen.",
-    "link": "Wer darf was?",
-    "loading": "Übersicht wird geladen …",
-    "error": "Die Übersicht ließ sich nicht laden. Bitte prüfe die Verbindung und versuche es erneut.",
-    "retry": "Erneut versuchen",
-    "department": "Abteilung",
-    "allDepartments": "Ganzer Verein",
-    "departmentGone": "Abteilung gibt es nicht mehr",
-    "print": "Drucken",
-    "asOf": "Stand: {{date}}",
-    "internal": "Nur für den internen Gebrauch",
-    "caption": "Funktionen je Person",
-    "person": "Person",
-    "admin": "Administration",
-    "notHeld": "nein",
-    "origin": {
-      "direct": "direkt",
-      "group": "über Gruppe {{group}}",
-      "someGroup": "über eine Gruppe",
-      "scoped": "nur Abteilung {{department}}",
-      "someDepartment": "nur eine Abteilung"
-    },
-    "can": "{{role}} kann:",
-    "adminCan": "Alles, auch in Modulen, die später dazukommen.",
-    "close": "Schließen",
-    "others_one": "{{count}} weiterer Zugang ohne besondere Funktion",
-    "others_other": "{{count}} weitere Zugänge ohne besondere Funktion",
-    "guests_one": "{{count}} Gast",
-    "guests_other": "{{count}} Gäste",
-    "empty": "Noch hat niemand eine besondere Funktion.",
-    "emptyDepartment": "Für diese Abteilung ist keine Funktion eigens vergeben.",
-    "help": "Hilfe zu „Wer darf was?“"
-  },
-  "modulePeople": {
-    "title": "Wer arbeitet damit?",
-    "intro": "Diese Funktionen haben Rechte in diesem Modul.",
-    "admin": "Administration",
-    "adminCan": "darf alles in diesem Modul",
-    "rightsMore_one": "{{list}} und {{count}} weiteres Recht",
-    "rightsMore_other": "{{list}} und {{count}} weitere Rechte",
-    "count_one": "{{count}} Person",
-    "count_other": "{{count}} Personen",
-    "nobody": "Hat noch niemand.",
-    "holder": "{{name}} ({{origins}})",
-    "holders": "Wer die Funktion hat",
-    "empty": "Noch keine Funktion hat Rechte in diesem Modul. Die Administration darf hier alles.",
-    "toHints": "Vorgeschlagene Funktionen ansehen",
-    "toRoles": "Zu den Funktionen",
-    "loading": "Wird geladen …",
-    "error": "Wer mit dem Modul arbeitet, ließ sich nicht laden.",
-    "retry": "Erneut versuchen"
-  },
   "inboxAdmin": {
     "title": "Postfach",
     "intro": "Hier stellst du Dokumente nachweisbar zu, arbeitest die Druckliste ab und siehst je Dokument, wer es wie bekommen hat.",
@@ -5689,6 +5632,139 @@
       "discard": "Verwerfen"
     },
     "rolesWithoutAccess": "Ohne Zugang bekommt die Person {{roles}} jetzt nicht. Sobald sie einen Zugang hat, vergibst du die Funktion auf ihrer Personenseite mit „Funktion vergeben“."
+  },
+  "personChange": {
+    "title": "Funktion und Zugang ändern",
+    "open": "Funktion und Zugang ändern",
+    "help": "Mehr zum Ändern von Funktion und Zugang",
+    "confirmDetail": "Du änderst Funktionen oder den Zugang einer Person.",
+    "loadError": "Der heutige Stand der Person ließ sich gerade nicht laden.",
+    "toPerson": "Zur Personenseite",
+    "whoDone": "Schritt 1 erledigt: {{name}}",
+    "skipHint": "„Später“ merkt sich deine Auswahl in diesem Tab, bis du dich abmeldest. „Jetzt nicht“ verwirft sie. Gespeichert wird erst in Schritt 5. Neu starten kannst du den Assistenten jederzeit auf der Personenseite unter „Funktion und Zugang“.",
+    "saving": "Wird gespeichert …",
+    "where": {
+      "intro": "Gruppen von Hand für {{name}}. Die Abteilung änderst du auf der Personenseite, dort stehen auch Austritt und Beitrag.",
+      "changeDepartment": "Abteilung ändern",
+      "noGroups": "Der Verein hat keine Gruppen von Hand.",
+      "groupsHidden": "Gruppen ändert hier nur, wer Gruppen pflegen darf."
+    },
+    "roles": {
+      "intro": "So ist es heute bei {{name}}. Wähle ab, was entfällt, und wähle dazu, was neu kommt.",
+      "lastAdmin": "Bleibt: Das ist der einzige aktive Zugang mit Administration. Gib zuerst einer weiteren Person die Administration.",
+      "several": "Bleibt, wie es ist: Die Person hat diese Funktion für mehrere Abteilungen ({{list}}). Ändere das einzeln auf der Personenseite.",
+      "via": "über Gruppe {{groups}}",
+      "locked": "Der Zugang ist gesperrt, deshalb lassen sich die Funktionen nicht ändern. Entsperre ihn zuerst auf der Personenseite unter „Weitere Aktionen“.",
+      "viaOnly": "{{via}}. Abwählen kannst du sie nur über die Gruppe in Schritt 2.",
+      "hintsHidden": "Du darfst Funktionen oder Gruppen nicht ansehen. Deshalb fehlen hier Hinweise wie „über Gruppe …“ oder auf die letzte Administration. VereinOS prüft trotzdem jede Änderung und sagt dir, wenn etwas nicht geht."
+    },
+    "access": {
+      "intro": "Wie {{name}} sich anmeldet.",
+      "account": "Die Person hat einen Zugang. Hier gibt es nichts zu tun.",
+      "locked": "Der Zugang ist gesperrt. Entsperren kannst du auf der Personenseite unter „Weitere Aktionen“.",
+      "invited": "Die Person ist eingeladen. Die Einladung bleibt, wie sie ist.",
+      "reissue": "Die Funktionen ändern sich, deshalb wird die Einladung neu ausgestellt. Der alte Link gilt dann nicht mehr. Wie soll die neue Einladung ankommen?",
+      "state": {
+        "account": "Zugang ja",
+        "locked": "Zugang gesperrt",
+        "invited": "Eingeladen",
+        "none": "Kein Zugang",
+        "newMail": "Neue Einladung per E-Mail",
+        "newLink": "Neue Einladung als Link"
+      }
+    },
+    "check": {
+      "intro": "Vorher und Nachher für {{name}}. Gespeichert wird nur, was sich ändert.",
+      "unchangedHint": "Du hast noch nichts geändert. Gehe zurück, um Gruppen, Funktionen oder den Zugang zu ändern.",
+      "submit": "Mit Passkey bestätigen und speichern",
+      "submitPlain": "Änderungen speichern",
+      "changedMeanwhile": "Nicht gespeichert: Inzwischen hat jemand diese Person geändert, und es käme mehr dazu, als du bestätigt hast. Prüfe Vorher und Nachher und bestätige erneut."
+    },
+    "compare": {
+      "before": "Vorher",
+      "after": "Nachher",
+      "nothing": "Keine",
+      "new": "neu",
+      "gone": "entfällt",
+      "viaGroup": "{{role}} (über Gruppe {{group}})",
+      "reissue": "Der alte Einladungslink gilt danach nicht mehr. Gib den neuen weiter, oder er geht per E-Mail."
+    },
+    "own": {
+      "text": "Du nimmst dir selbst: {{roles}}. Danach fehlen dir vielleicht Rechte, um das wieder rückgängig zu machen.",
+      "confirm": "Ja, ich nehme mir das selbst.",
+      "hint": "Bestätige zuerst, dass du dir selbst etwas nimmst."
+    },
+    "error": {
+      "lastAdmin": "Nicht entzogen: Das ist der letzte Zugang mit Administration. Gib zuerst einer weiteren Person die Administration.",
+      "reload": "Der heutige Stand ließ sich gerade nicht laden. Bitte versuche es erneut."
+    },
+    "task": {
+      "groupRemove": "Aus Gruppe {{group}} nehmen",
+      "assign": "Funktion {{role}} vergeben",
+      "unassign": "Funktion {{role}} entziehen",
+      "invite": "Einladung ausstellen"
+    },
+    "done": {
+      "title": "Funktion und Zugang von {{name}} sind geändert"
+    },
+    "changedMeanwhile": "Seit deiner Auswahl hat jemand Funktionen oder Gruppen dieser Person geändert. Deine Auswahl gilt jetzt für den heutigen Stand; was andere geändert haben, bleibt. Prüfe Vorher und Nachher in Schritt 5."
+  },
+  "whoMayWhat": {
+    "title": "Wer darf was?",
+    "titleDepartment": "Wer darf was? – {{department}}",
+    "intro": "Alle Personen mit einer besonderen Funktion auf einen Blick. Ein Klick auf eine Funktion zeigt, was sie kann.",
+    "introDepartment": "Nur die Funktionen, die für {{department}} oder eine Abteilung darüber vergeben sind. Funktionen für den ganzen Verein stehen hier nicht.",
+    "forbidden": "Diese Übersicht braucht das Recht, Zugänge zu sehen.",
+    "link": "Wer darf was?",
+    "loading": "Übersicht wird geladen …",
+    "error": "Die Übersicht ließ sich nicht laden. Bitte prüfe die Verbindung und versuche es erneut.",
+    "retry": "Erneut versuchen",
+    "department": "Abteilung",
+    "allDepartments": "Ganzer Verein",
+    "departmentGone": "Abteilung gibt es nicht mehr",
+    "print": "Drucken",
+    "asOf": "Stand: {{date}}",
+    "internal": "Nur für den internen Gebrauch",
+    "caption": "Funktionen je Person",
+    "person": "Person",
+    "admin": "Administration",
+    "notHeld": "nein",
+    "origin": {
+      "direct": "direkt",
+      "group": "über Gruppe {{group}}",
+      "someGroup": "über eine Gruppe",
+      "scoped": "nur Abteilung {{department}}",
+      "someDepartment": "nur eine Abteilung"
+    },
+    "can": "{{role}} kann:",
+    "adminCan": "Alles, auch in Modulen, die später dazukommen.",
+    "close": "Schließen",
+    "others_one": "{{count}} weiterer Zugang ohne besondere Funktion",
+    "others_other": "{{count}} weitere Zugänge ohne besondere Funktion",
+    "guests_one": "{{count}} Gast",
+    "guests_other": "{{count}} Gäste",
+    "empty": "Noch hat niemand eine besondere Funktion.",
+    "emptyDepartment": "Für diese Abteilung ist keine Funktion eigens vergeben.",
+    "help": "Hilfe zu „Wer darf was?“"
+  },
+  "modulePeople": {
+    "title": "Wer arbeitet damit?",
+    "intro": "Diese Funktionen haben Rechte in diesem Modul.",
+    "admin": "Administration",
+    "adminCan": "darf alles in diesem Modul",
+    "rightsMore_one": "{{list}} und {{count}} weiteres Recht",
+    "rightsMore_other": "{{list}} und {{count}} weitere Rechte",
+    "count_one": "{{count}} Person",
+    "count_other": "{{count}} Personen",
+    "nobody": "Hat noch niemand.",
+    "holder": "{{name}} ({{origins}})",
+    "holders": "Wer die Funktion hat",
+    "empty": "Noch keine Funktion hat Rechte in diesem Modul. Die Administration darf hier alles.",
+    "toHints": "Vorgeschlagene Funktionen ansehen",
+    "toRoles": "Zu den Funktionen",
+    "loading": "Wird geladen …",
+    "error": "Wer mit dem Modul arbeitet, ließ sich nicht laden.",
+    "retry": "Erneut versuchen"
   },
   "departmentLead": {
     "action": "Abteilungsleitung ernennen",

@@ -158,11 +158,11 @@ describe('the plan', () => {
       ran.push(taskKey(t));
       if (t.kind === 'group' && fail) throw new Error('nope');
     };
-    const first = await runTasks(tasks, new Set(), exec);
+    const first = await runTasks(tasks, new Set(), exec, taskKey);
     expect([...first.done]).toEqual(['member']);
     expect(first.failed?.task).toEqual({ kind: 'group', id: 'g1' });
     fail = false;
-    const second = await runTasks(tasks, first.done, exec);
+    const second = await runTasks(tasks, first.done, exec, taskKey);
     expect(second.failed).toBeNull();
     expect(ran).toEqual(['member', 'group:g1', 'group:g1', 'invite']);
   });

@@ -51,7 +51,7 @@ var required = map[string][]string{
 	"finanzen-zaehlen":                  {"zaehlen", "tageslosung", "differenz", "bericht", "festkasse", "erinnerung"},
 	"gaeste":                            {"einladen", "teilen", "annehmen", "neuer-link", "zuruecksetzen", "messenger", "gastzugang", "datenschutz"},
 	"gruppen":                           {"einrichten", "von-hand", "regel", "filter", "datenschutz"},
-	"person-einrichten":                 {"wer", "wohin", "funktion", "zugang", "pruefen", "teilfehler"},
+	"person-einrichten":                 {"wer", "wohin", "funktion", "zugang", "pruefen", "teilfehler", "aendern"},
 	"personenseite":                     {"zugehoerigkeit", "funktion-und-zugang", "was-darf", "angaben"},
 	"imkerei":                           {"aufgaben", "benachrichtigung"},
 	"imkerei-wanderung":                 {"umsetzen", "mehrere", "verlauf", "rueckgaengig", "jahresbilanz", "bienenjahr", "drucken", "rechte"},

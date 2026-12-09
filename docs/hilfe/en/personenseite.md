@@ -20,7 +20,7 @@ With an account the roles follow. Each says where it comes from:
 - **through group …**: the person is in a group the role is bound to (see [Roles through groups](/hilfe/rollen#gruppen)). You take it only by taking the person out of the group.
 - **only for …**: the role holds for one department and its sub-departments only (see [Role for one department only](/hilfe/rollen#abteilung)). Once the person has left, it says **no longer applies (left)**.
 
-A click on the name of a role opens it. With the right “Manage roles”, **Give a role** gives the person another one. Under **Can:** the dialog says in everyday sentences what the chosen role allows. The cross on a role takes it away. You confirm both with your passkey. The same rules hold as everywhere: nobody grants more than they may do themselves. A role you may not give is greyed out, with the reason below. The last administration role cannot be taken away.
+A click on the name of a role opens it. With the right “Manage roles”, **Give a role** gives the person another one. Under **Can:** the dialog says in everyday sentences what the chosen role allows. The cross on a role takes it away. You confirm both with your passkey. The same rules hold as everywhere: nobody grants more than they may do themselves. A role you may not give is greyed out, with the reason below. The last administration role cannot be taken away. To change several things at once, with **Before / After** and one confirmation, use **Change role and access** (see [Set up a person](/hilfe/person-einrichten#aendern)).
 
 Under **More actions** are the link for an invitation, revoking the invitation, locking and unlocking, and deleting the account. Anything risky asks once more.
 

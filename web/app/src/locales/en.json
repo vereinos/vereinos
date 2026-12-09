@@ -1922,63 +1922,6 @@
     "text": "Ask a person with administration who hands out the roles.",
     "toDesk": "Go to the desk"
   },
-  "whoMayWhat": {
-    "title": "Who may do what?",
-    "titleDepartment": "Who may do what? – {{department}}",
-    "intro": "Everyone with a special role at a glance. Select a role to see what it can do.",
-    "introDepartment": "Only the roles given for {{department}} or a department above it. Roles for the whole club are not shown here.",
-    "forbidden": "This overview needs the right to see accounts.",
-    "link": "Who may do what?",
-    "loading": "Loading the overview …",
-    "error": "The overview could not be loaded. Please check the connection and try again.",
-    "retry": "Try again",
-    "department": "Department",
-    "allDepartments": "Whole club",
-    "departmentGone": "Department no longer exists",
-    "print": "Print",
-    "asOf": "As of: {{date}}",
-    "internal": "For internal use only",
-    "caption": "Roles by person",
-    "person": "Person",
-    "admin": "Administration",
-    "notHeld": "no",
-    "origin": {
-      "direct": "directly",
-      "group": "through group {{group}}",
-      "someGroup": "through a group",
-      "scoped": "only department {{department}}",
-      "someDepartment": "only one department"
-    },
-    "can": "{{role}} can:",
-    "adminCan": "Everything, also in modules added later.",
-    "close": "Close",
-    "others_one": "{{count}} more account without a special role",
-    "others_other": "{{count}} more accounts without a special role",
-    "guests_one": "{{count}} guest",
-    "guests_other": "{{count}} guests",
-    "empty": "Nobody has a special role yet.",
-    "emptyDepartment": "No role is given for this department in particular.",
-    "help": "Help on “Who may do what?”"
-  },
-  "modulePeople": {
-    "title": "Who works with it?",
-    "intro": "These roles have rights in this module.",
-    "admin": "Administration",
-    "adminCan": "may do everything in this module",
-    "rightsMore_one": "{{list}} and {{count}} more right",
-    "rightsMore_other": "{{list}} and {{count}} more rights",
-    "count_one": "{{count}} person",
-    "count_other": "{{count}} people",
-    "nobody": "Nobody has it yet.",
-    "holder": "{{name}} ({{origins}})",
-    "holders": "Who has the role",
-    "empty": "No function has rights in this module yet. Administration may do everything here.",
-    "toHints": "See suggested roles",
-    "toRoles": "Go to the roles",
-    "loading": "Loading …",
-    "error": "Who works with the module could not be loaded.",
-    "retry": "Try again"
-  },
   "inboxAdmin": {
     "title": "Inbox",
     "intro": "Here you deliver documents with proof, work through the print list and see for each document who got it and how.",
@@ -5689,6 +5632,139 @@
       "discard": "Discard"
     },
     "rolesWithoutAccess": "Without an account the person does not get {{roles}} now. Once they have an account, you give the role on their person page with “Give role”."
+  },
+  "personChange": {
+    "title": "Change role and access",
+    "open": "Change role and access",
+    "help": "More about changing role and access",
+    "confirmDetail": "You are changing the roles or the access of a person.",
+    "loadError": "The person's current state could not be loaded just now.",
+    "toPerson": "To the person page",
+    "whoDone": "Step 1 done: {{name}}",
+    "skipHint": "“Later” keeps your choices in this tab until you sign out. “Not now” discards them. Nothing is saved before step 5. You can start the assistant again at any time on the person page under “Role and account”.",
+    "saving": "Saving …",
+    "where": {
+      "intro": "Groups kept by hand for {{name}}. You change the department on the person page, together with leaving and fee.",
+      "changeDepartment": "Change department",
+      "noGroups": "The club has no groups kept by hand.",
+      "groupsHidden": "Only someone who may maintain groups changes them here."
+    },
+    "roles": {
+      "intro": "This is what {{name}} has today. Untick what goes and tick what comes.",
+      "lastAdmin": "Stays: this is the only active account with administration. Give administration to another person first.",
+      "several": "Stays as it is: the person has this role for several departments ({{list}}). Change each on the person page.",
+      "via": "through group {{groups}}",
+      "locked": "The account is locked, so the roles cannot change. Unlock it first on the person page under “More actions”.",
+      "viaOnly": "{{via}}. You can remove it only through the group in step 2.",
+      "hintsHidden": "You may not view roles or groups. So hints such as “through group …” or about the last administration are missing here. VereinOS still checks every change and tells you if something does not work."
+    },
+    "access": {
+      "intro": "How {{name}} signs in.",
+      "account": "The person has an account. There is nothing to do here.",
+      "locked": "The account is locked. You can unlock it on the person page under “More actions”.",
+      "invited": "The person is invited. The invitation stays as it is.",
+      "reissue": "The roles change, so the invitation is issued again. The old link then stops working. How should the new invitation arrive?",
+      "state": {
+        "account": "Has an account",
+        "locked": "Account locked",
+        "invited": "Invited",
+        "none": "No account",
+        "newMail": "New invitation by email",
+        "newLink": "New invitation as a link"
+      }
+    },
+    "check": {
+      "intro": "Before and after for {{name}}. Only what changes is saved.",
+      "unchangedHint": "You have not changed anything yet. Go back to change groups, roles or access.",
+      "submit": "Confirm with passkey and save",
+      "submitPlain": "Save changes",
+      "changedMeanwhile": "Not saved: someone changed this person meanwhile, and more would be written than you confirmed. Check before and after and confirm again."
+    },
+    "compare": {
+      "before": "Before",
+      "after": "After",
+      "nothing": "None",
+      "new": "new",
+      "gone": "removed",
+      "viaGroup": "{{role}} (through group {{group}})",
+      "reissue": "The old invitation link stops working. Pass on the new one, or it goes by email."
+    },
+    "own": {
+      "text": "You are taking from yourself: {{roles}}. Afterwards you may lack the rights to undo this.",
+      "confirm": "Yes, I am taking this from myself.",
+      "hint": "First confirm that you are taking something from yourself."
+    },
+    "error": {
+      "lastAdmin": "Not taken: this is the last account with administration. Give administration to another person first.",
+      "reload": "The current state could not be loaded just now. Please try again."
+    },
+    "task": {
+      "groupRemove": "Remove from group {{group}}",
+      "assign": "Give role {{role}}",
+      "unassign": "Take role {{role}}",
+      "invite": "Issue invitation"
+    },
+    "done": {
+      "title": "Role and access of {{name}} are changed"
+    },
+    "changedMeanwhile": "Since your choice someone changed the roles or groups of this person. Your choice now applies to today's state; what others changed stays. Check before and after in step 5."
+  },
+  "whoMayWhat": {
+    "title": "Who may do what?",
+    "titleDepartment": "Who may do what? – {{department}}",
+    "intro": "Everyone with a special role at a glance. Select a role to see what it can do.",
+    "introDepartment": "Only the roles given for {{department}} or a department above it. Roles for the whole club are not shown here.",
+    "forbidden": "This overview needs the right to see accounts.",
+    "link": "Who may do what?",
+    "loading": "Loading the overview …",
+    "error": "The overview could not be loaded. Please check the connection and try again.",
+    "retry": "Try again",
+    "department": "Department",
+    "allDepartments": "Whole club",
+    "departmentGone": "Department no longer exists",
+    "print": "Print",
+    "asOf": "As of: {{date}}",
+    "internal": "For internal use only",
+    "caption": "Roles by person",
+    "person": "Person",
+    "admin": "Administration",
+    "notHeld": "no",
+    "origin": {
+      "direct": "directly",
+      "group": "through group {{group}}",
+      "someGroup": "through a group",
+      "scoped": "only department {{department}}",
+      "someDepartment": "only one department"
+    },
+    "can": "{{role}} can:",
+    "adminCan": "Everything, also in modules added later.",
+    "close": "Close",
+    "others_one": "{{count}} more account without a special role",
+    "others_other": "{{count}} more accounts without a special role",
+    "guests_one": "{{count}} guest",
+    "guests_other": "{{count}} guests",
+    "empty": "Nobody has a special role yet.",
+    "emptyDepartment": "No role is given for this department in particular.",
+    "help": "Help on “Who may do what?”"
+  },
+  "modulePeople": {
+    "title": "Who works with it?",
+    "intro": "These roles have rights in this module.",
+    "admin": "Administration",
+    "adminCan": "may do everything in this module",
+    "rightsMore_one": "{{list}} and {{count}} more right",
+    "rightsMore_other": "{{list}} and {{count}} more rights",
+    "count_one": "{{count}} person",
+    "count_other": "{{count}} people",
+    "nobody": "Nobody has it yet.",
+    "holder": "{{name}} ({{origins}})",
+    "holders": "Who has the role",
+    "empty": "No function has rights in this module yet. Administration may do everything here.",
+    "toHints": "See suggested roles",
+    "toRoles": "Go to the roles",
+    "loading": "Loading …",
+    "error": "Who works with the module could not be loaded.",
+    "retry": "Try again"
   },
   "departmentLead": {
     "action": "Appoint department lead",
