@@ -7,6 +7,7 @@ import { RequireExport } from '@/components/export-access';
 import { RequireRight } from '@/components/require-right';
 import { ACCOUNTS_PATH } from '@/lib/accounts';
 import { ADMIN_PATH, CLUB_PATH } from '@/lib/admin';
+import { WHO_MAY_WHAT_PATH } from '@/lib/who-may-what';
 import { AI_PATH, RIGHT_AI_MANAGE } from '@/lib/ai';
 import { AuthProvider } from '@/lib/auth-context';
 import { CALENDAR_PATH } from '@/lib/calendar';
@@ -46,6 +47,7 @@ import { AdminErasuresPage } from '@/pages/admin-erasures';
 import { AdminExportPage } from '@/pages/admin-export';
 import { AdminGroupPage } from '@/pages/admin-group';
 import { AdminGroupPrintPage } from '@/pages/admin-group-print';
+import { WhoMayWhatPage } from '@/pages/who-may-what';
 import { AdminGroupsPage } from '@/pages/admin-groups';
 import { AdminImportPage } from '@/pages/admin-import';
 import { AdminHomePage } from '@/pages/admin-home';
@@ -217,6 +219,7 @@ export function App() {
               </Route>
               <Route element={<RequireRight anyOf={[RIGHT_ROLES_READ]} />}>
                 <Route path={ROLES_PATH} element={<RolesPage />} />
+                <Route path={WHO_MAY_WHAT_PATH} element={<WhoMayWhatPage />} />
               </Route>
               <Route element={<RequireRight anyOf={[RIGHT_ROLES_WRITE]} />}>
                 <Route path={ROLE_NEW_PATH} element={<RoleEditPage />} />

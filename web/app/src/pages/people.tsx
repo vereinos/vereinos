@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { Check, ListFilter, UserPlus } from 'lucide-react';
+import { Check, ListFilter, TableProperties, UserPlus } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
 import { Forbidden } from '@/components/forbidden';
@@ -61,6 +61,7 @@ import {
   type RoleHolders,
 } from '@/lib/roles';
 import { useApiError } from '@/lib/use-api-error';
+import { WHO_MAY_WHAT_PATH } from '@/lib/who-may-what';
 
 /** Rows shown at first and added by "show more"; keeps the DOM small. */
 export const STEP = 50;
@@ -280,14 +281,24 @@ export function PeoplePage() {
       <PeopleTabs />
       <header className="flex flex-wrap items-center justify-between gap-4">
         <PageHeading>{t('people.list.title')}</PageHeading>
-        {(grants.state !== 'ready' || hasRightSomewhere(grants.grants, RIGHT_MEMBERS_WRITE)) && (
-          <Button asChild>
-            <Link to={`${MEMBERS_PATH}/neu`}>
-              <UserPlus aria-hidden="true" />
-              {t('people.list.add')}
-            </Link>
-          </Button>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {grantsHave(grants, RIGHT_ROLES_READ) && accountsRead && (
+            <Button asChild variant="outline">
+              <Link to={WHO_MAY_WHAT_PATH} data-who-may-what="">
+                <TableProperties aria-hidden="true" />
+                {t('whoMayWhat.link')}
+              </Link>
+            </Button>
+          )}
+          {(grants.state !== 'ready' || hasRightSomewhere(grants.grants, RIGHT_MEMBERS_WRITE)) && (
+            <Button asChild>
+              <Link to={`${MEMBERS_PATH}/neu`}>
+                <UserPlus aria-hidden="true" />
+                {t('people.list.add')}
+              </Link>
+            </Button>
+          )}
+        </div>
       </header>
 
       <p role="status" aria-live="polite" className="text-body-medium empty:sr-only">
