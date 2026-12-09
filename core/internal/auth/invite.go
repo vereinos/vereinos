@@ -181,9 +181,15 @@ func (s *Service) ListInvites(ctx context.Context) ([]Invite, error) {
 		return nil, fmt.Errorf("auth: list invites: %w", err)
 	}
 	rows.Close()
+	roles, err := openInviteRoles(ctx, s.db, s.now())
+	if err != nil {
+		return nil, fmt.Errorf("auth: list invites: roles: %w", err)
+	}
 	for i := range out {
-		if out[i].Roles, err = inviteRolesOf(ctx, s.db, out[i].ID); err != nil {
-			return nil, fmt.Errorf("auth: list invites: roles: %w", err)
+		if r, ok := roles[out[i].ID]; ok {
+			out[i].Roles = r
+		} else {
+			out[i].Roles = []InviteRole{}
 		}
 	}
 	return out, nil
@@ -401,8 +407,8 @@ func (s *Service) InviteBegin(ctx context.Context, token, displayName string) (B
 // reaches a role through groups, or the invitation gives a role, that the
 // inviting account may not assign (any more), or that account is gone, it
 // fails with ErrInviteRightsChanged and creates nothing: groups and rights
-// may have changed since the invitation. Of two parallel calls with the same token only one
-// creates an account.
+// may have changed since the invitation. Of two parallel calls with the
+// same token only one creates an account.
 func (s *Service) InviteFinish(ctx context.Context, ceremonyID string, credential json.RawMessage) (SignIn, error) {
 	c, ok := s.ceremonies.take(ceremonyID, kindInvite, s.now())
 	if !ok {

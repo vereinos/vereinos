@@ -425,10 +425,6 @@
       "label": "Membership",
       "erase": "Kept until {{date}} inclusive, then erased automatically and permanently."
     },
-    "new": {
-      "scopeIntro": "You add new members in one of your departments.",
-      "noDepartment": "There is no department to choose for your area right now."
-    },
     "edit": {
       "title": "Edit member",
       "submit": "Save",
@@ -5517,13 +5513,17 @@
       "intro": "Department and groups. Both are optional unless you only manage one department.",
       "groups": "Groups",
       "brings": "Comes with: {{roles}}",
-      "nothing": "The club has no departments and no groups kept by hand yet. Go on with “Next”."
+      "nothing": "The club has no departments and no groups kept by hand yet. You can go straight on.",
+      "scopeIntro": "You add new members in one of your departments.",
+      "noDepartment": "There is no department to choose for your area right now.",
+      "loadFailed": "Departments and groups could not be loaded just now.",
+      "groupsText": "You keep groups by hand yourselves, so only these are listed. Groups with a rule fill themselves, for example with everyone in a department."
     },
     "roles": {
       "title": "Which role?",
       "intro": "A role is a task in the club. Most people need none.",
       "none": "No special role",
-      "noneText": "The person belongs, but manages nothing.",
+      "noneText": "The person belongs, but manages nothing. Choosing a role ends this choice.",
       "adminCan": "Can do everything in the club, including giving roles.",
       "noDepartments": "This role is for one department, and the club has none yet.",
       "full": "No more than {{count}} roles at once.",
@@ -5538,14 +5538,20 @@
       "mailText": "The person gets the link at their address.",
       "link": "Create a link",
       "linkText": "You pass the link on yourself, for example as a QR code.",
-      "none": "Not now",
+      "none": "No account yet",
       "noneText": "You can invite later on the person page.",
       "mailBlocked": {
-        "new_person": "The new person has no email address yet. Create a link, or add the address later and invite then.",
         "no_address": "No email address is recorded for this person.",
         "not_configured": "The club's mailbox is not set up yet.",
-        "password_missing": "The password of the club's mailbox is missing."
-      }
+        "password_missing": "The password of the club's mailbox is missing.",
+        "no_email_field": "Your club keeps no email addresses of people. Create a link.",
+        "unknown": "Whether an email can go cannot be checked right now. Create a link.",
+        "loading": "Checking …"
+      },
+      "email": "Email address",
+      "emailHint": "Saved with the person. The invitation goes through the club’s mailbox.",
+      "choose": "Please choose how the person gets an account.",
+      "chooseHint": "Choose one option first, then you can go on."
     },
     "check": {
       "title": "Check",
@@ -5558,13 +5564,14 @@
       "roles": "Roles",
       "roleScoped": "{{role}} (only {{department}})",
       "access": "Account",
-      "rolesDropped": "Without an account the role is not saved. Choose an account in step 4 if the person should get it.",
       "money": "This role works with the club's money. Give it only to people the club has chosen for it.",
       "mayThen": "{{name}} may then:",
       "noAccess": "Without an account {{name}} cannot sign in and may do nothing in VereinOS.",
       "rightsUnknown": "What the person may do cannot be shown right now.",
       "submit": "Confirm with passkey and set up",
-      "submitPlain": "Set up"
+      "submitPlain": "Set up",
+      "chooseAccess": "Choose an account",
+      "mailTo": "Invitation by email to {{email}}"
     },
     "skipped": {
       "noRolesWrite": "Roles are given by someone with administration or the chair. This step is left out.",
@@ -5594,12 +5601,14 @@
       "next": "Next steps",
       "toPerson": "To the person page",
       "another": "Set up another person",
-      "details": "Add details"
+      "details": "Add details",
+      "linkOnce": "Please copy the link now or show the QR code. If the link gets lost, create a new one on the person page."
     },
     "resume": {
       "text": "Continue setting up {{name}}",
       "textNoName": "Continue the started setup",
       "discard": "Discard"
-    }
+    },
+    "rolesWithoutAccess": "Without an account the person does not get {{roles}} now. Once they have an account, you give the role on their person page with “Give role”."
   }
 }

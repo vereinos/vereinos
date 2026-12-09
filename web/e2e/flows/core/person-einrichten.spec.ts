@@ -91,15 +91,18 @@ test('Person einrichten', async ({ page, vos, browser }, info) => {
     await vos.check('Schritt 3 am Handy');
     await desktopView(page, 'roles');
   }
-  await expect(page.getByRole('checkbox', { name: t('personWizard.roles.none') })).toBeChecked();
+  await expect(page.getByRole('radio', { name: t('personWizard.roles.none') })).toBeChecked();
   await page.locator(`[data-role-card="${role.id}"] input`).check();
-  await expect(page.getByRole('checkbox', { name: t('personWizard.roles.none') })).not.toBeChecked();
+  await expect(page.getByRole('radio', { name: t('personWizard.roles.none') })).not.toBeChecked();
   await vos.check('Schritt 3 Funktion');
   await next.click();
 
-  // 4. Zugang? Nothing is chosen; a new person has no address for a mail.
+  // 4. Zugang? Nothing is chosen, and "Weiter" says so. The core set-up
+  // has no mailbox of the club, so mail is off with its reason.
   await expect(page.getByRole('heading', { level: 1, name: t('personWizard.access.title') })).toBeVisible();
   await expect(next).toHaveAttribute('aria-disabled', 'true');
+  await next.click();
+  await expect(page.getByText(t('personWizard.access.choose'))).toBeVisible();
   await expect(page.getByRole('radio', { name: t('personWizard.access.mail') })).toBeDisabled();
   await page.getByRole('radio', { name: t('personWizard.access.link') }).check();
   await vos.check('Schritt 4 Zugang');

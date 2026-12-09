@@ -219,6 +219,29 @@ describe('the exception', () => {
   });
 });
 
+describe('a new sign-in in the same tab', () => {
+  it('drops a draft of "Person einrichten" a session left without signing out', async () => {
+    sessionStorage.setItem('vos.personWizard', '{"givenName":"Anna"}');
+    const answer = { setup_required: false, authenticated: false };
+    stubApi({ routes: { 'GET /api/v1/auth/status': () => jsonResponse(answer) } });
+    let refresh: () => Promise<void> = async () => {};
+    function Refresh() {
+      refresh = useAuth().refresh;
+      return null;
+    }
+    await render(
+      <AuthProvider>
+        <Refresh />
+      </AuthProvider>,
+    );
+    await flush();
+    expect(sessionStorage.getItem('vos.personWizard')).not.toBeNull();
+    answer.authenticated = true;
+    await act(() => refresh());
+    expect(sessionStorage.getItem('vos.personWizard')).toBeNull();
+  });
+});
+
 describe('pages without a test file of their own', () => {
   it('domain: the notice instead of the setup, which asks the core nothing', async () => {
     setDevice(PHONE);

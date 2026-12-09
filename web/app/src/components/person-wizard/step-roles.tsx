@@ -81,8 +81,9 @@ export function StepRoles({
   return (
     <fieldset className="flex flex-col gap-3" data-wizard-roles="">
       <legend className="sr-only">{t('personWizard.roles.title')}</legend>
+      {/* A radio, not a checkbox: choosing it clears the others, and it is left by choosing a role. */}
       <label className={cardClass(chosen.length === 0, false)} data-role-card="">
-        <input type="checkbox" checked={chosen.length === 0} onChange={() => onChange([])} className={choiceInputClass} />
+        <input type="radio" name="roles-none" checked={chosen.length === 0} onChange={() => onChange([])} className={choiceInputClass} />
         <span className="flex min-w-0 flex-col gap-1">
           <span className="text-title-medium">{t('personWizard.roles.none')}</span>
           <span className="text-body-medium">{t('personWizard.roles.noneText')}</span>

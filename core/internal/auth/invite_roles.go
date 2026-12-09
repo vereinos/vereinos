@@ -6,6 +6,7 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"time"
 
 	"codeberg.org/oerm/vereinos/core/internal/access"
 	"codeberg.org/oerm/vereinos/core/internal/audit"
@@ -134,6 +135,28 @@ func inviteRolesOf(ctx context.Context, q querier, id string) ([]InviteRole, err
 			return nil, err
 		}
 		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
+// openInviteRoles returns the roles of every invitation still valid at
+// now, by invitation id, each sorted like inviteRolesOf: one query for
+// the whole list instead of one per invitation.
+func openInviteRoles(ctx context.Context, q querier, now time.Time) (map[string][]InviteRole, error) {
+	rows, err := q.QueryContext(ctx, `SELECT r.invite_id, r.role_id, r.department_id FROM invite_roles r
+		JOIN invitations i ON i.id = r.invite_id WHERE i.expires_at > ? ORDER BY r.invite_id, r.role_id, r.department_id`, formatTime(now))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string][]InviteRole{}
+	for rows.Next() {
+		var id string
+		var r InviteRole
+		if err := rows.Scan(&id, &r.RoleID, &r.DepartmentID); err != nil {
+			return nil, err
+		}
+		out[id] = append(out[id], r)
 	}
 	return out, rows.Err()
 }

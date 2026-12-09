@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 
@@ -774,5 +775,61 @@ func TestExternalProviderCacheVersion(t *testing.T) {
 			t.Fatalf("set %d in the same second kept the old client", i+1)
 		}
 		first = next
+	}
+}
+
+// Redeeming an invitation with roles through a provider assigns them in
+// the transaction that creates the account; when the inviting account may
+// no longer give them, neither the account nor the identity is created
+// and the invitation stays.
+func TestExternalInviteWithRoles(t *testing.T) {
+	tests := []struct {
+		name     string
+		refuse   bool
+		location string
+		accounts int
+	}{
+		{"granted", false, "/", 2},
+		{"rights changed", true, "/anmelden?fehler=" + codeInviteRightsChanged, 1},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			x := newExtEnv(t)
+			f := &fakeInviteRoles{refuse: map[string]bool{"kasse": tt.refuse}, skip: map[string]string{}}
+			x.svc.SetInviteRoles(f)
+			const member = "00000000-0000-4000-8000-000000000001"
+			x.addMember(member, "")
+			x.addAccount(acctA, "Erika")
+			token := x.inviteToken(member)
+			x.exec(`UPDATE invitations SET invited_by = ?`, acctA)
+			x.exec(`INSERT INTO invite_roles (invite_id, role_id) SELECT id, 'kasse' FROM invitations`)
+			x.exec(`INSERT INTO roles (id, name, builtin, created_at, updated_at) VALUES ('kasse', 'kasse', 0, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')`)
+
+			r := x.external("sub-new", map[string]any{"purpose": "invite", "invite_token": token, "display_name": "Anna"})
+			if location(r) != tt.location {
+				t.Fatalf("Location %q, want %q", location(r), tt.location)
+			}
+			if want := []string{acctA + " kasse"}; !slices.Equal(f.grants, want) {
+				t.Fatalf("grants = %v, want %v", f.grants, want)
+			}
+			if n := x.count("accounts"); n != tt.accounts {
+				t.Fatalf("accounts = %d, want %d", n, tt.accounts)
+			}
+			if tt.refuse {
+				if x.session(r) != nil || x.count("external_identities") != 0 || x.count("role_assignments") != 0 ||
+					x.count("invitations") != 1 || x.count("invite_roles") != 1 {
+					t.Fatal("refused, but something was created or used up")
+				}
+				return
+			}
+			var held int
+			if err := x.st.DB().QueryRow(`SELECT COUNT(*) FROM role_assignments r JOIN external_identities e ON e.account_id = r.principal_id
+				WHERE e.subject = 'sub-new' AND r.role_id = 'kasse'`).Scan(&held); err != nil || held != 1 {
+				t.Fatalf("assignments %d (%v)", held, err)
+			}
+			if x.count("invitations") != 0 || x.count("invite_roles") != 0 {
+				t.Fatal("the invitation or its roles are left")
+			}
+		})
 	}
 }

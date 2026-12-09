@@ -41,9 +41,11 @@ interface Options {
   departments?: typeof TREE;
   fail?: (method: string, path: string, body: Record<string, unknown>) => Answer;
   fields?: string[];
+  /** The answer of GET …/invites/mail; the club's mailbox is ready by default. */
+  mail?: { available: boolean; reason: string | null };
 }
 
-async function open(path = '/verwaltung/personen/neu', { rights, departments = TREE, fail, fields = [] }: Options = {}) {
+async function open(path = '/verwaltung/personen/neu', { rights, departments = TREE, fail, fields = [], mail = { available: true, reason: null } }: Options = {}) {
   h.confirm.mockClear();
   const stub = stubGroupsApi({
     groups: [manualGroup(1, 'Übungsleiter'), ruleGroup(2, 'Alle Fußballer', [{ department_id: FB, subtree: true, fee_type_id: null }])],
@@ -58,6 +60,7 @@ async function open(path = '/verwaltung/personen/neu', { rights, departments = T
       if (p === '/api/v1/roles' && method === 'GET') return jsonResponse({ roles: [ADMIN, ZEUGWART] });
       if (p === '/api/v1/roles/rights') return jsonResponse({ groups: CATALOG });
       if (p === '/api/v1/role-templates' && method === 'GET') return jsonResponse({ templates: TEMPLATES });
+      if (p === '/api/v1/accounts/invites/mail') return jsonResponse({ ...mail, address_from_scope: false });
       if (p.startsWith('/api/v1/role-templates/') && method === 'POST') return new Response(null, { status: 204 });
       if (p === '/api/v1/accounts/invites' && method === 'POST') {
         return jsonResponse(
@@ -85,7 +88,7 @@ async function open(path = '/verwaltung/personen/neu', { rights, departments = T
 type App = Awaited<ReturnType<typeof open>>['app'];
 const main = (app: App) => app.container.querySelector('main')!;
 const heading = (app: App) => main(app).querySelector('h1')?.textContent;
-const progress = (app: App) => main(app).querySelector('header [aria-live]')?.textContent;
+const progress = (app: App) => main(app).querySelector('[data-wizard-progress]')?.textContent;
 const field = <T extends Element = HTMLInputElement>(app: App, selector: string) => main(app).querySelector<T & HTMLElement>(selector)!;
 const nextButton = (app: App) => field<HTMLButtonElement>(app, 'button[data-wizard-next]');
 
@@ -177,18 +180,116 @@ describe('the steps', () => {
     expect(heading(app)).toBe('Zugang?');
     expect([...main(app).querySelectorAll<HTMLInputElement>('input[name="access"]')].some((i) => i.checked)).toBe(false);
     expect(nextButton(app).getAttribute('aria-disabled')).toBe('true');
+    // The reason stands next to the button, and pressing it says so and goes to the choices.
+    expect(document.getElementById(nextButton(app).getAttribute('aria-describedby')!)?.textContent).toBe('Wähle zuerst eine Möglichkeit, dann geht es weiter.');
     await next(app);
     expect(heading(app)).toBe('Zugang?');
+    expect(main(app).querySelector('[role="alert"]')?.textContent).toBe('Bitte wähle, wie die Person Zugang bekommt.');
+    expect(main(app).querySelector('[data-choose-hint]')).toBeNull();
     expect(main(app).textContent).toContain('Funktionen wirken erst mit Zugang.');
-    // A new person has no address yet: mail is off, with the reason.
+    // The club keeps no addresses: mail is off, with the reason, and the focus is on the first choice left.
     const mail = field(app, 'input[name="access"][value="mail"]');
     expect(mail.disabled).toBe(true);
-    expect(document.getElementById(mail.getAttribute('aria-describedby')!)?.textContent).toContain('noch keine E-Mail-Adresse');
+    expect(document.getElementById(mail.getAttribute('aria-describedby')!)?.textContent).toContain('keine E-Mail-Adressen');
+    expect(document.activeElement).toBe(field(app, 'input[name="access"][value="link"]'));
+    expect(main(app).querySelector('[data-access-card="none"]')?.textContent).toContain('Noch keinen Zugang einrichten');
     await click(field(app, 'input[name="access"][value="link"]'));
     expect(nextButton(app).hasAttribute('aria-disabled')).toBe(false);
+    expect(main(app).querySelector('[role="alert"]')?.textContent).toBe('');
     await next(app);
     expect(heading(app)).toBe('Prüfen');
     expect(main(app).querySelector('[data-wizard-money]')).toBeNull();
+  });
+});
+
+describe('an invitation by mail for a new person', () => {
+  async function toAccess(options: Options = {}) {
+    const opened = await open(undefined, { fields: ['email'], ...options });
+    await fillWho(opened.app);
+    await next(opened.app);
+    await next(opened.app);
+    await next(opened.app);
+    return opened;
+  }
+
+  it('asks for the address in the card, checks it and sends it with the member, never into the draft', async () => {
+    const { app, mock } = await toAccess();
+    expect(requests(mock).some((r) => r.endsWith('/api/v1/accounts/invites/mail'))).toBe(true);
+    expect(main(app).querySelector('input[name="email"]')).toBeNull();
+    await click(field(app, 'input[name="access"][value="mail"]'));
+    const email = field(app, '[data-access-email] input[name="email"]');
+    expect(email.getAttribute('autocomplete')).toBe('off');
+    await next(app);
+    expect(heading(app)).toBe('Zugang?');
+    expect(email.getAttribute('aria-invalid')).toBe('true');
+    expect(document.activeElement).toBe(email);
+    await type(email, 'anna@');
+    await next(app);
+    expect(document.getElementById(email.getAttribute('aria-describedby')!)?.textContent).toBe('Bitte gib eine E-Mail-Adresse wie name@example.org ein.');
+    await type(email, 'anna@example.org');
+    await next(app);
+    expect(heading(app)).toBe('Prüfen');
+    expect(field(app, '[data-summary-row="access"]').textContent).toContain('Einladung per E-Mail an anna@example.org');
+
+    await click(byText(main(app), 'button', 'Später'));
+    await flush();
+    expect(window.sessionStorage.getItem(DRAFT_KEY)).not.toContain('example.org');
+    await click(byText(main(app), '[data-person-draft] a', 'Angefangene Einrichtung von Anna fortsetzen'));
+    await flush();
+    await flush();
+    // The address is gone with "Später": setting up asks for it again in step 4.
+    expect(heading(app)).toBe('Prüfen');
+    await click(nextButton(app));
+    await flush();
+    expect(heading(app)).toBe('Zugang?');
+    const again = field(app, '[data-access-email] input[name="email"]');
+    expect(again.getAttribute('aria-invalid')).toBe('true');
+    await type(again, 'anna@example.org');
+    await next(app);
+    await click(nextButton(app));
+    await flush();
+    await flush();
+    expect(writePaths(mock)).toEqual(['POST /api/v1/members', 'POST /api/v1/accounts/invites']);
+    const member = writes(mock)[0]!;
+    expect(JSON.parse(member.slice(member.indexOf('{')))).toMatchObject({ email: 'anna@example.org' });
+    const invite = writes(mock)[1]!;
+    expect(JSON.parse(invite.slice(invite.indexOf('{')))).toMatchObject({ send_mail: true });
+    expect(heading(app)).toBe('Anna Muster ist eingerichtet');
+  });
+
+  it('keeps the address out of the member without mail', async () => {
+    const { app, mock } = await toAccess();
+    await click(field(app, 'input[name="access"][value="mail"]'));
+    await type(field(app, 'input[name="email"]'), 'anna@example.org');
+    await click(field(app, 'input[name="access"][value="link"]'));
+    await next(app);
+    await click(nextButton(app));
+    await flush();
+    await flush();
+    expect(writes(mock)[0]).not.toContain('example.org');
+  });
+
+  it('turns mail off with the reason while the mailbox of the club is not ready', async () => {
+    const { app } = await toAccess({ mail: { available: false, reason: 'not_configured' } });
+    const mail = field(app, 'input[name="access"][value="mail"]');
+    expect(mail.disabled).toBe(true);
+    expect(document.getElementById(mail.getAttribute('aria-describedby')!)?.textContent).toBe('Das Postfach des Vereins ist noch nicht eingerichtet.');
+    expect(field(app, 'input[name="access"][value="link"]').disabled).toBe(false);
+  });
+
+  it('takes an address the core refuses back to step 4', async () => {
+    const { app } = await toAccess({
+      fail: (method, p) => (method === 'POST' && p === '/api/v1/members' ? jsonResponse({ error: 'invalid', fields: { email: 'invalid' } }, 400) : undefined),
+    });
+    await click(field(app, 'input[name="access"][value="mail"]'));
+    await type(field(app, 'input[name="email"]'), 'anna@example.org');
+    await next(app);
+    await click(nextButton(app));
+    await flush();
+    expect(heading(app)).toBe('Zugang?');
+    const email = field(app, 'input[name="email"]');
+    expect(email.getAttribute('aria-invalid')).toBe('true');
+    expect(document.activeElement).toBe(email);
   });
 });
 
@@ -200,6 +301,24 @@ describe('step 2 and 3', () => {
     expect([...main(app).querySelectorAll('[data-group-card]')].map((e) => e.getAttribute('data-group-card'))).toEqual([TRAINERS]);
     expect(field(app, `[data-group-card="${TRAINERS}"]`).textContent).toContain('Bringt mit: Zeugwart');
     expect(main(app).textContent).not.toContain('Alle Fußballer');
+  });
+
+  it('says when groups could not be loaded instead of "nothing there", and loads again', async () => {
+    let broken = true;
+    const { app } = await open(undefined, {
+      departments: [],
+      fail: (method, p) => (broken && method === 'GET' && p === '/api/v1/groups' ? jsonResponse({ error: 'internal' }, 500) : undefined),
+    });
+    await fillWho(app);
+    await next(app);
+    expect(field(app, '[data-load-failed]').textContent).toContain('ließen sich gerade nicht laden');
+    expect(main(app).textContent).not.toContain('Du kannst gleich weitermachen.');
+    broken = false;
+    await click(byText(field(app, '[data-load-failed]'), 'button', 'Erneut versuchen'));
+    await flush();
+    await flush();
+    expect(main(app).querySelector('[data-load-failed]')).toBeNull();
+    expect(main(app).querySelector('[data-wizard-groups]')?.textContent).toContain('Gruppen mit Regel füllen sich von allein');
   });
 
   it('shows name, for whom and "Kann:" without right IDs; a card out of reach says why', async () => {
@@ -300,6 +419,7 @@ describe('step 5 and saving', () => {
 
     expect(heading(app)).toBe('Anna Muster ist eingerichtet');
     expect(document.title).not.toContain('Anna');
+    expect(main(app).querySelector('[data-link-once]')?.textContent).toContain('Bitte kopiere den Link jetzt');
     expect(main(app).querySelector<HTMLInputElement>('input[readonly]')?.value).toBe('https://verein.example.org/einladung#tok');
     expect(byText(main(app), 'a', 'Zur Personenseite').getAttribute('href')).toMatch(/^\/verwaltung\/personen\/[0-9a-f-]{36}$/);
     expect(byText(main(app), 'button', 'Weitere Person einrichten')).toBeTruthy();
@@ -327,8 +447,14 @@ describe('step 5 and saving', () => {
     await click(field(app, '[data-role-card="kassenwart"] input'));
     await next(app);
     await click(field(app, 'input[name="access"][value="none"]'));
+    // Step 4 says it already, step 5 again with a way back.
+    expect(main(app).querySelector('[data-access-roles-dropped]')?.textContent).toContain('Ohne Zugang bekommt die Person Kassenwart jetzt nicht.');
     await next(app);
-    expect(main(app).querySelector('[data-roles-dropped]')?.textContent).toContain('Ohne Zugang wird die Funktion nicht gespeichert.');
+    const dropped = field(app, '[data-roles-dropped]');
+    expect(dropped.textContent).toContain('auf ihrer Personenseite mit „Funktion vergeben“');
+    await click(field(app, '[data-choose-access]'));
+    expect(heading(app)).toBe('Zugang?');
+    await next(app);
     expect(nextButton(app).textContent).toBe('Einrichten');
     await click(nextButton(app));
     await flush();
@@ -347,6 +473,9 @@ describe('step 5 and saving', () => {
     await flush();
 
     const failure = field(app, '[data-wizard-failure]');
+    // The whole list is the alert and has the focus.
+    expect(failure.getAttribute('role')).toBe('alert');
+    expect(document.activeElement).toBe(failure);
     expect(failure.querySelector('[data-task="member"]')?.getAttribute('data-task-state')).toBe('done');
     expect(failure.querySelector(`[data-task="group:${TRAINERS}"]`)?.getAttribute('data-task-state')).toBe('failed');
     expect(failure.querySelector(`[data-task="group:${TRAINERS}"]`)?.textContent).toContain('nicht geklappt');
@@ -564,13 +693,13 @@ describe('within a scope', () => {
     });
     await fillWho(app);
     await next(app);
-    const note = field(app, '[data-no-department]');
-    expect(note.textContent).toContain('Für deinen Bereich gibt es gerade keine Abteilung zur Auswahl.');
+    const note = field(app, '[data-load-failed]');
+    expect(note.textContent).toContain('ließen sich gerade nicht laden');
     broken = false;
     await click(byText(note, 'button', 'Erneut versuchen'));
     await flush();
     await flush();
-    expect(main(app).querySelector('[data-no-department]')).toBeNull();
+    expect(main(app).querySelector('[data-load-failed]')).toBeNull();
     expect(heading(app)).toBe('Wohin?');
     expect(field<HTMLSelectElement>(app, 'select[name="department_id"]').value).toBe(FB);
   });

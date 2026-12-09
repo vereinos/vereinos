@@ -22,12 +22,15 @@ export function StepWho({
   numberField,
   errors,
   onChange,
+  onSearch,
 }: {
   draft: PersonDraft;
   numberField: boolean;
   /** Field → text of its error. */
   errors: WhoErrors;
   onChange: (patch: Partial<PersonDraft>, field: WhoField) => void;
+  /** Before the list opens: keeps the input as with "Später". */
+  onSearch: () => void;
 }) {
   const { t } = useTranslation();
   return (
@@ -70,7 +73,7 @@ export function StepWho({
           onChange={(e) => onChange({ number: e.target.value }, 'number')}
         />
       )}
-      <Link to={MEMBERS_PATH} className={`self-start ${textLinkClass}`} data-person-exists="">
+      <Link to={MEMBERS_PATH} onClick={onSearch} className={`self-start ${textLinkClass}`} data-person-exists="">
         {t('personWizard.who.exists')}
       </Link>
     </div>

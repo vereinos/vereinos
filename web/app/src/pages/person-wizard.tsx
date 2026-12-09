@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { Check, Circle, X } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
+import { cn } from '@vereinos/ui/lib/utils';
 import { useDesktopOnly } from '@/components/desktop-only';
 import { HelpLink } from '@/components/help-link';
 import { IssuedInvitePanel } from '@/components/invite-dialog';
@@ -25,10 +26,11 @@ import { buildTree, DEPARTMENT_PARAM, flatten, listDepartments, pathText, type T
 import { grantsHave, useGrants } from '@/lib/grants-context';
 import { addGroupMember, getGroup, GROUP_PARAM, listGroups, RIGHT_GROUPS_WRITE, useGroupErrorText, type Group } from '@/lib/groups';
 import { helpHref } from '@/lib/help';
-import { formFields, getMemberFields, nextMemberNumber } from '@/lib/member-fields';
+import { formFields, getMemberFields, nextMemberNumber, type Details } from '@/lib/member-fields';
 import { createMember, formatDate, MEMBERS_PATH, today } from '@/lib/members';
 import { personRights, type ScopedRole } from '@/lib/person-rights';
 import {
+  ACCESS_STEP,
   CHECK_STEP,
   clearDraft,
   handlesMoney,
@@ -56,6 +58,8 @@ import { usePeopleWriteScope, type PeopleNotice } from './people';
 
 const RIGHT_ACCOUNTS_INVITE = 'core.accounts.invite';
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
+// Only the obvious slips; the core checks the address itself.
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const HELP_SECTIONS = ['wer', 'wohin', 'funktion', 'zugang', 'pruefen'] as const;
 
 /** An optional part of the assistant: null when it fails (no right, older core). */
@@ -72,6 +76,10 @@ interface Loaded {
   templates: RoleTemplate[];
   catalog: RightGroup[] | null;
   numberField: boolean;
+  /** The club keeps email addresses of members: needed for an invitation by mail. */
+  emailField: boolean;
+  /** Departments or groups failed to load (offline, an error of the core). */
+  loadFailed: boolean;
 }
 
 /**
@@ -137,13 +145,24 @@ export function PersonWizardPage() {
     if (focusRequest > 0) formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
   }, [focusRequest]);
   const [stepError, setStepError] = useState('');
-  const [mailBlock, setMailBlock] = useState<MailBlock>('new_person');
+  const [mailBlock, setMailBlock] = useState<MailBlock>('loading');
+  // The address for an invitation by mail to a person not created yet:
+  // only in memory, never in the draft; createMember stores it.
+  const [email, setEmail] = useState('');
+  const [emailError, setEmailError] = useState<string>();
+  const failureRef = useRef<HTMLDivElement>(null);
+  // Moves the focus to the list of a partial failure once it is rendered.
+  const [focusFailure, setFocusFailure] = useState(0);
+  useEffect(() => {
+    if (focusFailure > 0) failureRef.current?.focus();
+  }, [focusFailure]);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<Set<string>>(new Set());
   const [failure, setFailure] = useState<Failure | null>(null);
   const [issued, setIssued] = useState<IssuedInvite | null>(null);
   const [finished, setFinished] = useState(false);
   const confirmed = useRef(false);
+  const chooseHintId = useId();
   const memberIdRef = useRef<string | null>(draft.memberId);
 
   // Everything the steps choose from, once; each part may fail on its own.
@@ -167,7 +186,8 @@ export function PersonWizardPage() {
         const details = await Promise.all(manual.map((g) => optional(getGroup(g.id, signal))));
         for (const d of details) if (d) groupRoleIds.set(d.id, d.roleIds);
       }
-      const numberField = fields ? formFields(fields).includes('member_number') : false;
+      const shown = fields ? formFields(fields) : [];
+      const numberField = shown.includes('member_number');
       // The suggestion needs the right club-wide; within a scope the number stays empty.
       const number = numberField && !scoped && !draftRef.current.number && !draftRef.current.memberId ? await optional(nextMemberNumber(signal)) : null;
       if (signal.aborted) return;
@@ -180,6 +200,8 @@ export function PersonWizardPage() {
         templates: templates ?? [],
         catalog,
         numberField,
+        emailField: shown.includes('email'),
+        loadFailed: !departments || (groupsWrite && !groups),
       });
     })();
     return () => controller.abort();
@@ -204,21 +226,25 @@ export function PersonWizardPage() {
     });
   }, [loaded, tree, scoped]);
 
-  // Mail needs an address, and a new person has none yet: only a member created before can have one.
+  // Mail needs the club's mailbox and an address. A member created before
+  // has its address or not; a new person gets it in step 4, if the club
+  // keeps addresses at all.
+  const emailField = loaded?.emailField ?? false;
   useEffect(() => {
-    if (!draft.memberId || !mayInvite) {
-      setMailBlock('new_person');
+    if (!mayInvite || !loaded) return;
+    if (!draft.memberId && !emailField) {
+      setMailBlock('no_email_field');
       return;
     }
     const controller = new AbortController();
     inviteMailStatus(draft.memberId, controller.signal).then(
       (s) => !controller.signal.aborted && setMailBlock(s.available ? null : (s.reason ?? 'not_configured')),
-      () => !controller.signal.aborted && setMailBlock('new_person'),
+      () => !controller.signal.aborted && setMailBlock('unknown'),
     );
     return () => controller.abort();
-  }, [draft.memberId, mayInvite]);
+  }, [draft.memberId, mayInvite, loaded, emailField]);
   useEffect(() => {
-    if (mailBlock !== null && draft.access === 'mail') update({ access: null });
+    if (mailBlock !== null && mailBlock !== 'loading' && draft.access === 'mail') update({ access: null });
   }, [mailBlock, draft.access, update]);
 
   const cards = useMemo(
@@ -261,7 +287,25 @@ export function PersonWizardPage() {
       setStepError(t('personWizard.roles.departmentMissing'));
       return false;
     }
+    if (key === 'access' && draft.access === null) {
+      setStepError(t('personWizard.access.choose'));
+      formRef.current?.querySelector<HTMLElement>('input[name="access"]:not(:disabled)')?.focus();
+      return false;
+    }
+    if (key === 'access' && !checkEmail()) {
+      setFocusRequest((n) => n + 1);
+      return false;
+    }
     return true;
+  }
+
+  /** A new person invited by mail needs an address; false (with the text at the field) if it is missing or malformed. */
+  function checkEmail(): boolean {
+    if (draft.access !== 'mail' || draft.memberId) return true;
+    const value = email.trim();
+    const error = !value ? t('members.fieldErrors.required') : !EMAIL.test(value) ? t('memberFields.errors.email.invalid') : undefined;
+    setEmailError(error);
+    return !error;
   }
 
   function goTo(next: number) {
@@ -273,8 +317,14 @@ export function PersonWizardPage() {
   function submit(e: FormEvent) {
     e.preventDefault();
     if (busy) return;
-    if (key === 'access' && draft.access === null) return;
     if (key === 'check') {
+      // After "Später" the address is gone, or mail went away meanwhile: step 4 asks again.
+      if ((!skipped.access && draft.access === null) || !checkEmail()) {
+        setStepError(t('members.form.checkFields'));
+        update({ step: ACCESS_STEP });
+        setFocusRequest((n) => n + 1);
+        return;
+      }
       void save();
       return;
     }
@@ -320,6 +370,13 @@ export function PersonWizardPage() {
     }
   }
 
+  function memberDetails(d: PersonDraft): Details {
+    const out: Details = {};
+    if (d.number.trim()) out.member_number = d.number.trim();
+    if (d.access === 'mail' && email.trim()) out.email = email.trim();
+    return out;
+  }
+
   async function exec(task: Task, roles: ReturnType<typeof inviteRoles>) {
     const d = draftRef.current;
     switch (task.kind) {
@@ -336,7 +393,7 @@ export function PersonWizardPage() {
       }
       case 'member': {
         const created = await createMember(
-          { givenName: d.givenName.trim(), familyName: d.familyName.trim(), joinedOn: d.joinedOn, details: d.number.trim() ? { member_number: d.number.trim() } : {} },
+          { givenName: d.givenName.trim(), familyName: d.familyName.trim(), joinedOn: d.joinedOn, details: memberDetails(d) },
           d.departmentId ? { departmentId: d.departmentId, feeTypeId: d.feeTypeId || null } : undefined,
         );
         // At once into the draft: a reload or a retry never creates the member again.
@@ -371,7 +428,10 @@ export function PersonWizardPage() {
     if (fields.familyName) who.familyName = text(fields.familyName);
     if (fields.joinedOn) who.joinedOn = text(fields.joinedOn);
     if (fields.member_number) who.number = t(`memberFields.errors.member_number.${fields.member_number}`, text(fields.member_number));
-    if (Object.keys(who).length > 0) {
+    if (fields.email) {
+      setEmailError(t(`memberFields.errors.email.${fields.email}`, text(fields.email)));
+      update({ step: ACCESS_STEP });
+    } else if (Object.keys(who).length > 0) {
       setWhoErrors(who);
       update({ step: 0 });
     } else if (fields.departmentId || fields.feeTypeId) {
@@ -403,6 +463,7 @@ export function PersonWizardPage() {
         if (result.failed.error instanceof ReauthCancelled) return;
         if (result.failed.task.kind === 'member' && backToField(result.failed.error)) return;
         setFailure({ task: result.failed.task, text: failText(result.failed.task, result.failed.error) });
+        setFocusFailure((n) => n + 1);
         return;
       }
       clearDraft();
@@ -430,6 +491,8 @@ export function PersonWizardPage() {
     setIssued(null);
     setFinished(false);
     setWhoErrors({});
+    setEmail('');
+    setEmailError(undefined);
     setDraft(newDraft(today()));
     navigate(`${MEMBERS_PATH}/neu`, { replace: true });
   }
@@ -442,7 +505,12 @@ export function PersonWizardPage() {
         {/* The name stays out of the browser title and history. */}
         <PageHeading documentTitle={t('personWizard.title')}>{t('personWizard.done.title', { name })}</PageHeading>
         {issued ? (
-          <IssuedInvitePanel invite={issued} canSetupMail={grantsHave(grantsState, RIGHT_CLUB_WRITE)} />
+          <>
+            <IssuedInvitePanel invite={issued} canSetupMail={grantsHave(grantsState, RIGHT_CLUB_WRITE)} />
+            <p className="text-body-medium" data-link-once="">
+              {t('personWizard.done.linkOnce')}
+            </p>
+          </>
         ) : (
           <p className="text-body-large">{t('personWizard.done.noAccess')}</p>
         )}
@@ -494,7 +562,13 @@ export function PersonWizardPage() {
     out.push({
       key: 'access',
       label: t('personWizard.check.access'),
-      value: skipped.access ? t(`personWizard.skipped.${skipped.access}`) : draft.access ? t(`personWizard.access.${draft.access}`) : '',
+      value: skipped.access
+        ? t(`personWizard.skipped.${skipped.access}`)
+        : draft.access === 'mail' && !draft.memberId && email.trim()
+          ? t('personWizard.check.mailTo', { email: email.trim() })
+          : draft.access
+            ? t(`personWizard.access.${draft.access}`)
+            : '',
     });
     return out;
   };
@@ -530,6 +604,8 @@ export function PersonWizardPage() {
   })();
   const money = handlesMoney(chosenRoles.flatMap((r) => roleById.get(r.role)?.rights ?? []));
   const rolesDropped = rolesAllowed && draft.roles.length > 0 && noAccess;
+  const droppedNames = rolesAllowed ? draft.roles.map((r) => roleById.get(r.role)?.name ?? '').filter((n) => n).join(', ') : '';
+  const waitsForChoice = key === 'access' && draft.access === null;
 
   const taskLabel = (task: Task) => {
     switch (task.kind) {
@@ -551,7 +627,8 @@ export function PersonWizardPage() {
   return (
     <form ref={formRef} noValidate onSubmit={submit} className="flex max-w-2xl flex-col gap-6" data-person-wizard={key}>
       <header className="flex flex-col gap-2">
-        <p aria-live="polite" aria-atomic="true" className="text-label-large text-on-surface-variant">
+        {/* No live region: the focus on the new heading announces the step already. */}
+        <p className="text-label-large text-on-surface-variant" data-wizard-progress="">
           {t('personWizard.progress', { step: step + 1, total: STEP_COUNT })}
         </p>
         <progress aria-hidden="true" value={step + 1} max={STEP_COUNT} className="h-1 w-full accent-primary" />
@@ -582,6 +659,7 @@ export function PersonWizardPage() {
           draft={draft}
           numberField={loaded.numberField}
           errors={whoErrors}
+          onSearch={() => writeDraft(draftRef.current)}
           onChange={(patch, field: WhoField) => {
             update(patch);
             setWhoErrors((e) => ({ ...e, [field]: undefined }));
@@ -594,6 +672,7 @@ export function PersonWizardPage() {
           tree={tree}
           scoped={scoped}
           noDepartment={scoped && tree.length === 0}
+          loadFailed={loaded.loadFailed}
           departmentError={departmentError}
           feeError={feeError}
           onRetry={() => setAttempt((n) => n + 1)}
@@ -624,7 +703,24 @@ export function PersonWizardPage() {
           }}
         />
       )}
-      {loaded && key === 'access' && <StepAccess choice={draft.access} mailBlock={mailBlock} onChange={(access) => update({ access })} />}
+      {loaded && key === 'access' && (
+        <StepAccess
+          choice={draft.access}
+          mailBlock={mailBlock}
+          askEmail={!draft.memberId}
+          email={email}
+          emailError={emailError}
+          rolesWithout={draft.access === 'none' ? droppedNames : ''}
+          onChange={(access) => {
+            update({ access });
+            setStepError('');
+          }}
+          onEmail={(v) => {
+            setEmail(v);
+            setEmailError(undefined);
+          }}
+        />
+      )}
       {loaded && key === 'check' && (
         <StepCheck
           name={name}
@@ -633,8 +729,9 @@ export function PersonWizardPage() {
           catalog={loaded.catalog}
           sentences={sentences}
           money={money}
-          rolesDropped={rolesDropped}
+          rolesDropped={rolesDropped ? droppedNames : ''}
           noAccess={noAccess}
+          onChooseAccess={skipped.access ? null : () => goTo(ACCESS_STEP)}
         />
       )}
 
@@ -643,10 +740,9 @@ export function PersonWizardPage() {
       </p>
 
       {failure && (
-        <div className="flex flex-col gap-3 rounded-large bg-surface-container-low p-4" data-wizard-failure="">
-          <p role="alert" className="text-body-large">
-            {t('personWizard.failure.title')}
-          </p>
+        // The whole block is the alert and takes the focus: what is done and what failed is what matters for the retry.
+        <div ref={failureRef} role="alert" tabIndex={-1} className="flex flex-col gap-3 rounded-large bg-surface-container-low p-4 focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-ring" data-wizard-failure="">
+          <p className="text-body-large">{t('personWizard.failure.title')}</p>
           <ul className="flex flex-col gap-2">
             {shown.map((task) => {
               const k = taskKey(task);
@@ -683,8 +779,9 @@ export function PersonWizardPage() {
           )}
           <Button
             type="submit"
-            className={wrapButtonClass}
-            aria-disabled={busy || (key === 'access' && draft.access === null) || undefined}
+            className={cn(wrapButtonClass, 'aria-disabled:opacity-38')}
+            aria-disabled={busy || waitsForChoice || undefined}
+            aria-describedby={waitsForChoice && !stepError ? chooseHintId : undefined}
             data-wizard-next=""
           >
             {key !== 'check'
@@ -709,6 +806,11 @@ export function PersonWizardPage() {
             {t('personWizard.notNow')}
           </Button>
         </div>
+        {waitsForChoice && !stepError && (
+          <p id={chooseHintId} className="text-body-medium text-on-surface-variant" data-choose-hint="">
+            {t('personWizard.access.chooseHint')}
+          </p>
+        )}
         <p className="text-body-small text-on-surface-variant">{t('personWizard.skipHint')}</p>
         <p role="status" className="text-body-medium empty:hidden">
           {busy ? t('personWizard.saving') : ''}

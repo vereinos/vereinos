@@ -425,10 +425,6 @@
       "label": "Mitgliedschaft",
       "erase": "Gespeichert bis einschließlich {{date}}, danach automatisch und endgültig gelöscht."
     },
-    "new": {
-      "scopeIntro": "Neue Mitglieder legst du in einer deiner Abteilungen an.",
-      "noDepartment": "Für deinen Bereich gibt es gerade keine Abteilung zur Auswahl."
-    },
     "edit": {
       "title": "Mitglied bearbeiten",
       "submit": "Speichern",
@@ -5517,13 +5513,17 @@
       "intro": "Abteilung und Gruppen. Beides ist freiwillig, außer du verwaltest nur eine Abteilung.",
       "groups": "Gruppen",
       "brings": "Bringt mit: {{roles}}",
-      "nothing": "Der Verein hat noch keine Abteilungen und keine Gruppen von Hand. Weiter mit „Weiter“."
+      "nothing": "Der Verein hat noch keine Abteilungen und keine Gruppen von Hand. Du kannst gleich weitermachen.",
+      "scopeIntro": "Neue Mitglieder legst du in einer deiner Abteilungen an.",
+      "noDepartment": "Für deinen Bereich gibt es gerade keine Abteilung zur Auswahl.",
+      "loadFailed": "Abteilungen und Gruppen ließen sich gerade nicht laden.",
+      "groupsText": "Gruppen von Hand pflegt ihr selbst, deshalb stehen nur sie hier. Gruppen mit Regel füllen sich von allein, etwa mit allen Personen einer Abteilung."
     },
     "roles": {
       "title": "Welche Funktion?",
       "intro": "Eine Funktion ist eine Aufgabe im Verein. Die meisten Personen brauchen keine.",
       "none": "Keine besondere Funktion",
-      "noneText": "Die Person ist dabei, verwaltet aber nichts.",
+      "noneText": "Die Person ist dabei, verwaltet aber nichts. Wählst du eine Funktion, ist diese Wahl aufgehoben.",
       "adminCan": "Kann alles im Verein, auch Funktionen vergeben.",
       "noDepartments": "Diese Funktion gilt für eine Abteilung, und der Verein hat noch keine.",
       "full": "Mehr als {{count}} Funktionen gehen nicht auf einmal.",
@@ -5538,14 +5538,20 @@
       "mailText": "Die Person bekommt den Link an ihre Adresse.",
       "link": "Link erzeugen",
       "linkText": "Du gibst den Link selbst weiter, etwa als QR-Code.",
-      "none": "Jetzt nicht",
+      "none": "Noch keinen Zugang einrichten",
       "noneText": "Einladen kannst du später auf der Personenseite.",
       "mailBlocked": {
-        "new_person": "Die neue Person hat noch keine E-Mail-Adresse. Erzeuge einen Link oder ergänze die Adresse später und lade dann ein.",
         "no_address": "Für diese Person ist keine E-Mail-Adresse eingetragen.",
         "not_configured": "Das Postfach des Vereins ist noch nicht eingerichtet.",
-        "password_missing": "Für das Postfach des Vereins fehlt das Passwort."
-      }
+        "password_missing": "Für das Postfach des Vereins fehlt das Passwort.",
+        "no_email_field": "Euer Verein führt keine E-Mail-Adressen von Personen. Erzeuge einen Link.",
+        "unknown": "Ob eine E-Mail gehen kann, lässt sich gerade nicht prüfen. Erzeuge einen Link.",
+        "loading": "Wird geprüft …"
+      },
+      "email": "E-Mail-Adresse",
+      "emailHint": "Wird mit der Person gespeichert. Die Einladung geht über das Postfach des Vereins.",
+      "choose": "Bitte wähle, wie die Person Zugang bekommt.",
+      "chooseHint": "Wähle zuerst eine Möglichkeit, dann geht es weiter."
     },
     "check": {
       "title": "Prüfen",
@@ -5558,13 +5564,14 @@
       "roles": "Funktionen",
       "roleScoped": "{{role}} (nur {{department}})",
       "access": "Zugang",
-      "rolesDropped": "Ohne Zugang wird die Funktion nicht gespeichert. Wähle in Schritt 4 einen Zugang, wenn die Person sie bekommen soll.",
       "money": "Diese Funktion arbeitet mit Geld des Vereins. Vergib sie nur an Personen, die der Verein dafür bestimmt hat.",
       "mayThen": "{{name}} darf dann:",
       "noAccess": "Ohne Zugang kann sich {{name}} nicht anmelden und darf in VereinOS nichts.",
       "rightsUnknown": "Was die Person darf, lässt sich gerade nicht anzeigen.",
       "submit": "Mit Passkey bestätigen und einrichten",
-      "submitPlain": "Einrichten"
+      "submitPlain": "Einrichten",
+      "chooseAccess": "Zugang wählen",
+      "mailTo": "Einladung per E-Mail an {{email}}"
     },
     "skipped": {
       "noRolesWrite": "Funktionen vergibt jemand mit Administration oder Vorsitz. Dieser Schritt entfällt.",
@@ -5594,12 +5601,14 @@
       "next": "Nächste Schritte",
       "toPerson": "Zur Personenseite",
       "another": "Weitere Person einrichten",
-      "details": "Angaben ergänzen"
+      "details": "Angaben ergänzen",
+      "linkOnce": "Bitte kopiere den Link jetzt oder zeige den QR-Code. Geht der Link verloren, erzeugst du auf der Personenseite einen neuen."
     },
     "resume": {
       "text": "Angefangene Einrichtung von {{name}} fortsetzen",
       "textNoName": "Angefangene Einrichtung fortsetzen",
       "discard": "Verwerfen"
-    }
+    },
+    "rolesWithoutAccess": "Ohne Zugang bekommt die Person {{roles}} jetzt nicht. Sobald sie einen Zugang hat, vergibst du die Funktion auf ihrer Personenseite mit „Funktion vergeben“."
   }
 }

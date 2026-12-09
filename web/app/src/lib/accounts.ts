@@ -197,9 +197,14 @@ export async function createInvite(memberId: string, mail?: { lang: string }, ro
   return issued;
 }
 
-/** Whether an invitation of the member can go by mail (core.accounts.invite). */
-export async function inviteMailStatus(memberId: string, signal?: AbortSignal): Promise<InviteMailStatus> {
-  const body = (await apiCall('GET', `${BASE}/invites/mail?member_id=${encodeURIComponent(memberId)}`, undefined, signal)) as Record<string, unknown>;
+/**
+ * Whether an invitation of the member can go by mail (core.accounts.invite).
+ * Without a member only whether the club's mailbox is ready: for a person
+ * not created yet, whose address the assistant asks for itself.
+ */
+export async function inviteMailStatus(memberId: string | null, signal?: AbortSignal): Promise<InviteMailStatus> {
+  const query = memberId ? `?member_id=${encodeURIComponent(memberId)}` : '';
+  const body = (await apiCall('GET', `${BASE}/invites/mail${query}`, undefined, signal)) as Record<string, unknown>;
   const reason = body.reason;
   if (typeof body.available !== 'boolean' || !(reason === null || reason === 'not_configured' || reason === 'password_missing' || reason === 'no_address')) {
     throw new ApiError(200, 'invalid_response');

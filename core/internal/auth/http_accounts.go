@@ -387,13 +387,11 @@ func (h *accountsHandler) createInvite(w http.ResponseWriter, r *http.Request) {
 // inviteMail answers GET …/invites/mail?member_id=<id>: whether an
 // invitation of the member can go by mail, and whether someone who writes
 // only in departments set its address last. It never shows the address.
+// Without member_id it tells only whether the club's mailbox is ready: the
+// assistant "Person einrichten" asks before the member exists.
 func (h *accountsHandler) inviteMail(w http.ResponseWriter, r *http.Request) {
 	id := r.URL.Query().Get("member_id")
-	switch {
-	case id == "":
-		writeError(w, http.StatusBadRequest, "invalid", map[string]string{"member_id": "required"})
-		return
-	case !validUUID(id):
+	if id != "" && !validUUID(id) {
 		writeError(w, http.StatusBadRequest, "invalid", map[string]string{"member_id": "invalid"})
 		return
 	}
@@ -402,10 +400,12 @@ func (h *accountsHandler) inviteMail(w http.ResponseWriter, r *http.Request) {
 		h.internal(w, r, err)
 		return
 	}
-	fromScope, err := h.s.AddressFromScope(r.Context(), id)
-	if err != nil {
-		h.internal(w, r, err)
-		return
+	fromScope := false
+	if id != "" {
+		if fromScope, err = h.s.AddressFromScope(r.Context(), id); err != nil {
+			h.internal(w, r, err)
+			return
+		}
 	}
 	out := struct {
 		Available bool    `json:"available"`

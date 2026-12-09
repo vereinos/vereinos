@@ -16,6 +16,7 @@ export function StepWhere({
   departmentError,
   feeError,
   noDepartment,
+  loadFailed,
   onRetry,
   groups,
   groupRoles,
@@ -30,7 +31,9 @@ export function StepWhere({
   feeError?: string;
   /** Within a scope, but no department to choose. */
   noDepartment: boolean;
-  /** Loads the departments again. */
+  /** Departments or groups could not be loaded. */
+  loadFailed: boolean;
+  /** Loads departments and groups again. */
   onRetry: () => void;
   /** The groups kept by hand; null without the right to add members to groups. */
   groups: Group[] | null;
@@ -44,9 +47,9 @@ export function StepWhere({
 
   return (
     <div className="flex flex-col gap-6">
-      {noDepartment && (
-        <div role="note" className={`flex flex-col items-start gap-2 ${noteClass}`} data-no-department="">
-          <p>{t('members.new.noDepartment')}</p>
+      {(noDepartment || loadFailed) && (
+        <div role="note" className={`flex flex-col items-start gap-2 ${noteClass}`} data-no-department={noDepartment && !loadFailed ? '' : undefined} data-load-failed={loadFailed ? '' : undefined}>
+          <p>{t(loadFailed ? 'personWizard.where.loadFailed' : 'personWizard.where.noDepartment')}</p>
           <Button type="button" variant="outline" onClick={onRetry}>
             {t('members.list.retry')}
           </Button>
@@ -54,7 +57,7 @@ export function StepWhere({
       )}
       {scoped && (
         <div className="flex flex-col gap-1">
-          <p className="text-body-medium">{t('members.new.scopeIntro')}</p>
+          <p className="text-body-medium">{t('personWizard.where.scopeIntro')}</p>
           <HelpLink href={helpHref('abteilungen', 'abteilungsleitung')}>{t('members.scope.help')}</HelpLink>
         </div>
       )}
@@ -77,6 +80,7 @@ export function StepWhere({
       {groups && groups.length > 0 && (
         <fieldset className="flex flex-col gap-3" data-wizard-groups="">
           <legend className="mb-1 text-title-small text-on-surface-variant">{t('personWizard.where.groups')}</legend>
+          <p className="text-body-medium text-on-surface-variant">{t('personWizard.where.groupsText')}</p>
           {groups.map((g) => {
             const chosen = draft.groupIds.includes(g.id);
             const roles = groupRoles.get(g.id) ?? [];
@@ -96,7 +100,7 @@ export function StepWhere({
           })}
         </fieldset>
       )}
-      {!scoped && tree.length === 0 && (!groups || groups.length === 0) && <p className="text-body-large">{t('personWizard.where.nothing')}</p>}
+      {!scoped && !loadFailed && tree.length === 0 && (!groups || groups.length === 0) && <p className="text-body-large">{t('personWizard.where.nothing')}</p>}
     </div>
   );
 }

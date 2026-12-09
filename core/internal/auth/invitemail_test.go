@@ -26,7 +26,9 @@ type fakeMailer struct {
 	mu     sync.Mutex
 	result string
 	status string
-	calls  []mailCall
+	// asked is the member of the last status query.
+	asked string
+	calls []mailCall
 	// states is what InviteMailState answers, by invitation.
 	states map[string]string
 }
@@ -37,7 +39,10 @@ type mailCall struct {
 	committed                      bool
 }
 
-func (f *fakeMailer) InviteMailStatus(context.Context, string) (string, error) { return f.status, nil }
+func (f *fakeMailer) InviteMailStatus(_ context.Context, memberID string) (string, error) {
+	f.asked = memberID
+	return f.status, nil
+}
 
 func (f *fakeMailer) InviteRetryAfter(string) time.Duration { return 90*time.Second + time.Millisecond }
 
@@ -300,14 +305,21 @@ func TestInviteMailStatus(t *testing.T) {
 			t.Fatal("the answer may be cached")
 		}
 	}
-	wantStatus(t, e.accounts("GET", "/invites/mail", nil, e.admin), http.StatusBadRequest, "invalid")
 	wantStatus(t, e.accounts("GET", "/invites/mail?member_id=x", nil, e.admin), http.StatusBadRequest, "invalid")
+
+	// Without a member only the mailbox counts, and nobody's address is looked at.
+	m.status = InviteMailNotConfigured
+	asked := "none"
+	e.svc.SetAddressFromScope(func(_ context.Context, id string) (bool, error) { asked = id; return true, nil })
+	r := e.accounts("GET", "/invites/mail", nil, e.admin)
+	if got := strings.TrimSpace(r.Body.String()); got != `{"available":false,"reason":"not_configured","address_from_scope":false}` || asked != "none" || m.asked != "" {
+		t.Fatalf("mailbox only: %s, scope asked %q, mailer asked %q", got, asked, m.asked)
+	}
 
 	// Part 4-iv: the marking of an address a department leader set last.
 	m.status = ""
-	var asked string
 	e.svc.SetAddressFromScope(func(_ context.Context, id string) (bool, error) { asked = id; return true, nil })
-	r := e.accounts("GET", "/invites/mail?member_id="+memberA, nil, e.admin)
+	r = e.accounts("GET", "/invites/mail?member_id="+memberA, nil, e.admin)
 	if got := strings.TrimSpace(r.Body.String()); got != `{"available":true,"reason":null,"address_from_scope":true}` || asked != memberA {
 		t.Fatalf("from scope: %s for %q", got, asked)
 	}

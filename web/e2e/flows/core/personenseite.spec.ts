@@ -192,7 +192,8 @@ test('Personenseite: vergeben und entziehen', async ({ page, vos }, info) => {
   await playRoles(page, vos, id, played);
   vos.expectAnswer(`/api/v1/roles/${lead.id}/scoped/${id.account}/${id.department}`, 403);
 
-  // A new member opens on its person page; the POST is played with the
+  // A new member set up without role and access (assistant "Person
+  // einrichten"), then on to its person page; the POST is played with the
   // administrator's member, so the page that follows really exists.
   await page.route('**/api/v1/members', async (route) => {
     if (route.request().method() !== 'POST') return route.fallback();
@@ -200,11 +201,23 @@ test('Personenseite: vergeben und entziehen', async ({ page, vos }, info) => {
     return route.fulfill({ status: 201, json: { id: id.member, ...ADMIN_MEMBER, joined_on: sent.joined_on, left_on: null, status: 'active' } });
   });
   await page.goto('/verwaltung/personen/neu');
+  const next = page.getByRole('button', { name: t('personWizard.next'), exact: true });
   await page.getByLabel(t('members.form.givenName'), { exact: true }).fill('Paula');
   await page.getByLabel(t('members.form.familyName'), { exact: true }).fill('Person');
-  await page.getByRole('button', { name: t('members.new.submit') }).click();
+  await next.click();
+  await expect(page.getByRole('heading', { level: 1, name: t('personWizard.where.title') })).toBeVisible();
+  await next.click();
+  await expect(page.getByRole('heading', { level: 1, name: t('personWizard.roles.title') })).toBeVisible();
+  if (onPhone()) await expect(page.getByText(t('personWizard.roles.phone'))).toBeVisible();
+  await next.click();
+  await expect(page.getByRole('heading', { level: 1, name: t('personWizard.access.title') })).toBeVisible();
+  await page.getByRole('radio', { name: t('personWizard.access.none') }).check();
+  await next.click();
+  await expect(page.getByRole('heading', { level: 1, name: t('personWizard.check.title') })).toBeVisible();
+  await page.getByRole('button', { name: t('personWizard.check.submitPlain') }).click();
+  await expect(page.getByRole('heading', { level: 1, name: t('personWizard.done.title', { name: 'Paula Person' }) })).toBeVisible();
+  await page.getByRole('link', { name: t('personWizard.done.toPerson') }).click();
   await expect(page).toHaveURL(new RegExp(`/verwaltung/personen/${id.member}$`));
-  await expect(page.getByText(t('members.notice.created'))).toBeVisible();
   await expect(page.getByRole('heading', { level: 1, name: NAME })).toBeVisible();
 
   await desktopView(page, 'accounts', { played: true });

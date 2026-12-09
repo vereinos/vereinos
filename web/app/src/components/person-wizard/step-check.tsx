@@ -1,5 +1,7 @@
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Button } from '@vereinos/ui/components/button';
+import { wrapButtonClass } from '@/components/wrap-button';
 import { RightsBody, useReasonText } from '@/components/person-rights';
 import { grantsHave, useGrants } from '@/lib/grants-context';
 import { RIGHT_MODULES_MANAGE } from '@/lib/modules';
@@ -30,6 +32,7 @@ export function StepCheck({
   money,
   rolesDropped,
   noAccess,
+  onChooseAccess,
 }: {
   name: string;
   rows: CheckRow[];
@@ -39,10 +42,12 @@ export function StepCheck({
   sentences: ReturnType<typeof makeRightSentences> | null;
   /** A chosen role works with the club's money. */
   money: boolean;
-  /** Roles were chosen, but without access they are not stored. */
-  rolesDropped: boolean;
+  /** The roles chosen that are not given without access; '' if none. */
+  rolesDropped: string;
   /** No access: the person may do nothing in VereinOS. */
   noAccess: boolean;
+  /** Back to step 4; null when that step is left out. */
+  onChooseAccess: (() => void) | null;
 }) {
   const { t } = useTranslation();
   const grants = useGrants();
@@ -61,9 +66,14 @@ export function StepCheck({
         ))}
       </dl>
       {rolesDropped && (
-        <p role="note" className="rounded-medium bg-error-container p-3 text-body-medium text-on-error-container" data-roles-dropped="">
-          {t('personWizard.check.rolesDropped')}
-        </p>
+        <div role="note" className="flex flex-col items-start gap-2 rounded-medium bg-error-container p-3 text-body-medium text-on-error-container" data-roles-dropped="">
+          <p>{t('personWizard.rolesWithoutAccess', { roles: rolesDropped })}</p>
+          {onChooseAccess && (
+            <Button type="button" variant="outline" className={wrapButtonClass} onClick={onChooseAccess} data-choose-access="">
+              {t('personWizard.check.chooseAccess')}
+            </Button>
+          )}
+        </div>
       )}
       {money && (
         <p role="note" className={noteClass} data-wizard-money="">

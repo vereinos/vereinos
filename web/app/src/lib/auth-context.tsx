@@ -56,10 +56,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const refresh = useCallback(async () => {
     try {
       const next = await load();
-      // A new sign-in: "Later" in the push hint and in the transport is over.
+      // A new sign-in: "Later" in the push hint and in the transport is over,
+      // and a draft of "Person einrichten" left by a session that ended
+      // without signing out may be another account's.
       if (next.state === 'ready' && next.status.authenticated && !signedIn.current) {
         clearLater();
         forgetTransport();
+        clearPersonDraft();
       }
       setAuth(next);
     } catch {
