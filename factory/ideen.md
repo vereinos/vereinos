@@ -313,3 +313,4 @@ Doppelt zu einer Backlog-Zeile:
 - Vereinskasse-Oberfläche (web/finanzen) zeigt noch „Verwaltung → Rollen“ und „Rollenverwaltung öffnen“; auf Funktion/Zugang umstellen (Modul-Texte, Folge von Personen W1a).
 
 - Personen W2b (niedrig, aus review-security-2): `changeTaskKey` führt für die Einladung keinen Zustand mit; bei „Erneut versuchen“ könnte eine zwischenzeitlich von anderen ausgestellte Einladung ohne neue Bestätigung ersetzt werden (Rechte werden nicht ausgeweitet). Schlüssel `invite:<Zustand>` oder Zustandswechsel als „mehr als bestätigt“ werten.
+- Zyklus-Doku Low (Security r2): docs/versionen.md Z.8 und docs/architektur.md Z.171 sagen noch „Sicherheitsupdates“ ohne „des Kerns“
