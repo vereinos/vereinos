@@ -8,6 +8,7 @@ import { AccountActionButtons, useAccountActions } from '@/components/account-ac
 import { reasonFor, useRoleAssignments } from '@/components/account-roles';
 import { useDesktopOnly } from '@/components/desktop-only';
 import { HelpLink } from '@/components/help-link';
+import { BlockedHint, Hint } from '@/components/hint';
 import { formatDateTime, InviteDialog, type InviteStep } from '@/components/invite-dialog';
 import { PersonRights } from '@/components/person-rights';
 import { ReauthCancelled, useReauth } from '@/components/reauth-dialog';
@@ -373,30 +374,36 @@ function InviteAccess({
       {!invite && !left && (
         <>
           <Description className="text-body-medium text-on-surface-variant">{t('accounts.access.intro')}</Description>
-          <Button className="self-start" aria-disabled={busy || undefined} onClick={() => void create()}>
-            <Send aria-hidden="true" />
-            {t('accounts.access.invite')}
-          </Button>
+          <Hint name="accounts.invite">
+            <Button className="self-start" aria-disabled={busy || undefined} onClick={() => void create()}>
+              <Send aria-hidden="true" />
+              {t('accounts.access.invite')}
+            </Button>
+          </Hint>
         </>
       )}
       {invite && (
         <MoreActions>
           <div className="flex flex-wrap gap-2">
             {!left && (
-              <Button variant="outline" aria-disabled={busy || undefined} aria-describedby={dropsRoles ? dropsId : undefined} onClick={() => void create()}>
-                <Send aria-hidden="true" />
-                {t('accounts.access.newLink')}
-              </Button>
+              <Hint name="accounts.newLink">
+                <Button variant="outline" aria-disabled={busy || undefined} aria-describedby={dropsRoles ? dropsId : undefined} onClick={() => void create()}>
+                  <Send aria-hidden="true" />
+                  {t('accounts.access.newLink')}
+                </Button>
+              </Hint>
             )}
             {!left && dropsRoles && (
               <p id={dropsId} className="text-body-small text-on-surface-variant" data-new-link-drops-roles="">
                 {t('people.access.newLinkDropsRoles')}
               </p>
             )}
-            <Button variant="ghost" aria-disabled={busy || undefined} onClick={() => void revoke(invite.id)}>
-              <Link2Off aria-hidden="true" />
-              {t('accounts.access.revoke')}
-            </Button>
+            <Hint name="accounts.revoke">
+              <Button variant="ghost" aria-disabled={busy || undefined} onClick={() => void revoke(invite.id)}>
+                <Link2Off aria-hidden="true" />
+                {t('accounts.access.revoke')}
+              </Button>
+            </Hint>
           </div>
         </MoreActions>
       )}
@@ -511,18 +518,20 @@ function AccountAccess({
     if (!editable || !grants) return null;
     const reason = reasonFor(grants, role);
     return (
-      <button
-        type="button"
-        aria-label={t('roles.account.unassignLabel', { role: label, name })}
-        aria-disabled={reason !== null || busy || undefined}
-        aria-describedby={reason ? reasonId(reason) : undefined}
-        onClick={() => {
-          if (reason === null && !busy) roles.requestUnassign(account, role, department);
-        }}
-        className={cn(unassignClass, reason === null ? 'text-on-surface-variant hover:bg-on-surface/8' : 'opacity-38')}
-      >
-        <X aria-hidden="true" className="size-4" />
-      </button>
+      <Hint name="roles.unassign" blocked={reason && t(`roles.reason.${reason}`)}>
+        <button
+          type="button"
+          aria-label={t('roles.account.unassignLabel', { role: label, name })}
+          aria-disabled={reason !== null || busy || undefined}
+          aria-describedby={reason ? reasonId(reason) : undefined}
+          onClick={() => {
+            if (reason === null && !busy) roles.requestUnassign(account, role, department);
+          }}
+          className={cn(unassignClass, reason === null ? 'text-on-surface-variant hover:bg-on-surface/8' : 'opacity-38')}
+        >
+          <X aria-hidden="true" className="size-4" />
+        </button>
+      </Hint>
     );
   }
 
@@ -611,18 +620,20 @@ function AccountAccess({
             ))}
             {roles.canWrite && disabled && <p className="text-body-small text-on-surface-variant">{t('roles.account.disabled')}</p>}
             {editable && assignable && (
-              <Button
-                variant="outline"
-                className={cn('self-start', leavingOn && 'opacity-38')}
-                aria-disabled={busy || leavingOn !== null || undefined}
-                aria-describedby={leavingOn ? leavingId : undefined}
-                onClick={() => {
-                  if (!busy && !leavingOn) roles.requestAssign(account);
-                }}
-              >
-                <Plus aria-hidden="true" />
-                {t('people.access.assign')}
-              </Button>
+              <BlockedHint reason={leavingOn && t('roles.account.leaving', { date: formatDate(leavingOn, i18n.language) })}>
+                <Button
+                  variant="outline"
+                  className={cn('self-start', leavingOn && 'opacity-38')}
+                  aria-disabled={busy || leavingOn !== null || undefined}
+                  aria-describedby={leavingOn ? leavingId : undefined}
+                  onClick={() => {
+                    if (!busy && !leavingOn) roles.requestAssign(account);
+                  }}
+                >
+                  <Plus aria-hidden="true" />
+                  {t('people.access.assign')}
+                </Button>
+              </BlockedHint>
             )}
             {editable && assignable && leavingOn && (
               <p id={leavingId} className="text-body-small text-on-surface-variant">

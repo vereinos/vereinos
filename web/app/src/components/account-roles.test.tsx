@@ -56,7 +56,7 @@ function row(name: string): HTMLLIElement {
 
 /** The buttons of the roles, without the disclosure of their origins, which only reads. */
 const ownButtons = (el: Element) => [...el.querySelectorAll('button')].filter((b) => !b.closest('[data-role-origins]'));
-const chips = (li: Element) => [...li.querySelectorAll('[role="group"] li')].map((c) => c.textContent);
+const chips = (li: Element) => [...li.querySelectorAll('[role="group"] li')].map((c) => c.querySelector('span')?.textContent);
 
 function button(root: ParentNode, text: string): HTMLButtonElement {
   const b = [...root.querySelectorAll('button')].find((e) => e.textContent?.trim() === text || e.getAttribute('aria-label') === text);

@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Plus, PlusCircle } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
+import { BlockedHint } from '@/components/hint';
 import { RightSentenceList } from '@/components/right-sentence-list';
 import { textLinkClass } from '@/components/text-link';
 import { wrapButtonClass } from '@/components/wrap-button';
@@ -80,16 +81,20 @@ export function RoleTemplateCard({
       )}
       {tpl.state === 'present' && <p className="text-body-medium wrap-anywhere">{t('roles.templates.present', { role: tpl.roleName })}</p>}
       {canWrite && tpl.state === 'create' && (
-        <Button {...press(t('roles.templates.createLabel', { name }))}>
-          <Plus aria-hidden="true" />
-          {t('roles.templates.create')}
-        </Button>
+        <BlockedHint reason={reason}>
+          <Button {...press(t('roles.templates.createLabel', { name }))}>
+            <Plus aria-hidden="true" />
+            {t('roles.templates.create')}
+          </Button>
+        </BlockedHint>
       )}
       {canWrite && tpl.state === 'extend' && (
-        <Button {...press(t('roles.templates.extendLabel', { name }))}>
-          <PlusCircle aria-hidden="true" />
-          {t('roles.templates.extend')}
-        </Button>
+        <BlockedHint reason={reason}>
+          <Button {...press(t('roles.templates.extendLabel', { name }))}>
+            <PlusCircle aria-hidden="true" />
+            {t('roles.templates.extend')}
+          </Button>
+        </BlockedHint>
       )}
       {canWrite && tpl.state === 'present' && (
         <Link to={roleEditPath(tpl.id)} aria-label={t('roles.templates.adjustLabel', { name })} className={linkClass}>

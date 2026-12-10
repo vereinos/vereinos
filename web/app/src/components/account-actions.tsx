@@ -12,6 +12,7 @@ import { ADMIN_ROLE, hasRight, RIGHT_ACCOUNTS_MANAGE, type Role } from '@/lib/ro
 import { useApiError } from '@/lib/use-api-error';
 import { reasonFor, type RoleAssignments } from './account-roles';
 import { Dialog } from './dialog';
+import { Hint } from './hint';
 import { ReauthCancelled } from './reauth-dialog';
 
 type Kind = 'lock' | 'unlock' | 'delete';
@@ -308,21 +309,22 @@ export function AccountActionButtons({ account, actions }: { account: AdminAccou
     const off = reason !== null || actions.busy;
     const Icon = kind === 'lock' ? Lock : kind === 'unlock' ? LockOpen : Trash2;
     return (
-      <Button
-        key={kind}
-        ref={kind === primary ? ref : undefined}
-        variant="outline"
-        className={cn(kind === 'delete' && 'text-error', off && 'opacity-38')}
-        aria-label={t(`accounts.actions.${kind}Label`, vars)}
-        aria-disabled={off || undefined}
-        aria-describedby={reason ? reasonId(reason) : undefined}
-        onClick={() => {
-          if (!off) actions.request(kind, account);
-        }}
-      >
-        <Icon aria-hidden="true" />
-        {t(`accounts.actions.${kind}`)}
-      </Button>
+      <Hint key={kind} name={`accounts.${kind}`} blocked={reason && t(`accounts.reason.${reason}`)}>
+        <Button
+          ref={kind === primary ? ref : undefined}
+          variant="outline"
+          className={cn(kind === 'delete' && 'text-error', off && 'opacity-38')}
+          aria-label={t(`accounts.actions.${kind}Label`, vars)}
+          aria-disabled={off || undefined}
+          aria-describedby={reason ? reasonId(reason) : undefined}
+          onClick={() => {
+            if (!off) actions.request(kind, account);
+          }}
+        >
+          <Icon aria-hidden="true" />
+          {t(`accounts.actions.${kind}`)}
+        </Button>
+      </Hint>
     );
   }
 

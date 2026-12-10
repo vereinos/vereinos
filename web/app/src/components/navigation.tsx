@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 
 import { Link, useLocation } from 'react-router';
 import { Ellipsis, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
+import { Tooltip } from '@vereinos/ui/components/tooltip';
 import { cn } from '@vereinos/ui/lib/utils';
 import { ADMIN_PATH, hasAnyRight, hasAnyRightSomewhere, isAdminPath } from '@/lib/admin';
 import { useGrants, type GrantsState } from '@/lib/grants-context';
@@ -59,7 +60,7 @@ export function hiddenInBar(destinations: Destination[]): Set<string> {
  * open from the profile button of the top bar.
  *
  * The rail can drop its labels (settings.rail, per device): it narrows to
- * 80px and keeps each label for screen readers and as title. The bar below
+ * 80px and keeps each label for screen readers and as tooltip. The bar below
  * 600px stays as it is.
  */
 export function Navigation() {
@@ -93,18 +94,19 @@ export function Navigation() {
           pathname={pathname}
         />
       )}
-      <button
-        type="button"
-        aria-expanded={!iconsOnly}
-        aria-controls={listId}
-        aria-label={t('nav.rail.toggle')}
-        title={t(iconsOnly ? 'nav.rail.expand' : 'nav.rail.collapse')}
-        onClick={() => update({ rail: iconsOnly ? 'labels' : 'icons' })}
-        className="flex size-12 shrink-0 items-center justify-center rounded-full text-on-surface-variant hover:bg-on-surface/8 focus-visible:outline-3 focus-visible:outline-solid focus-visible:-outline-offset-3 focus-visible:outline-ring max-medium:hidden medium:mt-auto"
-        data-rail-toggle=""
-      >
-        {iconsOnly ? <PanelLeftOpen aria-hidden="true" className="size-6" /> : <PanelLeftClose aria-hidden="true" className="size-6" />}
-      </button>
+      <Tooltip mode="label" text={t(iconsOnly ? 'nav.rail.expand' : 'nav.rail.collapse')}>
+        <button
+          type="button"
+          aria-expanded={!iconsOnly}
+          aria-controls={listId}
+          aria-label={t('nav.rail.toggle')}
+          onClick={() => update({ rail: iconsOnly ? 'labels' : 'icons' })}
+          className="flex size-12 shrink-0 items-center justify-center rounded-full text-on-surface-variant hover:bg-on-surface/8 focus-visible:outline-3 focus-visible:outline-solid focus-visible:-outline-offset-3 focus-visible:outline-ring max-medium:hidden medium:mt-auto"
+          data-rail-toggle=""
+        >
+          {iconsOnly ? <PanelLeftOpen aria-hidden="true" className="size-6" /> : <PanelLeftClose aria-hidden="true" className="size-6" />}
+        </button>
+      </Tooltip>
     </nav>
   );
 }
@@ -129,11 +131,10 @@ function Item({
   const { t } = useTranslation();
   const { to, label, icon: Icon } = destination;
   const active = isCurrent(destination, pathname);
-  return (
+  const link = (
     <Link
       to={to}
       aria-current={active ? 'page' : undefined}
-      title={iconsOnly ? t(label) : undefined}
       className={
         onBar
           ? cn(navItemClass, active ? 'text-on-surface' : 'text-on-surface-variant')
@@ -153,6 +154,8 @@ function Item({
       )}
     </Link>
   );
+  // The label is in the link already; the tooltip only shows it.
+  return iconsOnly ? <Tooltip mode="label" text={t(label)}>{link}</Tooltip> : link;
 }
 
 function Indicator({ icon, active }: { icon: ReactNode; active: boolean }) {

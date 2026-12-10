@@ -147,8 +147,11 @@ describe('module overview', () => {
     // A touch target of 48 px, not just the line of text.
     expect(help.className.split(' ')).toContain('min-h-12');
     expect(norm(main().querySelector('[role="status"]')?.textContent)).toMatch(/^Stand: \d{1,2}:\d{2} Uhr$/);
-    // Refresh is an icon button that says when the list was read.
-    expect(main().querySelector('[data-refresh]')?.getAttribute('aria-label')).toMatch(/^Aktualisieren, Stand: \d{1,2}:\d{2} Uhr$/);
+    // Refresh is an icon button; its tooltip says when the list was read.
+    const refresh = main().querySelector('[data-refresh]')!;
+    expect(refresh.getAttribute('aria-label')).toBe('Aktualisieren');
+    const described = document.getElementById(refresh.getAttribute('aria-describedby')!)?.textContent;
+    expect(described).toMatch(/^Lädt den Zustand der Module neu\. Letzter Stand: \d{1,2}:\d{2} Uhr\.$/);
   });
 
   it('points to the help instead of "Set up" without core.modules.manage', async () => {

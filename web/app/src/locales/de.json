@@ -1482,8 +1482,6 @@
       "dialogIntro": "Wähle, welche Kacheln du siehst und in welcher Reihenfolge. Das gilt auf allen deinen Geräten.",
       "show": "Anzeigen",
       "showName": "„{{name}}“ anzeigen",
-      "up": "Nach oben",
-      "down": "Nach unten",
       "upName": "„{{name}}“ nach oben",
       "downName": "„{{name}}“ nach unten",
       "moved": "„{{name}}“ steht jetzt an Stelle {{position}} von {{total}}.",
@@ -2568,7 +2566,6 @@
       "offered": "{{name}} hat einen Assistenten für seine Einstellungen. Direkt nach dem Hinzufügen kann es ein paar Sekunden dauern, bis er bereitsteht.",
       "button": "Einstellungen"
     },
-    "refreshAt": "Aktualisieren, Stand: {{time}} Uhr",
     "pageMenu": "Weitere Aktionen",
     "backupAllLink": "Alle Module sichern …",
     "tabs": {
@@ -2861,7 +2858,8 @@
         "named": "Du hast angefangen, den Anbieter „{{publisher}}“ hinzuzufügen.",
         "button": "Fortsetzen"
       }
-    }
+    },
+    "refreshButton": "Aktualisieren"
   },
   "dataExport": {
     "menu": "Meine Daten",
@@ -6068,5 +6066,37 @@
     "less": "Weniger anzeigen",
     "moreRights": "Alle Rechte anzeigen",
     "lessRights": "Weniger Rechte anzeigen"
+  },
+  "hint": {
+    "modules": {
+      "refresh": "Lädt den Zustand der Module neu. Letzter Stand: {{time}} Uhr.",
+      "dismiss": "Blendet nur die Meldung aus, am Modul ändert sich nichts."
+    },
+    "accounts": {
+      "invite": "Die Person richtet über den Link ihren Zugang ein, gültig 7 Tage.",
+      "newLink": "Erstellt einen neuen Einladungslink, der bisherige gilt dann nicht mehr.",
+      "revoke": "Der Einladungslink wird ungültig. Du kannst jederzeit neu einladen.",
+      "lock": "Beendet alle Anmeldungen, entzieht die Funktionen. Beim Entsperren wählst du sie neu.",
+      "unlock": "Die Person kann sich wieder anmelden. Funktionen wählst du danach aus.",
+      "delete": "Löscht den Zugang endgültig. Die Person bleibt Mitglied, neu einladen geht."
+    },
+    "roles": {
+      "unassign": "Nimmt nur die einzeln vergebene Funktion. Neu vergeben geht jederzeit.",
+      "delete": "Nimmt die Funktion allen Personen, nicht rückgängig. Vorher siehst du, wie viele.",
+      "unbindGroup": "Wer die Funktion nur über diese Gruppe hat, verliert sie. Neu verbinden geht."
+    },
+    "groups": {
+      "releaseRole": "Wer die Funktion nur über diese Gruppe hat, verliert sie. Neu verbinden geht."
+    },
+    "departments": {
+      "revokeLead": "Die Person leitet die Abteilung dann nicht mehr. Neu ernennen geht jederzeit."
+    },
+    "helpers": {
+      "invite": "Die Person sieht danach nur, was du ihr in Modulen freigibst.",
+      "revokeInvite": "Der Einladungslink funktioniert dann nicht mehr. Neu einladen geht jederzeit.",
+      "newLink": "Erstellt einen Anmeldelink für 24 Stunden, ein offener alter gilt nicht mehr.",
+      "reset": "Meldet überall ab und löscht die Passkeys. Du schickst einen neuen Link.",
+      "remove": "Die Person verliert den Zugang zu deinen Freigaben. Neu einladen geht."
+    }
   }
 }

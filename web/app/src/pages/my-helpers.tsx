@@ -12,6 +12,7 @@ import { PageHeading } from '@/components/page-heading';
 import { ReauthCancelled, useReauth } from '@/components/reauth-dialog';
 import { ShareLink } from '@/components/share-link';
 import { wrapButtonClass } from '@/components/wrap-button';
+import { Hint } from '@/components/hint';
 import { useAuth } from '@/lib/auth-context';
 import { CLUB_PATH } from '@/lib/admin';
 import { getClub, GUESTS_ANCHOR, RIGHT_CLUB_WRITE } from '@/lib/club';
@@ -174,10 +175,12 @@ export function MyHelpersPage() {
       </header>
 
       {canInvite ? (
-        <Button className={`self-start ${wrapButtonClass}`} aria-disabled={busy || undefined} onClick={() => setOpen({ kind: 'invite' })}>
-          <UserPlus aria-hidden="true" />
-          {t('helpers.invite.button')}
-        </Button>
+        <Hint name="helpers.invite">
+          <Button className={`self-start ${wrapButtonClass}`} aria-disabled={busy || undefined} onClick={() => setOpen({ kind: 'invite' })}>
+            <UserPlus aria-hidden="true" />
+            {t('helpers.invite.button')}
+          </Button>
+        </Hint>
       ) : mayInvite && mayAllowGuests ? (
         <div className="flex flex-col items-start gap-2">
           <p className="text-body-medium text-on-surface-variant">{t('helpers.guestsOffAdmin')}</p>
@@ -373,39 +376,45 @@ function HelperItem({
       )}
       <div className="flex flex-wrap gap-1">
         {guest && h.primary && canInvite && (
-          <Button
-            variant="outline"
-            className={wrapButtonClass}
-            aria-label={t('helpers.newLink.label', { name: h.name })}
-            aria-disabled={busy || undefined}
-            onClick={onNewLink}
-          >
-            <Link2 aria-hidden="true" />
-            {t('helpers.newLink.button')}
-          </Button>
+          <Hint name="helpers.newLink">
+            <Button
+              variant="outline"
+              className={wrapButtonClass}
+              aria-label={t('helpers.newLink.label', { name: h.name })}
+              aria-disabled={busy || undefined}
+              onClick={onNewLink}
+            >
+              <Link2 aria-hidden="true" />
+              {t('helpers.newLink.button')}
+            </Button>
+          </Hint>
         )}
         {guest && (
+          <Hint name="helpers.reset">
+            <Button
+              variant="ghost"
+              className={wrapButtonClass}
+              aria-label={t('helpers.reset.label', { name: h.name })}
+              aria-disabled={busy || undefined}
+              onClick={onReset}
+            >
+              <RotateCcw aria-hidden="true" />
+              {t('helpers.reset.button')}
+            </Button>
+          </Hint>
+        )}
+        <Hint name="helpers.remove">
           <Button
             variant="ghost"
             className={wrapButtonClass}
-            aria-label={t('helpers.reset.label', { name: h.name })}
+            aria-label={t('helpers.remove.label', { name: h.name })}
             aria-disabled={busy || undefined}
-            onClick={onReset}
+            onClick={onRemove}
           >
-            <RotateCcw aria-hidden="true" />
-            {t('helpers.reset.button')}
+            <UserMinus aria-hidden="true" />
+            {t('helpers.remove.button')}
           </Button>
-        )}
-        <Button
-          variant="ghost"
-          className={wrapButtonClass}
-          aria-label={t('helpers.remove.label', { name: h.name })}
-          aria-disabled={busy || undefined}
-          onClick={onRemove}
-        >
-          <UserMinus aria-hidden="true" />
-          {t('helpers.remove.button')}
-        </Button>
+        </Hint>
       </div>
     </li>
   );
@@ -420,16 +429,18 @@ function InviteItem({ invite, expires, busy, onRevoke }: { invite: HelperInvite;
         <p className="text-title-medium wrap-anywhere">{name}</p>
         <p className="text-body-small text-on-surface-variant">{t('helpers.invites.validUntil', { date: expires })}</p>
       </div>
-      <Button
-        variant="ghost"
-        className="self-start medium:self-auto"
-        aria-label={t('helpers.invites.revokeLabel', { name })}
-        aria-disabled={busy || undefined}
-        onClick={onRevoke}
-      >
-        <Link2Off aria-hidden="true" />
-        {t('helpers.invites.revoke')}
-      </Button>
+      <Hint name="helpers.revokeInvite">
+        <Button
+          variant="ghost"
+          className="self-start medium:self-auto"
+          aria-label={t('helpers.invites.revokeLabel', { name })}
+          aria-disabled={busy || undefined}
+          onClick={onRevoke}
+        >
+          <Link2Off aria-hidden="true" />
+          {t('helpers.invites.revoke')}
+        </Button>
+      </Hint>
     </li>
   );
 }

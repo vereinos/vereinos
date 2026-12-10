@@ -7,7 +7,14 @@ import { BAR_MAX, hiddenInBar } from './navigation';
 
 /** Labels of the destinations the bar below 600px shows (the rest is hidden there by CSS). */
 const barLabels = (c: HTMLElement) =>
-  [...c.querySelectorAll('nav > ul > li')].filter((li) => !li.classList.contains('max-medium:hidden')).map((li) => li.textContent);
+  [...c.querySelectorAll('nav > ul > li')].filter((li) => !li.classList.contains('max-medium:hidden')).map((li) => li.querySelector('a')!.textContent);
+/** The text of the label tooltip right after el, or null without one; hidden from screen readers. */
+function tooltipOf(el: Element): string | null {
+  const tip = el.nextElementSibling;
+  if (tip?.getAttribute('role') !== 'tooltip') return null;
+  expect(tip.getAttribute('aria-hidden')).toBe('true');
+  return tip.textContent;
+}
 const more = (c: HTMLElement) => c.querySelector<HTMLButtonElement>('nav [data-nav-more] > button');
 const moreList = (c: HTMLElement) => c.querySelector<HTMLElement>('nav [data-nav-more] ul');
 
@@ -146,13 +153,14 @@ describe('the rail from 600px', () => {
     expect(toggle.type).toBe('button');
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
     expect(toggle.getAttribute('aria-label')).toBe('Beschriftung der Seitenleiste');
-    expect(toggle.title).toBe('Beschriftung ausblenden');
+    expect(tooltipOf(toggle)).toBe('Beschriftung ausblenden');
+    expect(toggle.hasAttribute('title')).toBe(false);
     expect(toggle.getAttribute('aria-controls')).toBe(app.container.querySelector('nav > ul')!.id);
     expect(classes(toggle)).toEqual(expect.arrayContaining(['max-medium:hidden', 'medium:mt-auto', 'size-12']));
     expect(classes(app.container.querySelector('nav'))).toContain('medium:w-24');
     expect(classes(app.container.querySelector('main'))).toContain('medium:pl-30');
     for (const a of navLinks(app.container)) {
-      expect(a.hasAttribute('title')).toBe(false);
+      expect(tooltipOf(a)).toBeNull();
       expect(a.querySelector('span:last-child')!.className).not.toContain('sr-only');
     }
   });
@@ -169,7 +177,7 @@ describe('the rail from 600px', () => {
     expect(document.activeElement).toBe(toggle);
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
     expect(toggle.getAttribute('aria-label')).toBe('Beschriftung der Seitenleiste');
-    expect(toggle.title).toBe('Beschriftung einblenden');
+    expect(tooltipOf(toggle)).toBe('Beschriftung einblenden');
     expect(classes(app.container.querySelector('nav'))).toContain('medium:w-20');
     expect(classes(app.container.querySelector('nav'))).not.toContain('medium:w-24');
     expect(classes(app.container.querySelector('main'))).toContain('medium:pl-26');
@@ -178,7 +186,7 @@ describe('the rail from 600px', () => {
     const links = navLinks(app.container);
     expect(links.map((a) => a.textContent)).toEqual(['Schreibtisch', 'Kalender', 'Postfach', 'Benachrichtigungen']);
     for (const a of links) {
-      expect(a.title).toBe(a.textContent);
+      expect(tooltipOf(a)).toBe(a.textContent);
       // Hidden on the rail only, for screen readers; the bar below 600px keeps it.
       expect(classes(a.querySelector('span:last-child'))).toContain('medium:sr-only');
       expect(classes(a.querySelector('span:last-child'))).not.toContain('sr-only');
@@ -188,7 +196,7 @@ describe('the rail from 600px', () => {
 
     await click(toggle);
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
-    expect(navLinks(app.container).every((a) => !a.hasAttribute('title'))).toBe(true);
+    expect(navLinks(app.container).every((a) => tooltipOf(a) === null)).toBe(true);
     expect(JSON.parse(window.localStorage.getItem(STORAGE_KEY)!)).toMatchObject({ rail: 'labels' });
   });
 
@@ -235,7 +243,7 @@ describe('the rail from 600px', () => {
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
     expect(classes(app.container.querySelector('nav'))).toContain('medium:w-20');
     const links = navLinks(app.container);
-    expect(links.map((a) => a.title)).toEqual(['Übersicht', 'Personen', 'Struktur', 'Postfach', 'Verein', 'Funktionen']);
+    expect(links.map(tooltipOf)).toEqual(['Übersicht', 'Personen', 'Struktur', 'Postfach', 'Verein', 'Funktionen']);
     expect(links.find((a) => a.getAttribute('aria-current') === 'page')?.textContent).toBe('Personen');
 
     await click(toggle);
