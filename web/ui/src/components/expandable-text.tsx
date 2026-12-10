@@ -18,7 +18,7 @@ export interface ExpandableTextProps {
   as?: 'p' | 'div' | 'span';
   /** Classes of the content element. */
   className?: string;
-  /** Overrides the measurement of the provider and the default. */
+  /** Overrides the measurement of the provider and the default; keep it stable (not inline), or every render measures anew. */
   measure?: ExpandableTextMeasure;
   /** The id of the content, e.g. for aria-describedby; one is made up if missing. */
   id?: string;
@@ -49,7 +49,7 @@ const CLAMP: Record<'text' | 'block', string[]> = {
 const PRINT = 'print:line-clamp-none print:max-h-none print:overflow-visible';
 
 const buttonClass =
-  'min-h-12 cursor-pointer self-start rounded-small text-left text-label-large text-primary focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-ring print:hidden';
+  'min-h-12 min-w-12 cursor-pointer self-start rounded-small text-left text-label-large text-primary focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-ring print:hidden';
 
 /**
  * A description that shows two lines and "Show more" below when, and only
@@ -122,6 +122,8 @@ export function ExpandableText({
           type="button"
           aria-expanded={expanded}
           aria-controls={id}
+          // Several "Show more" on a page: the text it opens tells them apart.
+          aria-describedby={id}
           className={buttonClass}
           // Inside a <label> (a role card with a checkbox) the click must not
           // reach the label, or it would tick the box.

@@ -43,9 +43,11 @@ interface Options {
   fields?: string[];
   /** The answer of GET …/invites/mail; the club's mailbox is ready by default. */
   mail?: { available: boolean; reason: string | null };
+  /** What every ExpandableText measures (jsdom has no layout). */
+  measure?: (el: HTMLElement) => boolean;
 }
 
-async function open(path = '/verwaltung/personen/neu', { rights, departments = TREE, fail, fields = [], mail = { available: true, reason: null } }: Options = {}) {
+async function open(path = '/verwaltung/personen/neu', { rights, departments = TREE, fail, fields = [], mail = { available: true, reason: null }, measure }: Options = {}) {
   h.confirm.mockClear();
   const stub = stubGroupsApi({
     groups: [manualGroup(1, 'Übungsleiter'), ruleGroup(2, 'Alle Fußballer', [{ department_id: FB, subtree: true, fee_type_id: null }])],
@@ -79,7 +81,7 @@ async function open(path = '/verwaltung/personen/neu', { rights, departments = T
       return undefined;
     },
   });
-  const app = await renderMembersApp({ path });
+  const app = await renderMembersApp({ path, measure });
   await flush();
   await flush();
   return { ...stub, app };
@@ -338,6 +340,16 @@ describe('step 2 and 3', () => {
     // The club's own roles follow, administration last.
     const ids = [...main(app).querySelectorAll('[data-role-card]')].map((e) => e.getAttribute('data-role-card'));
     expect(ids).toEqual(['', 'kassenwart', 'abteilungsleitung', 'vorstand', 'zeugwart', 'admin']);
+  });
+
+  it('never folds the rights on a card: they are what ticking it gives', async () => {
+    const { app } = await open(undefined, { measure: () => true });
+    await fillWho(app);
+    await next(app);
+    await next(app);
+    expect(main(app).querySelector('[data-wizard-roles]')).not.toBeNull();
+    // The introduction of the step folds, the cards do not.
+    expect(main(app).querySelectorAll('[data-role-card] [data-expandable], [data-role-card] button')).toHaveLength(0);
   });
 
   it('asks "Für welche Abteilung?" for Abteilungsleitung, prefilled from step 2', async () => {

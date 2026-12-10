@@ -69,6 +69,9 @@ describe('ExpandableText', () => {
     expect(b.textContent).toBe('Mehr anzeigen');
     expect(b.getAttribute('aria-expanded')).toBe('false');
     expect(b.getAttribute('aria-controls')).toBe(content().id);
+    // Its description is the text it opens, so several buttons on a page differ.
+    expect(b.getAttribute('aria-describedby')).toBe(content().id);
+    expect(b.className).toContain('min-w-12');
     expect(content().id).not.toBe('');
     expect(content().className).toContain('line-clamp-2');
     expect(content().className).toContain('text-body-medium');

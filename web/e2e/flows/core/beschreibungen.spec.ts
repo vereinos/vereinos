@@ -64,6 +64,8 @@ test('Beschreibungen einklappen', async ({ page, vos }) => {
   const introToggle = await toggleOf(intro);
   await expect(introToggle).toHaveText(t('description.more'));
   await expect(introToggle).toHaveAttribute('aria-expanded', 'false');
+  // Several buttons say the same: the text each opens describes it.
+  await expect(introToggle).toHaveAttribute('aria-describedby', (await intro.getAttribute('id'))!);
   const folded = await box(intro);
   expect(folded.cut).toBe(true);
   expect(Math.abs(folded.height - 2 * folded.line)).toBeLessThanOrEqual(2);
@@ -86,6 +88,10 @@ test('Beschreibungen einklappen', async ({ page, vos }) => {
   await page.keyboard.press(' ');
   await expect(introToggle).toHaveAttribute('aria-expanded', 'true');
   await expect(introToggle).toBeFocused();
+
+  // The rights of a template are what a click on it creates: never folded.
+  await expect(page.locator('[data-template] li[data-right]').first()).toBeVisible();
+  await expect(page.locator('[data-template] div[data-expandable]')).toHaveCount(0);
 
   // A short text keeps its one line and has no button.
   const short = page.locator('[data-template="kassenpruefer"] [data-expandable]');
@@ -111,11 +117,11 @@ test('Beschreibungen einklappen', async ({ page, vos }) => {
   const list = card.locator('[data-role-can] [data-expandable]');
   const listToggle = await toggleOf(list);
   await listToggle.scrollIntoViewIfNeeded();
-  await expect(listToggle).toHaveText(t('description.more'));
+  await expect(listToggle).toHaveText(t('description.moreRights'));
   expect((await box(list)).cut).toBe(true);
   await vos.check('Rechte eingeklappt');
   await listToggle.click();
-  await expect(listToggle).toHaveText(t('description.less'));
+  await expect(listToggle).toHaveText(t('description.lessRights'));
   expect((await box(list)).cut).toBe(false);
   const rights = card.locator('li[data-right]');
   await expect(rights).toHaveCount(ROLE.rights.length);
@@ -171,7 +177,7 @@ test('Beschreibungen auf Papier', async ({ page, vos }) => {
   const panel = page.locator(`[data-overview-panel="${ROLE.id}"]`);
   const list = panel.locator('[data-expandable]');
   const toggle = await toggleOf(list);
-  await expect(toggle).toHaveText(t('description.more'));
+  await expect(toggle).toHaveText(t('description.moreRights'));
   expect((await box(list)).cut).toBe(true);
   await vos.check('Wer darf was? mit eingeklappten Rechten');
 

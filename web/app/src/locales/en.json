@@ -5840,6 +5840,8 @@
   },
   "description": {
     "more": "Show more",
-    "less": "Show less"
+    "less": "Show less",
+    "moreRights": "Show all rights",
+    "lessRights": "Show fewer rights"
   }
 }

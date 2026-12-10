@@ -63,7 +63,7 @@ export function RoleTemplateCard({
       {tpl.rights.length > 0 && (
         <div className="flex flex-col gap-1">
           <p className="text-label-large text-on-surface-variant">{t('roles.functions.can')}</p>
-          <RightSentenceList collapsible groups={sentences.groupedSentences(tpl.rights)} />
+          <RightSentenceList groups={sentences.groupedSentences(tpl.rights)} />
         </div>
       )}
       {money && (

@@ -210,8 +210,8 @@ export function ModuleInstallWizard({
                 <ThirdPartyWarning publisher={entry.publisher} />
                 <PermissionList permissions={entry.permissions} without={askAddress ? ADDRESS_PERMISSION : undefined} ids={false} />
                 {askAddress && <AddressConsentBox checked={addressConsent} onChange={setAddressConsent} />}
-                <GuestRightsSection rights={entry.guestRights} names={entry.guestRightNames} ids={false} />
-                <LedgerSection kinds={entry.ledger} module={name} />
+                <GuestRightsSection rights={entry.guestRights} names={entry.guestRightNames} ids={false} fold={false} />
+                <LedgerSection kinds={entry.ledger} module={name} fold={false} />
                 {entry.permissions.length + entry.guestRights.length > 0 && (
                   <IdDetails data-wizard-details="">
                     <ul className="flex flex-col gap-1" data-wizard-ids="rights">

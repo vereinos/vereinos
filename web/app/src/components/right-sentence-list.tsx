@@ -37,8 +37,10 @@ export function RightSentenceList({ groups, collapsible = false }: { groups: rea
     </>
   );
   return collapsible ? (
-    // At a line height of 24 px, two lines show the source and the first right.
-    <Description mode="block" as="div" className="flex flex-col gap-2 leading-6">
+    // 2lh is measured at the line height of this container (24 px), not at
+    // the type tokens of the lines inside: 48 px hold the source (20 px), the
+    // gap (4 px) and the first right (20 px). Change it with those tokens.
+    <Description rights mode="block" as="div" className="flex flex-col gap-2 leading-6">
       {list}
     </Description>
   ) : (

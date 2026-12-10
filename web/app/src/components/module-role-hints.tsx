@@ -11,7 +11,6 @@ import { Checking } from './checking';
 import { Dialog } from './dialog';
 import { HelpLink } from './help-link';
 import { wrapButtonClass } from './wrap-button';
-import { Description } from './description';
 
 /** The selection of suggested roles, preselected for hints; starts anew when the hints change. */
 export function useRoleHintSelection(hints: readonly RoleHint[]): [string[], (next: string[]) => void] {
@@ -54,9 +53,9 @@ export function RoleHintsSection({
   return (
     <fieldset className="flex flex-col gap-2" aria-describedby={introId} data-role-hints="">
       <legend className="mb-1 text-label-large text-on-surface-variant">{t('modules.roleHints.title')}</legend>
-      <Description id={introId} className="text-body-medium text-on-surface-variant">
+      <p id={introId} className="text-body-medium text-on-surface-variant">
         {t('modules.roleHints.intro')}
-      </Description>
+      </p>
       <ul className="flex flex-col gap-2">
         {shown.map((h) => (
           <li key={h.role}>

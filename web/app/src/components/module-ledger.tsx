@@ -35,7 +35,16 @@ export function LedgerKindList({ kinds, data }: { kinds: readonly LedgerKind[]; 
  * module: the kinds it offers (provides.ledger), with what the cash book
  * gets of them. Nothing without provides.ledger.
  */
-export function LedgerSection({ kinds, module }: { kinds: readonly LedgerKind[]; module: string }) {
+export function LedgerSection({
+  kinds,
+  module,
+  fold = true,
+}: {
+  kinds: readonly LedgerKind[];
+  module: string;
+  /** false in the install assistant: who may fetch what is part of the decision. */
+  fold?: boolean;
+}) {
   const { t } = useTranslation();
   const titleId = useId();
   if (kinds.length === 0) return null;
@@ -44,7 +53,11 @@ export function LedgerSection({ kinds, module }: { kinds: readonly LedgerKind[];
       <h4 id={titleId} className="text-label-large text-on-surface-variant">
         {t('modules.ledger.title')}
       </h4>
-      <Description className="text-body-medium text-on-surface-variant">{t('modules.ledger.intro', { module })}</Description>
+      {fold ? (
+        <Description className="text-body-medium text-on-surface-variant">{t('modules.ledger.intro', { module })}</Description>
+      ) : (
+        <p className="text-body-medium text-on-surface-variant">{t('modules.ledger.intro', { module })}</p>
+      )}
       <LedgerKindList kinds={kinds} data="install" />
     </section>
   );

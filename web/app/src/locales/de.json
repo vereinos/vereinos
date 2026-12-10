@@ -5840,6 +5840,8 @@
   },
   "description": {
     "more": "Mehr anzeigen",
-    "less": "Weniger anzeigen"
+    "less": "Weniger anzeigen",
+    "moreRights": "Alle Rechte anzeigen",
+    "lessRights": "Weniger Rechte anzeigen"
   }
 }

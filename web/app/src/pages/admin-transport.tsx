@@ -1016,7 +1016,7 @@ function PlanDetails({
           <h2 id={ids.config} className="text-title-medium">
             {t('transport.config.title')}
           </h2>
-          <Description className="text-body-medium text-on-surface-variant">{t('transport.config.intro')}</Description>
+          <p className="text-body-medium text-on-surface-variant">{t('transport.config.intro')}</p>
           <TransportConfig steps={configSteps} shorter={shorter} labelledBy={ids.config} />
         </section>
       )}

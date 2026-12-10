@@ -7,7 +7,6 @@ import { useAuth } from '@/lib/auth-context';
 import { helpHref } from '@/lib/help';
 import { Dialog } from './dialog';
 import { HelpLink } from './help-link';
-import { Description } from './description';
 
 type Load = { state: 'loading' } | { state: 'error' } | { state: 'ready'; sessions: SessionInfo[] };
 
@@ -89,7 +88,7 @@ export function Devices({ className }: { className: string }) {
           {t('auth.security.devices.title')}
         </h2>
       </div>
-      <Description className="text-body-medium text-on-surface-variant">{t('auth.security.devices.intro')}</Description>
+      <p className="text-body-medium text-on-surface-variant">{t('auth.security.devices.intro')}</p>
       <div aria-live="polite" aria-atomic="true" className="text-body-medium empty:hidden">
         {status}
       </div>
