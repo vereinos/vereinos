@@ -5330,7 +5330,7 @@
         "documents_one": "{{count}} document in the inbox",
         "documents_other": "{{count}} documents in the inbox",
         "replace": "Everything since {{date}} is replaced.",
-        "replaceText": "Members, accounts, roles, invitations, settings and the inbox return to the state of the backup.",
+        "replaceText": "Members, accounts, roles, invitations, settings and the inbox return to the state of the backup. What was locked or revoked since then is valid again: accounts, invitations and links for guests.",
         "preBackupOk": "First, the server makes an encrypted backup of the current state.",
         "preBackupOff": "The key for backups is missing: no backup of the current state is made first. The automatic way back on an error stays.",
         "rollback": "If VereinOS does not start properly afterwards, it returns to the current state on its own.",

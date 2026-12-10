@@ -624,7 +624,7 @@ describe('restore section', () => {
     const box = openDialog().querySelector('[data-restore-progress="lost"]')!;
     expect(box.textContent).toContain('Bitte sag der Person Bescheid, die den Server betreut');
     expect(openDialog().textContent).not.toMatch(/sudo|journalctl/);
-    expect(box.querySelector('a[href^="/hilfe/backup"]')).not.toBeNull();
+    expect(box.querySelector('a[href="/hilfe/backup-wiederherstellen#probleme"]')).not.toBeNull();
   });
 
   it('shows a rolled back restore in the assistant when the page stays signed in', async () => {
@@ -677,7 +677,7 @@ describe('restore section', () => {
     expect(d.textContent).toContain('Die Identität ist der geheime Schlüssel');
     expect(d.textContent).toContain('Passwortmanager');
     expect(d.querySelector('[data-restore-identity-lost]')?.textContent).toContain('Identität verloren?');
-    expect(d.querySelector('a[href="/hilfe/backup#schluessel"]')).not.toBeNull();
+    expect(d.querySelector('a[href="/hilfe/backup-wiederherstellen#identitaet"]')).not.toBeNull();
   });
 
   it('points to the update of VereinOS for a backup of a newer version', async () => {
@@ -687,7 +687,7 @@ describe('restore section', () => {
     await click(section()!.querySelector('[data-restore-start]'));
     expect(view()).toBe('source');
     expect(openDialog().querySelector('[data-restore-problem]')?.textContent).toContain('Aktualisiere VereinOS zuerst');
-    expect(openDialog().querySelector('a[href="/hilfe/kern-update"]')).not.toBeNull();
+    expect(openDialog().querySelector('a[href="/hilfe/backup-wiederherstellen#probleme"]')).not.toBeNull();
   });
 
   it('tells who may manage modules but not accounts why there is no restore', async () => {
