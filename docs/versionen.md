@@ -4,11 +4,11 @@ Verbindliche Regeln dafür, wann ein neuer Kern erscheint, wie lange eine Versio
 
 ## Für Vereine in Kürze
 
-- VereinOS selbst bekommt zweimal im Jahr neue Funktionen, im April und im Oktober. Dazwischen ändert sich nichts an der Bedienung.
+- VereinOS selbst bekommt zweimal im Jahr neue Funktionen, im April und im Oktober. Dazwischen ändert sich am Kern nichts an der Bedienung.
 - Wird eine ernste Sicherheitslücke bekannt, kommt ein Sicherheitsupdate auch zwischendurch. Es behebt nur diese Lücke.
 - Die Module (etwa Beiträge oder Imkerei) können jederzeit neue Versionen bekommen. Die Administration entscheidet, wann sie sie einspielt.
-- Nach einer neuen Version habt ihr 3 Monate Zeit für das Update. So lange gibt es für die vorige Version noch Sicherheitsupdates.
-- Vor jedem Update legt der Server eine Sicherung an. Ein Modul lässt sich eine Woche lang im Browser auf die Version davor zurücksetzen.
+- Nach einer neuen Version des Kerns habt ihr 3 Monate Zeit für das Update. So lange gibt es für die vorige Version des Kerns noch Sicherheitsupdates.
+- Vor jedem Update legt der Server eine Sicherung an, wenn ein Schlüssel für Sicherungen eingerichtet ist. Ein Modul lässt sich eine Woche lang im Browser auf die Version davor zurücksetzen.
 - Von Sicherheitsupdates erfahrt ihr auf der öffentlichen Seite mit den neuen Versionen auf Codeberg, ohne Zugang. Eine Nachricht in VereinOS gibt es dafür noch nicht.
 
 ## Versionsschema
@@ -59,9 +59,11 @@ Was heute gilt:
 ## Support-Fenster
 
 - Die jeweils **neueste Halbjahres-Linie** bekommt alle Sicherheitsupdates, die erscheinen. Nach den Stufen unten sind das die Lücken der Stufen kritisch und hoch; mittlere und niedrige behebt das nächste Halbjahres-Release.
-- Die **vorige Linie** bekommt nach Erscheinen der neuen noch **3 Monate** Sicherheitsupdates der Stufen kritisch und hoch. Begründung: Ein Verein hat so ein Quartal Zeit für das Update, und ein einzelner, ehrenamtlicher Maintainer muss höchstens zwei Linien pflegen.
+- Die **vorige Linie** bekommt nach Erscheinen der neuen noch **3 Monate** Sicherheitsupdates der Stufen kritisch und hoch für das **Kern-Paket**. Begründung: Ein Verein hat so ein Quartal Zeit für das Update, und ein einzelner, ehrenamtlicher Maintainer muss höchstens zwei Linien pflegen.
 - **Ältere Linien** bekommen nichts mehr.
 - Bis 2027.4.0 ist 2026.12 die neueste Linie (Sicherheitsupdates `2026.12.5` usw.); sie bekommt nach dem Erscheinen von 2027.4.0 noch 3 Monate Sicherheitsupdates.
+
+**Module auf der vorigen Linie:** Die Zusage für die vorige Linie gilt nur für das Kern-Paket. Ein Katalog nennt je Modul nur eine Version. Eine Sicherheitskorrektur für ein Modul kommt deshalb in seiner nächsten Version, zusammen mit den Funktionen, die seit seiner letzten Version dazugekommen sind. Auf der vorigen Linie kommt sie nur an, solange diese Modulversion ohne neueren Kern läuft; braucht sie einen neueren Kern, kommt sie dort erst mit dem Kern-Update ([Module](#module)). Dass `packaging/catalog-floor` während des Support-Fensters nicht steigt, ist nicht zugesagt.
 
 Die Untergrenze in `packaging/catalog-floor` sagt nur, dass ältere Installationen einen signierten Modul-Katalog weiter annehmen und betrieben werden können. Sie verspricht keine Sicherheitsupdates (wie in [CONTRIBUTING.md](../CONTRIBUTING.md)).
 
@@ -85,12 +87,13 @@ Eingestuft wird mit **CVSS 4.0**, ergänzt um eine Regel für VereinOS:
 
 Für den Maintainer: So entsteht ein Sicherheitsupdate `YYYY.M.N` auf einer Linie.
 
-1. Der Branch `release/YYYY.M` entsteht vom Tag `vYYYY.M.0` (falls es ihn noch nicht gibt).
-2. Der Fix kommt zuerst auf `main` und wird per Cherry-Pick auf `release/YYYY.M` übernommen. Ist `main` schon weit voraus, geht es umgekehrt: erst auf den Release-Branch, dann nach `main`.
+1. **Sperrfrist:** Bis zur Veröffentlichung bleiben Fix, Branch `release/YYYY.M` und ein etwaiger Fabrik-Job lokal oder in einem privaten Repository. Nichts davon kommt vorher auf Codeberg, denn aus einem öffentlichen Diff lässt sich ein Angriff ableiten, bevor ein signiertes Paket da ist.
+2. Der Branch `release/YYYY.M` entsteht lokal vom Tag `vYYYY.M.0` (falls es ihn noch nicht gibt). Der Fix entsteht dort und lokal auch für `main` (Cherry-Pick in die Richtung, die weniger Anpassung braucht).
 3. Der Fix enthält nur die Korrektur: keine Funktionen und keine Migration, außer der Fix braucht sie unbedingt.
 4. `./scripts/check`, dann die verkürzte [Abnahme](abnahme-debian-vm.md): Installation, Update von der vorigen Version der Linie, der betroffene Ablauf.
-5. `./scripts/release YYYY.M.N` auf dem Branch, `scripts/release-sign`, dann das Tag `vYYYY.M.N` und das Codeberg-Release mit dem Hinweis „Sicherheitsupdate“: Stufe und betroffene Versionen, aber keine Einzelheiten zur Ausnutzung vor der Offenlegung. Bau und Signatur wie unter [Release bauen](installation.md#release-bauen-maintainer).
-6. Betrifft der Fix nur ein Modul, gibt es eine neue Modulversion über den signierten Katalog (`scripts/catalog-sign`, siehe [Neue Modul-Versionen ohne neues Paket](installation.md#neue-modul-versionen-ohne-neues-paket)) und kein Kern-Paket.
+5. `./scripts/release YYYY.M.N` auf dem Branch und `scripts/release-sign`, Bau und Signatur wie unter [Release bauen](installation.md#release-bauen-maintainer).
+6. **Veröffentlichung, alles zusammen:** Push von `main` und `release/YYYY.M`, das Tag `vYYYY.M.N` und das Codeberg-Release mit dem Hinweis „Sicherheitsupdate“: Stufe und betroffene Versionen, aber keine Einzelheiten zur Ausnutzung vor der Offenlegung. Ein Eintrag in `factory/backlog.md` kommt erst danach, ebenfalls ohne Einzelheiten zur Ausnutzung.
+7. Betrifft der Fix nur ein Modul, gibt es eine neue Modulversion über den signierten Katalog (`scripts/catalog-sign`, siehe [Neue Modul-Versionen ohne neues Paket](installation.md#neue-modul-versionen-ohne-neues-paket)) und kein Kern-Paket. Sperrfrist und Veröffentlichung gelten genauso. Weil der Katalog je Modul nur eine Version nennt, bringt die neue Modulversion auch die Funktionen seit der letzten mit (siehe [Support-Fenster](#support-fenster)); neue Funktionen kommen deshalb möglichst nicht in eine Modulversion, solange eine Sicherheitskorrektur aussteht.
 
 **Noch nicht umgesetzt:** Signaturen an den Images (cosign), ein apt-Repository und eine automatische Benachrichtigung der Vereine über Sicherheitsupdates. Ein Verein erfährt von einem Sicherheitsupdate über die [Release-Seite auf Codeberg](https://codeberg.org/oerm/vereinos/releases).
 
