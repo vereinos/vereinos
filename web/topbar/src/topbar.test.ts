@@ -635,7 +635,7 @@ describe('profile', () => {
     expect(menu.textContent).toContain('Erika Mustermann');
     const links = [...menu.querySelectorAll('a')].map((a) => [a.textContent, a.getAttribute('href')]);
     expect(links).toEqual([
-      ['Konto und Sicherheit', `${CORE}/konto/sicherheit`],
+      ['Zugang und Sicherheit', `${CORE}/konto/sicherheit`],
       ['Zum Schreibtisch', `${CORE}/`],
     ]);
     expect(active(bar)).toBe(menu.querySelector('a'));

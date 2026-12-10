@@ -216,7 +216,7 @@ func TestDataExportWiring(t *testing.T) {
 		t.Fatalf("member report = %v", body)
 	}
 	files = download(path + "/download")
-	if !strings.Contains(string(files["core/person.json"]), `"family_name": "Beispiel"`) || !strings.Contains(string(files["bericht.html"]), "Kein Konto") {
+	if !strings.Contains(string(files["core/person.json"]), `"family_name": "Beispiel"`) || !strings.Contains(string(files["bericht.html"]), "Kein Zugang") {
 		t.Fatalf("member person.json = %s", files["core/person.json"])
 	}
 	// The member without account: the inbox with consent and the PDF, no

@@ -209,7 +209,7 @@
     },
     "error": {
       "invalid_request": "The sign-in request of the module is invalid. Please go back to the module and try again.",
-      "not_set_up": "This module is not set up correctly. Please tell the administrators of your club.",
+      "not_set_up": "This module is not set up correctly. Please tell the administration of your club.",
       "server_error": "Something went wrong. Please try again later.",
       "client_unverified": "The AI application could not be verified. Please connect it again or contact its provider.",
       "guest_not_allowed": "Guests cannot sign in here yet. Ask the person who invited you."
@@ -232,7 +232,7 @@
       },
       "unreachable": {
         "title": "Module not reachable",
-        "text": "The module cannot be reached right now. Reload the page in a few minutes. If it still does not work, tell the administrators of your club."
+        "text": "The module cannot be reached right now. Reload the page in a few minutes. If it still does not work, tell the administration of your club."
       },
       "timeout": {
         "title": "Module does not respond",
@@ -248,7 +248,7 @@
       },
       "upgrade": {
         "title": "Not supported",
-        "text": "Modules cannot use persistent connections (WebSockets) yet. If the module does not work because of this, tell the administrators of your club."
+        "text": "Modules cannot use persistent connections (WebSockets) yet. If the module does not work because of this, tell the administration of your club."
       },
       "busy": {
         "title": "Module busy",

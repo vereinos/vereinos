@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import de from './locales/de.json';
 import en from './locales/en.json';
+import topbarDe from '../../topbar/src/locales/de.json';
+import topbarEn from '../../topbar/src/locales/en.json';
 
 // The words of the surface for people and what they may do
 // (factory/entwurf-personen/entwurf.md, decisions 1 and 2): "Funktion"
@@ -110,20 +112,25 @@ function staleExceptions(texts: [string, string][], rules: Rule[], exceptions: R
   );
 }
 
+/** The top bar of core and modules (web/topbar) keeps no old word. */
+const NONE = new Map<string, string>();
+
 describe.each([
-  ['de', de],
-  ['en', en],
-] as const)('words in %s', (lang, locale) => {
+  ['web/app', 'de', de, EXCEPTIONS.de, 1000],
+  ['web/app', 'en', en, EXCEPTIONS.en, 1000],
+  ['web/topbar', 'de', topbarDe, NONE, 20],
+  ['web/topbar', 'en', topbarEn, NONE, 20],
+] as const)('words of %s in %s', (_surface, lang, locale, exceptions, min) => {
   const texts = flatten(locale);
 
   it('use the words of the surface', () => {
-    expect(texts.length).toBeGreaterThan(1000);
-    expect(violations(texts, FORBIDDEN[lang], EXCEPTIONS[lang])).toEqual([]);
+    expect(texts.length).toBeGreaterThan(min);
+    expect(violations(texts, FORBIDDEN[lang], exceptions)).toEqual([]);
   });
 
   it('have a reason for every exception, and none that is stale', () => {
-    for (const [key, reason] of EXCEPTIONS[lang]) expect(reason, key).not.toBe('');
-    expect(staleExceptions(texts, FORBIDDEN[lang], EXCEPTIONS[lang])).toEqual([]);
+    for (const [key, reason] of exceptions) expect(reason, key).not.toBe('');
+    expect(staleExceptions(texts, FORBIDDEN[lang], exceptions)).toEqual([]);
   });
 
   it('name no ID of a right', () => {
