@@ -17,6 +17,7 @@ import { useSettings } from '@/lib/settings-context';
 import { useApiError } from '@/lib/use-api-error';
 import type { ClubWizardState } from './club-wizard';
 import { AreaTiles } from './admin-home';
+import { Description } from '@/components/description';
 
 const CLUB_AREAS: Destination[] = [
   {
@@ -64,7 +65,7 @@ export function AdminClubPage() {
     <div className="flex flex-col gap-6">
       <header className="flex flex-col gap-2">
         <PageHeading>{t('admin.club.title')}</PageHeading>
-        <p className="text-body-large text-on-surface-variant">{t('admin.club.intro')}</p>
+        <Description className="text-body-large text-on-surface-variant">{t('admin.club.intro')}</Description>
       </header>
       <AreaTiles areas={areas} />
       {guests && (

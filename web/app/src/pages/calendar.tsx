@@ -44,6 +44,7 @@ import { helpHref } from '@/lib/help';
 import { RIGHT_ACCOUNTS_READ, RIGHT_ROLES_READ } from '@/lib/roles';
 import { useAuth } from '@/lib/auth-context';
 import { inLang } from '@/lib/notifications';
+import { Description } from '@/components/description';
 
 // While a week or month loads (or failed), the chips of the last one stay, so the page does not jump.
 type Load = { state: 'loading'; sources?: CalendarSource[] } | { state: 'error'; sources?: CalendarSource[] } | { state: 'ready'; page: Page };
@@ -198,7 +199,7 @@ export function CalendarPage() {
     <div className="flex flex-col gap-6">
       <header className="flex flex-col gap-2">
         <PageHeading>{t('calendar.title')}</PageHeading>
-        <p className="text-body-large text-on-surface-variant">{t('calendar.intro')}</p>
+        <Description className="text-body-large text-on-surface-variant">{t('calendar.intro')}</Description>
         <HelpLink href={helpHref('kalender')}>{t('calendar.help')}</HelpLink>
       </header>
 

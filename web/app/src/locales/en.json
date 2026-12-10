@@ -5847,5 +5847,11 @@
       "rule": "This group fills itself (for example everyone over 65). You need not do anything.",
       "notOffered": "You cannot add the person to this group here. Whoever may edit groups adds them later on the page of the group."
     }
+  },
+  "description": {
+    "more": "Show more",
+    "less": "Show less",
+    "moreRights": "Show all rights",
+    "lessRights": "Show fewer rights"
   }
 }

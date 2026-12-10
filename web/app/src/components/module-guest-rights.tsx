@@ -2,6 +2,7 @@ import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { localText } from '@/lib/roles';
 import { IdDetails, IdList } from './id-details';
+import { Description } from './description';
 
 /**
  * The guest rights as a list by name in the language of the UI; one
@@ -47,10 +48,13 @@ export function GuestRightsSection({
   rights,
   names,
   ids = true,
+  fold = true,
 }: {
   rights: readonly string[];
   names: Record<string, Record<string, string>>;
   ids?: boolean;
+  /** false in the install assistant: what guests may do is part of the decision. */
+  fold?: boolean;
 }) {
   const { t } = useTranslation();
   const titleId = useId();
@@ -60,7 +64,11 @@ export function GuestRightsSection({
       <h4 id={titleId} className="text-label-large text-on-surface-variant">
         {t('modules.guestRights.title')}
       </h4>
-      <p className="text-body-medium text-on-surface-variant">{t('modules.guestRights.intro')}</p>
+      {fold ? (
+        <Description className="text-body-medium text-on-surface-variant">{t('modules.guestRights.intro')}</Description>
+      ) : (
+        <p className="text-body-medium text-on-surface-variant">{t('modules.guestRights.intro')}</p>
+      )}
       <GuestRightList rights={rights} names={names} data="install" ids={ids} />
     </section>
   );

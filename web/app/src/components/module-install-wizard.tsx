@@ -29,6 +29,7 @@ import { LedgerSection } from './module-ledger';
 import { PublisherInfo, ThirdPartyWarning } from './module-publisher';
 import { RoleHintsSection, useRoleHintSelection } from './module-role-hints';
 import { wrapButtonClass } from './wrap-button';
+import { Description } from './description';
 
 type Step = 'may' | 'roles' | 'summary';
 
@@ -209,8 +210,8 @@ export function ModuleInstallWizard({
                 <ThirdPartyWarning publisher={entry.publisher} />
                 <PermissionList permissions={entry.permissions} without={askAddress ? ADDRESS_PERMISSION : undefined} ids={false} />
                 {askAddress && <AddressConsentBox checked={addressConsent} onChange={setAddressConsent} />}
-                <GuestRightsSection rights={entry.guestRights} names={entry.guestRightNames} ids={false} />
-                <LedgerSection kinds={entry.ledger} module={name} />
+                <GuestRightsSection rights={entry.guestRights} names={entry.guestRightNames} ids={false} fold={false} />
+                <LedgerSection kinds={entry.ledger} module={name} fold={false} />
                 {entry.permissions.length + entry.guestRights.length > 0 && (
                   <IdDetails data-wizard-details="">
                     <ul className="flex flex-col gap-1" data-wizard-ids="rights">
@@ -226,7 +227,7 @@ export function ModuleInstallWizard({
             )}
             {current === 'roles' && (
               <>
-                <p className="text-body-large">{t('modules.wizard.rolesIntro', { name })}</p>
+                <Description className="text-body-large">{t('modules.wizard.rolesIntro', { name })}</Description>
                 <RoleHintsSection hints={entry.roleHints} selected={selected} onChange={setSelected} ids={false} />
                 <IdDetails data-wizard-details="">
                   <ul className="flex flex-col gap-2" data-wizard-ids="roles">

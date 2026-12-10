@@ -71,6 +71,7 @@ import {
   type Role,
 } from '@/lib/roles';
 import { useApiError } from '@/lib/use-api-error';
+import { Description } from '@/components/description';
 
 const RIGHT_ACCOUNTS_INVITE = 'core.accounts.invite';
 /** Changing starts at step 2: who the person is, is known. */
@@ -665,7 +666,7 @@ export function PersonChangePage() {
         <PageHeading key={key} documentTitle={t('personChange.title')}>
           {t(`personWizard.${key}.title`)}
         </PageHeading>
-        <p className="text-body-large text-on-surface-variant">{t(`personChange.${key}.intro`, { name })}</p>
+        <Description className="text-body-large text-on-surface-variant">{t(`personChange.${key}.intro`, { name })}</Description>
         <HelpLink href={helpHref('person-einrichten', 'aendern')}>{t('personChange.help')}</HelpLink>
         {changedMeanwhile && (
           <p role="note" className={noteClass} data-changed-meanwhile="">

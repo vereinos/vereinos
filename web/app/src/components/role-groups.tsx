@@ -18,6 +18,7 @@ import { helpHref } from '@/lib/help';
 import { bindGroup, roleGroups, unbindGroup, type Role, type RoleGroupBinding } from '@/lib/roles';
 import { useApiError } from '@/lib/use-api-error';
 import { KindChip } from '@/pages/admin-groups';
+import { Description } from './description';
 
 type Data = { state: 'loading' } | { state: 'error' } | { state: 'ready'; bindings: RoleGroupBinding[]; groups: Map<string, Group> | null };
 
@@ -163,7 +164,7 @@ export function RoleGroupsSection({
         </button>
       </h3>
       <div id={panel} hidden={!open} className="flex flex-col gap-3 px-4 pb-4">
-        <p className="text-body-medium text-on-surface-variant">{t('roles.groups.intro')}</p>
+        <Description className="text-body-medium text-on-surface-variant">{t('roles.groups.intro')}</Description>
         {data.state === 'loading' && (
           <p role="status" className="text-body-medium">
             {t('roles.groups.loading')}

@@ -8,6 +8,7 @@ import { ApiError } from '@/lib/auth';
 import { getHelpPage, HELP_PATH, listHelp, type HelpPage as Page, type HelpSummary } from '@/lib/help';
 import { useSettings } from '@/lib/settings-context';
 import { wrapButtonClass } from '@/components/wrap-button';
+import { Description } from '@/components/description';
 
 type Load =
   | { state: 'loading' }
@@ -179,7 +180,7 @@ export function HelpPage() {
             )}
             {load.state === 'list' && (
               <>
-                <p className="text-body-large text-on-surface-variant">{t('help.intro')}</p>
+                <Description className="text-body-large text-on-surface-variant">{t('help.intro')}</Description>
                 <ul className="flex flex-col gap-1">
                   {load.pages.map((p) => (
                     <li key={p.id}>

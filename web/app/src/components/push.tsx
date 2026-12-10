@@ -22,6 +22,7 @@ import { helpHref } from '@/lib/help';
 import { Dialog } from './dialog';
 import { HelpLink } from './help-link';
 import { wrapButtonClass } from './wrap-button';
+import { Description } from './description';
 
 /** The name of this device for the list, e.g. "Firefox auf Android". */
 export function useDeviceLabel(): string {
@@ -417,7 +418,7 @@ export function PushDevices() {
       <h2 ref={headingRef} id={titleId} tabIndex={-1} className="text-title-large focus:outline-hidden">
         {t('notifications.push.title')}
       </h2>
-      <p className="text-body-large text-on-surface-variant">{t('notifications.push.intro')}</p>
+      <Description className="text-body-large text-on-surface-variant">{t('notifications.push.intro')}</Description>
 
       <div aria-live="polite" aria-atomic="true" className="text-body-medium empty:hidden">
         {status}
