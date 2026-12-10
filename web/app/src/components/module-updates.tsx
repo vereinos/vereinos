@@ -6,6 +6,7 @@ import { cn } from '@vereinos/ui/lib/utils';
 import { helpHref } from '@/lib/help';
 import { moduleName, type ModuleInfo } from '@/lib/modules';
 import { HelpLink } from './help-link';
+import { BlockedHint } from './hint';
 import { lockOf } from './module-card';
 import { wrapButtonClass } from './wrap-button';
 
@@ -104,16 +105,18 @@ function UpdateRow({ offer: o, canAct, jobRunning, onOpen }: { offer: UpdateOffe
         )}
       </div>
       {canAct && (
-        <Button
-          variant="outline"
-          className={cn(wrapButtonClass, lock && 'opacity-38')}
-          aria-disabled={lock !== null || undefined}
-          aria-describedby={[titleId, lock && reasonId].filter(Boolean).join(' ')}
-          onClick={() => lock === null && onOpen()}
-          data-update-view=""
-        >
-          {t('modules.updates.view')}
-        </Button>
+        <BlockedHint reason={lock && t(`modules.locked.${lock}`)}>
+          <Button
+            variant="outline"
+            className={cn(wrapButtonClass, lock && 'opacity-38')}
+            aria-disabled={lock !== null || undefined}
+            aria-describedby={[titleId, lock && reasonId].filter(Boolean).join(' ')}
+            onClick={() => lock === null && onOpen()}
+            data-update-view=""
+          >
+            {t('modules.updates.view')}
+          </Button>
+        </BlockedHint>
       )}
     </article>
   );

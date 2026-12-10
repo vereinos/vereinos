@@ -168,6 +168,8 @@ describe('the section in the plan', () => {
     expect(s.querySelector('[data-transport-core-no-backup]')).toBeNull();
     expect(s.querySelector('a[href="/hilfe/kern-update#ablauf"]')).not.toBeNull();
     expect(button(s, C.start)).toBeTruthy();
+    const describedBy = (el: Element | null | undefined) => (el?.getAttribute('aria-describedby') ?? '').split(' ').map((id) => document.getElementById(id)?.textContent);
+    expect(describedBy(button(s, C.start))).toEqual([de.hint.transport.coreUpdate]);
     expect(app.container.querySelector('[data-transport-refusal]')?.textContent).toContain(T.refusal.core_update_required);
     expect(hasButton(app.container, T.next)).toBe(false);
     for (const label of [T.later, T.notNow]) expect(button(app.container, label)).toBeTruthy();

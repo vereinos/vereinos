@@ -3578,6 +3578,7 @@
     "apiKeySet": "Set – enter a new one to replace it. Leave empty to keep it.",
     "apiKeyNotSet": "No key stored yet. A service in your own network often needs none.",
     "apiKeyRemove": "Remove key",
+    "apiKeyRemoveHint": "On saving, VereinOS forgets the key. It stays valid at the provider.",
     "keyUnreadable": "The stored key can no longer be read, for example after reinstalling VereinOS without the old keys. The AI is off until you enter it again and save.",
     "tasks": "What the AI may be used for",
     "tasksHint": "A task that is not ticked here never goes to the AI.",
@@ -6104,7 +6105,13 @@
   "hint": {
     "modules": {
       "refresh": "Loads the state of the modules again. Last checked: {{time}}.",
-      "dismiss": "Only hides this message; the module stays as it is."
+      "dismiss": "Only hides this message; the module stays as it is.",
+      "remove": "Takes the module off the server. Then you choose if data stays.",
+      "update": "You see the changes first. You can go back for one week.",
+      "rollback": "The previous version runs again. Changes since the update are lost.",
+      "rollbackNoData": "The previous version runs again. The module has no data to lose.",
+      "takeBack": "The previous version runs again, just as before the update.",
+      "endPublisher": "No new modules or updates. Installed ones keep running; you can resubscribe."
     },
     "accounts": {
       "invite": "Through the link, the person sets up an account. Valid for 7 days.",
@@ -6169,6 +6176,19 @@
     "backup": {
       "restore": "Puts the club data back to the state of a backup.",
       "discardRestore": "Removes the prepared backup from the server; nothing else changes."
+    },
+    "transport": {
+      "coreUpdate": "VereinOS pauses for a few minutes. On errors, the old version returns.",
+      "start": "Applies the plan after backing up modules. Each module can go back."
+    },
+    "terminal": {
+      "stop": "The terminal ends and running commands stop. You can reconnect any time."
+    },
+    "mail": {
+      "remove": "VereinOS sends no more e-mail until you set up the mailbox again."
+    },
+    "ai": {
+      "remove": "The AI is off until you set it up again."
     }
   }
 }

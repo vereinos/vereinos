@@ -140,8 +140,10 @@ export function Tooltip({ text, mode = 'description', side = 'bottom', children 
     // Escape closes it wherever the focus is, also when the pointer opened it
     // (WCAG 1.4.13). Caught first, on the way down: the first Escape in a
     // dialog or menu closes only the tooltip.
+    // isOpen, not open: between a blur and the next render the listener
+    // still hangs, and an Escape then belongs to whatever has the focus.
     const escape = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
+      if (e.key !== 'Escape' || !isOpen.current) return;
       e.stopPropagation();
       e.preventDefault();
       hide();

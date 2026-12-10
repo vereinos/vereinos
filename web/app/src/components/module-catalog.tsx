@@ -6,6 +6,7 @@ import { cn } from '@vereinos/ui/lib/utils';
 import { helpHref } from '@/lib/help';
 import { hintName, moduleName, openRoleHints, permissionLabelKey, PUBLISHER_VEREINOS, type CatalogModule } from '@/lib/modules';
 import { HelpLink } from './help-link';
+import { BlockedHint } from './hint';
 import { IdDetails, IdList } from './id-details';
 import { useModuleSummary } from './module-card';
 import { GuestRightsSection } from './module-guest-rights';
@@ -111,16 +112,18 @@ export function ModuleCatalog({
                 module={m}
                 action={
                   canAct ? (
-                    <Button
-                      className={cn('self-start', wrapButtonClass, jobRunning && 'opacity-38')}
-                      aria-disabled={jobRunning || undefined}
-                      aria-describedby={jobRunning ? lockId : undefined}
-                      onClick={() => !jobRunning && onAdd(m.id)}
-                      data-add={m.id}
-                    >
-                      <Plus aria-hidden="true" />
-                      {t('modules.catalog.add')}
-                    </Button>
+                    <BlockedHint reason={jobRunning && t('modules.catalog.locked')}>
+                      <Button
+                        className={cn('self-start', wrapButtonClass, jobRunning && 'opacity-38')}
+                        aria-disabled={jobRunning || undefined}
+                        aria-describedby={jobRunning ? lockId : undefined}
+                        onClick={() => !jobRunning && onAdd(m.id)}
+                        data-add={m.id}
+                      >
+                        <Plus aria-hidden="true" />
+                        {t('modules.catalog.add')}
+                      </Button>
+                    </BlockedHint>
                   ) : phone ? (
                     <p className="text-body-medium text-on-surface-variant" data-phone-note="">
                       {t('modules.phone.add')}

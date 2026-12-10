@@ -19,6 +19,7 @@ import {
 import { Checking } from './checking';
 import { Dialog } from './dialog';
 import { HelpLink } from './help-link';
+import { BlockedHint } from './hint';
 import { IdDetails } from './id-details';
 import { AddressConsentBox, AddressConsentWaiting } from './module-address-consent';
 import { PermissionList } from './module-catalog';
@@ -259,26 +260,30 @@ export function ModuleInstallWizard({
               </Button>
             )}
             {entry && current !== 'summary' && (
-              <Button
-                className={cn(wrapButtonClass, blocked && 'opacity-38')}
-                aria-disabled={blocked || undefined}
-                aria-describedby={blocked ? addressId : undefined}
-                onClick={() => !blocked && setStep(steps[index + 1]!)}
-                data-wizard-next=""
-              >
-                {t('modules.wizard.next')}
-              </Button>
+              <BlockedHint reason={blocked && t('modules.addDialog.addressConsentNeeded')}>
+                <Button
+                  className={cn(wrapButtonClass, blocked && 'opacity-38')}
+                  aria-disabled={blocked || undefined}
+                  aria-describedby={blocked ? addressId : undefined}
+                  onClick={() => !blocked && setStep(steps[index + 1]!)}
+                  data-wizard-next=""
+                >
+                  {t('modules.wizard.next')}
+                </Button>
+              </BlockedHint>
             )}
             {entry && current === 'summary' && (
-              <Button
-                className={cn(wrapButtonClass, waiting && 'opacity-38')}
-                aria-disabled={pending || waiting || undefined}
-                aria-describedby={[waiting && addressId, error && errorId].filter(Boolean).join(' ') || undefined}
-                onClick={() => void install()}
-                data-install=""
-              >
-                {pending ? <Checking /> : t('modules.catalog.add')}
-              </Button>
+              <BlockedHint reason={waiting && t('modules.addDialog.addressConsentNeeded')}>
+                <Button
+                  className={cn(wrapButtonClass, waiting && 'opacity-38')}
+                  aria-disabled={pending || waiting || undefined}
+                  aria-describedby={[waiting && addressId, error && errorId].filter(Boolean).join(' ') || undefined}
+                  onClick={() => void install()}
+                  data-install=""
+                >
+                  {pending ? <Checking /> : t('modules.catalog.add')}
+                </Button>
+              </BlockedHint>
             )}
           </div>
           {waiting && (current === 'may' || current === 'summary') && <AddressConsentWaiting id={addressId} />}

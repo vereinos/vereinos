@@ -3578,6 +3578,7 @@
     "apiKeySet": "Gesetzt – zum Ersetzen neu eingeben. Leer lassen, um ihn zu behalten.",
     "apiKeyNotSet": "Noch kein Schlüssel gespeichert. Ein Dienst im eigenen Netz braucht oft keinen.",
     "apiKeyRemove": "Schlüssel entfernen",
+    "apiKeyRemoveHint": "Beim Speichern vergisst VereinOS den Schlüssel. Beim Anbieter bleibt er gültig.",
     "keyUnreadable": "Der gespeicherte Schlüssel lässt sich nicht mehr lesen, etwa nach einer Neuinstallation von VereinOS ohne die alten Schlüssel. Die KI ist aus, bis du ihn neu eingibst und speicherst.",
     "tasks": "Wofür die KI genutzt werden darf",
     "tasksHint": "Eine Aufgabe, die hier nicht angehakt ist, geht nie an die KI.",
@@ -6104,7 +6105,13 @@
   "hint": {
     "modules": {
       "refresh": "Lädt den Zustand der Module neu. Letzter Stand: {{time}} Uhr.",
-      "dismiss": "Blendet nur die Meldung aus, am Modul ändert sich nichts."
+      "dismiss": "Blendet nur die Meldung aus, am Modul ändert sich nichts.",
+      "remove": "Nimmt das Modul vom Server. Ob seine Daten bleiben, wählst du danach.",
+      "update": "Vorher siehst du die Änderungen. Eine Woche lang kannst du zurücksetzen.",
+      "rollback": "Die vorige Version läuft wieder. Änderungen seit dem Update gehen verloren.",
+      "rollbackNoData": "Die vorige Version läuft wieder. Das Modul hat keine Daten zu verlieren.",
+      "takeBack": "Die vorige Version läuft wieder, wie vor dem Update.",
+      "endPublisher": "Keine neuen Module und Updates mehr. Installierte laufen weiter, neu abonnieren geht."
     },
     "accounts": {
       "invite": "Die Person richtet über den Link ihren Zugang ein, gültig 7 Tage.",
@@ -6169,6 +6176,19 @@
     "backup": {
       "restore": "Setzt die Vereinsdaten auf den Stand eines Backups zurück.",
       "discardRestore": "Löscht das vorbereitete Backup vom Server; sonst ändert sich nichts."
+    },
+    "transport": {
+      "coreUpdate": "VereinOS pausiert einige Minuten. Bei Fehlern kommt die alte Version zurück.",
+      "start": "Wendet den Plan an, Module werden vorher gesichert. Zurücksetzen geht je Modul."
+    },
+    "terminal": {
+      "stop": "Das Terminal endet, laufende Befehle brechen ab. Neu verbinden geht jederzeit."
+    },
+    "mail": {
+      "remove": "VereinOS sendet keine E-Mails mehr, bis du das Postfach neu einrichtest."
+    },
+    "ai": {
+      "remove": "Die KI ist danach aus, bis du sie neu einrichtest."
     }
   }
 }

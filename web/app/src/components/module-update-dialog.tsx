@@ -19,6 +19,7 @@ import {
 import { Checking } from './checking';
 import { Dialog } from './dialog';
 import { HelpLink } from './help-link';
+import { BlockedHint } from './hint';
 import { IdDetails, IdList } from './id-details';
 import { AddressConsentBox, AddressConsentWaiting } from './module-address-consent';
 import { useManageErrorText } from './module-dialogs';
@@ -204,19 +205,21 @@ export function ModuleUpdateDialog({
           </Button>
         )}
         {offered && unsupported.length === 0 ? (
-          <Button
-            className={cn(wrapButtonClass, waiting && 'opacity-38')}
-            aria-disabled={busy || waiting || undefined}
-            aria-describedby={[waiting && addressId, error && errorId].filter(Boolean).join(' ') || undefined}
-            onClick={() => void submit()}
-            data-update-submit=""
-          >
-            {busy ? (
-              <Checking />
-            ) : (
-              t(offered.consent.length > 0 ? 'modules.update.submitConsent' : 'modules.update.submit')
-            )}
-          </Button>
+          <BlockedHint reason={waiting && t('modules.addDialog.addressConsentNeeded')}>
+            <Button
+              className={cn(wrapButtonClass, waiting && 'opacity-38')}
+              aria-disabled={busy || waiting || undefined}
+              aria-describedby={[waiting && addressId, error && errorId].filter(Boolean).join(' ') || undefined}
+              onClick={() => void submit()}
+              data-update-submit=""
+            >
+              {busy ? (
+                <Checking />
+              ) : (
+                t(offered.consent.length > 0 ? 'modules.update.submitConsent' : 'modules.update.submit')
+              )}
+            </Button>
+          </BlockedHint>
         ) : (
           <Button variant="ghost" className={wrapButtonClass} onClick={onLater} data-close="">
             {t('modules.update.close')}

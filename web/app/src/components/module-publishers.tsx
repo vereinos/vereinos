@@ -28,6 +28,7 @@ import {
 import { useApiError } from '@/lib/use-api-error';
 import { Dialog } from './dialog';
 import { HelpLink } from './help-link';
+import { Hint } from './hint';
 import { ReauthCancelled } from './reauth-dialog';
 import { TextAreaField, TextField } from './text-field';
 import type { PendingOutcome } from './use-catalog-refresh';
@@ -299,9 +300,11 @@ export function ModulePublishers({
                         {fetching === p.publisher ? t('modules.publishers.fetching') : t('modules.publishers.fetchNow')}
                       </Button>
                     )}
-                    <Button variant="outline" className={wrapButtonClass} onClick={() => setEnding(p)} data-end-subscription={p.publisher}>
-                      {t('modules.publishers.end.button')}
-                    </Button>
+                    <Hint name="modules.endPublisher">
+                      <Button variant="outline" className={wrapButtonClass} onClick={() => setEnding(p)} data-end-subscription={p.publisher}>
+                        {t('modules.publishers.end.button')}
+                      </Button>
+                    </Hint>
                   </div>
                 )
               )}

@@ -1212,9 +1212,19 @@ describe('starting, stopping and backing up', () => {
     expect(openDialog()).toBeUndefined();
     expect(posts(mock)).toEqual([]);
 
+    // Locked with a reason: the tooltip shows that reason, hidden from screen readers.
+    expect(backup.nextElementSibling?.getAttribute('role')).toBe('tooltip');
+    expect(backup.nextElementSibling?.getAttribute('aria-hidden')).toBe('true');
+    expect(backup.nextElementSibling?.textContent).toBe(reason.textContent);
     const stop = action('imkerei', 'stop')!;
     expect(stop.hasAttribute('aria-disabled')).toBe(false);
     expect(stop.hasAttribute('aria-describedby')).toBe(false);
+    // Removing is not locked amid an update: its tooltip says what follows.
+    const remove = action('imkerei', 'remove')!;
+    const removeIds = remove.getAttribute('aria-describedby')?.split(' ') ?? [];
+    expect(removeIds.map((id) => document.getElementById(id)?.textContent)).toEqual([
+      'Nimmt das Modul vom Server. Ob seine Daten bleiben, wählst du danach.',
+    ]);
     await click(stop);
     await flush();
     await click(openDialog()!.querySelector('[data-action-submit]'));
@@ -1225,7 +1235,8 @@ describe('starting, stopping and backing up', () => {
     for (const b of [action('imkerei', 'stop')!, action('imkerei', 'backup')!, action('imkerei', 'remove')!]) {
       expect(b.getAttribute('aria-disabled')).toBe('true');
       const ids = b.getAttribute('aria-describedby')?.split(' ') ?? [];
-      expect(ids.map((id) => document.getElementById(id)?.textContent)).toContain('Gerade läuft ein Vorgang. Warte, bis er fertig ist.');
+      expect(ids.map((id) => document.getElementById(id)?.textContent)).toEqual(['Gerade läuft ein Vorgang. Warte, bis er fertig ist.']);
+      expect(b.nextElementSibling?.textContent).toBe('Gerade läuft ein Vorgang. Warte, bis er fertig ist.');
     }
     await click(action('imkerei', 'stop'));
     await click(action('imkerei', 'remove'));

@@ -898,12 +898,17 @@ describe('club structure', () => {
     await click(button(app.container, T.next));
     expect(startButton(app).getAttribute('aria-disabled')).toBe('true');
     expect(app.container.querySelector('[data-transport-confirm-first]')?.textContent).toBe(S.confirmFirst);
+    // Locked: it points to the reason, and its tooltip shows it.
+    const describedBy = (el: Element) => (el.getAttribute('aria-describedby') ?? '').split(' ').map((id) => document.getElementById(id)?.textContent);
+    expect(describedBy(startButton(app))).toEqual([S.confirmFirst]);
+    expect(startButton(app).nextElementSibling?.textContent).toBe(S.confirmFirst);
     await click(startButton(app));
     expect(calls(mock)).not.toContain(APPLY);
     await tick(app, 1);
     expect(startButton(app).getAttribute('aria-disabled')).toBe('true');
     await tick(app, 0);
     expect(startButton(app).getAttribute('aria-disabled')).toBeNull();
+    expect(describedBy(startButton(app))).toEqual([de.hint.transport.start]);
     await click(startButton(app));
     await flush();
     await flush();

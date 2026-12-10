@@ -6,6 +6,7 @@ import { Button } from '@vereinos/ui/components/button';
 import { Select } from '@vereinos/ui/components/select';
 import { Dialog } from '@/components/dialog';
 import { HelpLink } from '@/components/help-link';
+import { Hint } from '@/components/hint';
 import { PageHeading } from '@/components/page-heading';
 import { ReauthCancelled, useReauth } from '@/components/reauth-dialog';
 import { TextField } from '@/components/text-field';
@@ -151,6 +152,7 @@ export function AdminAiPage() {
     country: useId(),
     safeguard: useId(),
     tasks: useId(),
+    removeKey: useId(),
   };
   const countries = useMemo(() => countryOptions(i18n.language), [i18n.language]);
 
@@ -379,16 +381,22 @@ export function AdminAiPage() {
             onChange={(e) => update({ apiKey: e.target.value }, 'apiKey')}
           />
           {settings?.apiKeySet && (
-            <label className={optionClass}>
-              <input
-                type="checkbox"
-                name="remove_key"
-                checked={form.removeKey}
-                onChange={(e) => update({ removeKey: e.target.checked, apiKey: '' }, 'apiKey')}
-                className="size-5 shrink-0 accent-primary"
-              />
-              {t('ai.apiKeyRemove')}
-            </label>
+            <div className="flex flex-col">
+              <label className={optionClass}>
+                <input
+                  type="checkbox"
+                  name="remove_key"
+                  checked={form.removeKey}
+                  aria-describedby={ids.removeKey}
+                  onChange={(e) => update({ removeKey: e.target.checked, apiKey: '' }, 'apiKey')}
+                  className="size-5 shrink-0 accent-primary"
+                />
+                {t('ai.apiKeyRemove')}
+              </label>
+              <p id={ids.removeKey} className="ps-11 pe-3 text-body-medium text-on-surface-variant" data-remove-key-hint="">
+                {t('ai.apiKeyRemoveHint')}
+              </p>
+            </div>
           )}
           {settings?.keyUnreadable && (
             <Note warning data-key-unreadable>
@@ -524,9 +532,11 @@ export function AdminAiPage() {
             {t('ai.save')}
           </Button>
           {settings && (
-            <Button type="button" variant="outline" onClick={() => setConfirmRemove(true)} aria-disabled={saving || undefined}>
-              {t('ai.remove')}
-            </Button>
+            <Hint name="ai.remove">
+              <Button type="button" variant="outline" onClick={() => setConfirmRemove(true)} aria-disabled={saving || undefined}>
+                {t('ai.remove')}
+              </Button>
+            </Hint>
           )}
         </div>
       </form>

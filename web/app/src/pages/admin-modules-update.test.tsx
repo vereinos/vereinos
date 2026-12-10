@@ -177,6 +177,9 @@ describe('the update offer on the card', () => {
     expect(card().querySelector('[data-update-offer]')?.textContent).toContain('Update auf 2026.11.0 verfügbar');
     expect(norm(updateButton()?.textContent)).toBe('Zum Update');
     expect(updateButton()?.hasAttribute('aria-disabled')).toBe(false);
+    // After the name of the module, the tooltip: what follows the click.
+    const ids = updateButton()!.getAttribute('aria-describedby')!.split(' ');
+    expect(document.getElementById(ids[1]!)?.textContent).toBe('Vorher siehst du die Änderungen. Eine Woche lang kannst du zurücksetzen.');
 
     unmountAll();
     setup(routes({ [CATALOG]: [() => jsonResponse({ modules: [plain({ update_available: false })] })] }));
@@ -200,6 +203,7 @@ describe('the update offer on the card', () => {
     expect(updateButton()?.getAttribute('aria-describedby')).toBe(
       `${card().getAttribute('aria-labelledby')} ${card().querySelector('[data-locked="job"]')?.id}`,
     );
+    expect(updateButton()?.nextElementSibling?.textContent).toBe(card().querySelector('[data-locked="job"]')?.textContent);
     // A locked button opens nothing in its click: the dialog would stand right after it.
     await click(updateButton());
     expect(openDialog()).toBeUndefined();
