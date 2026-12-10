@@ -8,6 +8,7 @@ import { ClubEventDialog } from '@/components/club-event-dialog';
 import { ConfirmDialog } from '@/components/department-dialogs';
 import { Dialog } from '@/components/dialog';
 import { HelpLink } from '@/components/help-link';
+import { Hint } from '@/components/hint';
 import { PageHeading } from '@/components/page-heading';
 import { ReauthCancelled, useReauth } from '@/components/reauth-dialog';
 import { wrapButtonClass } from '@/components/wrap-button';
@@ -517,10 +518,12 @@ function EventEntry({
             </Button>
           )}
           {onDelete && (
-            <Button variant="ghost" className={wrapButtonClass} onClick={onDelete} aria-label={t('calendar.event.deleteLabel', { title })}>
-              <Trash2 aria-hidden="true" />
-              {t('calendar.event.delete')}
-            </Button>
+            <Hint name="calendar.deleteEvent">
+              <Button variant="ghost" className={wrapButtonClass} onClick={onDelete} aria-label={t('calendar.event.deleteLabel', { title })}>
+                <Trash2 aria-hidden="true" />
+                {t('calendar.event.delete')}
+              </Button>
+            </Hint>
           )}
         </span>
       )}
@@ -670,12 +673,16 @@ function FeedCard() {
       {feed?.active && !feed.url && <p className="text-body-medium">{t('calendar.feed.active', { date: since })}</p>}
       {feed?.active && (
         <div className="flex flex-wrap gap-2">
-          <Button variant="outline" className={wrapButtonClass} aria-disabled={busy || undefined} onClick={() => setAsk('renew')}>
-            {t('calendar.feed.renew')}
-          </Button>
-          <Button variant="ghost" className={wrapButtonClass} aria-disabled={busy || undefined} onClick={() => setAsk('stop')}>
-            {t('calendar.feed.stop')}
-          </Button>
+          <Hint name="calendar.renewFeed">
+            <Button variant="outline" className={wrapButtonClass} aria-disabled={busy || undefined} onClick={() => setAsk('renew')}>
+              {t('calendar.feed.renew')}
+            </Button>
+          </Hint>
+          <Hint name="calendar.stopFeed">
+            <Button variant="ghost" className={wrapButtonClass} aria-disabled={busy || undefined} onClick={() => setAsk('stop')}>
+              {t('calendar.feed.stop')}
+            </Button>
+          </Hint>
         </div>
       )}
       <div aria-live="assertive" aria-atomic="true" className="text-body-medium text-error empty:hidden">

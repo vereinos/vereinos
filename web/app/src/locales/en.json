@@ -5871,10 +5871,13 @@
       "unbindGroup": "Anyone holding the role only via this group loses it. You can relink."
     },
     "groups": {
-      "releaseRole": "Anyone holding the role only via this group loses it. You can relink."
+      "releaseRole": "Anyone holding the role only via this group loses it. You can relink.",
+      "removeMember": "The person loses roles only this group gives. You can re-add them."
     },
     "departments": {
-      "revokeLead": "The person no longer leads the department. You can appoint them again."
+      "revokeLead": "The person no longer leads the department. You can appoint them again.",
+      "endMembership": "Records the last day. The entry stays as a record.",
+      "removeMembership": "Only for wrong entries; cannot be undone. If someone left, use “End”."
     },
     "helpers": {
       "invite": "The person then sees only what you share with them in modules.",
@@ -5882,6 +5885,37 @@
       "newLink": "Creates a 24-hour sign-in link; an open old one stops working.",
       "reset": "Signs out everywhere and deletes the passkeys. You send a new link.",
       "remove": "The person loses access to what you shared. You can invite again."
+    },
+    "members": {
+      "erase": "For GDPR erasure requests, for good. You see what goes first.",
+      "leave": "Access ends then and deletion periods start. Undo until the day before.",
+      "cancelLeave": "The person stays a member; the recorded leaving date goes."
+    },
+    "inbox": {
+      "enterConsent": "Only with a signature. With an account, documents go to the inbox.",
+      "withdrawMember": "The member gets important documents by post again.",
+      "withdrawOwn": "Club documents come by post again. You can agree again any time."
+    },
+    "security": {
+      "removePasskey": "Nobody can sign in with this passkey any more.",
+      "removeTotp": "Codes from the app stop working. You can set it up again.",
+      "signOutDevice": "You have to sign in again on that device.",
+      "signOutEverywhere": "Ends your sign-in on every device, this one included.",
+      "disconnectAi": "The AI application loses access at once. You can reconnect it."
+    },
+    "notifications": {
+      "signOff": "That device gets no more alerts until you turn them on there."
+    },
+    "dataExport": {
+      "delete": "Deletes the ZIP file now instead of after 24 hours."
+    },
+    "calendar": {
+      "renewFeed": "The previous subscription link stops working at once.",
+      "stopFeed": "Your calendar app gets no more club events; you can subscribe again.",
+      "deleteEvent": "The event disappears for everyone, also from subscriptions. Cannot be undone."
+    },
+    "broadcast": {
+      "send": "After a confirmation the mail goes out; unsent mail can be stopped."
     }
   }
 }

@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Download, FileArchive, Trash2 } from 'lucide-react';
 import { Button, buttonVariants } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
+import { Hint } from '@/components/hint';
 import { ReauthCancelled } from '@/components/reauth-dialog';
 import { wrapButtonClass } from '@/components/wrap-button';
 import { ApiError } from '@/lib/auth';
@@ -216,10 +217,12 @@ export function DataExportPanel({ target, withReauth }: { target?: ExportTarget;
               <Download aria-hidden="true" />
               {job.expiresAt ? t('dataExport.download', { time: time(job.expiresAt) }) : t('dataExport.downloadNow')}
             </a>
-            <Button variant="outline" className={wrapButtonClass} aria-disabled={busy || undefined} onClick={() => void remove()}>
-              <Trash2 aria-hidden="true" />
-              {t('dataExport.delete')}
-            </Button>
+            <Hint name="dataExport.delete">
+              <Button variant="outline" className={wrapButtonClass} aria-disabled={busy || undefined} onClick={() => void remove()}>
+                <Trash2 aria-hidden="true" />
+                {t('dataExport.delete')}
+              </Button>
+            </Hint>
           </div>
           <p className="text-body-small text-on-surface-variant">{t('dataExport.readyHint')}</p>
         </>

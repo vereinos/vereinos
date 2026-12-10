@@ -6,6 +6,7 @@ import { Button } from '@vereinos/ui/components/button';
 import { Select } from '@vereinos/ui/components/select';
 import { Dialog } from '@/components/dialog';
 import { HelpLink } from '@/components/help-link';
+import { Hint } from '@/components/hint';
 import { PageHeading } from '@/components/page-heading';
 import { ReauthCancelled, useReauth } from '@/components/reauth-dialog';
 import { TextAreaField, TextField } from '@/components/text-field';
@@ -598,10 +599,12 @@ function Compose({ targets, onSent }: { targets: Targets; onSent: () => Promise<
           {preview.recipients === 0 && <p className="text-body-large">{t('broadcast.preview.nobody')}</p>}
           <div className="flex flex-wrap gap-3">
             {preview.recipients > 0 && (
-              <Button onClick={() => setConfirm(true)} aria-disabled={busy || undefined}>
-                <Send aria-hidden="true" />
-                {t('broadcast.send')}
-              </Button>
+              <Hint name="broadcast.send">
+                <Button onClick={() => setConfirm(true)} aria-disabled={busy || undefined}>
+                  <Send aria-hidden="true" />
+                  {t('broadcast.send')}
+                </Button>
+              </Hint>
             )}
             <Button variant="outline" onClick={() => setStep('text')}>
               {t('broadcast.back')}

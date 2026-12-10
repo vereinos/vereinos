@@ -5871,10 +5871,13 @@
       "unbindGroup": "Wer die Funktion nur über diese Gruppe hat, verliert sie. Neu verbinden geht."
     },
     "groups": {
-      "releaseRole": "Wer die Funktion nur über diese Gruppe hat, verliert sie. Neu verbinden geht."
+      "releaseRole": "Wer die Funktion nur über diese Gruppe hat, verliert sie. Neu verbinden geht.",
+      "removeMember": "Die Person verliert Funktionen, die nur diese Gruppe gibt. Neu hinzufügen geht."
     },
     "departments": {
-      "revokeLead": "Die Person leitet die Abteilung dann nicht mehr. Neu ernennen geht jederzeit."
+      "revokeLead": "Die Person leitet die Abteilung dann nicht mehr. Neu ernennen geht jederzeit.",
+      "endMembership": "Trägt den letzten Tag ein. Der Eintrag bleibt als Nachweis erhalten.",
+      "removeMembership": "Nur für Fehleinträge, nicht rückgängig. Wer gegangen ist, bekommt „Beenden“."
     },
     "helpers": {
       "invite": "Die Person sieht danach nur, was du ihr in Modulen freigibst.",
@@ -5882,6 +5885,37 @@
       "newLink": "Erstellt einen Anmeldelink für 24 Stunden, ein offener alter gilt nicht mehr.",
       "reset": "Meldet überall ab und löscht die Passkeys. Du schickst einen neuen Link.",
       "remove": "Die Person verliert den Zugang zu deinen Freigaben. Neu einladen geht."
+    },
+    "members": {
+      "erase": "Für Löschanträge nach DSGVO, endgültig. Vorher siehst du, was gelöscht wird.",
+      "leave": "Ab dem Datum endet der Zugang, Löschfristen laufen. Zurücknehmen bis zum Vortag.",
+      "cancelLeave": "Die Person bleibt Mitglied, der eingetragene Austritt entfällt."
+    },
+    "inbox": {
+      "enterConsent": "Nur mit Unterschrift: Mit Zugang kommen Dokumente ins Postfach statt per Post.",
+      "withdrawMember": "Das Mitglied bekommt wichtige Dokumente danach wieder per Post.",
+      "withdrawOwn": "Dokumente des Vereins kommen danach wieder per Post. Neu einwilligen geht jederzeit."
+    },
+    "security": {
+      "removePasskey": "Mit diesem Passkey kann sich danach niemand mehr anmelden.",
+      "removeTotp": "Codes aus der App gelten nicht mehr. Neu einrichten geht jederzeit.",
+      "signOutDevice": "Auf dem Gerät musst du dich danach neu anmelden.",
+      "signOutEverywhere": "Beendet deine Anmeldung auf allen Geräten, auch auf diesem.",
+      "disconnectAi": "Die KI-Anwendung verliert sofort den Zugang. Neu verbinden geht jederzeit."
+    },
+    "notifications": {
+      "signOff": "Das Gerät bekommt keine Mitteilungen mehr, bis du sie dort einschaltest."
+    },
+    "dataExport": {
+      "delete": "Löscht die ZIP-Datei sofort statt nach 24 Stunden."
+    },
+    "calendar": {
+      "renewFeed": "Der bisherige Abo-Link hört sofort auf zu funktionieren.",
+      "stopFeed": "Deine Kalender-App bekommt danach keine Vereinstermine mehr. Ein neues Abo geht jederzeit.",
+      "deleteEvent": "Der Termin verschwindet für alle, auch aus Kalender-Abos. Nicht rückgängig."
+    },
+    "broadcast": {
+      "send": "Nach einer Rückfrage geht die Rundmail raus. Unverschicktes lässt sich noch abbrechen."
     }
   }
 }

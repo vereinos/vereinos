@@ -11,6 +11,7 @@ import { Forbidden } from '@/components/forbidden';
 import { GroupDialog, type GroupFields } from '@/components/group-dialogs';
 import { draftLine, GroupRuleEditor, lineErrors, PreviewLine, ruleOf, useRulePreview, type DraftLine } from '@/components/group-rule-editor';
 import { HelpLink } from '@/components/help-link';
+import { Hint } from '@/components/hint';
 import { MemberPicker, useActiveMembers } from '@/components/member-picker';
 import { PageHeading } from '@/components/page-heading';
 import { cardClass, choiceInputClass } from '@/components/person-wizard/card';
@@ -19,7 +20,6 @@ import { useReauth } from '@/components/reauth-dialog';
 import { RightSentenceList } from '@/components/right-sentence-list';
 import { useBindErrorText } from '@/components/role-groups';
 import { wrapButtonClass } from '@/components/wrap-button';
-import { Hint } from '@/components/hint';
 import { ApiError } from '@/lib/auth';
 import { useAuth } from '@/lib/auth-context';
 import { buildTree, flatten, listDepartments, pathText, type Department } from '@/lib/departments';
@@ -322,9 +322,11 @@ export function AdminGroupPage() {
                   <span className="text-body-medium text-on-surface-variant">{t(`groups.source.${m.source}`)}</span>
                 </span>
                 {change && m.source === 'manual' && (
-                  <Button variant="ghost" className={wrapButtonClass} aria-describedby={`group-member-${m.id}`} onClick={() => void remove(m)}>
-                    {t('groups.remove')}
-                  </Button>
+                  <Hint name="groups.removeMember">
+                    <Button variant="ghost" className={wrapButtonClass} aria-describedby={`group-member-${m.id}`} onClick={() => void remove(m)}>
+                      {t('groups.remove')}
+                    </Button>
+                  </Hint>
                 )}
               </li>
             ))}

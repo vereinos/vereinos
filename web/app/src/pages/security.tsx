@@ -3,11 +3,13 @@ import { useLocation, useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { KeyRound, LogIn, Pencil, Plus, ShieldCheck, Smartphone, SquareTerminal, Trash2, Unlink } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
+import { cn } from '@vereinos/ui/lib/utils';
 import { AddPasskeyDialog } from '@/components/add-passkey-dialog';
 import { CLICodeDialog } from '@/components/cli-code-dialog';
 import { Devices } from '@/components/devices';
 import { Dialog } from '@/components/dialog';
 import { ExternalButtons } from '@/components/external-buttons';
+import { Hint } from '@/components/hint';
 import { McpConnections } from '@/components/mcp-connections';
 import { PageHeading } from '@/components/page-heading';
 import { ReauthCancelled, useReauth } from '@/components/reauth-dialog';
@@ -275,16 +277,21 @@ export function SecurityPage() {
                     <Pencil aria-hidden="true" />
                     {t('auth.security.passkeys.rename')}
                   </Button>
-                  <Button
-                    variant="ghost"
-                    aria-label={t('auth.security.passkeys.removeLabel', { name: label(p) })}
-                    aria-describedby={last ? 'last-passkey-reason' : undefined}
-                    disabled={last}
-                    onClick={() => setOpen({ kind: 'remove', passkey: p })}
-                  >
-                    <Trash2 aria-hidden="true" />
-                    {t('auth.security.passkeys.remove')}
-                  </Button>
+                  <Hint name="security.removePasskey" blocked={last && t('auth.security.passkeys.lastReason')}>
+                    <Button
+                      variant="ghost"
+                      className={cn(last && 'opacity-38')}
+                      aria-label={t('auth.security.passkeys.removeLabel', { name: label(p) })}
+                      aria-describedby={last ? 'last-passkey-reason' : undefined}
+                      aria-disabled={last || undefined}
+                      onClick={() => {
+                        if (!last) setOpen({ kind: 'remove', passkey: p });
+                      }}
+                    >
+                      <Trash2 aria-hidden="true" />
+                      {t('auth.security.passkeys.remove')}
+                    </Button>
+                  </Hint>
                 </div>
               </li>
             ))}
@@ -316,15 +323,17 @@ export function SecurityPage() {
               <ShieldCheck aria-hidden="true" className="size-5 text-primary" />
               {t('auth.security.totp.active')}
             </p>
-            <Button
-              variant="outline"
-              className="self-start"
-              aria-disabled={busy || undefined}
-              onClick={() => setOpen({ kind: 'removeTotp' })}
-            >
-              <Trash2 aria-hidden="true" />
-              {t('auth.security.totp.remove')}
-            </Button>
+            <Hint name="security.removeTotp">
+              <Button
+                variant="outline"
+                className="self-start"
+                aria-disabled={busy || undefined}
+                onClick={() => setOpen({ kind: 'removeTotp' })}
+              >
+                <Trash2 aria-hidden="true" />
+                {t('auth.security.totp.remove')}
+              </Button>
+            </Hint>
           </>
         ) : (
           <>

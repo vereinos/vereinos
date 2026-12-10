@@ -37,7 +37,27 @@ export type HintName =
   | 'helpers.revokeInvite'
   | 'helpers.newLink'
   | 'helpers.reset'
-  | 'helpers.remove';
+  | 'helpers.remove'
+  | 'members.erase'
+  | 'members.leave'
+  | 'members.cancelLeave'
+  | 'departments.endMembership'
+  | 'departments.removeMembership'
+  | 'groups.removeMember'
+  | 'inbox.enterConsent'
+  | 'inbox.withdrawMember'
+  | 'inbox.withdrawOwn'
+  | 'security.removePasskey'
+  | 'security.removeTotp'
+  | 'security.signOutDevice'
+  | 'security.signOutEverywhere'
+  | 'security.disconnectAi'
+  | 'notifications.signOff'
+  | 'dataExport.delete'
+  | 'calendar.renewFeed'
+  | 'calendar.stopFeed'
+  | 'calendar.deleteEvent'
+  | 'broadcast.send';
 
 /**
  * The tooltip of a button with consequences: one sentence from hint.<name>.

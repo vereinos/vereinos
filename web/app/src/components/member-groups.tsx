@@ -5,6 +5,7 @@ import { Plus } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
 import { DialogButtons, DialogError } from '@/components/department-dialogs';
 import { Dialog } from '@/components/dialog';
+import { Hint } from '@/components/hint';
 import { SelectField } from '@/components/member-departments';
 import { wrapButtonClass } from '@/components/wrap-button';
 import { grantsHave, useGrants } from '@/lib/grants-context';
@@ -169,9 +170,11 @@ function Section({
                 )}
               </span>
               {write && g.kind === 'manual' && (
-                <Button variant="ghost" className={wrapButtonClass} aria-describedby={`${titleId}-${g.id}`} onClick={() => void remove(g)}>
-                  {t('groups.remove')}
-                </Button>
+                <Hint name="groups.removeMember">
+                  <Button variant="ghost" className={wrapButtonClass} aria-describedby={`${titleId}-${g.id}`} onClick={() => void remove(g)}>
+                    {t('groups.remove')}
+                  </Button>
+                </Hint>
               )}
             </li>
           ))}

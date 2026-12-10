@@ -106,8 +106,13 @@ describe('security page', () => {
     expect(container.querySelector('[aria-live="polite"]')?.textContent).toBe('Der Passkey wurde umbenannt.');
     expect(document.activeElement).toBe(rename);
 
-    // Remove the second one after confirming.
-    await click(button(container, 'Handy entfernen'));
+    // Remove the second one after confirming; its tooltip says what follows.
+    const handy = button(container, 'Handy entfernen');
+    const described = handy.getAttribute('aria-describedby')!.split(' ');
+    expect(described.map((id) => document.getElementById(id)?.textContent)).toEqual([
+      'Mit diesem Passkey kann sich danach niemand mehr anmelden.',
+    ]);
+    await click(handy);
     const confirm = openDialog();
     expect(confirm.textContent).toContain('„Handy“ kann danach nicht mehr');
     await click(button(confirm, 'Entfernen'));
@@ -116,11 +121,18 @@ describe('security page', () => {
     expect(container.querySelector('[aria-live="polite"]')?.textContent).toBe('Der Passkey wurde entfernt.');
     expect(container.textContent).not.toContain('Handy');
 
-    // The last one cannot be removed, and the page says why.
+    // The last one cannot be removed, and the page and its tooltip say why.
     const remove = button(container, 'Laptop entfernen');
-    expect(remove.disabled).toBe(true);
+    expect(remove.getAttribute('aria-disabled')).toBe('true');
     const reason = document.getElementById(remove.getAttribute('aria-describedby')!);
     expect(reason?.textContent).toContain('Den letzten Passkey kannst du nicht entfernen');
+    const tip = remove.nextElementSibling as HTMLElement;
+    expect(tip.getAttribute('role')).toBe('tooltip');
+    expect(tip.getAttribute('aria-hidden')).toBe('true');
+    expect(tip.textContent).toBe(reason?.textContent);
+    await click(remove);
+    expect(document.querySelector('dialog[open]')).toBeNull();
+    expect(calls(fetchMock)).not.toContain('DELETE /api/v1/auth/passkeys/a');
   });
 
   it('shows the server reason for an invalid name', async () => {

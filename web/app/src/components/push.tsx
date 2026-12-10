@@ -23,6 +23,7 @@ import { Dialog } from './dialog';
 import { HelpLink } from './help-link';
 import { wrapButtonClass } from './wrap-button';
 import { Description } from './description';
+import { Hint } from './hint';
 
 /** The name of this device for the list, e.g. "Firefox auf Android". */
 export function useDeviceLabel(): string {
@@ -491,15 +492,17 @@ export function PushDevices() {
                       {t('notifications.push.consentAgain')}
                     </Button>
                   )}
-                  <Button
-                    variant="outline"
-                    className={wrapButtonClass}
-                    aria-label={t('notifications.push.signOffNamed', { name })}
-                    aria-disabled={busy !== null || undefined}
-                    onClick={() => void signOff(d, name)}
-                  >
-                    {t('notifications.push.signOff')}
-                  </Button>
+                  <Hint name="notifications.signOff">
+                    <Button
+                      variant="outline"
+                      className={wrapButtonClass}
+                      aria-label={t('notifications.push.signOffNamed', { name })}
+                      aria-disabled={busy !== null || undefined}
+                      onClick={() => void signOff(d, name)}
+                    >
+                      {t('notifications.push.signOff')}
+                    </Button>
+                  </Hint>
                 </span>
               </li>
             );
