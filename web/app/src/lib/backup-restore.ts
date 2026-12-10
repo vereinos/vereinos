@@ -398,3 +398,13 @@ export function formatBytes(bytes: number, lang: string): string {
   const [unit, div] = bytes >= 1e9 ? (['gigabyte', 1e9] as const) : bytes >= 1e6 ? (['megabyte', 1e6] as const) : (['kilobyte', 1e3] as const);
   return new Intl.NumberFormat(lang, { style: 'unit', unit, maximumFractionDigits: 1 }).format(bytes / div);
 }
+
+/**
+ * The version of a backup in plain words: the same as now, another program
+ * with the same data format, or older (the core migrates it on start). A
+ * newer one never gets a preview (schema_too_new).
+ */
+export function versionVerdict(p: Pick<RestorePreview, 'program_version' | 'schema_version' | 'current_program_version' | 'current_schema_version'>): 'same' | 'compatible' | 'older' {
+  if (p.schema_version < p.current_schema_version) return 'older';
+  return p.program_version === p.current_program_version ? 'same' : 'compatible';
+}

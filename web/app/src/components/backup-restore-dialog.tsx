@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { ArrowLeft, ArrowRight, Download, FileUp, History, Info, RefreshCw, ShieldCheck, TriangleAlert } from 'lucide-react';
+import { ArrowLeft, ArrowRight, FileUp, History, Info, Monitor, ShieldCheck, TriangleAlert } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
 import { ApiError } from '@/lib/auth';
@@ -9,34 +9,29 @@ import {
   applyRestore,
   cancelRestore,
   daysSince,
-  downloadRestoreLog,
   formatBytes,
   IDENTITY_MAX_BYTES,
   looksLikeIdentity,
   prepareRestore,
   readIdentityFile,
-  RESTORE_STEPS,
   restoreCodeKey,
-  restoreStepName,
-  restoreStepOf,
-  resultCodeKey,
-  rollbackStep,
   uploadBackup,
+  versionVerdict,
   type PrepareSource,
   type RestorePreview,
-  type RestoreResult,
   type RestoreStatus,
 } from '@/lib/backup-restore';
 import { IMPORT_PATH } from '@/lib/club-import';
-import { ERASURES_PATH } from '@/lib/erasures';
 import { helpHref } from '@/lib/help';
 import { goTo } from '@/lib/reload';
+import { SIGN_IN_PATH } from './auth-gate';
+import { Bar, RestoreProgress, RestoreResultCard } from './backup-restore-result';
 import { Dialog } from './dialog';
+import { BlockedHint } from './hint';
 import { HelpLink } from './help-link';
 import { ReauthCancelled } from './reauth-dialog';
 import { TextAreaField, TextField } from './text-field';
 import { wrapButtonClass } from './wrap-button';
-import { SIGN_IN_PATH } from './auth-gate';
 
 type WithReauth = <T>(action: () => Promise<T>) => Promise<T>;
 
@@ -44,15 +39,18 @@ type WithReauth = <T>(action: () => Promise<T>) => Promise<T>;
 type Step = 'intro' | 'source' | 'identity' | 'preview';
 type View = Step | 'upload' | 'checking' | 'progress' | 'result' | 'signIn';
 
-const boxClass = 'flex flex-col gap-2 rounded-large bg-surface-container-low p-4';
 const optionClass =
   'flex min-h-12 cursor-pointer items-start gap-3 rounded-small px-3 py-2 text-body-large hover:bg-on-surface/8 has-focus-visible:outline-3 has-focus-visible:outline-solid has-focus-visible:outline-ring';
 const fileClass =
   'min-h-12 max-w-full text-body-large file:mr-3 file:min-h-12 file:rounded-full file:border file:border-outline file:bg-transparent file:px-6 file:text-label-large file:text-primary';
-const progressClass =
-  'h-2 w-full appearance-none overflow-hidden rounded-full bg-surface-container-highest [&::-moz-progress-bar]:bg-primary [&::-webkit-progress-bar]:bg-surface-container-highest [&::-webkit-progress-value]:bg-primary';
 const linkClass =
   'inline-flex min-h-12 items-center rounded-small underline underline-offset-4 focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring';
+
+/** Codes whose text points to a help page with the way out. */
+const HELP_FOR: Record<string, { page: 'kern-update' | 'backup'; label: string }> = {
+  schema_too_new: { page: 'kern-update', label: 'backup.restore.code.schemaHelp' },
+  other_installation: { page: 'backup', label: 'backup.restore.code.otherHelp' },
+};
 
 /** Where a person starts again when the dialog opens on a session of the server. */
 function stepOf(status: RestoreStatus): { step: Step; problem: string } {
@@ -78,7 +76,9 @@ function stepOf(status: RestoreStatus): { step: Step; problem: string } {
  * "Later" (onClose) keeps a checked session on the server for up to 60
  * minutes; "Not now" discards it. status, down, lost and signIn come from
  * the page, which asks the server (useRestoreStatus); watchId is the
- * restore the page waits for, set by onApplied.
+ * restore the page waits for, set by onApplied. blocked: on a phone, only
+ * the progress and the result stay; the steps that change something say
+ * they need a computer.
  */
 export function BackupRestoreDialog({
   open,
@@ -87,6 +87,7 @@ export function BackupRestoreDialog({
   down,
   lost,
   signIn,
+  blocked,
   onRefresh,
   onRetry,
   onApplied,
@@ -101,6 +102,7 @@ export function BackupRestoreDialog({
   down: boolean;
   lost: boolean;
   signIn: boolean;
+  blocked: boolean;
   onRefresh: () => Promise<void>;
   onRetry: () => void;
   onApplied: (id: string | null) => void;
@@ -110,12 +112,13 @@ export function BackupRestoreDialog({
   withReauth: WithReauth;
 }) {
   const { t, i18n } = useTranslation();
-  const ids = { identityFile: useId(), uploadFile: useId(), uploadHint: useId(), sourceError: useId(), legend: useId() };
+  const ids = { identityFile: useId(), uploadFile: useId(), uploadHint: useId(), sourceError: useId(), nobody: useId() };
   const [step, setStep] = useState<Step>('intro');
   const [choice, setChoice] = useState('');
   const [file, setFile] = useState<File | null>(null);
   const [from, setFrom] = useState<PrepareSource | null>(null);
   const [uploading, setUploading] = useState<{ done: number; total: number } | null>(null);
+  const [uploadNote, setUploadNote] = useState(false);
   const [identity, setIdentity] = useState('');
   const [identityError, setIdentityError] = useState('');
   const [clubName, setClubName] = useState('');
@@ -123,6 +126,7 @@ export function BackupRestoreDialog({
   const [problem, setProblem] = useState('');
   const [busy, setBusy] = useState(false);
   const upload = useRef<AbortController | null>(null);
+  const stopButton = useRef<HTMLButtonElement>(null);
   const checking = useRef(false);
   const sawRequested = useRef(false);
   const inFlight = useRef(false);
@@ -137,6 +141,9 @@ export function BackupRestoreDialog({
   else if (uploading || s?.state === 'uploading') view = 'upload';
   else if (s?.state === 'preparing') view = 'checking';
 
+  // Leaving the page ends an upload nobody follows any more; the server then drops what came.
+  useEffect(() => () => upload.current?.abort(), []);
+
   // Opening starts where the session of the server stands.
   useEffect(() => {
     if (!open) return;
@@ -148,8 +155,9 @@ export function BackupRestoreDialog({
     // Only when it opens; afterwards the effects below follow the server.
   }, [open]);
 
-  // The check ended: on to the preview, or back with the reason.
-  const sessionKey = `${s?.id ?? ''}:${s?.state ?? ''}:${s?.code ?? ''}`;
+  // The check ended: on to the preview, or back with the reason. Each
+  // answer of the server is a new object: the same refusal twice in a
+  // row (an upload stays "uploaded" with the same code) still shows.
   useEffect(() => {
     if (s?.state === 'preparing') {
       checking.current = true;
@@ -161,7 +169,7 @@ export function BackupRestoreDialog({
       setProblem('');
       setStep('preview');
     } else if (s?.state === 'uploaded') {
-      setProblem(s.code);
+      setProblem(s.code || 'other');
       setStep('identity');
     } else {
       // A wrong identity for a backup of the server: the choice stays, the identity is asked again.
@@ -169,7 +177,7 @@ export function BackupRestoreDialog({
       setProblem(code);
       setStep(from?.source === 'local' && (code === 'no_identity_match' || code === 'invalid_identity') ? 'identity' : 'source');
     }
-  }, [sessionKey]);
+  }, [status]);
 
   // Nobody took the order (no vos-upgrade on this server): back to the preview.
   useEffect(() => {
@@ -181,7 +189,7 @@ export function BackupRestoreDialog({
       setProblem('not_taken');
       setStep('preview');
     }
-  }, [sessionKey, watchId]);
+  }, [status, watchId]);
 
   function reset() {
     upload.current?.abort();
@@ -190,6 +198,7 @@ export function BackupRestoreDialog({
     setFile(null);
     setFrom(null);
     setUploading(null);
+    setUploadNote(false);
     setIdentity('');
     setIdentityError('');
     setClubName('');
@@ -199,7 +208,13 @@ export function BackupRestoreDialog({
 
   /** "Later": the session stays on the server; the identity goes with the state. */
   function later() {
-    if (view === 'upload' || inFlight.current) return;
+    if (view === 'upload') {
+      // Closing would end the upload: say so and offer the way out.
+      setUploadNote(true);
+      stopButton.current?.focus();
+      return;
+    }
+    if (inFlight.current) return;
     setIdentity('');
     onClose();
   }
@@ -268,6 +283,7 @@ export function BackupRestoreDialog({
     inFlight.current = true;
     const controller = new AbortController();
     upload.current = controller;
+    setUploadNote(false);
     setUploading({ done: 0, total: file.size });
     try {
       await uploadBackup(file, (done, total) => setUploading({ done, total }), controller.signal);
@@ -279,6 +295,7 @@ export function BackupRestoreDialog({
       upload.current = null;
       inFlight.current = false;
       setUploading(null);
+      setUploadNote(false);
     }
     await onRefresh();
   }
@@ -371,11 +388,25 @@ export function BackupRestoreDialog({
     const d = new Date(iso);
     return Number.isNaN(d.getTime()) ? iso : new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium', timeStyle: 'short' }).format(d);
   };
+  const ago = (iso: string) => {
+    const days = daysSince(iso, Date.now());
+    return days === 0 ? t('backup.restore.preview.today') : t('backup.restore.preview.daysAgo', { count: days });
+  };
   const problemText = problem ? (problem === 'noChoice' || problem === 'noFile' ? t(`backup.restore.source.${problem}`) : t(restoreCodeKey(problem))) : '';
+  const help = HELP_FOR[problem];
+  // Always in the DOM, so the text is announced when it comes; empty it takes no room.
   const problemBox = (
-    <div aria-live="assertive" aria-atomic="true" className="text-body-medium text-error empty:hidden" data-restore-problem={problem || undefined}>
-      {problemText}
+    <div className="flex flex-col gap-1 empty:sr-only">
+      <p role="alert" className="text-body-medium text-error empty:sr-only" data-restore-problem={problem || undefined}>
+        {problemText}
+      </p>
+      {help && <HelpLink href={helpHref(help.page)}>{t(help.label)}</HelpLink>}
     </div>
+  );
+  const sending = (
+    <p role="status" className="sr-only" data-restore-busy="">
+      {busy ? t('backup.restore.sending') : ''}
+    </p>
   );
   const notNow = (
     <Button type="button" variant="ghost" className={wrapButtonClass} onClick={() => void discard()} aria-disabled={busy || undefined} data-restore-not-now="">
@@ -388,17 +419,29 @@ export function BackupRestoreDialog({
     </Button>
   );
   const buttons = (children: ReactNode) => <div className="flex flex-wrap justify-end gap-2">{children}</div>;
+  // On a phone the steps that change something wait for a computer.
+  const phoneStop = blocked && (view === 'intro' || view === 'source' || view === 'identity' || view === 'preview' || view === 'upload' || view === 'checking');
 
   return (
     <Dialog open={open} title={t(`backup.restore.title.${view}`)} onClose={view === 'progress' || view === 'result' ? onClose : later} step={view}>
       <div className="flex flex-col gap-4" data-restore-view={view}>
-        {view === 'intro' && (
+        {phoneStop && (
+          <>
+            <p className="flex items-start gap-2 text-body-large" data-restore-desktop-only="">
+              <Monitor aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-primary" />
+              <span>{t('backup.restore.desktopOnly')}</span>
+            </p>
+            <HelpLink href={helpHref('am-computer')}>{t('desktopOnly.help')}</HelpLink>
+            {buttons(laterButton)}
+          </>
+        )}
+
+        {!phoneStop && view === 'intro' && (
           <>
             <p className="text-body-medium">{t('backup.restore.intro.text')}</p>
             <ul className="flex list-disc flex-col gap-1 ps-5 text-body-medium">
               <li>{t('backup.restore.intro.point.replace')}</li>
               <li>{t('backup.restore.intro.point.signIn')}</li>
-              <li>{t('backup.restore.intro.point.erasures')}</li>
               <li>{t('backup.restore.intro.point.modules')}</li>
               <li>{t('backup.restore.intro.point.rollback')}</li>
             </ul>
@@ -422,7 +465,7 @@ export function BackupRestoreDialog({
           </>
         )}
 
-        {view === 'source' && (
+        {!phoneStop && view === 'source' && (
           <form noValidate onSubmit={(e) => void next(e)} className="flex flex-col gap-4">
             <p className="text-body-medium">{t('backup.restore.source.text')}</p>
             <fieldset className="flex flex-col gap-1" aria-describedby={problem ? ids.sourceError : undefined}>
@@ -432,7 +475,7 @@ export function BackupRestoreDialog({
                   {t('backup.restore.source.none')}
                 </p>
               )}
-              {status.backups.map((b) => (
+              {status.backups.map((b, i) => (
                 <label key={b.name} className={optionClass} data-restore-backup={b.name}>
                   <input
                     type="radio"
@@ -442,10 +485,12 @@ export function BackupRestoreDialog({
                     className="mt-1 size-5 shrink-0 accent-primary"
                   />
                   <span className="flex flex-col">
-                    <span>{date(b.created_at)}</span>
+                    <span>
+                      {date(b.created_at)}
+                      {i === 0 && <span className="ms-2 text-label-large text-primary">{t('backup.restore.source.newest')}</span>}
+                    </span>
                     <span className="text-body-small text-on-surface-variant">
-                      {formatBytes(b.size, i18n.language)}
-                      {b.checksum && ` · ${t('backup.restore.source.checksum')}`}
+                      {ago(b.created_at)} · {formatBytes(b.size, i18n.language)}
                     </span>
                   </span>
                 </label>
@@ -498,25 +543,30 @@ export function BackupRestoreDialog({
           </form>
         )}
 
-        {view === 'upload' && (
+        {!phoneStop && view === 'upload' && (
           <>
             <Bar
               done={uploading?.done ?? s?.progress.done ?? 0}
               total={uploading?.total ?? s?.progress.total ?? 0}
               text={(done, total) => t('backup.restore.upload.progress', { done, total })}
+              percentText={(percent) => t('backup.restore.upload.percent', { percent })}
               label={t('backup.restore.upload.label')}
             />
             <p className="text-body-medium text-on-surface-variant">{t(uploading ? 'backup.restore.upload.keepOpen' : 'backup.restore.upload.elsewhere')}</p>
+            <p role="status" className="text-body-medium empty:sr-only" data-restore-upload-note="">
+              {uploadNote ? t('backup.restore.upload.closeNote') : ''}
+            </p>
             {buttons(
-              <Button type="button" variant="outline" className={wrapButtonClass} onClick={() => void stopUpload()} data-restore-stop="">
+              <Button ref={stopButton} type="button" variant="outline" className={wrapButtonClass} onClick={() => void stopUpload()} data-restore-stop="">
                 {t('backup.restore.cancel')}
               </Button>,
             )}
           </>
         )}
 
-        {view === 'identity' && (
+        {!phoneStop && view === 'identity' && (
           <form noValidate onSubmit={(e) => void check(e)} className="flex flex-col gap-4">
+            <p className="text-body-medium">{t('backup.restore.identity.what')}</p>
             <p className="text-body-medium">{t('backup.restore.identity.text')}</p>
             <TextAreaField
               label={t('backup.restore.identity.label')}
@@ -539,7 +589,12 @@ export function BackupRestoreDialog({
               </label>
               <input id={ids.identityFile} type="file" accept=".txt,text/plain" onChange={(e) => void readFile(e)} className={fileClass} data-restore-identity-file="" />
             </div>
+            <p className="text-body-medium text-on-surface-variant" data-restore-identity-lost="">
+              {t('backup.restore.identity.lost')}
+            </p>
+            <HelpLink href={helpHref('backup', 'schluessel')}>{t('backup.restore.identity.help')}</HelpLink>
             {problemBox}
+            {sending}
             {buttons(
               <>
                 {notNow}
@@ -557,13 +612,14 @@ export function BackupRestoreDialog({
           </form>
         )}
 
-        {view === 'checking' && (
+        {!phoneStop && view === 'checking' && (
           <>
             <p className="text-body-medium">{t('backup.restore.checking.text')}</p>
             <Bar
               done={s?.progress.done ?? 0}
               total={s?.progress.total ?? 0}
               text={(done, total) => t('backup.restore.checking.progress', { done, total })}
+              percentText={(percent) => t('backup.restore.checking.percent', { percent })}
               label={t('backup.restore.checking.label')}
             />
             <p className="text-body-medium text-on-surface-variant">{t('backup.restore.checking.later')}</p>
@@ -576,11 +632,13 @@ export function BackupRestoreDialog({
           </>
         )}
 
-        {view === 'preview' && s?.preview && (
+        {!phoneStop && view === 'preview' && s?.preview && (
           <PreviewStep
             preview={s.preview}
             available={status.available}
             date={date}
+            ago={ago}
+            nobodyId={ids.nobody}
             clubName={clubName}
             clubError={clubError}
             onClubName={(v) => {
@@ -588,7 +646,12 @@ export function BackupRestoreDialog({
               setClubError('');
             }}
             onSubmit={(e) => void apply(e)}
-            problem={problemBox}
+            problem={
+              <>
+                {problemBox}
+                {sending}
+              </>
+            }
             buttons={buttons(
               <>
                 {notNow}
@@ -597,15 +660,23 @@ export function BackupRestoreDialog({
                   <ArrowLeft aria-hidden="true" />
                   {t('backup.restore.back')}
                 </Button>
-                <Button type="submit" className={wrapButtonClass} aria-disabled={busy || !s.preview.can_sign_in || undefined} data-restore-apply="">
-                  <History aria-hidden="true" />
-                  {t('backup.restore.preview.apply')}
-                </Button>
+                <BlockedHint reason={!s.preview.can_sign_in && t('backup.restore.code.nobody_can_sign_in')}>
+                  <Button
+                    type="submit"
+                    className={wrapButtonClass}
+                    aria-disabled={busy || !s.preview.can_sign_in || undefined}
+                    aria-describedby={s.preview.can_sign_in ? undefined : ids.nobody}
+                    data-restore-apply=""
+                  >
+                    <History aria-hidden="true" />
+                    {t('backup.restore.preview.apply')}
+                  </Button>
+                </BlockedHint>
               </>,
             )}
           />
         )}
-        {view === 'preview' && !s?.preview && (
+        {!phoneStop && view === 'preview' && !s?.preview && (
           <>
             {problem ? problemBox : <p className="text-body-medium text-error">{t('backup.restore.code.not_found')}</p>}
             {buttons(
@@ -662,29 +733,19 @@ function errCode(err: unknown): string {
   return err.code;
 }
 
-/** A bar with done of total bytes; total 0 shows no bar. */
-function Bar({ done, total, text, label }: { done: number; total: number; text: (done: string, total: string) => string; label: string }) {
-  const { i18n } = useTranslation();
-  return (
-    <div className="flex flex-col gap-2" data-restore-bar="">
-      <p role="status" className="text-body-large">
-        {text(formatBytes(done, i18n.language), formatBytes(total, i18n.language))}
-      </p>
-      {total > 0 && <progress className={progressClass} max={total} value={Math.min(done, total)} aria-label={label} />}
-    </div>
-  );
-}
-
 /**
- * "What happens": the date and age of the backup, the versions, the club
- * and the numbers, the warning that everything since is replaced, the
- * backup before, the own account and, for a backup of another
+ * "What happens": the date and age of the backup, the version in plain
+ * words (the numbers on request), the club and the numbers, the warning
+ * that everything since is replaced, a backup of another installation in
+ * a box of its own, the backup before, the own account and, for another
  * installation, the name of the club to type.
  */
 function PreviewStep({
   preview: p,
   available,
   date,
+  ago,
+  nobodyId,
   clubName,
   clubError,
   onClubName,
@@ -695,6 +756,8 @@ function PreviewStep({
   preview: RestorePreview;
   available: boolean;
   date: (iso: string) => string;
+  ago: (iso: string) => string;
+  nobodyId: string;
   clubName: string;
   clubError: string;
   onClubName: (v: string) => void;
@@ -702,22 +765,33 @@ function PreviewStep({
   problem: ReactNode;
   buttons: ReactNode;
 }) {
-  const { t } = useTranslation();
-  const days = daysSince(p.created_at, Date.now());
-  const ago = days === 0 ? t('backup.restore.preview.today') : t('backup.restore.preview.daysAgo', { count: days });
+  const { t, i18n } = useTranslation();
+  const counts = [
+    t('backup.restore.preview.members', { count: p.members }),
+    t('backup.restore.preview.accounts', { count: p.accounts }),
+    t('backup.restore.preview.documents', { count: p.inbox_documents }),
+  ];
   return (
     <form noValidate onSubmit={onSubmit} className="flex flex-col gap-4" data-restore-preview="">
       <dl className="grid grid-cols-1 gap-x-4 gap-y-1 text-body-medium medium:grid-cols-[auto_1fr]">
         <dt className="text-on-surface-variant">{t('backup.restore.preview.created')}</dt>
-        <dd data-restore-created="">{t('backup.restore.preview.createdValue', { date: date(p.created_at), ago })}</dd>
+        <dd data-restore-created="">{t('backup.restore.preview.createdValue', { date: date(p.created_at), ago: ago(p.created_at) })}</dd>
         <dt className="text-on-surface-variant">{t('backup.restore.preview.versions')}</dt>
-        <dd className="wrap-anywhere" data-restore-versions="">
-          {t('backup.restore.preview.versionsValue', {
-            backup: p.program_version,
-            schema: p.schema_version,
-            current: p.current_program_version,
-            currentSchema: p.current_schema_version,
-          })}
+        <dd className="flex flex-col gap-1">
+          <span data-restore-version={versionVerdict(p)}>{t(`backup.restore.preview.version.${versionVerdict(p)}`)}</span>
+          <details>
+            <summary className="min-h-12 cursor-pointer rounded-small py-3 text-label-large focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring">
+              {t('backup.restore.preview.versionDetails')}
+            </summary>
+            <span className="wrap-anywhere" data-restore-versions="">
+              {t('backup.restore.preview.versionsValue', {
+                backup: p.program_version,
+                schema: p.schema_version,
+                current: p.current_program_version,
+                currentSchema: p.current_schema_version,
+              })}
+            </span>
+          </details>
         </dd>
         {p.club_name && (
           <>
@@ -726,13 +800,7 @@ function PreviewStep({
           </>
         )}
         <dt className="text-on-surface-variant">{t('backup.restore.preview.contents')}</dt>
-        <dd data-restore-counts="">
-          {[
-            t('backup.restore.preview.members', { count: p.members }),
-            t('backup.restore.preview.accounts', { count: p.accounts }),
-            t('backup.restore.preview.documents', { count: p.inbox_documents }),
-          ].join(', ')}
-        </dd>
+        <dd data-restore-counts="">{new Intl.ListFormat(i18n.language, { style: 'long', type: 'unit' }).format(counts)}</dd>
       </dl>
       <div className="flex items-start gap-2 rounded-medium bg-error-container p-3 text-on-error-container" data-restore-warning="">
         <TriangleAlert aria-hidden="true" className="mt-0.5 size-5 shrink-0" />
@@ -741,14 +809,24 @@ function PreviewStep({
           <p className="text-body-medium">{t('backup.restore.preview.replaceText')}</p>
         </div>
       </div>
+      {!p.same_installation && (
+        <div className="flex items-start gap-2 rounded-medium bg-error-container p-3 text-on-error-container" data-restore-other="">
+          <TriangleAlert aria-hidden="true" className="mt-0.5 size-5 shrink-0" />
+          <div className="flex flex-col gap-1">
+            <p className="text-body-medium font-medium">{t('backup.restore.preview.other.title')}</p>
+            <p className="text-body-medium">{t('backup.restore.preview.other.text')}</p>
+          </div>
+        </div>
+      )}
       <ul className="flex list-disc flex-col gap-1 ps-5 text-body-medium">
         <li data-restore-pre-backup={p.pre_backup}>{t(p.pre_backup === 'ok' ? 'backup.restore.preview.preBackupOk' : 'backup.restore.preview.preBackupOff')}</li>
         <li>{t('backup.restore.preview.rollback')}</li>
+        <li>{t('backup.restore.preview.passkeys')}</li>
+        <li>{t('backup.restore.preview.erasures')}</li>
         {p.can_sign_in && <li data-restore-you={p.you_exist ? 'yes' : 'no'}>{t(p.you_exist ? 'backup.restore.preview.youExist' : 'backup.restore.preview.youMissing')}</li>}
-        {!p.same_installation && <li data-restore-other="">{t('backup.restore.preview.otherInstallation')}</li>}
       </ul>
       {!p.can_sign_in && (
-        <p className="flex items-start gap-2 text-body-medium text-error" data-restore-nobody="">
+        <p id={nobodyId} className="flex items-start gap-2 text-body-medium text-error" data-restore-nobody="">
           <TriangleAlert aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
           <span>{t('backup.restore.code.nobody_can_sign_in')}</span>
         </p>
@@ -775,148 +853,5 @@ function PreviewStep({
       {problem}
       {buttons}
     </form>
-  );
-}
-
-/**
- * The progress of a restore: the order handed over, backup before,
- * stopping, replacing the data, starting and checking. down: the core does
- * not answer, as while it restarts; lost: for RESTORE_RESTART_MS.
- */
-export function RestoreProgress({ status, down, lost, onRetry }: { status: RestoreStatus; down: boolean; lost: boolean; onRetry: () => void }) {
-  const { t } = useTranslation();
-  const title = useId();
-  const last = useRef(-1);
-  if (status.run) last.current = restoreStepOf(status.run);
-  const at = last.current;
-  const rollingBack = status.run?.phase === 'rolling_back';
-  const skipBackup = status.pre_backup !== 'ok';
-  const text = lost
-    ? 'backup.restore.progress.lost'
-    : down
-      ? 'backup.restore.progress.restarting'
-      : rollingBack
-        ? 'backup.restore.progress.rollingBack'
-        : status.run
-          ? 'backup.restore.progress.running'
-          : 'backup.restore.progress.waiting';
-  return (
-    <>
-      <section className={boxClass} data-restore-progress={lost ? 'lost' : down ? 'restarting' : rollingBack ? 'rolling_back' : status.run ? 'running' : 'waiting'}>
-        <p role="status" className={cn('text-body-large', lost && 'text-error')}>
-          {t(text)}
-        </p>
-        {lost && (
-          <>
-            <code className="font-mono text-body-medium wrap-anywhere">sudo journalctl -u vos-core-restore</code>
-            <div className="flex max-w-full flex-wrap gap-2">
-              <Button type="button" variant="outline" className={wrapButtonClass} onClick={onRetry}>
-                <RefreshCw aria-hidden="true" />
-                {t('backup.restore.progress.retry')}
-              </Button>
-            </div>
-          </>
-        )}
-        <p className="text-body-small text-on-surface-variant">{t('backup.restore.progress.keepsRunning')}</p>
-      </section>
-      <section aria-labelledby={title} className="flex flex-col gap-2">
-        <h3 id={title} className="text-title-small">
-          {t('backup.restore.progress.listTitle')}
-        </h3>
-        <ol aria-labelledby={title} className="flex list-decimal flex-col gap-1 ps-6 text-body-large" data-restore-steps="">
-          {RESTORE_STEPS.map((step, i) => {
-            const state = step === 'pre_backup' && skipBackup ? 'skipped' : i < at ? 'done' : i === at ? 'current' : 'pending';
-            return (
-              <li key={step} data-step={step} data-state={state} aria-current={state === 'current' ? 'step' : undefined}>
-                <span className={state === 'current' ? 'font-medium' : undefined}>{t(`backup.restore.steps.${step}`)}</span>
-                {': '}
-                <span className="text-on-surface-variant">{t(`backup.restore.stepState.${state}`)}</span>
-              </li>
-            );
-          })}
-        </ol>
-      </section>
-    </>
-  );
-}
-
-const TONES = {
-  ok: { card: 'bg-surface-container-low', text: '', border: '' },
-  calm: { card: 'bg-tertiary-container text-on-tertiary-container', text: 'text-on-tertiary-container', border: 'border-on-tertiary-container hover:bg-on-tertiary-container/8' },
-  error: { card: 'bg-error-container text-on-error-container', text: 'text-on-error-container', border: 'border-on-error-container hover:bg-on-error-container/8' },
-} as const;
-
-/**
- * The end of a restore: restored, refused (nothing changed), rolled back
- * or a failed rollback, with the reason, the erasures carried out again,
- * the log to unfold and download, and "Got it" (onAck).
- */
-export function RestoreResultCard({ result, onAck, headingLevel = 3 }: { result: RestoreResult; onAck: () => void; headingLevel?: 2 | 3 }) {
-  const { t } = useTranslation();
-  const title = useId();
-  const o = result.outcome;
-  const tone = TONES[o === 'restored' ? 'ok' : o === 'refused' ? 'calm' : 'error'];
-  const Icon = o === 'restored' ? ShieldCheck : o === 'refused' ? Info : TriangleAlert;
-  const step = restoreStepName(result.step);
-  const rbStep = rollbackStep(result.code);
-  const Heading = headingLevel === 2 ? 'h2' : 'h3';
-  return (
-    <section aria-labelledby={title} className={cn('flex flex-col gap-3 rounded-large p-4', tone.card)} data-restore-result={o} data-code={result.code}>
-      <Heading id={title} className="flex items-start gap-2 text-title-medium">
-        <Icon aria-hidden="true" className={cn('mt-0.5 size-5 shrink-0', o === 'restored' && 'text-primary')} />
-        <span>{t(`backup.restore.outcome.${o}.title`)}</span>
-      </Heading>
-      <p className="text-body-large">{t(`backup.restore.outcome.${o}.text`)}</p>
-      {o !== 'restored' && result.code && (
-        <p className="text-body-large" data-restore-reason="">
-          {t('backup.restore.reason', { reason: t(resultCodeKey(result.code), { step: rbStep && t(`backup.restore.rollbackSteps.${rbStep}`) }) })}
-          {step && ` ${t('backup.restore.atStep', { step: t(`backup.restore.steps.${step}`) })}`}
-        </p>
-      )}
-      {result.replays >= 0 && (o === 'restored' || o === 'rolled_back') && (
-        <div className="flex flex-col gap-1" data-restore-erasures="">
-          <p className="text-body-medium">{result.replays > 0 ? t('backup.restore.replays', { count: result.replays }) : t('backup.restore.noReplays')}</p>
-          {result.replays > 0 && (
-            <p className="text-body-medium">
-              <Link to={ERASURES_PATH} className={cn(linkClass, tone.text)}>
-                {t('backup.restore.toErasures')}
-              </Link>
-            </p>
-          )}
-        </div>
-      )}
-      {result.log ? (
-        <details className="flex flex-col gap-2" data-restore-log="">
-          <summary className="min-h-12 cursor-pointer rounded-small py-3 text-label-large focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring">
-            {t('backup.restore.log.show')}
-          </summary>
-          <pre
-            // Focusable and named, so the log scrolls with the keyboard.
-            tabIndex={0}
-            role="region"
-            aria-label={t('backup.restore.log.label')}
-            className="mt-2 max-h-96 overflow-auto rounded-medium bg-surface p-3 font-mono text-body-small whitespace-pre text-on-surface"
-          >
-            {result.log}
-          </pre>
-        </details>
-      ) : (
-        o !== 'restored' && <p className="text-body-medium">{t('backup.restore.log.none')}</p>
-      )}
-      <HelpLink href={helpHref('backup')} className={tone.text || undefined}>
-        {t('backup.restore.help')}
-      </HelpLink>
-      <div className="flex max-w-full flex-wrap gap-2">
-        {result.log && (
-          <Button type="button" variant="outline" className={cn(wrapButtonClass, tone.border, tone.text)} onClick={() => downloadRestoreLog(result.id, result.log)} data-restore-log-download="">
-            <Download aria-hidden="true" />
-            {t('backup.restore.log.download')}
-          </Button>
-        )}
-        <Button type="button" className={wrapButtonClass} onClick={onAck} data-restore-ack="">
-          {t('backup.restore.ack')}
-        </Button>
-      </div>
-    </section>
   );
 }

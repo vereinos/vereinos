@@ -4,7 +4,7 @@ import { BACKUP_PATH } from '@/lib/backup';
 import { goTo } from '@/lib/reload';
 import { PHONE, setDevice } from '@/test/media';
 import { stubWebAuthn } from '@/test/webauthn';
-import { calls, click, flush, jsonResponse, renderApp, RIGHTS_ADMIN, rightsOnly, stubApi, warmUp } from '@/test/render';
+import { calls, click, flush, jsonResponse, renderApp, RIGHTS_ADMIN, rightsOnly, stubApi, unmountAll, warmUp } from '@/test/render';
 
 vi.mock('@/lib/reload', async (original) => ({ ...(await original<typeof import('@/lib/reload')>()), goTo: vi.fn() }));
 
@@ -140,6 +140,62 @@ function server(initial: Record<string, unknown> = status(), extra: Record<strin
   return { state, bodies, mock };
 }
 
+/** A stand-in for XMLHttpRequest: the test drives progress and the answer; sent collects the bodies. */
+class FakeXHR {
+  static last: FakeXHR;
+  static sent: Blob[] = [];
+  upload: { onprogress: ((e: { loaded: number; total: number; lengthComputable: boolean }) => void) | null } = { onprogress: null };
+  onload: (() => void) | null = null;
+  onerror: (() => void) | null = null;
+  onabort: (() => void) | null = null;
+  status = 0;
+  responseText = '';
+  withCredentials = false;
+  headers: Record<string, string> = {};
+  url = '';
+  aborted = false;
+  open(_: string, url: string) {
+    this.url = url;
+  }
+  setRequestHeader(k: string, v: string) {
+    this.headers[k] = v;
+  }
+  send(body: Blob) {
+    FakeXHR.sent.push(body);
+    FakeXHR.last = this;
+  }
+  abort() {
+    this.aborted = true;
+    this.onabort?.();
+  }
+}
+function stubXHR(): Blob[] {
+  FakeXHR.sent = [];
+  vi.stubGlobal('XMLHttpRequest', FakeXHR);
+  return FakeXHR.sent;
+}
+
+/** Opens the assistant and starts the upload of a file of 2 MB. */
+async function startUpload() {
+  await click(section()!.querySelector('[data-restore-start]'));
+  await click(button(openDialog(), 'Weiter'));
+  await click(openDialog().querySelector('[data-restore-upload-option] input'));
+  await chooseFile(openDialog().querySelector('[data-restore-file]')!, new File([new Uint8Array(2_000_000)], 'vereinos-core.tar.age'));
+  await submit(openDialog().querySelector('form'));
+  expect(view()).toBe('upload');
+  return FakeXHR.last;
+}
+
+/** Ends the upload of xhr with the answer of the server. */
+async function finishUpload(xhr: FakeXHR) {
+  await act(async () => {
+    xhr.status = 201;
+    xhr.responseText = JSON.stringify({ id: ID });
+    xhr.onload?.();
+  });
+  await settle();
+}
+
 beforeAll(async () => {
   stubApi({ routes: { [`GET ${API}`]: () => jsonResponse(REPORT), [`GET ${RESTORE}`]: () => jsonResponse(status()) } });
   await warmUp(BACKUP_PATH);
@@ -191,6 +247,7 @@ describe('restore section', () => {
     server();
     await renderApp({ path: BACKUP_PATH });
     await settle();
+    expect(section()?.querySelector('[data-restore-desktop-only]')?.textContent).toContain('Die Wiederherstellung geht nur am Computer');
     expect(section()?.querySelector('[data-desktop-only-line]')?.textContent).toContain('Computer');
     expect(section()?.querySelector('[data-restore-start]')).toBeNull();
   });
@@ -202,7 +259,7 @@ describe('restore section', () => {
     expect(section()?.querySelector('h2')?.textContent).toBe('Wiederherstellen');
     await click(section()!.querySelector('[data-restore-start]'));
     const d = openDialog();
-    expect(d.textContent).toContain('Alles, was seit dem Backup im Kern geändert wurde, geht verloren');
+    expect(d.textContent).toContain('Alles, was seit dem Backup geändert wurde, geht verloren');
     expect(d.textContent).toContain('Module behalten ihre Daten');
     expect(d.querySelector('[data-restore-import] a')?.getAttribute('href')).toBe('/verwaltung/import');
     expect(button(d, 'Später')).toBeTruthy();
@@ -233,7 +290,7 @@ describe('restore section', () => {
     const p = openDialog().querySelector('[data-restore-preview]')!;
     expect(p.querySelector('[data-restore-created]')?.textContent).toMatch(/01\.12\.2026.*\(vor \d+ Tagen\)/);
     expect(p.querySelector('[data-restore-versions]')?.textContent).toBe('im Backup 2026.11.12 (Datenstand 41), jetzt 2026.12.4 (Datenstand 43)');
-    expect(p.querySelector('[data-restore-counts]')?.textContent).toBe('120 Mitglieder, 1 Zugang, 7 Dokumente im Postfach');
+    expect(p.querySelector('[data-restore-counts]')?.textContent).toBe('120 Mitglieder, 1 Zugang und 7 Dokumente im Postfach');
     expect(p.querySelector('[data-restore-warning]')?.textContent).toContain('Alles seit 01.12.2026');
     expect(p.querySelector('[data-restore-pre-backup="ok"]')).not.toBeNull();
     expect(p.querySelector('[data-restore-you="yes"]')).not.toBeNull();
@@ -304,8 +361,8 @@ describe('restore section', () => {
     { code: 'no_identity_match', step: 'identity', text: 'Diese Identität passt nicht zu diesem Backup' },
     { code: 'corrupt', step: 'source', text: 'Das Backup ist beschädigt' },
     { code: 'not_core', step: 'source', text: 'Backup eines Moduls' },
-    { code: 'schema_too_new', step: 'source', text: 'Aktualisiere zuerst den Kern' },
-    { code: 'other_installation', step: 'source', text: 'anderen Installation' },
+    { code: 'schema_too_new', step: 'source', text: 'Aktualisiere VereinOS zuerst' },
+    { code: 'other_installation', step: 'source', text: 'von einem anderen Server' },
   ]) {
     it(`a check that ends with ${tc.code} names it and goes back to ${tc.step}`, async () => {
       const srv = server();
@@ -400,33 +457,7 @@ describe('restore section', () => {
   });
 
   it('uploads a file with its progress, then asks for the identity', async () => {
-    const sent: Blob[] = [];
-    class FakeXHR {
-      static last: FakeXHR;
-      upload: { onprogress: ((e: { loaded: number; total: number; lengthComputable: boolean }) => void) | null } = { onprogress: null };
-      onload: (() => void) | null = null;
-      onerror: (() => void) | null = null;
-      onabort: (() => void) | null = null;
-      status = 0;
-      responseText = '';
-      withCredentials = false;
-      headers: Record<string, string> = {};
-      url = '';
-      open(_: string, url: string) {
-        this.url = url;
-      }
-      setRequestHeader(k: string, v: string) {
-        this.headers[k] = v;
-      }
-      send(body: Blob) {
-        sent.push(body);
-        FakeXHR.last = this;
-      }
-      abort() {
-        this.onabort?.();
-      }
-    }
-    vi.stubGlobal('XMLHttpRequest', FakeXHR);
+    const sent = stubXHR();
     const srv = server();
     await renderApp({ path: BACKUP_PATH });
     await settle();
@@ -487,7 +518,7 @@ describe('restore section', () => {
     await settle();
     const card = section()!.querySelector('[data-restore-result="rolled_back"]')!;
     expect(card.textContent).toContain('Wiederherstellung zurückgenommen');
-    expect(card.querySelector('[data-restore-reason]')?.textContent).toBe('Grund: Der Kern wurde nach dem Start nicht gesund. (bei: Prüfen)');
+    expect(card.querySelector('[data-restore-reason]')?.textContent).toBe('Grund: VereinOS lief nach dem Start nicht richtig. (bei: Prüfen)');
     expect(card.querySelector('[data-restore-erasures]')?.textContent).toContain('2 Löschungen');
     expect(card.querySelector('[data-restore-log] pre')?.textContent).toBe('step health: timeout');
     expect(card.querySelector('[data-restore-log-download]')).not.toBeNull();
@@ -502,7 +533,7 @@ describe('restore section', () => {
     await renderApp({ path: BACKUP_PATH });
     await settle();
     const card = section()!.querySelector('[data-restore-result="rollback_failed"]')!;
-    expect(card.querySelector('[data-restore-reason]')?.textContent).toBe('Grund: Der Rückweg scheiterte beim Schritt „Starten“.');
+    expect(card.querySelector('[data-restore-reason]')?.textContent).toBe('Grund: Das Zurückkehren zum vorigen Stand scheiterte beim Schritt „Starten“.');
     expect(card.textContent).toContain('Es gibt kein Protokoll dazu');
   });
 
@@ -513,5 +544,156 @@ describe('restore section', () => {
     await click(section()!.querySelector('[data-restore-show]'));
     expect(view()).toBe('progress');
     expect(openDialog().querySelector('[data-step="stop"]')?.getAttribute('data-state')).toBe('current');
+  });
+  it('shows the same refusal of an uploaded backup twice in a row', async () => {
+    stubXHR();
+    const refused = () => status({ session: session('uploaded', { source: 'upload', name: '', code: 'no_identity_match' }) });
+    const srv = server(status(), {
+      [`POST ${RESTORE}/prepare`]: (init) => {
+        srv.bodies.prepare.push(JSON.parse(String(init?.body)));
+        // The core refuses within milliseconds: the page never sees "preparing".
+        srv.state.current = refused();
+        return jsonResponse({ id: ID }, 202);
+      },
+    });
+    await renderApp({ path: BACKUP_PATH });
+    await settle();
+    const xhr = await startUpload();
+    srv.state.current = status({ session: session('uploaded', { source: 'upload', name: '' }) });
+    await finishUpload(xhr);
+    for (const round of [1, 2]) {
+      expect(view()).toBe('identity');
+      await type(openDialog().querySelector('textarea')!, IDENTITY);
+      await submit(openDialog().querySelector('form'));
+      expect(srv.bodies.prepare).toHaveLength(round);
+      expect(openDialog().querySelector('[data-restore-problem]')?.textContent, `round ${round}`).toContain('Diese Identität passt nicht');
+    }
+  });
+
+  it('ends the upload when the page goes away', async () => {
+    stubXHR();
+    server();
+    await renderApp({ path: BACKUP_PATH });
+    await settle();
+    const xhr = await startUpload();
+    expect(xhr.aborted).toBe(false);
+    unmountAll();
+    expect(xhr.aborted).toBe(true);
+  });
+
+  it('"Cancel" stops the upload and ends the session; "Later" while uploading says why it stays', async () => {
+    stubXHR();
+    const srv = server();
+    await renderApp({ path: BACKUP_PATH });
+    await settle();
+    const xhr = await startUpload();
+    await act(async () => openDialog().dispatchEvent(new Event('cancel', { cancelable: true })));
+    expect(view()).toBe('upload');
+    expect(openDialog().querySelector('[data-restore-upload-note]')?.textContent).toContain('Der Upload läuft noch');
+    expect(document.activeElement).toBe(openDialog().querySelector('[data-restore-stop]'));
+    await click(openDialog().querySelector('[data-restore-stop]'));
+    await settle();
+    expect(xhr.aborted).toBe(true);
+    expect(calls(srv.mock)).toContain(`DELETE ${RESTORE}`);
+    expect(view()).toBe('source');
+  });
+
+  it('names the current step in the status line and shows no server command when the core stays away', async () => {
+    stubWebAuthn();
+    const srv = server(status({ session: session('ready', { preview: preview() }) }));
+    await renderApp({ path: BACKUP_PATH });
+    await settle();
+    await click(section()!.querySelector('[data-restore-continue]'));
+    await submit(openDialog().querySelector('[data-restore-preview]'));
+    await click(button(document.body, 'Mit Passkey bestätigen'));
+    await settle();
+    srv.state.current = status({ session: session('running'), run: { id: ID, phase: 'restoring' } });
+    await tick();
+    expect(openDialog().querySelector('[data-restore-status]')?.textContent).toBe('Die Wiederherstellung läuft … Schritt 3 von 5: Daten ersetzen.');
+    srv.state.get = () => {
+      throw new TypeError('connection refused');
+    };
+    const fetchMock = vi.mocked(fetch);
+    const inner = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation(async (input, init) => (String(input) === '/vos/health' ? jsonResponse({}, 503) : inner(input, init)));
+    const now = Date.now();
+    await tick();
+    const later = vi.spyOn(Date, 'now').mockReturnValue(now + 11 * 60 * 1000);
+    onTestFinished(() => later.mockRestore());
+    await tick();
+    const box = openDialog().querySelector('[data-restore-progress="lost"]')!;
+    expect(box.textContent).toContain('Bitte sag der Person Bescheid, die den Server betreut');
+    expect(openDialog().textContent).not.toMatch(/sudo|journalctl/);
+    expect(box.querySelector('a[href^="/hilfe/backup"]')).not.toBeNull();
+  });
+
+  it('shows a rolled back restore in the assistant when the page stays signed in', async () => {
+    stubWebAuthn();
+    const srv = server(status({ session: session('ready', { preview: preview() }) }));
+    await renderApp({ path: BACKUP_PATH });
+    await settle();
+    await click(section()!.querySelector('[data-restore-continue]'));
+    await submit(openDialog().querySelector('[data-restore-preview]'));
+    await click(button(document.body, 'Mit Passkey bestätigen'));
+    await settle();
+    srv.state.current = status({
+      result: { id: ID, outcome: 'rolled_back', code: 'restore_failed', step: 'restore', started_at: '', finished_at: new Date().toISOString(), replays: 0, log: 'x' },
+    });
+    await tick();
+    expect(view()).toBe('result');
+    expect(openDialog().querySelector('[data-restore-result="rolled_back"]')?.textContent).toContain('es hat sich nichts geändert');
+    await click(openDialog().querySelector('[data-restore-ack]'));
+    expect([...document.querySelectorAll('dialog')].some((e) => e.open)).toBe(false);
+    expect(section()!.querySelector('[data-restore-result]')).toBeNull();
+    expect(goTo).not.toHaveBeenCalled();
+  });
+
+  it('after a failed way back puts the next steps and the download of the log first', async () => {
+    const result = { id: ID, outcome: 'rollback_failed', code: 'rollback_restore', step: 'rollback', started_at: '', finished_at: '', replays: -1, log: 'log' };
+    server(status({ result }));
+    await renderApp({ path: BACKUP_PATH });
+    await settle();
+    const card = section()!.querySelector('[data-restore-result="rollback_failed"]')!;
+    expect(card.querySelector('[data-restore-next-steps]')?.textContent).toContain('Lade das Protokoll herunter');
+    expect(card.querySelector('[data-restore-log-download]')?.className).not.toContain('border');
+  });
+
+  it('explains a version and keeps the numbers as details; a backup of another server gets its own warning', async () => {
+    server(status({ session: session('ready', { preview: preview({ same_installation: false }) }) }));
+    await renderApp({ path: BACKUP_PATH });
+    await settle();
+    await click(section()!.querySelector('[data-restore-continue]'));
+    const p = openDialog().querySelector('[data-restore-preview]')!;
+    expect(p.querySelector('[data-restore-version="older"]')?.textContent).toContain('Das ist in Ordnung');
+    expect(p.querySelector('details [data-restore-versions]')).not.toBeNull();
+    expect(p.querySelector('[data-restore-other]')?.closest('ul')).toBeNull();
+    expect(p.querySelector('[data-restore-other]')?.textContent).toContain('Backup von einem anderen Server');
+  });
+
+  it('explains the identity and where to find it', async () => {
+    server();
+    await toIdentity();
+    const d = openDialog();
+    expect(d.textContent).toContain('Die Identität ist der geheime Schlüssel');
+    expect(d.textContent).toContain('Passwortmanager');
+    expect(d.querySelector('[data-restore-identity-lost]')?.textContent).toContain('Identität verloren?');
+    expect(d.querySelector('a[href="/hilfe/backup#schluessel"]')).not.toBeNull();
+  });
+
+  it('points to the update of VereinOS for a backup of a newer version', async () => {
+    server(status({ session: session('failed', { code: 'schema_too_new' }) }));
+    await renderApp({ path: BACKUP_PATH });
+    await settle();
+    await click(section()!.querySelector('[data-restore-start]'));
+    expect(view()).toBe('source');
+    expect(openDialog().querySelector('[data-restore-problem]')?.textContent).toContain('Aktualisiere VereinOS zuerst');
+    expect(openDialog().querySelector('a[href="/hilfe/kern-update"]')).not.toBeNull();
+  });
+
+  it('tells who may manage modules but not accounts why there is no restore', async () => {
+    server(status(), {}, rightsOnly('core.modules.manage', 'core.system.read'));
+    await renderApp({ path: BACKUP_PATH });
+    await settle();
+    expect(main().querySelector('[data-restore-rights]')?.textContent).toContain('Module und Zugänge verwalten');
   });
 });

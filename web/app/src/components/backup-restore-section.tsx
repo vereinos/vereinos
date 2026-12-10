@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useReducer, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { History, Loader, RotateCcw, Trash2 } from 'lucide-react';
+import { History, Loader, Monitor, RotateCcw, Trash2 } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
 import { ApiError } from '@/lib/auth';
 import {
@@ -16,8 +16,10 @@ import { fetchHealth } from '@/lib/health';
 import { goTo } from '@/lib/reload';
 import { useApiError } from '@/lib/use-api-error';
 import { SIGN_IN_PATH } from './auth-gate';
-import { BackupRestoreDialog, RestoreResultCard } from './backup-restore-dialog';
+import { BackupRestoreDialog } from './backup-restore-dialog';
+import { RestoreResultCard } from './backup-restore-result';
 import { Description } from './description';
+import { Hint } from './hint';
 import { useReauth } from './reauth-dialog';
 import { wrapButtonClass } from './wrap-button';
 
@@ -48,6 +50,7 @@ function useRestoreStatus(watchId: string | null) {
   const expecting = useRef(false);
   expecting.current = watchId !== null || (status !== null && (status.run !== null || ['requested', 'running'].includes(status.session?.state ?? '')));
   const inFlight = useRef(false);
+  const pollNow = useRef<(() => void) | null>(null);
 
   const refresh = useCallback(
     async (signal?: AbortSignal) => {
@@ -109,7 +112,9 @@ function useRestoreStatus(watchId: string | null) {
     if (!polling) return;
     const controller = new AbortController();
     const timer = setInterval(() => void poll(controller.signal), RESTORE_POLL_MS);
+    pollNow.current = () => void poll(controller.signal);
     return () => {
+      pollNow.current = null;
       clearInterval(timer);
       controller.abort();
     };
@@ -119,7 +124,7 @@ function useRestoreStatus(watchId: string | null) {
     if (signIn) goTo(SIGN_IN_PATH);
   }, [signIn]);
 
-  return { load, down, lost, signIn, refresh, retry: () => void poll(new AbortController().signal) };
+  return { load, down, lost, signIn, refresh, retry: () => pollNow.current?.() };
 }
 
 /**
@@ -127,7 +132,8 @@ function useRestoreStatus(watchId: string | null) {
  * a prepared session to continue or discard, a restore under way, and the
  * card with the result of the last one. Only for who holds both
  * core.modules.manage and core.accounts.manage (the caller checks);
- * blocked on a phone, where line says so.
+ * blocked on a phone, where a sentence and line (the way to open it
+ * anyway; null while the notice at the top of the page says it) say so.
  */
 export function BackupRestoreSection({ blocked, line, totp }: { blocked: boolean; line: ReactNode; totp: boolean }) {
   const { t, i18n } = useTranslation();
@@ -196,32 +202,43 @@ export function BackupRestoreSection({ blocked, line, totp }: { blocked: boolean
           </Button>
         </div>
       )}
+      {status && blocked && (
+        <div className="flex flex-col items-start gap-1" data-restore-desktop-only="">
+          <p className="flex items-start gap-2 text-body-large">
+            <Monitor aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-primary" />
+            <span>{t('backup.restore.desktopOnly')}</span>
+          </p>
+          {line}
+        </div>
+      )}
       {status && prepared && (
         <div className={boxClass} data-restore-prepared={s.state}>
           <h3 className="text-title-medium">{t('backup.restore.prepared.title')}</h3>
           <p className="text-body-large">{t(`backup.restore.prepared.${s.state === 'ready' ? 'ready' : s.state === 'uploaded' ? 'uploaded' : 'working'}`)}</p>
-          {blocked ? (
-            line
-          ) : (
+          {!blocked && (
             <div className="flex flex-wrap gap-2">
               <Button className={wrapButtonClass} onClick={() => setOpen(true)} data-restore-continue="">
                 <RotateCcw aria-hidden="true" />
                 {t('backup.restore.prepared.continue')}
               </Button>
-              <Button variant="outline" className={wrapButtonClass} onClick={() => void discard()} aria-disabled={busy || undefined} data-restore-discard="">
-                <Trash2 aria-hidden="true" />
-                {t('backup.restore.prepared.discard')}
-              </Button>
+              <Hint name="backup.discardRestore">
+                <Button variant="outline" className={wrapButtonClass} onClick={() => void discard()} aria-disabled={busy || undefined} data-restore-discard="">
+                  <Trash2 aria-hidden="true" />
+                  {t('backup.restore.prepared.discard')}
+                </Button>
+              </Hint>
             </div>
           )}
         </div>
       )}
-      {status && !running && !prepared && (blocked ? line : (
-        <Button variant="outline" className={wrapButtonClass} onClick={() => setOpen(true)} data-restore-start="">
-          <History aria-hidden="true" />
-          {t('backup.restore.start')}
-        </Button>
-      ))}
+      {status && !running && !prepared && !blocked && (
+        <Hint name="backup.restore">
+          <Button variant="outline" className={wrapButtonClass} onClick={() => setOpen(true)} data-restore-start="">
+            <History aria-hidden="true" />
+            {t('backup.restore.start')}
+          </Button>
+        </Hint>
+      )}
       {status && (
         <BackupRestoreDialog
           open={open}
@@ -230,6 +247,7 @@ export function BackupRestoreSection({ blocked, line, totp }: { blocked: boolean
           down={down}
           lost={lost}
           signIn={signIn}
+          blocked={blocked}
           onRefresh={() => refresh()}
           onRetry={retry}
           onApplied={setWatchId}

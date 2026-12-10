@@ -154,6 +154,11 @@ export function AdminBackupPage() {
             // The notice at the top already speaks for the whole page while the key is missing.
             <BackupRestoreSection blocked={desktop.blocked} line={canSetUp ? null : desktop.line} totp={totp} />
           )}
+          {grantsHave(grants, RIGHT_MODULES_MANAGE) && !grantsHave(grants, RIGHT_ACCOUNTS_MANAGE) && (
+            <p className="text-body-medium text-on-surface-variant" data-restore-rights="">
+              {t('backup.restore.rightsNote')}
+            </p>
+          )}
           <Button variant="outline" className={cn('self-start', wrapButtonClass)} onClick={() => void refresh()} aria-disabled={busy || undefined}>
             <RefreshCw aria-hidden="true" className={cn(busy && 'motion-safe:animate-spin')} />
             {t('backup.refresh')}

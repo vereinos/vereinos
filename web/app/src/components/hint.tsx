@@ -37,7 +37,9 @@ export type HintName =
   | 'helpers.revokeInvite'
   | 'helpers.newLink'
   | 'helpers.reset'
-  | 'helpers.remove';
+  | 'helpers.remove'
+  | 'backup.restore'
+  | 'backup.discardRestore';
 
 /**
  * The tooltip of a button with consequences: one sentence from hint.<name>.
