@@ -137,6 +137,7 @@ export function PersonWizardPage() {
   const [copying, setCopying] = useState(false);
   // The choice before "Übernehmen", only in memory; any other change in step 2 or 3 drops it.
   const [beforeCopy, setBeforeCopy] = useState<Pick<PersonDraft, 'roles' | 'groupIds'> | null>(null);
+  const [handChanges, setHandChanges] = useState(0);
 
   const [draft, setDraft] = useState<PersonDraft>(() => startDraft(location.state, params));
   const draftRef = useRef(draft);
@@ -696,6 +697,7 @@ export function PersonWizardPage() {
           onChange={(patch) => {
             update(patch);
             setBeforeCopy(null);
+            setHandChanges((n) => n + 1);
             setDepartmentError(undefined);
             setFeeError(undefined);
           }}
@@ -714,6 +716,7 @@ export function PersonWizardPage() {
           onChange={(roles) => {
             update({ roles });
             setBeforeCopy(null);
+            setHandChanges((n) => n + 1);
             setStepError('');
           }}
           onCopy={copyAllowed ? () => setCopying(true) : undefined}
@@ -742,6 +745,7 @@ export function PersonWizardPage() {
                 }
               : undefined
           }
+          changes={handChanges}
         />
       )}
       {loaded && key === 'access' && (

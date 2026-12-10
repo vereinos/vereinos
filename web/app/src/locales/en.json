@@ -5560,7 +5560,7 @@
       "department": "For which department? ({{role}})",
       "departmentMissing": "Choose a department for each role meant for one department.",
       "phone": "Please give roles on a computer.",
-      "loadFailed": "The roles could not be loaded just now. So some may be missing here."
+      "loadFailed": "The roles could not be loaded just now. Some may be missing here."
     },
     "access": {
       "title": "Account?",
@@ -5840,7 +5840,7 @@
       "ruleGroup": "Comes through a group that fills itself (for example everyone over 65). If the new person fits, they get the role by themselves. You need not do anything.",
       "viaGroup": "Comes through a group. Whoever is in the group gets the role by itself; add the person to the group in step 2 if they should have it too.",
       "notOffered": "This role cannot be given here. If needed, give it later on the person's page.",
-      "scopeMismatch": "The role does not fit the scope here (club or department). Give it later on the person's page.",
+      "scopeMismatch": "Here the role applies at a different level (club or department) than for the other person. Give it later on the person's page.",
       "duplicate": "Already taken over. Give a further department later on the person's page.",
       "limit": "More than {{count}} roles are not possible at once."
     },
@@ -5849,7 +5849,7 @@
       "notOffered": "You cannot add the person to this group here. Whoever may edit groups adds them later on the page of the group."
     },
     "noneAtAll": "No other person has an account yet. Choose the roles in this step yourself.",
-    "undo": "Undo",
+    "undo": "Undo taking over",
     "undone": "Undone. The previous choice applies again."
   },
   "description": {

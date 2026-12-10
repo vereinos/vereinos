@@ -195,7 +195,7 @@ export function DepartmentLeadDialog({
     if (!account || !node) return;
     const name = account.displayName;
     // A template that would extend or keep an existing role must not add rights to it unasked: the page is stale, assign only.
-    const tpl = creates ? (template.state === 'ready' ? template.template : null) : null;
+    const tpl = creates && template.state === 'ready' ? template.template : null;
     let conflict = false;
     void run(
       t('departmentLead.confirmAppoint', { name, department: departmentName }),

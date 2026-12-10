@@ -185,7 +185,7 @@ describe('"Wie bei einer anderen Person einrichten"', () => {
     for (const word of ['acc-vera', 'Vera', 'Vorbild', source.id]) expect(raw).not.toContain(word);
   });
 
-  it('"Zurücksetzen" brings back exactly the choice from before and says so', async () => {
+  it('"Übernahme rückgängig" brings back exactly the choice from before and says so', async () => {
     const { app } = await open();
     await type(field(app, 'input[name="given_name"]'), 'Carl');
     await type(field(app, 'input[name="family_name"]'), 'Neu');
@@ -198,7 +198,7 @@ describe('"Wie bei einer anderen Person einrichten"', () => {
     expect(field(app, '[data-role-card="kassenwart"] input').checked).toBe(false);
     expect(field(app, '[data-role-card="zeugwart"] input').checked).toBe(true);
 
-    await click(byText(main(app), 'button[data-copy-undo]', 'Zurücksetzen'));
+    await click(byText(main(app), 'button[data-copy-undo]', 'Übernahme rückgängig'));
     await flush();
     expect(field(app, '[data-role-card="kassenwart"] input').checked).toBe(true);
     expect(field(app, '[data-role-card="zeugwart"] input').checked).toBe(false);
@@ -208,13 +208,18 @@ describe('"Wie bei einer anderen Person einrichten"', () => {
     expect(undone.getAttribute('role')).toBe('status');
     expect(undone.textContent).toBe('Zurückgesetzt. Es gilt wieder die Auswahl von vorher.');
     expect(main(app).querySelector('[data-copy-undo]')).toBeNull();
+    // The button is gone: the focus is on the line that says what happened, not on the page.
+    expect(document.activeElement).toBe(undone);
+    // The next change by hand makes the line stale: it goes.
+    await click(field(app, '[data-role-card="zeugwart"] input'));
+    expect(undone.textContent).toBe('');
 
     await click(byText(main(app), 'button', 'Zurück'));
     await flush();
     expect(field(app, `[data-group-card="${TRAINERS}"] input`).checked).toBe(false);
   });
 
-  it('drops "Zurücksetzen" with the next change in step 3', async () => {
+  it('drops "Übernahme rückgängig" with the next change in step 3', async () => {
     const { app } = await open();
     await toRoles(app);
     await copyFromVera(app);

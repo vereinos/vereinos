@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@vereinos/ui/components/button';
@@ -43,6 +43,7 @@ export function CopyFromPerson({
   onClose,
   onApply,
   onUndo,
+  changes,
 }: {
   open: boolean;
   /** The cards of step 3: what the account may give. */
@@ -56,6 +57,8 @@ export function CopyFromPerson({
   onApply: (roles: RoleChoice[], groupIds: string[]) => void;
   /** Restores the choice from before "Übernehmen"; undefined once anything else changed. */
   onUndo?: () => void;
+  /** Counts the changes made in step 2 and 3 by hand; each one drops the line "zurückgesetzt". */
+  changes: number;
 }) {
   const { t, i18n } = useTranslation();
   const handleError = useApiError();
@@ -66,6 +69,12 @@ export function CopyFromPerson({
   const [source, setSource] = useState<Source | null>(null);
   const [applied, setApplied] = useState('');
   const [undone, setUndone] = useState(false);
+  const undoneRef = useRef<HTMLParagraphElement>(null);
+  // The button goes with the click: the focus moves to the line saying what happened, not to the page.
+  useEffect(() => {
+    if (undone) undoneRef.current?.focus();
+  }, [undone]);
+  useEffect(() => setUndone(false), [changes]);
 
   useEffect(() => {
     if (!open) return;
@@ -299,7 +308,7 @@ export function CopyFromPerson({
             {t('personCopy.undo')}
           </Button>
         )}
-        <p role="status" className="text-body-medium empty:hidden" data-copy-undone="">
+        <p ref={undoneRef} role="status" tabIndex={-1} className="text-body-medium empty:hidden focus:outline-hidden" data-copy-undone="">
           {undone ? t('personCopy.undone') : ''}
         </p>
       </div>
