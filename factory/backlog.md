@@ -183,6 +183,7 @@ Entscheidung 2026-11-13 (Maintainer, Module aktivieren): Beim Hinzufügen eines 
 Entscheidung 2026-11-03 (Maintainer, weniger offene Punkte): (1) die Liste „Nachträglich prüfen“ wird gebündelt nach Thema mit Empfehlung abgearbeitet; (2) kleine Befunde „niedrig“ (Texte, toter Code, Kommentare, Benennung, Doku) behebt der builder in derselben Runde statt Folge-Einträge anzulegen; (3) nach je 3–4 Feature-Jobs ein Sammeljob für die offenen Folgen eines Moduls. Die Kategorien für die Nachprüfung bleiben vorerst unverändert (Punkt 4 zurückgestellt). Regeln in .claude/skills/factory/SKILL.md und .claude/agents/builder.md.
 
 ## Nachträglich prüfen
+- [ ] Beschreibungen einklappen – 5546ae8a7 – Oberfläche (keine Kern-Kategorie)
 - [ ] Seitenliste einklappen – 2f0b23234 – Oberfläche (keine Kern-Kategorie)
 - [ ] Personen Browsercheck-Korrekturen – d7d67aacd – Oberfläche/E2E (keine Kern-Kategorie)
 
@@ -535,7 +536,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] Community Store Rückbau im Browser – b11c9d3c – Migration 0055 module_update_consents.erase_since; Nutzerdaten (Vorher-Schnappschuss eines Updates bleibt 7 Tage statt Minuten, Verzeichnis nachgetragen; Rückbau mit Daten holt Löschungen von Mitgliedern/Konten seit dem Update im Hintergrund nach); Zugang (POST /api/v1/modules/{id}/rollback mit core.modules.manage und frischer Bestätigung, 409 busy bei laufendem Update); Deployment (Supervisor rollback.json, Job-Aktion rollback nur auf die zuvor installierte geprüfte Version, CLI update --rollback --yes)
 - [x] Supervisor: Backup-Stopp robust – 543ef2d4 – Deployment (core/internal/supervisor: Warten auf Stopp vor Backup und Update-Schnappschuss) (abgehakt 2026-12-08, Paket 4/5 aus factory/nachpruefung-2026-12.md)
 
-- [~] Beschreibungen standardmäßig einklappen – Wunsch Maintainer 2026-12-10: überall in der Oberfläche lange Erklärtexte (Rechte, Module, Einstellungen, Assistenten) standardmäßig eingeklappt, einheitliches Auf-/Zuklappen (Tastatur, Screenreader, i18n de+en); für das nächste Release (job beschreibungen-einklappen-e9ff)
+- [x] Beschreibungen standardmäßig einklappen – Wunsch Maintainer 2026-12-10: überall in der Oberfläche lange Erklärtexte (Rechte, Module, Einstellungen, Assistenten) standardmäßig eingeklappt, einheitliches Auf-/Zuklappen (Tastatur, Screenreader, i18n de+en); für das nächste Release (job beschreibungen-einklappen-e9ff)
 - [~] Kurzhilfe an Knöpfen (Mouseover) – Wunsch Maintainer 2026-12-10: Knöpfe bekommen beim Darüberfahren eine kurze, informative Erklärung ihrer Funktion; die Herausforderung sind knappe, gute Texte (de+en), Tastatur/Fokus und Touch mitdenken; baut nach beschreibungen-einklappen-e9ff auf (job knoepfe-kurzhilfe-78a9)
 - [x] Seitenliste in den persönlichen Einstellungen einklappen – Wunsch Maintainer 2026-12-10: die linke Seitenliste in den persönlichen Einstellungen lässt sich einklappen und die Texte ausblenden (nur Symbole), um Platz zu sparen; Zustand pro Gerät merken (job seitenliste-einklappen-8b02)
 - [ ] Kurzhilfe Etappe b – Mitglieder, Abteilungen, Gruppen, Postfach, eigene Sicherheit, Kalender, Rundmail (20 Texte, Spec knoepfe-kurzhilfe-78a9); Final Release 2026.12.4, nach Etappe a
