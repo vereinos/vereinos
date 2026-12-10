@@ -10,6 +10,7 @@ import { cardReasonKey } from '@/components/person-wizard/step-roles';
 import { ReauthCancelled, useReauth } from '@/components/reauth-dialog';
 import { textLinkClass } from '@/components/text-link';
 import { wrapButtonClass } from '@/components/wrap-button';
+import { Hint } from '@/components/hint';
 import type { AdminAccount } from '@/lib/accounts';
 import { ApiError } from '@/lib/auth';
 import { useAuth } from '@/lib/auth-context';
@@ -242,16 +243,18 @@ export function DepartmentLeadDialog({
                         {nameOf(p)}
                       </span>
                       {!desk.blocked && (
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          className={`${wrapButtonClass} ${ariaDisabledClass}`}
-                          aria-describedby={`lead-${departmentId}-${p}`}
-                          aria-disabled={busy || undefined}
-                          onClick={() => revoke(p)}
-                        >
-                          {t('departmentLead.revoke')}
-                        </Button>
+                        <Hint name="departments.revokeLead">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            className={`${wrapButtonClass} ${ariaDisabledClass}`}
+                            aria-describedby={`lead-${departmentId}-${p}`}
+                            aria-disabled={busy || undefined}
+                            onClick={() => revoke(p)}
+                          >
+                            {t('departmentLead.revoke')}
+                          </Button>
+                        </Hint>
                       )}
                     </li>
                   ))}

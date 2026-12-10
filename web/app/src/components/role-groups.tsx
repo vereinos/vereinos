@@ -12,6 +12,7 @@ import { HelpLink } from '@/components/help-link';
 import { ReachCancelled } from '@/components/reach-confirm-dialog';
 import { ReauthCancelled } from '@/components/reauth-dialog';
 import { wrapButtonClass } from '@/components/wrap-button';
+import { Hint } from '@/components/hint';
 import { ApiError } from '@/lib/auth';
 import { GROUPS_PATH, listGroups, type Group } from '@/lib/groups';
 import { helpHref } from '@/lib/help';
@@ -208,18 +209,20 @@ export function RoleGroupsSection({
                         </span>
                       </span>
                     </span>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      className={wrapButtonClass}
-                      aria-describedby={`${baseId}-${b.groupId}`}
-                      onClick={() => {
-                        setNotice('');
-                        setUnbinding(b);
-                      }}
-                    >
-                      {t('roles.groups.unbind')}
-                    </Button>
+                    <Hint name="roles.unbindGroup">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        className={wrapButtonClass}
+                        aria-describedby={`${baseId}-${b.groupId}`}
+                        onClick={() => {
+                          setNotice('');
+                          setUnbinding(b);
+                        }}
+                      >
+                        {t('roles.groups.unbind')}
+                      </Button>
+                    </Hint>
                   </li>
                 ))}
               </ul>

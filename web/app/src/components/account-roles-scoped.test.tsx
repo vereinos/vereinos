@@ -65,8 +65,8 @@ function row(name: string): HTMLLIElement {
 }
 
 const clubChips = (li: Element) =>
-  [...li.querySelectorAll('[role="group"] ul:not([data-scoped-roles]) > li')].map((c) => c.textContent);
-const scopedChips = (li: Element) => [...li.querySelectorAll('[data-scoped-roles] > li')].map((c) => c.textContent);
+  [...li.querySelectorAll('[role="group"] ul:not([data-scoped-roles]) > li')].map((c) => c.querySelector('span')?.textContent);
+const scopedChips = (li: Element) => [...li.querySelectorAll('[data-scoped-roles] > li')].map((c) => c.querySelector('span')?.textContent);
 
 function button(root: ParentNode, text: string): HTMLButtonElement {
   const b = [...root.querySelectorAll('button')].find((e) => e.textContent?.trim() === text || e.getAttribute('aria-label') === text);

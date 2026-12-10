@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { EllipsisVertical } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
+import { Tooltip } from '@vereinos/ui/components/tooltip';
 import { cn } from '@vereinos/ui/lib/utils';
 
 export interface MenuAction {
@@ -75,20 +76,22 @@ export function ActionMenu({
         if (open && !wrap.current?.contains(e.relatedTarget as Node | null)) setOpen(false);
       }}
     >
-      <Button
-        ref={button}
-        type="button"
-        variant="ghost"
-        size="icon"
-        aria-label={label}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-controls={open ? menuId : undefined}
-        onClick={() => setOpen((o) => !o)}
-        data-menu={data}
-      >
-        <EllipsisVertical aria-hidden="true" />
-      </Button>
+      <Tooltip mode="label">
+        <Button
+          ref={button}
+          type="button"
+          variant="ghost"
+          size="icon"
+          aria-label={label}
+          aria-haspopup="menu"
+          aria-expanded={open}
+          aria-controls={open ? menuId : undefined}
+          onClick={() => setOpen((o) => !o)}
+          data-menu={data}
+        >
+          <EllipsisVertical aria-hidden="true" />
+        </Button>
+      </Tooltip>
       {open && (
         <div
           id={menuId}

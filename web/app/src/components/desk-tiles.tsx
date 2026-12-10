@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { ArrowDown, ArrowUp } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
+import { Tooltip } from '@vereinos/ui/components/tooltip';
 import { cn } from '@vereinos/ui/lib/utils';
 import { deskText, saveTiles, type Tile, type TileData, type TileSetting } from '@/lib/desk';
 import { HELP_PATH } from '@/lib/help';
@@ -277,21 +278,22 @@ function MoveButton({ tile, dir, disabled, onClick }: { tile: Tile; dir: 'up' | 
   const { t } = useTranslation();
   const Icon = dir === 'up' ? ArrowUp : ArrowDown;
   return (
-    <Button
-      variant="ghost"
-      size="icon"
-      data-tile={tile.id}
-      data-move={dir}
-      // Stays focusable at the end of the list, so the focus is not lost.
-      aria-disabled={disabled || undefined}
-      aria-label={t(dir === 'up' ? 'desk.tiles.upName' : 'desk.tiles.downName', { name: tile.name })}
-      title={t(dir === 'up' ? 'desk.tiles.up' : 'desk.tiles.down')}
-      className={cn(disabled && 'opacity-38')}
-      onClick={() => {
-        if (!disabled) onClick();
-      }}
-    >
-      <Icon aria-hidden="true" />
-    </Button>
+    <Tooltip mode="label">
+      <Button
+        variant="ghost"
+        size="icon"
+        data-tile={tile.id}
+        data-move={dir}
+        // Stays focusable at the end of the list, so the focus is not lost.
+        aria-disabled={disabled || undefined}
+        aria-label={t(dir === 'up' ? 'desk.tiles.upName' : 'desk.tiles.downName', { name: tile.name })}
+        className={cn(disabled && 'opacity-38')}
+        onClick={() => {
+          if (!disabled) onClick();
+        }}
+      >
+        <Icon aria-hidden="true" />
+      </Button>
+    </Tooltip>
   );
 }

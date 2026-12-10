@@ -452,7 +452,7 @@ describe('locking, unlocking and deleting accounts', () => {
     expect(politeText()).toContain('Der Zugang von Sabine ist entsperrt.');
     expect(document.activeElement).toBe(button(row('Sabine'), 'Zugang von Sabine sperren'));
     expect(count(mock, 'GET /api/v1/roles')).toBe(rolesBefore + 1);
-    expect([...row('Sabine').querySelectorAll('[role="group"] li')].map((c) => c.textContent)).toEqual(['Leser']);
+    expect([...row('Sabine').querySelectorAll('[role="group"] li')].map((c) => c.querySelector('span')?.textContent)).toEqual(['Leser']);
   });
 
   it('sends an empty restore_roles when nothing is chosen', async () => {
