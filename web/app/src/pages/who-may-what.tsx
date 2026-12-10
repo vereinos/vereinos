@@ -31,6 +31,7 @@ import {
 import { useSettings } from '@/lib/settings-context';
 import { useApiError } from '@/lib/use-api-error';
 import { buildOverview, originText, type Origin, type Overview } from '@/lib/who-may-what';
+import { Description } from '@/components/description';
 
 interface Data {
   holders: RoleHolders;
@@ -160,9 +161,9 @@ export function WhoMayWhatPage() {
         <PageHeading documentTitle={t('whoMayWhat.title')}>
           {department ? t('whoMayWhat.titleDepartment', { department: departmentName }) : t('whoMayWhat.title')}
         </PageHeading>
-        <p className="text-body-large text-on-surface-variant print:hidden">
+        <Description className="text-body-large text-on-surface-variant print:hidden">
           {department ? t('whoMayWhat.introDepartment', { department: departmentName }) : t('whoMayWhat.intro')}
-        </p>
+        </Description>
         {view.state === 'ready' && (
           <p className="hidden text-body-large print:block" data-print-head="">
             {[club?.name, t('whoMayWhat.asOf', { date: formatDate(view.on, i18n.language) })].filter(Boolean).join(' · ')}
@@ -441,7 +442,7 @@ function RolePanels({
           {isAdminRole(r) ? (
             <p className="text-body-medium">{t('whoMayWhat.adminCan')}</p>
           ) : (
-            <RightSentenceList groups={sentences.groupedSentences(r.rights)} />
+            <RightSentenceList collapsible groups={sentences.groupedSentences(r.rights)} />
           )}
           <IdDetails>
             <IdList ids={[r.id, ...r.rights]} />

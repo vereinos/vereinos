@@ -21,6 +21,7 @@ import {
 import { modulePeople, originText, type ModuleFunction } from '@/lib/who-may-what';
 import { textLinkClass } from './text-link';
 import { wrapButtonClass } from './wrap-button';
+import { Description } from './description';
 
 interface Data {
   holders: RoleHolders;
@@ -149,7 +150,7 @@ export function ModulePeople({
   };
   return section(
     <div className="flex flex-col gap-3">
-      <p className="text-body-medium text-on-surface-variant">{t('modulePeople.intro')}</p>
+      <Description className="text-body-medium text-on-surface-variant">{t('modulePeople.intro')}</Description>
       <ul className="flex flex-col gap-3">
         {functions.map((f) => (
           <li key={f.role.id} className="flex flex-col gap-1 rounded-medium bg-surface-container-low p-3" data-module-function={f.role.id}>

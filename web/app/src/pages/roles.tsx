@@ -44,6 +44,7 @@ import {
 } from '@/lib/roles';
 import { useApiError } from '@/lib/use-api-error';
 import { WHO_MAY_WHAT_PATH } from '@/lib/who-may-what';
+import { Description } from '@/components/description';
 
 type PageState =
   | { state: 'loading' }
@@ -216,7 +217,7 @@ export function RolesPage() {
     <div className="flex flex-col gap-6">
       <header className="flex flex-col gap-2">
         <PageHeading>{t('roles.list.title')}</PageHeading>
-        <p className="text-body-large text-on-surface-variant">{t('roles.functions.intro')}</p>
+        <Description className="text-body-large text-on-surface-variant">{t('roles.functions.intro')}</Description>
         {overviewLink && (
           <Link to={WHO_MAY_WHAT_PATH} className={cn(textLinkClass, 'self-start')} data-who-may-what="">
             {t('whoMayWhat.link')}
@@ -278,7 +279,7 @@ export function RolesPage() {
               <h2 id="role-templates" className="text-headline-small">
                 {t('roles.templates.title')}
               </h2>
-              <p className="text-body-medium text-on-surface-variant">{t('roles.templates.intro')}</p>
+              <Description className="text-body-medium text-on-surface-variant">{t('roles.templates.intro')}</Description>
               <ul className="grid gap-4 medium:grid-cols-2">
                 {templates.templates.map((tpl) => (
                   <li key={tpl.id} className="flex flex-col">
@@ -409,7 +410,7 @@ function RoleCard({
         ) : role.rights.length === 0 ? (
           <p className="text-body-medium">{t('roles.functions.canNothing')}</p>
         ) : (
-          <RightSentenceList groups={sentences.groupedSentences(role.rights)} />
+          <RightSentenceList collapsible groups={sentences.groupedSentences(role.rights)} />
         )}
       </div>
       {manage !== null && (

@@ -2,6 +2,7 @@ import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { UserRound } from 'lucide-react';
 import { hintName, type LedgerKind } from '@/lib/modules';
+import { Description } from './description';
 
 /**
  * The kinds of booking suggestions as a list: name in the language of
@@ -43,7 +44,7 @@ export function LedgerSection({ kinds, module }: { kinds: readonly LedgerKind[];
       <h4 id={titleId} className="text-label-large text-on-surface-variant">
         {t('modules.ledger.title')}
       </h4>
-      <p className="text-body-medium text-on-surface-variant">{t('modules.ledger.intro', { module })}</p>
+      <Description className="text-body-medium text-on-surface-variant">{t('modules.ledger.intro', { module })}</Description>
       <LedgerKindList kinds={kinds} data="install" />
     </section>
   );

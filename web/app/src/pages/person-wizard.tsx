@@ -56,6 +56,7 @@ import { applyRoleTemplate, listRoleTemplates, type RoleTemplate } from '@/lib/r
 import { listRightGroups, listRoles, RIGHT_ACCOUNTS_READ, RIGHT_ROLES_READ, RIGHT_ROLES_WRITE, type HeldRole, type RightGroup, type Role } from '@/lib/roles';
 import { useApiError } from '@/lib/use-api-error';
 import { usePeopleWriteScope, type PeopleNotice } from './people';
+import { Description } from '@/components/description';
 
 const RIGHT_ACCOUNTS_INVITE = 'core.accounts.invite';
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -638,7 +639,7 @@ export function PersonWizardPage() {
         <progress aria-hidden="true" value={step + 1} max={STEP_COUNT} className="h-1 w-full accent-primary" />
         {/* A new heading per step takes the focus, so screen readers announce the step. */}
         <PageHeading key={key}>{t(`personWizard.${key}.title`)}</PageHeading>
-        <p className="text-body-large text-on-surface-variant">{t(`personWizard.${key}.intro`)}</p>
+        <Description className="text-body-large text-on-surface-variant">{t(`personWizard.${key}.intro`)}</Description>
         <HelpLink href={helpHref('person-einrichten', HELP_SECTIONS[step])}>{t('personWizard.help')}</HelpLink>
       </header>
 

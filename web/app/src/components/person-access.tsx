@@ -34,6 +34,7 @@ import { hasLeft } from '@/lib/person-rights';
 import { buildTree, flatten, listDepartments, pathText } from '@/lib/departments';
 import { listRoles, RIGHT_ROLES_READ, RIGHT_ROLES_WRITE, roleEditPath, type Role } from '@/lib/roles';
 import { useApiError } from '@/lib/use-api-error';
+import { Description } from './description';
 
 type Access =
   | { state: 'loading' }
@@ -371,7 +372,7 @@ function InviteAccess({
       )}
       {!invite && !left && (
         <>
-          <p className="text-body-medium text-on-surface-variant">{t('accounts.access.intro')}</p>
+          <Description className="text-body-medium text-on-surface-variant">{t('accounts.access.intro')}</Description>
           <Button className="self-start" aria-disabled={busy || undefined} onClick={() => void create()}>
             <Send aria-hidden="true" />
             {t('accounts.access.invite')}

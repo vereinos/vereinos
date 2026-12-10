@@ -136,7 +136,7 @@ export function StepRoles({
                   card.rights.length > 0 && (
                     <span className="flex flex-col gap-1">
                       <span className="text-label-large text-on-surface-variant">{t('roles.functions.can')}</span>
-                      <RightSentenceList groups={sentences.groupedSentences(card.rights)} />
+                      <RightSentenceList collapsible groups={sentences.groupedSentences(card.rights)} />
                     </span>
                   )
                 )}

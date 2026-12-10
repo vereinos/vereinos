@@ -59,6 +59,7 @@ import {
 } from '@/lib/roles';
 import { useApiError } from '@/lib/use-api-error';
 import { KindChip, type GroupsState } from './admin-groups';
+import { Description } from '@/components/description';
 
 type View =
   | { state: 'loading' }
@@ -476,7 +477,7 @@ function RuleSection({
       <h2 id={titleId} className="text-title-large">
         {t('groups.rule.title')}
       </h2>
-      <p className="text-body-medium text-on-surface-variant">{t('groups.rule.intro')}</p>
+      <Description className="text-body-medium text-on-surface-variant">{t('groups.rule.intro')}</Description>
       {write ? (
         <>
           <GroupRuleEditor
@@ -604,7 +605,7 @@ function GroupRolesSection({
       <h2 id={titleId} className="text-title-large">
         {t('groups.roles.title')}
       </h2>
-      <p className="text-body-medium text-on-surface-variant">{t(bindable ? 'groups.roles.bind.intro' : 'groups.roles.intro')}</p>
+      <Description className="text-body-medium text-on-surface-variant">{t(bindable ? 'groups.roles.bind.intro' : 'groups.roles.intro')}</Description>
       {!read ? (
         <p className="text-body-large" data-group-roles-count="">
           {t('groups.roles.count', { count: roleIds.length })}

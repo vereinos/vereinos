@@ -75,6 +75,7 @@ import {
   type TransportStep,
 } from '@/lib/transport';
 import { useApiError } from '@/lib/use-api-error';
+import { Description } from '@/components/description';
 
 const STEP_KEYS = ['file', 'plan', 'release', 'progress'] as const;
 const STEPS = STEP_KEYS.length;
@@ -999,7 +1000,7 @@ function PlanDetails({
           <h2 id={ids.structure} className="text-title-medium">
             {t('transport.structure.title', { count: structureSteps.length })}
           </h2>
-          <p className="text-body-medium text-on-surface-variant">{t('transport.structure.intro')}</p>
+          <Description className="text-body-medium text-on-surface-variant">{t('transport.structure.intro')}</Description>
           <TransportStructure
             steps={structureSteps}
             checked={structure?.checked ?? new Set()}
@@ -1015,7 +1016,7 @@ function PlanDetails({
           <h2 id={ids.config} className="text-title-medium">
             {t('transport.config.title')}
           </h2>
-          <p className="text-body-medium text-on-surface-variant">{t('transport.config.intro')}</p>
+          <Description className="text-body-medium text-on-surface-variant">{t('transport.config.intro')}</Description>
           <TransportConfig steps={configSteps} shorter={shorter} labelledBy={ids.config} />
         </section>
       )}

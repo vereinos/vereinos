@@ -28,6 +28,7 @@ import { AddressConsentBox, AddressConsentWaiting } from './module-address-conse
 import { useManageErrorText } from './module-dialogs';
 import { CardJobLine } from './module-job-bar';
 import { wrapButtonClass } from './wrap-button';
+import { Description } from './description';
 
 const STATE_ICONS: Record<ModuleState, LucideIcon> = {
   running: CircleCheck,
@@ -341,9 +342,9 @@ export function ModuleCard({
         <ActionMenu label={t('modules.menu', { name })} actions={menu} data="card" className="-my-2 -me-2" />
       </div>
       {summary && (
-        <p className="text-body-medium text-on-surface-variant wrap-anywhere" data-summary="">
+        <Description className="text-body-medium text-on-surface-variant wrap-anywhere" data-summary="">
           {summary}
-        </p>
+        </Description>
       )}
       {m.version && (
         <p className="text-body-small text-on-surface-variant" data-version="">

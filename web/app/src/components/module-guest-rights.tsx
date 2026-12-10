@@ -2,6 +2,7 @@ import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { localText } from '@/lib/roles';
 import { IdDetails, IdList } from './id-details';
+import { Description } from './description';
 
 /**
  * The guest rights as a list by name in the language of the UI; one
@@ -60,7 +61,7 @@ export function GuestRightsSection({
       <h4 id={titleId} className="text-label-large text-on-surface-variant">
         {t('modules.guestRights.title')}
       </h4>
-      <p className="text-body-medium text-on-surface-variant">{t('modules.guestRights.intro')}</p>
+      <Description className="text-body-medium text-on-surface-variant">{t('modules.guestRights.intro')}</Description>
       <GuestRightList rights={rights} names={names} data="install" ids={ids} />
     </section>
   );

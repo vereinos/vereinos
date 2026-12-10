@@ -32,6 +32,7 @@ import { ReauthCancelled } from './reauth-dialog';
 import { TextAreaField, TextField } from './text-field';
 import type { PendingOutcome } from './use-catalog-refresh';
 import { wrapButtonClass } from './wrap-button';
+import { Description } from './description';
 
 type WithReauth = <T>(action: () => Promise<T>) => Promise<T>;
 
@@ -313,7 +314,7 @@ export function ModulePublishers({
 
   return (
     <div className="flex flex-col gap-4" data-publishers={load.state}>
-      <p className="text-body-medium">{t('modules.publishers.intro')}</p>
+      <Description className="text-body-medium">{t('modules.publishers.intro')}</Description>
       {phone && (
         <p className="text-body-medium text-on-surface-variant" data-phone-note="">
           {t('modules.phone.publishers')}

@@ -1,16 +1,18 @@
 import { useId } from 'react';
 import type { SentenceGroup } from '@/lib/right-sentences';
+import { Description } from './description';
 import { RightIdDetails } from './role-editor';
 
 /**
  * What a role lets someone do, as sentences under the name of the club or
  * the module they come from: a module cannot pass its right off as one of
  * the core. A right without a name gets its own "Details" with its ID.
+ * Collapsible, on a card, it shows two lines and "Show more" when longer.
  */
-export function RightSentenceList({ groups }: { groups: readonly SentenceGroup[] }) {
+export function RightSentenceList({ groups, collapsible = false }: { groups: readonly SentenceGroup[]; collapsible?: boolean }) {
   const id = useId();
-  return (
-    <div className="flex flex-col gap-2">
+  const list = (
+    <>
       {groups.map((g, i) => (
         <div key={g.module} data-sentence-group={g.module} className="flex flex-col gap-1">
           <p id={`${id}-${i}`} className="text-label-large text-on-surface-variant wrap-anywhere">
@@ -32,6 +34,14 @@ export function RightSentenceList({ groups }: { groups: readonly SentenceGroup[]
           </ul>
         </div>
       ))}
-    </div>
+    </>
+  );
+  return collapsible ? (
+    // At a line height of 24 px, two lines show the source and the first right.
+    <Description mode="block" as="div" className="flex flex-col gap-2 leading-6">
+      {list}
+    </Description>
+  ) : (
+    <div className="flex flex-col gap-2">{list}</div>
   );
 }

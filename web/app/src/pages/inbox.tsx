@@ -18,6 +18,7 @@ import {
 } from '@/lib/inbox';
 import { BOARD_SOURCE } from '@/lib/inbox-admin';
 import { inLang } from '@/lib/notifications';
+import { Description } from '@/components/description';
 
 type Load<T> = { state: 'loading' } | { state: 'error' } | { state: 'ready'; value: T };
 
@@ -85,7 +86,7 @@ export function InboxPage() {
     <div className="flex flex-col gap-6">
       <header className="flex flex-col gap-2">
         <PageHeading>{t('inbox.title')}</PageHeading>
-        <p className="text-body-large text-on-surface-variant">{t('inbox.intro')}</p>
+        <Description className="text-body-large text-on-surface-variant">{t('inbox.intro')}</Description>
       </header>
 
       <div role="status" aria-atomic="true" className="text-body-large empty:hidden">

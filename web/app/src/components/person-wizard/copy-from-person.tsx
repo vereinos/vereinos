@@ -13,6 +13,7 @@ import type { RoleCard, RoleChoice } from '@/lib/person-wizard';
 import { personRoles } from '@/lib/roles';
 import { useApiError } from '@/lib/use-api-error';
 import { cardReasonKey, useCardName } from './step-roles';
+import { Description } from '../description';
 
 /** Accounts shown at most; the search narrows them. */
 const SHOWN_MAX = 20;
@@ -137,7 +138,7 @@ export function CopyFromPerson({
     <Dialog open={open} title={t('personCopy.title')} onClose={onClose} step={source ? 'plan' : 'choose'}>
       {open && !source && (
         <div className="flex flex-col gap-4" data-copy-choose="">
-          <p className="text-body-medium">{t('personCopy.intro')}</p>
+          <Description className="text-body-medium">{t('personCopy.intro')}</Description>
           {accounts.state === 'loading' && (
             <p role="status" className="text-body-medium">
               {t('personCopy.loading')}

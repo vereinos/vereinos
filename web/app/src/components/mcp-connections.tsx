@@ -8,6 +8,7 @@ import { helpHref } from '@/lib/help';
 import { disconnect, listConnections, RIGHT_MCP_USE, type Connection } from '@/lib/mcp';
 import { Dialog } from './dialog';
 import { HelpLink } from './help-link';
+import { Description } from './description';
 
 type Load = { state: 'loading' } | { state: 'error' } | { state: 'ready'; connections: Connection[] };
 
@@ -69,7 +70,7 @@ export function McpConnections({ className }: { className: string }) {
           {t('mcp.connections.title')}
         </h2>
       </div>
-      <p className="text-body-medium text-on-surface-variant">{t('mcp.connections.intro')}</p>
+      <Description className="text-body-medium text-on-surface-variant">{t('mcp.connections.intro')}</Description>
       <div aria-live="polite" aria-atomic="true" className="text-body-medium empty:hidden">
         {status}
       </div>

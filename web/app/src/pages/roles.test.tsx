@@ -132,6 +132,29 @@ describe('roles page', () => {
     expect(main().querySelector('a[href="/hilfe/rollen"]')).not.toBeNull();
   });
 
+  it('folds the introduction and long lists of rights when they need more than two lines', async () => {
+    stub();
+    // Stands in for the layout jsdom lacks: whatever has more than one line of text overflows.
+    await renderMembersApp({ path: '/verwaltung/rollen', measure: (el) => (el.textContent ?? '').length > 40 });
+    await flush();
+    const intro = [...main().querySelectorAll<HTMLElement>('[data-expandable]')].find((e) => e.textContent?.startsWith('Eine Funktion ist eine Aufgabe'))!;
+    const introButton = main().querySelector<HTMLButtonElement>(`button[aria-controls="${intro.id}"]`)!;
+    expect(introButton.textContent).toBe('Mehr anzeigen');
+    expect(introButton.getAttribute('aria-expanded')).toBe('false');
+    expect(intro.className).toContain('line-clamp-2');
+
+    const list = card('Imker').querySelector<HTMLElement>('[data-role-can] [data-expandable]')!;
+    expect(list.className).toContain('max-h-[2lh]');
+    const more = card('Imker').querySelector<HTMLButtonElement>(`button[aria-controls="${list.id}"]`)!;
+    expect(more.textContent).toBe('Mehr anzeigen');
+    await click(more);
+    expect(more.getAttribute('aria-expanded')).toBe('true');
+    expect(more.textContent).toBe('Weniger anzeigen');
+    expect(list.className).not.toContain('max-h-[2lh]');
+    // The whole list is in the DOM even while folded: a screen reader reads it all.
+    expect(can(card('Kassenwart'))).toEqual([['Verein', ['Mitglieder lesen', 'Mitglieder ändern']]]);
+  });
+
   it('shows no ID outside "Details" when every right has a name', async () => {
     stub({ roles: [ADMIN, KASSE, NAMED], groups: WITH_FINANCE, templates: TEMPLATES, held: { admin: [ME] } });
     await renderMembersApp({ path: '/verwaltung/rollen' });

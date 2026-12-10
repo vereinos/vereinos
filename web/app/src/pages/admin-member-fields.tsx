@@ -13,6 +13,7 @@ import { useAuth } from '@/lib/auth-context';
 import { helpHref } from '@/lib/help';
 import { DETAIL_FIELDS, getMemberFields, setMemberFields, type DetailField } from '@/lib/member-fields';
 import { useApiError } from '@/lib/use-api-error';
+import { Description } from '@/components/description';
 
 type Load = { state: 'loading' } | { state: 'error' } | { state: 'ready'; saved: DetailField[] };
 
@@ -124,7 +125,7 @@ export function AdminMemberFieldsPage() {
     <div className="flex max-w-2xl flex-col gap-6">
       <header className="flex flex-col gap-2">
         <PageHeading>{t('memberFields.settings.title')}</PageHeading>
-        <p className="text-body-large text-on-surface-variant">{t('memberFields.settings.intro')}</p>
+        <Description className="text-body-large text-on-surface-variant">{t('memberFields.settings.intro')}</Description>
       </header>
 
       {load.state === 'loading' && (

@@ -22,6 +22,7 @@ import {
 import { inLang } from '@/lib/notifications';
 import { useApiError } from '@/lib/use-api-error';
 import type { LeaveState } from './admin-inbox-deliver';
+import { Description } from '@/components/description';
 
 export type Load<T> = { state: 'loading' } | { state: 'error' } | { state: 'forbidden' } | { state: 'ready'; value: T };
 
@@ -98,7 +99,7 @@ export function AdminInboxPage() {
     <div className="flex max-w-3xl flex-col gap-6">
       <header className="flex flex-col gap-2">
         <PageHeading>{t('inboxAdmin.title')}</PageHeading>
-        <p className="text-body-large text-on-surface-variant">{t('inboxAdmin.intro')}</p>
+        <Description className="text-body-large text-on-surface-variant">{t('inboxAdmin.intro')}</Description>
       </header>
 
       <div role="status" aria-live="polite" className="text-body-large empty:hidden">

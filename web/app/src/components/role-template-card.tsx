@@ -11,6 +11,7 @@ import { MODULES_PATH } from '@/lib/modules';
 import type { makeRightSentences } from '@/lib/right-sentences';
 import { moneyKind, type RoleTemplate } from '@/lib/role-templates';
 import { roleEditPath } from '@/lib/roles';
+import { Description } from './description';
 
 const linkClass = cn(textLinkClass, 'self-start');
 
@@ -56,13 +57,13 @@ export function RoleTemplateCard({
         <h3 id={titleId} className="text-title-large wrap-anywhere">
           {name}
         </h3>
-        <p className="text-body-medium text-on-surface-variant">{t(`roles.templates.${tpl.id}.for`)}</p>
+        <Description className="text-body-medium text-on-surface-variant">{t(`roles.templates.${tpl.id}.for`)}</Description>
       </div>
       {tpl.scoped && <p className="text-body-medium">{t('roles.templates.scoped')}</p>}
       {tpl.rights.length > 0 && (
         <div className="flex flex-col gap-1">
           <p className="text-label-large text-on-surface-variant">{t('roles.functions.can')}</p>
-          <RightSentenceList groups={sentences.groupedSentences(tpl.rights)} />
+          <RightSentenceList collapsible groups={sentences.groupedSentences(tpl.rights)} />
         </div>
       )}
       {money && (

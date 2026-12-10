@@ -37,6 +37,7 @@ import {
   type Provider,
 } from '@/lib/external';
 import { useCallbackError } from '@/lib/use-callback-error';
+import { Description } from '@/components/description';
 
 export const SECURITY_PATH = '/konto/sicherheit';
 
@@ -198,7 +199,7 @@ export function SecurityPage() {
     <div className="flex flex-col gap-6">
       <header className="flex flex-col gap-2">
         <PageHeading>{t('auth.security.title')}</PageHeading>
-        <p className="text-body-large text-on-surface-variant">{t('auth.security.intro')}</p>
+        <Description className="text-body-large text-on-surface-variant">{t('auth.security.intro')}</Description>
       </header>
 
       {recovered && (
@@ -227,7 +228,7 @@ export function SecurityPage() {
             {t('auth.security.passkeys.title')}
           </h2>
         </div>
-        <p className="text-body-medium text-on-surface-variant">{t('auth.security.passkeys.intro')}</p>
+        <Description className="text-body-medium text-on-surface-variant">{t('auth.security.passkeys.intro')}</Description>
 
         {load.state === 'loading' && (
           <p role="status" className="text-body-medium">
@@ -308,7 +309,7 @@ export function SecurityPage() {
             {t('auth.security.totp.cardTitle')}
           </h2>
         </div>
-        <p className="text-body-medium text-on-surface-variant">{t('auth.security.totp.intro')}</p>
+        <Description className="text-body-medium text-on-surface-variant">{t('auth.security.totp.intro')}</Description>
         {totp ? (
           <>
             <p className="flex items-center gap-2 text-body-large">
@@ -343,7 +344,7 @@ export function SecurityPage() {
               {t('auth.security.external.title')}
             </h2>
           </div>
-          <p className="text-body-medium text-on-surface-variant">{t('auth.security.external.intro')}</p>
+          <Description className="text-body-medium text-on-surface-variant">{t('auth.security.external.intro')}</Description>
           {external.state === 'error' && (
             <div className="flex flex-col items-start gap-2">
               <p role="alert" className="text-body-medium text-error">
@@ -406,7 +407,7 @@ export function SecurityPage() {
             {t('auth.security.cli.title')}
           </h2>
         </div>
-        <p className="text-body-medium text-on-surface-variant">{t('auth.security.cli.intro')}</p>
+        <Description className="text-body-medium text-on-surface-variant">{t('auth.security.cli.intro')}</Description>
         <Button className="self-start" aria-disabled={busy || undefined} onClick={() => void startCli()}>
           {t('auth.security.cli.create')}
         </Button>

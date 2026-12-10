@@ -13,6 +13,7 @@ import { LedgerSection } from './module-ledger';
 import { activeOrigin, ModuleOriginFilter, originsOf } from './module-origin-filter';
 import { PublisherInfo } from './module-publisher';
 import { wrapButtonClass } from './wrap-button';
+import { Description } from './description';
 
 /** The catalog as the page knows it; "none" when the account or the server cannot read it. */
 export type CatalogView =
@@ -94,7 +95,7 @@ export function ModuleCatalog({
   const shown = chosen === null ? available : available.filter((m) => m.publisher === chosen);
   return (
     <>
-      <p className="text-body-large text-on-surface-variant">{t('modules.catalog.intro')}</p>
+      <Description className="text-body-large text-on-surface-variant">{t('modules.catalog.intro')}</Description>
       {onOrigin && (
         <ModuleOriginFilter origins={origins} selected={chosen} onSelect={onOrigin} shown={shown.length} total={available.length} />
       )}

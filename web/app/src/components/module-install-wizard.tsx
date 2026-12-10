@@ -29,6 +29,7 @@ import { LedgerSection } from './module-ledger';
 import { PublisherInfo, ThirdPartyWarning } from './module-publisher';
 import { RoleHintsSection, useRoleHintSelection } from './module-role-hints';
 import { wrapButtonClass } from './wrap-button';
+import { Description } from './description';
 
 type Step = 'may' | 'roles' | 'summary';
 
@@ -226,7 +227,7 @@ export function ModuleInstallWizard({
             )}
             {current === 'roles' && (
               <>
-                <p className="text-body-large">{t('modules.wizard.rolesIntro', { name })}</p>
+                <Description className="text-body-large">{t('modules.wizard.rolesIntro', { name })}</Description>
                 <RoleHintsSection hints={entry.roleHints} selected={selected} onChange={setSelected} ids={false} />
                 <IdDetails data-wizard-details="">
                   <ul className="flex flex-col gap-2" data-wizard-ids="roles">

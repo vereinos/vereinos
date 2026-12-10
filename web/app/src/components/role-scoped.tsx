@@ -14,6 +14,7 @@ import { helpHref } from '@/lib/help';
 import { scopeRuleText, scopedOfRole, type Role, type ScopedAssignment } from '@/lib/roles';
 import { useApiError } from '@/lib/use-api-error';
 import { departmentLabel, useDepartmentNodes } from './account-roles';
+import { Description } from './description';
 
 type Data =
   | { state: 'loading' }
@@ -104,7 +105,7 @@ export function RoleScopedSection({ role, open, onToggleOpen }: { role: Role; op
           </p>
         ) : (
           <>
-            <p className="text-body-medium text-on-surface-variant">{t('roles.scoped.intro')}</p>
+            <Description className="text-body-medium text-on-surface-variant">{t('roles.scoped.intro')}</Description>
             {data.state === 'loading' && (
               <p role="status" className="text-body-medium">
                 {t('roles.scoped.loading')}

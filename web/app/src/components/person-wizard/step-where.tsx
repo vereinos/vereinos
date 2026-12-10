@@ -7,6 +7,7 @@ import type { TreeNode } from '@/lib/departments';
 import type { Group } from '@/lib/groups';
 import type { PersonDraft } from '@/lib/person-wizard';
 import { cardClass, choiceInputClass, noteClass } from './card';
+import { Description } from '../description';
 
 /** Step 2 "Wohin?": department with fee type, and groups kept by hand. */
 export function StepWhere({
@@ -55,7 +56,7 @@ export function StepWhere({
       )}
       {scoped && (
         <div className="flex flex-col gap-1">
-          <p className="text-body-medium">{t('personWizard.where.scopeIntro')}</p>
+          <Description className="text-body-medium">{t('personWizard.where.scopeIntro')}</Description>
           <HelpLink href={helpHref('abteilungen', 'abteilungsleitung')}>{t('members.scope.help')}</HelpLink>
         </div>
       )}
@@ -99,7 +100,7 @@ export function GroupChoice({
   return (
     <fieldset className="flex flex-col gap-3" data-wizard-groups="">
       <legend className="mb-1 text-title-small text-on-surface-variant">{t('personWizard.where.groups')}</legend>
-      <p className="text-body-medium text-on-surface-variant">{t('personWizard.where.groupsText')}</p>
+      <Description className="text-body-medium text-on-surface-variant">{t('personWizard.where.groupsText')}</Description>
       {groups.map((g) => {
         const on = chosen.includes(g.id);
         const roles = groupRoles.get(g.id) ?? [];

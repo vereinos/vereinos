@@ -5837,5 +5837,9 @@
       "rule": "Diese Gruppe füllt sich von selbst (etwa alle über 65). Du musst nichts tun.",
       "notOffered": "Diese Gruppe kannst du hier nicht zuordnen. Wer Gruppen bearbeiten darf, nimmt die Person später auf der Seite der Gruppe auf."
     }
+  },
+  "description": {
+    "more": "Mehr anzeigen",
+    "less": "Weniger anzeigen"
   }
 }

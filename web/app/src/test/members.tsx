@@ -7,6 +7,7 @@ import { App } from '@/app';
 import { createI18n, type Language } from '@/i18n';
 import { SettingsProvider } from '@/lib/settings-context';
 import { jsonResponse, ME_RIGHTS, render, RIGHTS_ADMIN, SIGNED_IN } from './render';
+import { ExpandableTextMeasureProvider, type ExpandableTextMeasure } from '@vereinos/ui/components/expandable-text';
 
 /** A member as the API sends it. */
 export interface ApiMember {
@@ -193,10 +194,13 @@ export async function renderMembersApp({
   path,
   language = 'de',
   i18nOptions,
+  measure,
 }: {
   path: string;
   language?: Language;
   i18nOptions?: InitOptions;
+  /** What every ExpandableText measures; jsdom has no layout, so without it everything fits. */
+  measure?: ExpandableTextMeasure;
 }) {
   const locations: Location[] = [];
   function Spy() {
@@ -204,7 +208,7 @@ export async function renderMembersApp({
     if (locations[locations.length - 1] !== location) locations.push(location);
     return null;
   }
-  const rendered = await render(
+  const app = (
     <I18nextProvider i18n={createI18n(language, i18nOptions)}>
       <MemoryRouter initialEntries={[path]}>
         <SettingsProvider initial={{ scheme: 'system', language }}>
@@ -212,8 +216,9 @@ export async function renderMembersApp({
           <Spy />
         </SettingsProvider>
       </MemoryRouter>
-    </I18nextProvider>,
+    </I18nextProvider>
   );
+  const rendered = await render(measure ? <ExpandableTextMeasureProvider value={measure}>{app}</ExpandableTextMeasureProvider> : app);
   return { ...rendered, locations, current: () => locations[locations.length - 1]! };
 }
 
