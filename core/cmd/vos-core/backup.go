@@ -24,8 +24,10 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/audit"
 	"codeberg.org/oerm/vereinos/core/internal/auth"
 	"codeberg.org/oerm/vereinos/core/internal/backup"
+	"codeberg.org/oerm/vereinos/core/internal/backuprestore"
 	"codeberg.org/oerm/vereinos/core/internal/config"
 	"codeberg.org/oerm/vereinos/core/internal/erasure"
+	"codeberg.org/oerm/vereinos/core/internal/restoreproto"
 	"codeberg.org/oerm/vereinos/core/internal/store"
 	"codeberg.org/oerm/vereinos/core/internal/version"
 )
@@ -42,8 +44,8 @@ const (
 	snapshotPrefix = ".backup-"
 	restorePrefix  = ".restore-"
 	// beforeRestorePrefix is the directory that keeps the data replaced by
-	// a restore.
-	beforeRestorePrefix = "before-restore-"
+	// a restore; the core deletes it after 7 days.
+	beforeRestorePrefix = restoreproto.BeforeRestorePrefix
 
 	actionBackupCreate  = "backup.create"
 	actionBackupRestore = "backup.restore"
@@ -70,6 +72,13 @@ const backupUsage = `usage:
   vos-core backup restore <file> --identity <file>|- [--replace]
       Restores a core backup into data_dir while vos-core is stopped. The
       data it replaces moves to <data_dir>/before-restore-<time>/.
+  vos-core backup restore-staged --id <id> [--account <id>] [--rollback]
+      Run by vos-upgrade restore (vos-core-restore.service) only, while
+      vos-core is stopped: puts the backup the core checked in the
+      browser (<data_dir>/core-restore/<id>/staged/) in place, the
+      current data moves to <data_dir>/before-restore-<time>/, and ends
+      all sessions. Prints the number of erasures queued again. With
+      --rollback the data from before comes back.
   vos-core backup offsite setup|push|status
       The nightly copy of the backups to a WebDAV folder; see
       vos-core backup offsite --help.
@@ -90,7 +99,7 @@ func runBackupMain(args []string, env recoverEnv) int {
 	return runBackup(ctx, args, env)
 }
 
-// runBackup is `vos-core backup keygen|install-recipient|create|verify|restore|offsite`.
+// runBackup is `vos-core backup keygen|install-recipient|create|verify|restore|restore-staged|offsite`.
 func runBackup(ctx context.Context, args []string, env recoverEnv) int {
 	if len(args) == 0 {
 		fmt.Fprint(env.stderr, backupUsage)
@@ -111,6 +120,8 @@ func runBackup(ctx context.Context, args []string, env recoverEnv) int {
 		return runBackupVerify(ctx, args[1:], env)
 	case "restore":
 		return runBackupRestore(ctx, args[1:], env)
+	case "restore-staged":
+		return runBackupRestoreStaged(ctx, args[1:], env)
 	case "offsite":
 		return runBackupOffsite(ctx, args[1:], env)
 	}
@@ -487,10 +498,7 @@ func readSnapshot(ctx context.Context, path string) (int, []string, error) {
 	return schema, shas, rows.Err()
 }
 
-var (
-	sha256Hex    = regexp.MustCompile(`^[0-9a-f]{64}$`)
-	inboxPDFName = regexp.MustCompile(`^inbox/[0-9a-f]{64}\.pdf$`)
-)
+var sha256Hex = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
 // removeStale deletes private directories with prefix that an aborted run
 // left in dataDir.
@@ -506,15 +514,6 @@ func removeStale(dataDir, prefix string, errf func(string, ...any)) {
 			}
 		}
 	}
-}
-
-// coreEntry checks a name in a core backup: core.db, core.key or
-// inbox/<sha256>.pdf.
-func coreEntry(name string) error {
-	if name == "core.db" || name == auth.KeyFile || inboxPDFName.MatchString(name) {
-		return nil
-	}
-	return kindErrorf(backup.ErrCorrupt, "backup is damaged: unexpected entry %q in a core backup", name)
 }
 
 // readIdentities reads --identity; "" means none was given.
@@ -581,10 +580,10 @@ func runBackupVerify(ctx context.Context, args []string, env recoverEnv) int {
 		return exitRuntime
 	}
 	defer func() { _ = os.RemoveAll(tmp) }()
-	m, files, err := extractBackup(ctx, path, ids, tmp, func(name string) bool { return name == "core.db" }, nil)
+	m, files, err := backuprestore.Extract(ctx, path, ids, tmp, func(name string) bool { return name == "core.db" }, nil, nil)
 	if err == nil && m.Kind == backup.KindCore {
 		var schema int
-		schema, err = checkCoreCopy(ctx, tmp)
+		schema, err = backuprestore.CheckCoreCopy(ctx, tmp)
 		m.SchemaVersion = schema
 	}
 	if err != nil {
@@ -609,96 +608,6 @@ func runBackupVerify(ctx context.Context, args []string, env recoverEnv) int {
 	}
 	fmt.Fprintln(env.stdout, line)
 	return 0
-}
-
-// extractBackup reads the backup at path completely and writes the entries
-// keep selects below dst (mode 0600, directories 0700). In a core backup
-// every name must be one coreEntry accepts and core.key must have the
-// right size. manifest, if set, sees the manifest before any data. It
-// returns the manifest and the number of data entries.
-// It stops when ctx ends.
-func extractBackup(ctx context.Context, path string, ids []age.Identity, dst string, keep func(string) bool, manifest func(backup.Manifest) error) (backup.Manifest, int, error) {
-	var kind string
-	files := 0
-	m, _, err := backup.ReadFile(path, ids, backup.Handler{
-		Manifest: func(m backup.Manifest) error {
-			kind = m.Kind
-			if manifest != nil {
-				return manifest(m)
-			}
-			return nil
-		},
-		Entry: func(name string, size int64, r io.Reader) error {
-			files++
-			if kind == backup.KindCore {
-				if err := coreEntry(name); err != nil {
-					return err
-				}
-				if name == auth.KeyFile && size != auth.KeySize {
-					return kindErrorf(backup.ErrCorrupt, "backup is damaged: %s has %d bytes, not %d", auth.KeyFile, size, auth.KeySize)
-				}
-			}
-			r = ctxReader{ctx: ctx, r: r}
-			if !keep(name) {
-				_, err := io.Copy(io.Discard, r)
-				return err
-			}
-			return writeEntry(filepath.Join(dst, filepath.FromSlash(name)), r)
-		},
-	})
-	return m, files, err
-}
-
-// ctxReader fails with the error of ctx once it ends.
-type ctxReader struct {
-	ctx context.Context
-	r   io.Reader
-}
-
-func (c ctxReader) Read(p []byte) (int, error) {
-	if err := c.ctx.Err(); err != nil {
-		return 0, err
-	}
-	return c.r.Read(p)
-}
-
-func writeEntry(target string, r io.Reader) error {
-	if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
-		return err
-	}
-	f, err := os.OpenFile(target, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
-	if err != nil {
-		return err
-	}
-	_, err = io.Copy(f, r)
-	if err == nil {
-		err = f.Sync()
-	}
-	if cerr := f.Close(); err == nil {
-		err = cerr
-	}
-	return err
-}
-
-// checkCoreCopy runs PRAGMA integrity_check on dir/core.db, a copy from a
-// backup, and returns its schema version. A copy from a newer vos-core
-// gives an error wrapping store.ErrSchemaTooNew, a damaged one
-// store.ErrIntegrity.
-func checkCoreCopy(ctx context.Context, dir string) (int, error) {
-	st, err := store.OpenExisting(ctx, filepath.Join(dir, "core.db"))
-	switch {
-	case errors.Is(err, fs.ErrNotExist):
-		return 0, kindErrorf(backup.ErrCorrupt, "backup is damaged: it holds no core.db")
-	case errors.Is(err, store.ErrSchemaTooNew):
-		return 0, err
-	case err != nil:
-		return 0, fmt.Errorf("%w: %v", store.ErrIntegrity, err)
-	}
-	defer st.Close()
-	if err := st.IntegrityCheck(ctx); err != nil {
-		return 0, err
-	}
-	return st.SchemaVersion(ctx)
 }
 
 func runBackupRestore(ctx context.Context, args []string, env recoverEnv) int {
@@ -790,7 +699,7 @@ func runBackupRestore(ctx context.Context, args []string, env recoverEnv) int {
 		return exitRuntime
 	}
 	defer func() { _ = os.RemoveAll(tmp) }()
-	m, _, err := extractBackup(ctx, path, ids, tmp, func(string) bool { return true }, func(m backup.Manifest) error {
+	m, _, err := backuprestore.Extract(ctx, path, ids, tmp, func(string) bool { return true }, func(m backup.Manifest) error {
 		if m.Kind != backup.KindCore {
 			return kindErrorf(backup.ErrUsage, "this is a backup of %s, not of the core; restore it with vos-supervisor backup restore", m.Kind)
 		}
@@ -798,9 +707,9 @@ func runBackupRestore(ctx context.Context, args []string, env recoverEnv) int {
 			return kindErrorf(store.ErrSchemaTooNew, "the backup has schema version %d, this vos-core knows up to %d", m.SchemaVersion, store.Latest())
 		}
 		return nil
-	})
+	}, nil)
 	if err == nil {
-		_, err = checkCoreCopy(ctx, tmp)
+		_, err = backuprestore.CheckCoreCopy(ctx, tmp)
 	}
 	if err != nil {
 		if errors.Is(err, store.ErrSchemaTooNew) {
@@ -881,9 +790,9 @@ func runBackupRestore(ctx context.Context, args []string, env recoverEnv) int {
      in modules restored separately): the data protection law requires it (docs/backup.md).
 `, created)
 	if before != "" {
-		fmt.Fprintf(env.stderr, `  3. The previous data is in %s. It holds personal data: once everything works,
-     delete it: rm -r %s
-`, before, before)
+		fmt.Fprintf(env.stderr, `  3. The previous data is in %s. It holds personal data: vos-core deletes it
+     after %d days; once everything works, you may delete it now: rm -r %s
+`, before, restoreproto.BeforeRestoreDays, before)
 	}
 	return 0
 }
@@ -1012,16 +921,25 @@ func moveAside(dataDir, prefix string, names []string, stamp string) (string, er
 			return "", err
 		}
 	}
+	if err := moveInto(dataDir, dir, names); err != nil {
+		_ = os.Remove(dir)
+		return "", err
+	}
+	return dir, nil
+}
+
+// moveInto moves names from dataDir into dir. If a move fails, the ones
+// done are moved back.
+func moveInto(dataDir, dir string, names []string) error {
 	for i, n := range names {
 		if err := os.Rename(filepath.Join(dataDir, n), filepath.Join(dir, n)); err != nil {
 			for _, done := range names[:i] {
 				_ = os.Rename(filepath.Join(dir, done), filepath.Join(dataDir, done))
 			}
-			_ = os.Remove(dir)
-			return "", fmt.Errorf("move %s aside: %w; nothing was changed", n, err)
+			return fmt.Errorf("move %s aside: %w; nothing was changed", n, err)
 		}
 	}
-	return dir, nil
+	return nil
 }
 
 // moveIn moves the restored core.db, core.key and inbox from tmp into
