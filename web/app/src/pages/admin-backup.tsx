@@ -5,6 +5,7 @@ import { CircleCheck, CloudOff, CloudUpload, Info, Lock, Pencil, RefreshCw, Shie
 import { Button } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
 import { BackupAllModules } from '@/components/backup-all-modules';
+import { BackupRestoreSection } from '@/components/backup-restore-section';
 import { BackupSetupDialog } from '@/components/backup-setup-dialog';
 import { OffsiteOffDialog, OffsiteWizard } from '@/components/offsite-wizard';
 import { useDesktopOnly } from '@/components/desktop-only';
@@ -28,6 +29,7 @@ import {
 import { grantsHave, useGrants } from '@/lib/grants-context';
 import { helpHref } from '@/lib/help';
 import { RIGHT_MODULES_MANAGE } from '@/lib/modules';
+import { RIGHT_ACCOUNTS_MANAGE } from '@/lib/roles';
 import { useApiError } from '@/lib/use-api-error';
 
 type Load = { state: 'loading' } | { state: 'error' } | { state: 'ready'; report: BackupReport };
@@ -42,7 +44,8 @@ export interface BackupLinkState {
  * card, one row per part (the core and each module with a database) with
  * the result of its last backup and its age, and a banner while backups
  * are off or too old, and the copy off-site. Who manages the modules sets up the backup key here
- * (BackupSetupDialog), on a computer only; reading is free on a phone.
+ * (BackupSetupDialog), on a computer only; reading is free on a phone. Who
+ * also manages the accounts restores a core backup (BackupRestoreSection).
  */
 export function AdminBackupPage() {
   const { t } = useTranslation();
@@ -146,6 +149,15 @@ export function AdminBackupPage() {
           />
           {grantsHave(grants, RIGHT_MODULES_MANAGE) && report.parts.some((p) => p.part !== 'core') && (
             <BackupAllModules blocked={desktop.blocked} withReauth={modulesReauth.withReauth} onDone={() => void refresh()} refreshKey={report} />
+          )}
+          {grantsHave(grants, RIGHT_MODULES_MANAGE) && grantsHave(grants, RIGHT_ACCOUNTS_MANAGE) && (
+            // The notice at the top already speaks for the whole page while the key is missing.
+            <BackupRestoreSection blocked={desktop.blocked} line={canSetUp ? null : desktop.line} totp={totp} />
+          )}
+          {grantsHave(grants, RIGHT_MODULES_MANAGE) && !grantsHave(grants, RIGHT_ACCOUNTS_MANAGE) && (
+            <p className="text-body-medium text-on-surface-variant" data-restore-rights="">
+              {t('backup.restore.rightsNote')}
+            </p>
           )}
           <Button variant="outline" className={cn('self-start', wrapButtonClass)} onClick={() => void refresh()} aria-disabled={busy || undefined}>
             <RefreshCw aria-hidden="true" className={cn(busy && 'motion-safe:animate-spin')} />

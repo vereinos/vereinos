@@ -5225,6 +5225,249 @@
         "job": "A task of the module management is running. Once it is done, you can go on here.",
         "off": "The module management cannot be reached right now."
       }
+    },
+    "restore": {
+      "title": {
+        "section": "Restore",
+        "intro": "Restore a backup",
+        "source": "Choose the backup",
+        "upload": "Uploading the backup",
+        "identity": "Enter the identity",
+        "checking": "Checking the backup",
+        "preview": "What happens",
+        "progress": "Restore in progress",
+        "result": "Result of the restore",
+        "signIn": "Please sign in again"
+      },
+      "sectionText": "A backup of the club data in VereinOS (members, accounts, roles, settings, inbox) replaces the current state. Modules keep their data. Nothing changes until you confirm with your passkey.",
+      "start": "Restore a backup",
+      "loadError": "The state of the restore could not be loaded.",
+      "help": "How the restore works",
+      "notNow": "Not now",
+      "later": "Later",
+      "next": "Next",
+      "back": "Back",
+      "cancel": "Cancel",
+      "close": "Close",
+      "prepared": {
+        "title": "Restore prepared",
+        "ready": "A checked backup waits for your confirmation. Without action, the server discards it after 60 minutes.",
+        "uploaded": "An uploaded backup waits for the identity. Without action, the server discards it after 60 minutes.",
+        "working": "The server is uploading or checking a backup.",
+        "continue": "Continue",
+        "discard": "Discard"
+      },
+      "running": {
+        "text": "The server is restoring a core backup.",
+        "show": "Show progress"
+      },
+      "intro": {
+        "text": "This puts the club data in VereinOS back to the state of a backup, for example after a mistake or on a new server.",
+        "point": {
+          "replace": "Everything changed since the backup is lost: new members, accounts, roles and invitations.",
+          "signIn": "Everyone signed in must sign in again afterwards. Passkeys and authenticator apps stay.",
+          "modules": "Modules keep their data; they are not reset.",
+          "rollback": "If something fails, VereinOS returns to the current state on its own."
+        },
+        "import": "Only adding members from a spreadsheet? That is “Import data”, which replaces nothing.",
+        "importLink": "To “Import data”"
+      },
+      "source": {
+        "text": "Choose a backup on this server or upload a file.",
+        "local": "Backups on this server",
+        "none": "There is no core backup on this server.",
+        "upload": "Upload a file",
+        "file": "Backup file (.tar.age)",
+        "fileHint": "At most {{size}}. The file stays encrypted until the server checks it with the identity; its name is not stored.",
+        "send": "Upload",
+        "offsite": "To use a backup from the off-site copy, download it to your computer first and upload it here.",
+        "noChoice": "Choose a backup or “Upload a file”.",
+        "noFile": "Choose a file first.",
+        "newest": "newest"
+      },
+      "upload": {
+        "progress": "{{done}} of {{total}} uploaded",
+        "label": "Progress of the upload",
+        "keepOpen": "Keep this window open until the upload is done.",
+        "elsewhere": "The upload runs in another window.",
+        "percent": "{{percent}} % uploaded",
+        "closeNote": "The upload is still running. Wait until it is done, or cancel it."
+      },
+      "identity": {
+        "text": "You find it in the password manager of the club, on the printout or in the file saved back then. Paste it here or read it from the file. VereinOS uses it only for the check and does not store it.",
+        "label": "Identity",
+        "hint": "Starts with AGE-SECRET-KEY-",
+        "file": "Read the identity from a file",
+        "empty": "Paste the identity first.",
+        "notIdentity": "This does not look like an identity. It starts with AGE-SECRET-KEY-.",
+        "fileTooLarge": "This file is too large for an identity.",
+        "check": "Check",
+        "what": "The identity is the secret key shown when backups were set up. Without it, no backup can be opened.",
+        "lost": "Identity lost? Then the backup cannot be opened any more, by anyone. The help explains how to set up a new key afterwards.",
+        "help": "Help on the identity"
+      },
+      "checking": {
+        "text": "The server decrypts and checks the backup. Depending on its size this takes a few minutes.",
+        "progress": "{{done}} of {{total}} checked",
+        "label": "Progress of the check",
+        "later": "“Later” closes the window; the check goes on.",
+        "percent": "{{percent}} % checked"
+      },
+      "preview": {
+        "created": "State of the backup",
+        "createdValue": "{{date}} ({{ago}})",
+        "today": "today",
+        "daysAgo_one": "{{count}} day ago",
+        "daysAgo_other": "{{count}} days ago",
+        "versions": "Version",
+        "versionsValue": "in the backup {{backup}} (data version {{schema}}), now {{current}} (data version {{currentSchema}})",
+        "club": "Club",
+        "contents": "Contents",
+        "members_one": "{{count}} member",
+        "members_other": "{{count}} members",
+        "accounts_one": "{{count}} account",
+        "accounts_other": "{{count}} accounts",
+        "documents_one": "{{count}} document in the inbox",
+        "documents_other": "{{count}} documents in the inbox",
+        "replace": "Everything since {{date}} is replaced.",
+        "replaceText": "Members, accounts, roles, invitations, settings and the inbox return to the state of the backup.",
+        "preBackupOk": "First, the server makes an encrypted backup of the current state.",
+        "preBackupOff": "The key for backups is missing: no backup of the current state is made first. The automatic way back on an error stays.",
+        "rollback": "If VereinOS does not start properly afterwards, it returns to the current state on its own.",
+        "youExist": "Your account holds administration in the backup: you sign in as usual afterwards.",
+        "youMissing": "Your account has no administration in the backup: afterwards you cannot manage anything here. Find out first who has administration in the backup.",
+        "unavailable": "This server lacks the service that carries out the restore (for example in a development setup). The order would not be taken.",
+        "clubName": {
+          "label": "Name of the club to confirm",
+          "hint": "Type the name from the backup: {{name}}",
+          "empty": "Type the name of the club first.",
+          "wrong": "The name does not match the one in the backup."
+        },
+        "apply": "Restore",
+        "confirmDetail": "Restore the backup of {{date}}. Everything since then is replaced.",
+        "version": {
+          "same": "Same version as now.",
+          "compatible": "Another version with the same data format. That is fine.",
+          "older": "The backup comes from an older version. That is fine: VereinOS brings the data up to date when it starts."
+        },
+        "versionDetails": "Details of the version",
+        "other": {
+          "title": "Backup from another server",
+          "text": "This backup does not come from this installation. That is only allowed on a freshly set up server, for example after a total loss. Check that it really is the backup of your club."
+        },
+        "passkeys": "Everyone signs in again afterwards. Passkeys and authenticator apps stay valid.",
+        "erasures": "Members and accounts deleted since the backup are deleted again by VereinOS afterwards."
+      },
+      "progress": {
+        "waiting": "The server takes the order …",
+        "running": "The restore is running …",
+        "restarting": "VereinOS is restarting … The page keeps asking.",
+        "rollingBack": "Something went wrong. The server returns to the previous state …",
+        "lost": "VereinOS has not answered for 10 minutes. The page keeps asking. Please tell the person who looks after the server.",
+        "retry": "Check again",
+        "keepsRunning": "You can close the window: the restore goes on on the server.",
+        "listTitle": "Steps",
+        "signIn": "VereinOS is back. All sign-ins have ended; you are taken to the sign-in …",
+        "toSignIn": "To the sign-in",
+        "lostHelp": "What they can do then",
+        "step": "Step {{n}} of {{total}}: {{step}}."
+      },
+      "steps": {
+        "pre_backup": "Backup before",
+        "stop": "Stop",
+        "restore": "Replace the data",
+        "start": "Start",
+        "health": "Check"
+      },
+      "stepState": {
+        "done": "done",
+        "current": "running …",
+        "pending": "waiting",
+        "skipped": "skipped"
+      },
+      "outcome": {
+        "restored": {
+          "title": "Backup restored",
+          "text": "VereinOS runs with the state of the backup."
+        },
+        "refused": {
+          "title": "Restore refused, nothing changed",
+          "text": "The server refused the restore. Nothing has changed."
+        },
+        "rolled_back": {
+          "title": "Restore taken back",
+          "text": "The restore failed. VereinOS returned to the previous state on its own; nothing has changed."
+        },
+        "rollback_failed": {
+          "title": "Restore failed – VereinOS needs help",
+          "text": "The restore failed, and VereinOS could not return to the previous state on its own. VereinOS may therefore not be reachable. What to do now:",
+          "next": {
+            "download": "Download the log.",
+            "tell": "Give it to the person who looks after the server. The help tells them what to do.",
+            "kept": "The previous state is kept safe on the server for 7 days; it is not lost."
+          }
+        }
+      },
+      "reason": "Reason: {{reason}}",
+      "atStep": "(at: {{step}})",
+      "replays_one": "{{count}} erasure since the backup is carried out again.",
+      "replays_other": "{{count}} erasures since the backup are carried out again.",
+      "noReplays": "Nobody was deleted since the backup.",
+      "toErasures": "To the erasures",
+      "log": {
+        "show": "Show the log",
+        "label": "Log of the restore",
+        "download": "Download the log",
+        "none": "There is no log for it."
+      },
+      "ack": "Got it",
+      "code": {
+        "busy": "Something else is running: a restore, a core update, a transport or a job for the modules. Try again afterwards.",
+        "no_space": "The server has too little space. It needs about twice the size of the backup free.",
+        "too_large": "The file is larger than the server accepts.",
+        "length_required": "The browser did not send the size of the file. Try another browser.",
+        "incomplete": "The file did not arrive completely. Upload it again.",
+        "invalid_name": "This backup is not (or no longer) on the server.",
+        "invalid_identity": "The identity is not valid. Check that it was pasted completely.",
+        "invalid_request": "The request was not valid. Reload the page and try again.",
+        "no_identity_match": "This identity does not fit this backup. If there are several (for example a new one after a change), try the other one.",
+        "corrupt": "The backup is damaged or incomplete. Use another backup.",
+        "not_core": "This is a backup of a module, not of the core.",
+        "schema_too_new": "The backup comes from a newer version of VereinOS. Update VereinOS first, then it works.",
+        "other_installation": "This backup comes from another server, and this server is already in use. That is why it does not work in the browser.",
+        "nobody_can_sign_in": "Nobody in this backup holds administration with a passkey or authenticator app. Nobody could sign in afterwards, so the restore is locked.",
+        "club_name_mismatch": "The name does not match the one in the backup.",
+        "not_ready": "The backup has not been checked yet.",
+        "not_found": "The prepared restore is gone, for example after 60 minutes without action. Start again.",
+        "not_in_terminal": "This does not work from the web terminal. Use the normal page.",
+        "not_taken": "The server did not take the order; it lacks the service for it. Nothing has changed.",
+        "network": "The server could not be reached. Check the connection and try again.",
+        "other": "That did not work. Try again.",
+        "schemaHelp": "How VereinOS is updated",
+        "otherHelp": "What the person who looks after the server can do"
+      },
+      "resultCode": {
+        "bad_request": "The order to the server was not valid.",
+        "backup_failed": "The backup of the current state before failed.",
+        "core_failed": "VereinOS could not be stopped or started.",
+        "restore_failed": "Putting the data in place failed.",
+        "health_timeout": "VereinOS did not run properly after the start.",
+        "interrupted": "The restore was interrupted, for example by a restart of the server.",
+        "busy": "An update of VereinOS ran at the same time.",
+        "not_taken": "The server did not take the order; it lacks the service for it.",
+        "request_failed": "The order could not be handed to the server.",
+        "rollback": "Returning to the previous state failed at the step “{{step}}”.",
+        "rollbackOther": "Returning to the previous state failed.",
+        "unknown": "Unknown error; the details are in the log."
+      },
+      "rollbackSteps": {
+        "stop": "stop",
+        "restore": "put the old state back",
+        "start": "start"
+      },
+      "desktopOnly": "Restoring works on a computer only. Open VereinOS there.",
+      "rightsNote": "Only a person who may manage modules and accounts can restore a backup.",
+      "sending": "Sending …"
     }
   },
   "memberFields": {
@@ -5882,6 +6125,10 @@
       "newLink": "Creates a 24-hour sign-in link; an open old one stops working.",
       "reset": "Signs out everywhere and deletes the passkeys. You send a new link.",
       "remove": "The person loses access to what you shared. You can invite again."
+    },
+    "backup": {
+      "restore": "Puts the club data back to the state of a backup.",
+      "discardRestore": "Removes the prepared backup from the server; nothing else changes."
     }
   }
 }
