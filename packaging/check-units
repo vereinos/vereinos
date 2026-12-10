@@ -3,8 +3,8 @@
 # systemd-analyze verify finds nothing in any unit, the backup services
 # are rated at least as safe as vos-core.service (systemd-analyze security),
 # the off-site copy keeps its user, capability and hidden paths, and the
-# root services of the core update, the backup key and the off-site setup
-# keep their sandbox.
+# root services of the core update, the core restore, the backup key and
+# the off-site setup keep their sandbox.
 # Runs as root in a throwaway debian:13 container with the package systemd
 # (scripts/release), because it unpacks the package into /.
 #
@@ -21,7 +21,7 @@ command -v systemd-analyze >/dev/null 2>&1 || die "systemd-analyze is missing (p
 dpkg-deb -x "$1" /
 dir=/usr/lib/systemd/system
 units=$(cd "$dir" && ls vos-*.service vos-*.timer vos-*.path)
-[ "$(printf '%s\n' "$units" | wc -l)" -eq 15 ] || die "expected 15 units in the package, found: $units"
+[ "$(printf '%s\n' "$units" | wc -l)" -eq 17 ] || die "expected 17 units in the package, found: $units"
 [ -x /usr/lib/vereinos/vos-upgrade ] || die "/usr/lib/vereinos/vos-upgrade is missing or not executable"
 
 paths=""
@@ -68,6 +68,27 @@ done
 grep -q '^User=\|^Group=' "$upgrade" && die "vos-core-upgrade.service must run as root, without User= or Group= (dpkg and apt would create files with that group)"
 grep -qx 'Unit=vos-core-upgrade.service' "$dir/vos-core-upgrade.path" || die "vos-core-upgrade.path does not start vos-core-upgrade.service"
 echo "systemd-analyze security: vos-core-upgrade.service $(exposure vos-core-upgrade.service) (root, without ProtectSystem; sandbox: ok)"
+
+# vos-core-restore.service runs as root to stop and start vos-core and to
+# run restore-staged as vereinos (runuser): without network, only the data
+# of the core and the shared lock writable, and at most the exposure of
+# vos-core.service plus the 0.4 of running as root.
+restore=$dir/vos-core-restore.service
+for line in PrivateNetwork=yes IPAddressDeny=any RestrictAddressFamilies=AF_UNIX ProtectSystem=strict NoNewPrivileges=yes \
+	'ReadWritePaths=/var/lib/vereinos -/run/vos-core-upgrade.lock' 'CapabilityBoundingSet=CAP_CHOWN CAP_DAC_OVERRIDE CAP_SETUID CAP_SETGID' \
+	ProtectHome=yes PrivateTmp=yes PrivateDevices=yes RestrictSUIDSGID=yes SystemCallArchitectures=native \
+	StateDirectory=vos-core-restore StateDirectoryMode=0750 TimeoutStartSec=1h 'ExecStart=/usr/lib/vereinos/vos-upgrade restore'; do
+	grep -qx "$line" "$restore" || die "vos-core-restore.service lacks $line"
+done
+grep -q '^User=\|^Group=' "$restore" && die "vos-core-restore.service must run as root: it stops vos-core and uses runuser"
+grep -qx 'Unit=vos-core-restore.service' "$dir/vos-core-restore.path" || die "vos-core-restore.path does not start vos-core-restore.service"
+grep -q '^f /run/vos-core-upgrade.lock 0600 root root ' /usr/lib/tmpfiles.d/vereinos.conf ||
+	die "tmpfiles: /run/vos-core-upgrade.lock is missing (ProtectSystem=strict cannot create it)"
+level=$(exposure vos-core-restore.service)
+[ -n "$level" ] || die "no exposure level for vos-core-restore.service"
+awk -v a="$level" -v b="$core" 'BEGIN { exit !(a + 0 <= b + 0.4) }' ||
+	die "vos-core-restore.service has exposure $level, worse than vos-core.service ($core) plus 0.4 for root"
+echo "systemd-analyze security: vos-core-restore.service $level (root; vos-core.service $core)"
 
 # vos-backup-key.service runs as root, but needs only to read and remove one
 # file of vereinos and to create one in /etc/vereinos: the full sandbox
