@@ -2,7 +2,7 @@ Subject: Einladung zu VereinOS
 
 Hallo,
 
-du bist eingeladen, dein Konto in VereinOS anzulegen. Öffne dazu diesen Link und folge den Schritten:
+du bist eingeladen, deinen Zugang zu VereinOS einzurichten. Öffne dazu diesen Link und folge den Schritten:
 
 https://verein.example.org/einladung#c2VjcmV0LXRva2VuLWZvci10ZXN0cw
 
