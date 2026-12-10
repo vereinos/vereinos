@@ -95,6 +95,7 @@ func TestCoreCategories(t *testing.T) {
 		AIRecordID:               {},
 		"department_memberships": {CategoryInternal},
 		"group_members":          {CategoryInternal},
+		"core_restore":           {},
 	}
 	for _, r := range Core.Records {
 		if w, ok := want[r.ID]; ok && !slices.Equal(r.RecipientCategories, w) {
