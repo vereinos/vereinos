@@ -5227,6 +5227,221 @@
         "job": "A task of the module management is running. Once it is done, you can go on here.",
         "off": "The module management cannot be reached right now."
       }
+    },
+    "restore": {
+      "title": {
+        "section": "Restore",
+        "intro": "Restore a backup",
+        "source": "Choose the backup",
+        "upload": "Uploading the backup",
+        "identity": "Enter the identity",
+        "checking": "Checking the backup",
+        "preview": "What happens",
+        "progress": "Restore in progress",
+        "result": "Result of the restore",
+        "signIn": "Please sign in again"
+      },
+      "sectionText": "A core backup replaces all data of the core with the state of the backup: members, accounts, roles, settings and the inbox. Modules keep their data. The assistant guides you through choosing, checking and the preview; nothing changes until you confirm with your passkey.",
+      "start": "Restore a backup",
+      "loadError": "The state of the restore could not be loaded.",
+      "help": "How the restore works",
+      "notNow": "Not now",
+      "later": "Later",
+      "next": "Next",
+      "back": "Back",
+      "cancel": "Cancel",
+      "close": "Close",
+      "prepared": {
+        "title": "Restore prepared",
+        "ready": "A checked backup waits for your confirmation. Without action, the server discards it after 60 minutes.",
+        "uploaded": "An uploaded backup waits for the identity. Without action, the server discards it after 60 minutes.",
+        "working": "The server is uploading or checking a backup.",
+        "continue": "Continue",
+        "discard": "Discard"
+      },
+      "running": {
+        "text": "The server is restoring a core backup.",
+        "show": "Show progress"
+      },
+      "intro": {
+        "text": "This puts the core back to the state of a backup, for example after a mistake or on a new server.",
+        "point": {
+          "replace": "Everything changed in the core since the backup is lost: new members, accounts, roles, locks, invitations and guest links.",
+          "signIn": "Everyone signed in must sign in again afterwards. Passkeys and authenticator apps stay.",
+          "erasures": "Erasures of members and accounts since the backup are carried out again by the core.",
+          "modules": "Modules keep their data; they are not reset.",
+          "rollback": "If something fails, the server returns to the current state on its own."
+        },
+        "import": "Only adding members from a spreadsheet? That is “Import data”, which replaces nothing.",
+        "importLink": "To “Import data”"
+      },
+      "source": {
+        "text": "Choose a backup on this server or upload a file.",
+        "local": "Backups on this server",
+        "none": "There is no core backup on this server.",
+        "checksum": "with checksum",
+        "upload": "Upload a file",
+        "file": "Backup file (.tar.age)",
+        "fileHint": "At most {{size}}. The file stays encrypted until the server checks it with the identity; its name is not stored.",
+        "send": "Upload",
+        "offsite": "To use a backup from the off-site copy, download it to your computer first and upload it here.",
+        "noChoice": "Choose a backup or “Upload a file”.",
+        "noFile": "Choose a file first."
+      },
+      "upload": {
+        "progress": "{{done}} of {{total}} uploaded",
+        "label": "Progress of the upload",
+        "keepOpen": "Keep this window open until the upload is done.",
+        "elsewhere": "The upload runs in another window."
+      },
+      "identity": {
+        "text": "Paste the identity, the secret key from the password manager or the printout, or read it from the file. The server uses it only for the check and does not store it.",
+        "label": "Identity",
+        "hint": "Starts with AGE-SECRET-KEY-",
+        "file": "Read the identity from a file",
+        "empty": "Paste the identity first.",
+        "notIdentity": "This does not look like an identity. It starts with AGE-SECRET-KEY-.",
+        "fileTooLarge": "This file is too large for an identity.",
+        "check": "Check"
+      },
+      "checking": {
+        "text": "The server decrypts and checks the backup. Depending on its size this takes a few minutes.",
+        "progress": "{{done}} of {{total}} checked",
+        "label": "Progress of the check",
+        "later": "“Later” closes the window; the check goes on."
+      },
+      "preview": {
+        "created": "State of the backup",
+        "createdValue": "{{date}} ({{ago}})",
+        "today": "today",
+        "daysAgo_one": "{{count}} day ago",
+        "daysAgo_other": "{{count}} days ago",
+        "versions": "Versions",
+        "versionsValue": "in the backup {{backup}} (data version {{schema}}), now {{current}} (data version {{currentSchema}})",
+        "club": "Club",
+        "contents": "Contents",
+        "members_one": "{{count}} member",
+        "members_other": "{{count}} members",
+        "accounts_one": "{{count}} account",
+        "accounts_other": "{{count}} accounts",
+        "documents_one": "{{count}} document in the inbox",
+        "documents_other": "{{count}} documents in the inbox",
+        "replace": "Everything since {{date}} is replaced.",
+        "replaceText": "Members, accounts, roles, locks, invitations, guest links, settings and the inbox return to the state of the backup. Everyone must sign in again afterwards.",
+        "preBackupOk": "First, the server makes an encrypted backup of the current state.",
+        "preBackupOff": "The key for backups is missing: no backup of the current state is made first. The automatic way back on an error stays.",
+        "rollback": "If the core does not start properly afterwards, the server returns to the current state on its own.",
+        "youExist": "Your account holds administration in the backup: you sign in as usual afterwards.",
+        "youMissing": "Your account does not hold administration in the backup. Afterwards, a person with administration in the backup signs in.",
+        "otherInstallation": "This backup comes from another installation. That only works on a freshly set up server.",
+        "unavailable": "This server lacks the service that carries out the restore (for example in a development setup). The order would not be taken.",
+        "clubName": {
+          "label": "Name of the club to confirm",
+          "hint": "Type the name from the backup: {{name}}",
+          "empty": "Type the name of the club first.",
+          "wrong": "The name does not match the one in the backup."
+        },
+        "apply": "Restore",
+        "confirmDetail": "Restore the backup of {{date}}. Everything since then is replaced."
+      },
+      "progress": {
+        "waiting": "The server takes the order …",
+        "running": "The restore is running …",
+        "restarting": "VereinOS is restarting … The page keeps asking.",
+        "rollingBack": "Something went wrong. The server returns to the previous state …",
+        "lost": "VereinOS has not answered for 10 minutes. The page keeps asking. The person who looks after the server checks what is going on with this command:",
+        "retry": "Check again",
+        "keepsRunning": "You can close the window: the restore goes on on the server.",
+        "listTitle": "Steps",
+        "signIn": "VereinOS is back. All sign-ins have ended; you are taken to the sign-in …",
+        "toSignIn": "To the sign-in"
+      },
+      "steps": {
+        "pre_backup": "Backup before",
+        "stop": "Stop",
+        "restore": "Replace the data",
+        "start": "Start",
+        "health": "Check"
+      },
+      "stepState": {
+        "done": "done",
+        "current": "running …",
+        "pending": "waiting",
+        "skipped": "skipped"
+      },
+      "outcome": {
+        "restored": {
+          "title": "Backup restored",
+          "text": "The core runs with the state of the backup."
+        },
+        "refused": {
+          "title": "Restore refused, nothing changed",
+          "text": "The server refused the restore. Nothing has changed."
+        },
+        "rolled_back": {
+          "title": "Restore taken back",
+          "text": "The restore failed. The server returned to the previous state on its own."
+        },
+        "rollback_failed": {
+          "title": "Restore and way back failed",
+          "text": "The restore failed, and so did the way back. The person who looks after the server must step in by hand; the commands are in the log."
+        }
+      },
+      "reason": "Reason: {{reason}}",
+      "atStep": "(at: {{step}})",
+      "replays_one": "{{count}} erasure since the backup was queued again.",
+      "replays_other": "{{count}} erasures since the backup were queued again.",
+      "noReplays": "There were no erasures since the backup that would be needed again.",
+      "toErasures": "To the erasures",
+      "log": {
+        "show": "Show the log",
+        "label": "Log of the restore",
+        "download": "Download the log",
+        "none": "There is no log for it."
+      },
+      "ack": "Got it",
+      "code": {
+        "busy": "Something else is running: a restore, a core update, a transport or a job for the modules. Try again afterwards.",
+        "no_space": "The server has too little space. It needs about twice the size of the backup free.",
+        "too_large": "The file is larger than the server accepts.",
+        "length_required": "The browser did not send the size of the file. Try another browser.",
+        "incomplete": "The file did not arrive completely. Upload it again.",
+        "invalid_name": "This backup is not (or no longer) on the server.",
+        "invalid_identity": "The identity is not valid. Check that it was pasted completely.",
+        "invalid_request": "The request was not valid. Reload the page and try again.",
+        "no_identity_match": "This identity does not fit this backup. Use the identity the backup was encrypted for.",
+        "corrupt": "The backup is damaged or incomplete. Use another backup.",
+        "not_core": "This is a backup of a module, not of the core.",
+        "schema_too_new": "The backup comes from a newer version. Update the core first.",
+        "other_installation": "This backup comes from another installation, and this server is already in use. That only works on the command line of the server.",
+        "nobody_can_sign_in": "Nobody in this backup holds administration with a passkey or authenticator app. Nobody could sign in afterwards, so the restore is locked.",
+        "club_name_mismatch": "The name does not match the one in the backup.",
+        "not_ready": "The backup has not been checked yet.",
+        "not_found": "The prepared restore is gone, for example after 60 minutes without action. Start again.",
+        "not_in_terminal": "This does not work from the web terminal. Use the normal page.",
+        "not_taken": "The server did not take the order; it lacks the service for it. Nothing has changed.",
+        "network": "The server could not be reached. Check the connection and try again.",
+        "other": "That did not work. Try again."
+      },
+      "resultCode": {
+        "bad_request": "The order to the server was not valid.",
+        "backup_failed": "The backup of the current state before failed.",
+        "core_failed": "The core could not be stopped or started.",
+        "restore_failed": "Putting the data in place failed.",
+        "health_timeout": "The core did not get healthy after the start.",
+        "interrupted": "The restore was interrupted, for example by a restart of the server.",
+        "busy": "A core update ran at the same time.",
+        "not_taken": "The server did not take the order; it lacks the service for it.",
+        "request_failed": "The order could not be handed to the server.",
+        "rollback": "The way back failed at the step “{{step}}”.",
+        "rollbackOther": "The way back failed.",
+        "unknown": "Unknown error; the details are in the log."
+      },
+      "rollbackSteps": {
+        "stop": "stop",
+        "restore": "put the old state back",
+        "start": "start"
+      }
     }
   },
   "memberFields": {
