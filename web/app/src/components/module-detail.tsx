@@ -17,6 +17,7 @@ import {
 import { ROLES_PATH } from '@/lib/roles';
 import { Checking } from './checking';
 import { HelpLink } from './help-link';
+import { BlockedHint, Hint } from './hint';
 import { PermissionList } from './module-catalog';
 import { HintLine, lockOf, ModuleButtons, StateChip, ThirdPartyChip, useModuleSummary, type HintProps } from './module-card';
 import { GuestRightsSection } from './module-guest-rights';
@@ -333,6 +334,7 @@ export function ModuleCare({
   const reason = lockOf(m, jobRunning);
   // Start and back up wait for the update; stop and remove wait only for a job.
   const startLocked = reason !== null;
+  const lockText = reason ? t(`modules.locked.${reason}`) : null;
   const name = moduleName(m, i18n.language);
 
   async function run(kind: Action, action: () => Promise<void> | void, locked: boolean) {
@@ -362,55 +364,63 @@ export function ModuleCare({
     <div className="flex flex-col items-start gap-2" data-actions="">
       <div role="group" aria-label={t('modules.actions.label', { name })} className="flex flex-wrap gap-2">
         {canBackUp && (
-          <Button {...props('backup', startLocked, onBackUp)}>
-            {pending === 'backup' ? (
-              <Checking />
-            ) : (
-              <>
-                <DatabaseBackup aria-hidden="true" />
-                {t('modules.actions.backup')}
-              </>
-            )}
-          </Button>
+          <BlockedHint reason={startLocked && lockText}>
+            <Button {...props('backup', startLocked, onBackUp)}>
+              {pending === 'backup' ? (
+                <Checking />
+              ) : (
+                <>
+                  <DatabaseBackup aria-hidden="true" />
+                  {t('modules.actions.backup')}
+                </>
+              )}
+            </Button>
+          </BlockedHint>
         )}
         {startable ? (
-          <Button {...props('start', startLocked, onStart)}>
-            {pending === 'start' ? (
-              <Checking />
-            ) : (
-              <>
-                <Play aria-hidden="true" />
-                {t('modules.actions.start')}
-              </>
-            )}
-          </Button>
+          <BlockedHint reason={startLocked && lockText}>
+            <Button {...props('start', startLocked, onStart)}>
+              {pending === 'start' ? (
+                <Checking />
+              ) : (
+                <>
+                  <Play aria-hidden="true" />
+                  {t('modules.actions.start')}
+                </>
+              )}
+            </Button>
+          </BlockedHint>
         ) : (
-          <Button {...props('stop', jobRunning, onStop)}>
-            {pending === 'stop' ? (
-              <Checking />
-            ) : (
-              <>
-                <Square aria-hidden="true" />
-                {t('modules.actions.stop')}
-              </>
-            )}
-          </Button>
+          <BlockedHint reason={jobRunning && lockText}>
+            <Button {...props('stop', jobRunning, onStop)}>
+              {pending === 'stop' ? (
+                <Checking />
+              ) : (
+                <>
+                  <Square aria-hidden="true" />
+                  {t('modules.actions.stop')}
+                </>
+              )}
+            </Button>
+          </BlockedHint>
         )}
-        <Button
-          variant="outline"
-          className={cn(wrapButtonClass, jobRunning && 'opacity-38')}
-          aria-disabled={jobRunning || pending !== null || undefined}
-          aria-describedby={jobRunning ? reasonId : undefined}
-          onClick={() => {
-            if (jobRunning || pending) return;
-            onClick();
-            onRemove();
-          }}
-          data-action="remove"
-        >
-          <Trash2 aria-hidden="true" />
-          {t('modules.remove.action')}
-        </Button>
+        <Hint name="modules.remove" blocked={jobRunning && lockText}>
+          <Button
+            variant="outline"
+            className={cn(wrapButtonClass, jobRunning && 'opacity-38')}
+            aria-disabled={jobRunning || pending !== null || undefined}
+            aria-describedby={jobRunning ? reasonId : undefined}
+            onClick={() => {
+              if (jobRunning || pending) return;
+              onClick();
+              onRemove();
+            }}
+            data-action="remove"
+          >
+            <Trash2 aria-hidden="true" />
+            {t('modules.remove.action')}
+          </Button>
+        </Hint>
       </div>
       {reason && (
         <div className="flex flex-col items-start gap-1" data-locked={reason}>

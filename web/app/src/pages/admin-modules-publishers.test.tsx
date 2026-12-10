@@ -148,6 +148,8 @@ describe('publishers of modules', () => {
     expect(bund.querySelector('[data-last-fetch="ok"]')?.textContent).toContain('Katalog geholt');
     expect(norm(bund.textContent)).toContain('1 Modul');
     expect(bund.querySelector('[data-end-subscription]')).not.toBeNull();
+    const endTip = document.getElementById(bund.querySelector('[data-end-subscription]')!.getAttribute('aria-describedby')!);
+    expect(endTip?.textContent).toBe('Keine neuen Module und Updates mehr. Installierte laufen weiter, neu abonnieren geht.');
 
     const acme = main().querySelector('[data-publisher-entry="acme"]')!;
     expect(acme.querySelector('[data-server-managed]')?.textContent).toContain('Auf dem Server eingetragen');

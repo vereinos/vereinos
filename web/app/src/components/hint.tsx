@@ -59,7 +59,18 @@ export type HintName =
   | 'calendar.deleteEvent'
   | 'broadcast.send'
   | 'backup.restore'
-  | 'backup.discardRestore';
+  | 'backup.discardRestore'
+  | 'modules.remove'
+  | 'modules.update'
+  | 'modules.rollback'
+  | 'modules.rollbackNoData'
+  | 'modules.takeBack'
+  | 'modules.endPublisher'
+  | 'transport.coreUpdate'
+  | 'transport.start'
+  | 'terminal.stop'
+  | 'mail.remove'
+  | 'ai.remove';
 
 /**
  * The tooltip of a button with consequences: one sentence from hint.<name>.
@@ -99,9 +110,10 @@ export function Hint({
  * reason: while blocked, the tooltip shows that reason (rule 3).
  */
 export function BlockedHint({ reason, children }: { reason?: string | false | null; children: TooltipProps['children'] }): ReactElement {
-  if (!reason) return children;
+  // Always the Tooltip, also without a reason: a different element here would
+  // mount the button anew when the reason comes or goes, and it would lose the focus.
   return (
-    <Tooltip mode="label" text={reason}>
+    <Tooltip mode="label" text={reason || ''}>
       {children}
     </Tooltip>
   );

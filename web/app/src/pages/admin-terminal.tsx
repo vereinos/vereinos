@@ -6,6 +6,7 @@ import { Button } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
 import { useDesktopOnly } from '@/components/desktop-only';
 import { Forbidden } from '@/components/forbidden';
+import { Hint } from '@/components/hint';
 import { PageHeading } from '@/components/page-heading';
 import { ReauthCancelled, useReauth } from '@/components/reauth-dialog';
 import { skipLinkClass } from '@/components/skip-link';
@@ -350,9 +351,11 @@ export function AdminTerminalPage() {
             {t('admin.terminal.endMark')}
           </div>
           {live && (
-            <Button ref={stopButton} variant="outline" className={`${wrapButtonClass} self-start`} onClick={stop}>
-              {t('admin.terminal.stop')}
-            </Button>
+            <Hint name="terminal.stop">
+              <Button ref={stopButton} variant="outline" className={`${wrapButtonClass} self-start`} onClick={stop}>
+                {t('admin.terminal.stop')}
+              </Button>
+            </Hint>
           )}
         </section>
       )}

@@ -8,6 +8,7 @@ import { moduleName, type ModuleInfo, type ModuleRollback } from '@/lib/modules'
 import { Checking } from './checking';
 import { Dialog } from './dialog';
 import { HelpLink } from './help-link';
+import { Hint } from './hint';
 import { useManageErrorText } from './module-dialogs';
 import { wrapButtonClass } from './wrap-button';
 
@@ -62,19 +63,21 @@ export function ModulePrevious({
       <p className="text-body-medium">
         {completed ? t('modules.rollback.completedIntro', { version: r.version }) : t('modules.rollback.interruptedIntro', { version: r.version })}
       </p>
-      <Button
-        variant="outline"
-        className={cn(wrapButtonClass, jobRunning && 'opacity-38')}
-        aria-disabled={jobRunning || undefined}
-        aria-describedby={jobRunning ? reasonId : undefined}
-        onClick={() => {
-          if (!jobRunning) onRollback(r);
-        }}
-        data-rollback=""
-      >
-        <Undo2 aria-hidden="true" />
-        {completed ? t('modules.rollback.action', { version: r.version }) : t('modules.rollback.takeBack')}
-      </Button>
+      <Hint name={completed ? (r.withData ? 'modules.rollback' : 'modules.rollbackNoData') : 'modules.takeBack'} blocked={jobRunning && t('modules.locked.job')}>
+        <Button
+          variant="outline"
+          className={cn(wrapButtonClass, jobRunning && 'opacity-38')}
+          aria-disabled={jobRunning || undefined}
+          aria-describedby={jobRunning ? reasonId : undefined}
+          onClick={() => {
+            if (!jobRunning) onRollback(r);
+          }}
+          data-rollback=""
+        >
+          <Undo2 aria-hidden="true" />
+          {completed ? t('modules.rollback.action', { version: r.version }) : t('modules.rollback.takeBack')}
+        </Button>
+      </Hint>
       {completed && r.until && (
         <p className="text-body-medium text-on-surface-variant" data-rollback-until="">
           {t('modules.rollback.until', { date: dateTime(r.until) })}

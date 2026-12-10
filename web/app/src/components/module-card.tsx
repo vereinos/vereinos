@@ -24,6 +24,7 @@ import { moduleDetailPath, moduleName, PUBLISHER_VEREINOS, type ModuleInfo, type
 import { ActionMenu, type MenuAction } from './action-menu';
 import { Checking } from './checking';
 import { HelpLink } from './help-link';
+import { BlockedHint, Hint } from './hint';
 import { AddressConsentBox, AddressConsentWaiting } from './module-address-consent';
 import { useManageErrorText } from './module-dialogs';
 import { CardJobLine } from './module-job-bar';
@@ -182,16 +183,18 @@ export function HintLine({ module: m, titleId, ...p }: HintProps & { module: Mod
           </p>
           {p.onUpdate ? (
             <>
-              <Button
-                variant="secondary"
-                className={cn(wrapButtonClass, p.updateLock && 'opacity-38')}
-                aria-disabled={p.updateLock !== null || undefined}
-                aria-describedby={[titleId, p.updateLock && reasonId].filter(Boolean).join(' ')}
-                onClick={() => p.updateLock === null && p.onUpdate?.()}
-                data-update=""
-              >
-                {t('modules.update.toUpdate')}
-              </Button>
+              <Hint name="modules.update" blocked={p.updateLock && t(`modules.locked.${p.updateLock}`)}>
+                <Button
+                  variant="secondary"
+                  className={cn(wrapButtonClass, p.updateLock && 'opacity-38')}
+                  aria-disabled={p.updateLock !== null || undefined}
+                  aria-describedby={[titleId, p.updateLock && reasonId].filter(Boolean).join(' ')}
+                  onClick={() => p.updateLock === null && p.onUpdate?.()}
+                  data-update=""
+                >
+                  {t('modules.update.toUpdate')}
+                </Button>
+              </Hint>
               {p.updateLock && (
                 <p id={reasonId} className="text-body-medium text-on-surface-variant" data-locked={p.updateLock}>
                   {t(`modules.locked.${p.updateLock}`)}
@@ -422,23 +425,25 @@ function SignInMissing({
         <>
           <p className="text-body-medium text-on-surface-variant">{t('modules.setUpHint')}</p>
           {askAddress && <AddressConsentBox checked={addressConsent} onChange={setAddressConsent} />}
-          <Button
-            variant="outline"
-            className={cn(wrapButtonClass, waiting && 'opacity-38')}
-            onClick={setUp}
-            aria-disabled={pending || waiting || undefined}
-            aria-describedby={[titleId, waiting && waitingId, error && errorId].filter(Boolean).join(' ')}
-            data-set-up=""
-          >
-            {pending ? (
-              <Checking />
-            ) : (
-              <>
-                <KeyRound aria-hidden="true" />
-                {t('modules.setUp')}
-              </>
-            )}
-          </Button>
+          <BlockedHint reason={waiting && t('modules.addDialog.addressConsentNeeded')}>
+            <Button
+              variant="outline"
+              className={cn(wrapButtonClass, waiting && 'opacity-38')}
+              onClick={setUp}
+              aria-disabled={pending || waiting || undefined}
+              aria-describedby={[titleId, waiting && waitingId, error && errorId].filter(Boolean).join(' ')}
+              data-set-up=""
+            >
+              {pending ? (
+                <Checking />
+              ) : (
+                <>
+                  <KeyRound aria-hidden="true" />
+                  {t('modules.setUp')}
+                </>
+              )}
+            </Button>
+          </BlockedHint>
           {waiting && <AddressConsentWaiting id={waitingId} />}
         </>
       ) : phoneNote ? (

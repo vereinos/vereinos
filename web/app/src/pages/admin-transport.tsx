@@ -9,6 +9,7 @@ import { ServerDetails } from '@/components/module-server-details';
 import { useDesktopOnly } from '@/components/desktop-only';
 import { Forbidden } from '@/components/forbidden';
 import { HelpLink } from '@/components/help-link';
+import { Hint } from '@/components/hint';
 import { PageHeading } from '@/components/page-heading';
 import { ReauthCancelled, useReauth } from '@/components/reauth-dialog';
 import { TransportConfig } from '@/components/transport-config';
@@ -226,7 +227,7 @@ export function AdminTransportPage() {
         ? confirmDetail(t, updates.length, roleSteps.length, structureStepsOf(plan).length)
         : undefined,
   );
-  const ids = { file: useId(), fileHint: useId(), fileError: useId(), own: useId(), steps: useId(), departments: useId(), departmentsHint: useId() };
+  const ids = { file: useId(), fileHint: useId(), fileError: useId(), own: useId(), steps: useId(), departments: useId(), departmentsHint: useId(), confirmFirst: useId() };
   const canDownload = grantsHave(grants, RIGHT_SYSTEM_READ) && grantsHave(grants, RIGHT_ROLES_READ) && grantsHave(grants, RIGHT_GROUPS_READ);
   // On a phone the file can be read and planned; starting waits for a computer.
   const desktop = useDesktopOnly('transport');
@@ -813,7 +814,7 @@ export function AdminTransportPage() {
         )}
 
         {step === 2 && !confirmed && (
-          <p className="text-body-medium text-on-surface-variant" data-transport-confirm-first="">
+          <p id={ids.confirmFirst} className="text-body-medium text-on-surface-variant" data-transport-confirm-first="">
             {t('transport.structure.confirmFirst')}
           </p>
         )}
@@ -874,10 +875,17 @@ export function AdminTransportPage() {
                 </Button>
               )}
               {step === 2 && releasable && !desktop.blocked && (
-                <Button type="submit" className={cn(wrapButtonClass, !confirmed && 'opacity-38')} aria-disabled={busy || !confirmed || undefined}>
-                  <Truck aria-hidden="true" />
-                  {t('transport.release.start')}
-                </Button>
+                <Hint name="transport.start" blocked={!confirmed && t('transport.structure.confirmFirst')}>
+                  <Button
+                    type="submit"
+                    className={cn(wrapButtonClass, !confirmed && 'opacity-38')}
+                    aria-disabled={busy || !confirmed || undefined}
+                    aria-describedby={confirmed ? undefined : ids.confirmFirst}
+                  >
+                    <Truck aria-hidden="true" />
+                    {t('transport.release.start')}
+                  </Button>
+                </Hint>
               )}
             </div>
             <div className="flex max-w-full flex-wrap gap-2">

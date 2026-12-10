@@ -135,6 +135,10 @@ describe('admin AI page', () => {
     expect(field('api_key')?.type).toBe('password');
     expect(main().textContent).toContain('Gesetzt – zum Ersetzen neu eingeben');
     expect(field('remove_key')).not.toBeNull();
+    // A checkbox, no button: what removing the key means stands below it, also on touch.
+    expect(document.getElementById(field('remove_key')!.getAttribute('aria-describedby')!)?.textContent).toBe(
+      'Beim Speichern vergisst VereinOS den Schlüssel. Beim Anbieter bleibt er gültig.',
+    );
     expect(main().querySelector('[data-key-unreadable]')).toBeNull();
     expect(select('country')?.value).toBe('FR');
     expect(field('recipient')?.value).toBe('Anbieter SAS');
@@ -331,6 +335,8 @@ describe('admin AI page', () => {
   it('removes the setup after asking', async () => {
     const { mock } = setup({ settings: CONFIGURED });
     await open();
+    const removeTip = document.getElementById(button(main(), 'Einrichtung entfernen')!.getAttribute('aria-describedby')!);
+    expect(removeTip?.textContent).toBe('Die KI ist danach aus, bis du sie neu einrichtest.');
     await click(button(main(), 'Einrichtung entfernen'));
     const dialog = openDialog();
     expect(dialog.textContent).toContain('der Schlüssel werden sofort gelöscht');

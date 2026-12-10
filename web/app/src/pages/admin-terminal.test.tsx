@@ -247,6 +247,8 @@ describe('the terminal page', () => {
 
   it('ends with 1000 on "Beenden" and connects again from the check', async () => {
     const { app, mock, ws } = await connect();
+    const tip = document.getElementById(button(app, T.stop)!.getAttribute('aria-describedby')!);
+    expect(tip?.textContent).toBe(de.hint.terminal.stop);
     await click(button(app, T.stop));
     await flush();
     expect(ws.closedWith).toBe(1000);
