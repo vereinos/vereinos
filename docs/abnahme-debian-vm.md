@@ -197,6 +197,42 @@ sudo systemctl start vos-backup-offsite && vos-core backup offsite status   # re
 
 `systemd-analyze security vos-backup-offsite-setup.service` darf nicht schlechter sein als `vos-core.service`.
 
+**Wiederherstellung im Browser** (Kern-Backup, [Backup](backup.md#im-browser)). Voraussetzung: Schlüssel eingerichtet, ein Kern-Backup wie oben.
+
+```sh
+systemctl is-enabled vos-core-restore.path; systemctl is-active vos-core-restore.path   # enabled, active
+sudo ls -ld /var/lib/vos-core-restore                              # drwxr-x--- root vereinos
+# runuser in der Sandbox der Unit (dieselben Einstellungen wie vos-core-restore.service):
+sudo systemd-run --wait --pipe -q -p NoNewPrivileges=yes -p "CapabilityBoundingSet=CAP_CHOWN CAP_DAC_OVERRIDE CAP_SETUID CAP_SETGID" \
+  -p SystemCallFilter=@system-service -p SystemCallErrorNumber=EPERM -p ProtectSystem=strict -p PrivateNetwork=yes \
+  -p RestrictAddressFamilies=AF_UNIX -p RestrictNamespaces=yes -p ProtectKernelTunables=yes -p ProtectProc=invisible \
+  /usr/sbin/runuser -u vereinos -- /usr/bin/id                       # uid=…(vereinos) gid=…(vereinos), Exit 0
+sudo -u vereinos vos-core backup create                              # frisches Backup als Ausgangsstand
+```
+
+1. Danach ein Mitglied „Test Rückweg“ anlegen und einen Zugang sperren.
+2. Verwaltung → Backup → „Backup wiederherstellen“: neuestes Backup wählen, zuerst eine falsche Identität → „Diese Identität passt nicht zu diesem Backup“; dann die richtige → Vorschau mit Datum, Version, Verein, Zahlen, „Vorher legt der Server ein verschlüsseltes Backup … an“.
+3. „Wiederherstellen“ mit Passkey: Fortschritt Vorher-Backup → Anhalten → Daten ersetzen → Starten → Prüfen, dann „Bitte neu anmelden“. Neu anmelden: „Test Rückweg“ fehlt, der Zugang ist wieder offen, die Ergebniskarte zeigt „Backup wiederhergestellt“.
+
+```sh
+sudo cat /var/lib/vos-core-restore/result.json                     # "outcome":"restored"
+sudo ls /var/lib/vereinos/ | grep before-restore-                   # ein Ordner, 0700 vereinos
+sudo ls /var/backups/vereinos/core/                                 # ein Backup mehr (Vorher-Backup)
+sudo journalctl -u vos-core-restore -u vos-core | grep -ci "AGE-SECRET-KEY"   # 0
+sudo grep -rc "AGE-SECRET-KEY" /var/lib/vereinos /var/lib/vos-core-restore 2>/dev/null | grep -v ':0$'   # keine Ausgabe
+sudo -u vereinos vos-core audit verify                              # ohne Bruch
+```
+
+4. Startsperre nach gescheitertem Rückweg (den Rückweg selbst prüfen die Go-Tests mit nachgestelltem System):
+
+```sh
+sudo touch /var/lib/vos-core-restore/blocked; sudo systemctl restart vos-core; systemctl is-active vos-core   # failed bzw. inactive
+sudo journalctl -u vos-core -n 5                                    # "…failed and so did its rollback … then remove /var/lib/vos-core-restore/blocked"
+sudo rm /var/lib/vos-core-restore/blocked; sudo systemctl start vos-core; systemctl is-active vos-core       # active
+```
+
+`systemd-analyze security vos-core-restore.service` muss den Wert der Tabelle in [Die Dienste](installation.md#die-dienste) treffen.
+
 ## 10. Update mit Backup prüfen
 
 Automatische Tests prüfen das Backup vor dem Update ([Installation, Update](installation.md#update)) nur mit nachgestelltem `systemctl`. Auf der VM deshalb je Durchgang ein Paket mit höherer Version bauen (`./scripts/release <neue version>`), hochladen und mit `sudo apt-get install ./vereinos_<neue version>_amd64.deb` einspielen:

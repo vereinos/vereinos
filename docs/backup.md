@@ -322,6 +322,35 @@ Am besten einmal im Monat ein Backup auf dem Laptop mit der Identität prüfen: 
 
 ## Wiederherstellen
 
+### Im Browser
+
+Ein Kern-Backup stellt die Administration unter *Verwaltung → Backup → Wiederherstellen* wieder her, am Computer, ohne Terminal. Die Bedienung für Vereine erklärt die Hilfeseite [Backup wiederherstellen](hilfe/de/backup-wiederherstellen.md). Nötig sind beide Rechte `core.modules.manage` und `core.accounts.manage` (die Wiederherstellung setzt Zugänge und Funktionen zurück). Module stellt nur das Terminal wieder her (siehe [Modul](#modul)).
+
+**Ablauf.**
+
+1. **Quelle:** ein Kern-Backup im Backup-Verzeichnis des Servers (`VOS_BACKUP_DIR`, nur reguläre Dateien mit gültigem Namen) oder ein Upload (höchstens `restore_upload_max_mb`, Standard 4 GiB; davor prüft der Kern, ob doppelte Größe plus 256 MiB frei sind). Der Upload landet in `<data_dir>/core-restore/<id>/upload.tar.age` (`0700`/`0600`), sein Dateiname wird nicht gespeichert. Es gibt höchstens eine Sitzung gleichzeitig.
+2. **Prüfen:** Mit der eingefügten Identität prüft der Kern im Hintergrund wie `verify` (bei einem Backup des Servers zuerst die `.sha256`) und entpackt nach `<data_dir>/core-restore/<id>/staged/`. Die Identität liegt nur im Arbeitsspeicher dieses Laufs ([Ausnahme in der Architektur](architektur.md)). Das hochgeladene Archiv wird danach gelöscht.
+3. **Vorschau:** Datum, Versionen, Vereinsname und Zahlen aus der Kopie, ob es dieselbe Installation ist (`core.key`), ob der eigene Zugang im Backup Administration hat und ob sich danach überhaupt jemand anmelden kann (sonst gesperrt). Ein Backup einer **anderen Installation** nimmt der Kern nur auf einem frisch eingerichteten Server an (keine Mitglieder, höchstens ein Zugang), mit abgetipptem Vereinsnamen; sonst bleibt nur der Weg im Terminal.
+4. **Auftrag** nach frischer Bestätigung (Passkey, nicht aus dem Web-Terminal, nicht während Kern-Update, Transport oder Modulauftrag): Der Kern schreibt `backup.restore_requested` ins Prüfprotokoll und dann `<data_dir>/core-restore/request.json`. Holt der root-Dienst den Auftrag nicht in 60 s ab (Entwicklung, Browserprüfung), löscht der Kern ihn wieder: `not_taken`, nichts geändert.
+5. **`vos-core-restore.service`** (root, gestartet von `vos-core-restore.path`, gleiche Sperre `/run/vos-core-upgrade.lock` wie das Kern-Update): Vorher-Backup über `vos-core-backup.service`, wenn ein Schlüssel eingerichtet ist (scheitert es: `refused`/`backup_failed`, nichts geändert); `systemctl stop vos-core`; Markierung `/var/lib/vos-core-restore/inflight`; als `vereinos` `vos-core backup restore-staged --id <id>` (alter Stand nach `before-restore-<zeit>/`, Löschungen seit dem Backup in die Warteschlange, **alle Sitzungen und Anmelde-Token gelöscht**, Passkeys und TOTP bleiben); `systemctl start vos-core`; Gesundheitsprüfung wie beim Kern-Update → `restored`.
+6. **Rückweg** bei einem Fehler ab `inflight` oder nach einem Stromausfall: anhalten, `restore-staged --rollback --id <id>`, starten → `rolled_back`. Scheitert auch das, bleibt der Kern aus: `rollback_failed`, das Protokoll nennt die Befehle für die Handarbeit.
+
+Das Ergebnis liegt in `/var/lib/vos-core-restore/result.json` und `log/<id>.log` (lesbar für die Gruppe `vereinos`), der Kern übernimmt es als `backup.restore_result` ins Prüfprotokoll und zeigt es als Karte auf der Seite *Backup* mit Protokoll zum Herunterladen. Ergebniscodes: `bad_request`, `busy` (gleichzeitig lief ein Kern-Update; nichts geändert), `backup_failed`, `core_failed`, `restore_failed`, `health_timeout`, `interrupted`, `rollback_stop`, `rollback_restore`, `rollback_start`.
+
+**Folgen.** Alles seit dem Backup ist ersetzt, auch was seitdem beendet wurde: gesperrte Zugänge, widerrufene Einladungen und Links für Gäste gelten wieder und müssen erneut gesperrt bzw. widerrufen werden. Gelöschte Mitglieder und Zugänge löscht der Kern selbst erneut, gelöschte Dokumente nicht. Module behalten ihre Daten. `before-restore-<zeit>/` löscht der Kern nach 7 Tagen (auch nach einer Wiederherstellung im Terminal).
+
+**Rückweg gescheitert.** Scheitert der Rückweg beim Zurücklegen der Daten (`rollback_restore`), kann `data_dir` halb getauscht sein. Dann schreibt der Dienst `/var/lib/vos-core-restore/blocked`, und `vos-core` verweigert den Start (Exit-Code 2, auch nach einem Neustart des Servers), bis jemand die Daten von Hand zurückgelegt hat:
+
+```sh
+sudo runuser -u vereinos -- vos-core backup restore-staged --rollback --id <id>
+sudo rm -f /var/lib/vos-core-restore/blocked
+sudo systemctl start vos-core
+```
+
+Die `<id>` und den Ordner `before-restore-<zeit>/` nennt das Protokoll (`/var/lib/vos-core-restore/log/<id>.log`). Scheitert nur das Anhalten oder der Start nach dem Rückweg (`rollback_stop`, `rollback_start`), gibt es keine Markierung: Die Daten liegen dann schon wieder vollständig da, und `journalctl -u vos-core` nennt den Grund.
+
+**Grenzen.** Kein Upload in Teilen: Ein Reverse-Proxy davor muss große Uploads durchlassen (nginx: `client_max_body_size`). Ein übernommener Kern sieht die Identität (Restrisiko in der [Architektur](architektur.md)). Die Browserprüfung (`--core`) prüft den Weg bis zum Auftrag, ohne `vos-upgrade` und systemd: Den Austausch prüfen Go-Tests mit nachgestelltem System und ein Lauf auf Debian 13 ([Abnahme in der Debian-VM](abnahme-debian-vm.md)).
+
 ### Kern
 
 ```sh

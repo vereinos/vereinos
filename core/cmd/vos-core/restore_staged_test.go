@@ -199,19 +199,27 @@ func TestCheckRestorePhase(t *testing.T) {
 		inflight bool
 		state    string
 		want     int
+		blocked  bool
 	}{
-		{"no restore", false, "", 0},
-		{"state without inflight", false, `{"id":"` + stagedID + `","phase":"restoring"}`, 0},
-		{"restoring", true, `{"id":"` + stagedID + `","phase":"restoring"}`, exitConfig},
-		{"rolling back", true, `{"id":"` + stagedID + `","phase":"rolling_back"}`, exitConfig},
-		{"unreadable state", true, `{`, exitConfig},
-		{"starting", true, `{"id":"` + stagedID + `","phase":"starting"}`, 0},
-		{"health", true, `{"id":"` + stagedID + `","phase":"health"}`, 0},
+		{"no restore", false, "", 0, false},
+		{"rollback failed", false, "", exitConfig, true},
+		{"rollback failed, state left", true, `{"id":"` + stagedID + `","phase":"starting"}`, exitConfig, true},
+		{"state without inflight", false, `{"id":"` + stagedID + `","phase":"restoring"}`, 0, false},
+		{"restoring", true, `{"id":"` + stagedID + `","phase":"restoring"}`, exitConfig, false},
+		{"rolling back", true, `{"id":"` + stagedID + `","phase":"rolling_back"}`, exitConfig, false},
+		{"unreadable state", true, `{`, exitConfig, false},
+		{"starting", true, `{"id":"` + stagedID + `","phase":"starting"}`, 0, false},
+		{"health", true, `{"id":"` + stagedID + `","phase":"health"}`, 0, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
 			if tc.inflight {
 				if err := os.WriteFile(filepath.Join(dir, updateproto.InflightFile), nil, 0o640); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tc.blocked {
+				if err := os.WriteFile(filepath.Join(dir, restoreproto.BlockedFile), nil, 0o640); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -221,7 +229,11 @@ func TestCheckRestorePhase(t *testing.T) {
 				}
 			}
 			var out bytes.Buffer
-			if got := checkRestorePhase(dir, &out); got != tc.want || (tc.want != 0) != strings.Contains(out.String(), "vos-core-restore.service starts vos-core") {
+			hint := "vos-core-restore.service starts vos-core"
+			if tc.blocked {
+				hint = "then remove " + filepath.Join(dir, restoreproto.BlockedFile)
+			}
+			if got := checkRestorePhase(dir, &out); got != tc.want || (tc.want != 0) != strings.Contains(out.String(), hint) {
 				t.Fatalf("exit %d, want %d: %s", got, tc.want, out.String())
 			}
 		})

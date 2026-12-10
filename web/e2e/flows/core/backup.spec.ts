@@ -171,9 +171,10 @@ test('Backup: Stand', async ({ page, vos }) => {
   await expect(page.locator('[data-backup-part="chat"]')).toContainText(t('backup.age.days_other', { count: 2 }));
   await expect(page.locator('[data-backup-part="imkerei"]')).toContainText(t('backup.code.failed'));
   await expect(page.getByRole('link', { name: startsWith(t('backup.help')) })).toHaveAttribute('href', '/hilfe/backup');
-  // With a key in place there is nothing to set up, on a phone neither.
+  // With a key in place there is nothing to set up, on a phone neither. The
+  // restore (core/backup-wiederherstellen) keeps its own notice on a phone.
   await expect(page.locator('[data-backup-setup]')).toHaveCount(0);
-  await expect(page.locator('[data-desktop-only]')).toHaveCount(0);
+  await expect(page.locator('[data-desktop-only]:not([data-restore-section] *)')).toHaveCount(0);
   await vos.check('Warnung je Teil');
 });
 

@@ -6,7 +6,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { FINDINGS_ERROR, SELFTEST_FAILING, axeReason, plain, strip, undecided, type Finding, type Kind, type RunData } from './findings.ts';
-import { BLACKED_OUT, clean, passkeySecrets, redact } from './redact.ts';
+import { BLACKED_OUT, clean, identityKeys, passkeySecrets, redact } from './redact.ts';
 import {
   EXIT,
   MAX_LINES,
@@ -820,4 +820,11 @@ test('a green test that ran no expect is silent green: failed, exit 1, with its 
   const fixed = mergeRuns([bugRun('mobile-hell', 'passed', { error: undefined, expects: 0 })]);
   assert.match(fixed[0]?.findings[0]?.detail ?? '', /test\.fail entfernen/);
   assert.equal(mergeRuns([testRun('a', 'skipped', { expects: 0 })])[0]?.status, 'skipped');
+});
+
+test('identityKeys takes the secret keys of keygen, not its comments', () => {
+  const out = '# created: 2026-12-10T09:00:00Z\n# public key: age1pq1abc\nAGE-SECRET-KEY-PQ-1ABCDEFGH\r\n';
+  assert.deepEqual(identityKeys(out), ['AGE-SECRET-KEY-PQ-1ABCDEFGH']);
+  assert.ok(!redact(`filled ${out}`, identityKeys(out)).includes('AGE-SECRET-KEY-PQ-1ABCDEFGH'));
+  assert.deepEqual(identityKeys(''), []);
 });

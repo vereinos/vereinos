@@ -13,12 +13,14 @@ import {
   type RestoreStatus,
 } from '@/lib/backup-restore';
 import { fetchHealth } from '@/lib/health';
+import { helpHref } from '@/lib/help';
 import { goTo } from '@/lib/reload';
 import { useApiError } from '@/lib/use-api-error';
 import { SIGN_IN_PATH } from './auth-gate';
 import { BackupRestoreDialog } from './backup-restore-dialog';
 import { RestoreResultCard } from './backup-restore-result';
 import { Description } from './description';
+import { HelpLink } from './help-link';
 import { Hint } from './hint';
 import { useReauth } from './reauth-dialog';
 import { wrapButtonClass } from './wrap-button';
@@ -180,6 +182,7 @@ export function BackupRestoreSection({ blocked, line, totp }: { blocked: boolean
         <span>{t('backup.restore.title.section')}</span>
       </h2>
       <Description className="text-body-large">{t('backup.restore.sectionText')}</Description>
+      <HelpLink href={helpHref('backup-wiederherstellen')}>{t('backup.restore.help')}</HelpLink>
       {load.state === 'error' && (
         <div className={boxClass}>
           <p role="alert" className="text-body-large">
