@@ -3,7 +3,7 @@ import path from 'node:path';
 import type { FullConfig, FullResult, Reporter, Suite, TestCase, TestError, TestResult } from '@playwright/test/reporter';
 import { flowOf } from './flow.ts';
 import { env, type Mode } from './env.ts';
-import { FINDINGS, FINDINGS_ERROR, KNOWN_FIXED, SELFTEST_FAILING, SELFTEST_KINDS, plain, type Finding, type RunData } from './findings.ts';
+import { FINDINGS, FINDINGS_ERROR, KNOWN_FIXED, SELFTEST_FAILING, SELFTEST_KINDS, plain, undecided, type Finding, type RunData } from './findings.ts';
 import { clean, redact, runSecrets } from './redact.ts';
 import { SHOT_FOLDERS, folderMap } from './shots.ts';
 
@@ -44,6 +44,8 @@ export interface Run {
   /** Trace of the first red test, relative to the output directory. */
   trace?: string;
   csp?: string;
+  /** Time the checks waited for animations before axe, in ms. */
+  animation_ms?: number;
 }
 
 /** One test in one project as the reporter saw it, the input of mergeRuns. */
@@ -129,6 +131,7 @@ export function mergeRuns(tests: TestRun[]): Run[] {
     addUnique(r.allowed, t.data?.allowed);
     for (const shot of t.data?.screenshots ?? []) if (!r.screenshots.includes(shot)) r.screenshots.push(shot);
     if (!r.csp && t.data?.csp) r.csp = t.data.csp;
+    if (t.data?.animation_ms) r.animation_ms = (r.animation_ms ?? 0) + t.data.animation_ms;
     if (!r.trace && t.trace && (status === 'failed' || status === 'interrupted')) r.trace = t.trace;
   }
   return [...runs.values()].sort((a, b) => a.flow.localeCompare(b.flow) || a.project.localeCompare(b.project));
@@ -493,13 +496,24 @@ export function markdown(r: Report, folder = env.outHost): string {
   // Every check that waited in vain cost the full time: counted per run, not as one.
   const idle = flows.flatMap((x) => x.hints.filter((f) => f.kind === 'idle').map((f) => `${x.flow} · ${x.project} · ${f.step}`));
   const kinds = [
-    ['axe moderate/minor', count((f) => f.kind === 'axe' && !f.detail.includes('(ungeprüft)'))],
-    ['axe ungeprüft', count((f) => f.kind === 'axe' && f.detail.includes('(ungeprüft)'))],
+    ['axe moderate/minor', count((f) => f.kind === 'axe' && undecided(f) === undefined)],
+    ['axe ungeprüft', count((f) => undecided(f) !== undefined)],
     ['networkidle', idle.length],
   ].filter(([, n]) => (n as number) > 0);
   if (kinds.length > 0) {
     tail.push(`Hinweise, kein Fehler: ${kinds.map(([k, n]) => `${k} ${n}`).join(', ')}; siehe hints in report.json.`);
   }
+  const reasons = new Map<string, Finding[]>();
+  for (const f of hints) {
+    const r = undecided(f);
+    if (r) reasons.set(r, [...(reasons.get(r) ?? []), f]);
+  }
+  if (reasons.size > 0) {
+    const byReason = [...reasons].map(([r, list]) => [r, unique(list)] as const).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+    tail.push(`axe ungeprüft je Grund: ${byReason.map(([r, n]) => `${r} ${n}`).join(', ')} (docs/browserpruefung.md „axe ungeprüft“).`);
+  }
+  const waited = flows.reduce((n, x) => n + (x.animation_ms ?? 0), 0);
+  if (waited > 0) tail.push(`Warten auf Animationen vor axe: ${Math.round(waited / 100) / 10} s in allen Läufen.`);
   if (idle.length > 0) {
     const more = idle.length > MAX_IDLE_LINES ? `, … und ${idle.length - MAX_IDLE_LINES} weitere` : '';
     tail.push(`networkidle nicht erreicht: ${idle.slice(0, MAX_IDLE_LINES).map((s) => plain(s, 120)).join('; ')}${more}.`);

@@ -1,3 +1,4 @@
+import type { Locator, Page } from '@playwright/test';
 import { expect, test } from '../../src/check.ts';
 import { DEPARTMENTS, GROUPS, LEAD, MEMBERS, api, ensureRole, withFreshConfirmation } from '../../src/core.ts';
 import { desktopView, onPhone } from '../../src/desktop.ts';
@@ -26,6 +27,49 @@ function schrift(project: string) {
   return { id: `schrift-${project}`, name: `Schriftführung ${project}`, rights: ['core.members.read'] };
 }
 
+/** A Finnish sentence with words of more than 25 letters (a stand-in, fi has no translation yet). */
+const FINNISH = 'Kopioi yhdistyksentoimihenkilöiden käyttöoikeusmäärittelyt jäsenrekisterinhallintajärjestelmästä';
+
+/** The focus is on target and in its dialog, not on body. */
+async function expectFocusOn(page: Page, target: Locator): Promise<void> {
+  await expect(target).toBeFocused();
+  expect(await page.evaluate(() => document.activeElement !== document.body && document.activeElement?.closest('dialog, [role="dialog"]') != null)).toBe(true);
+}
+
+/**
+ * Puts text into button for a moment: it wraps onto more than one line,
+ * stays inside the viewport, starts at the start and nothing scrolls
+ * sideways. The text of the button comes back afterwards.
+ */
+async function expectWraps(button: Locator, text: string): Promise<void> {
+  const original = await button.evaluate((b, t) => {
+    const node = [...b.childNodes].find((n) => n.nodeType === Node.TEXT_NODE)!;
+    const before = node.nodeValue ?? '';
+    node.nodeValue = t;
+    return before;
+  }, text);
+  try {
+    const seen = await button.evaluate((b) => {
+      const node = [...b.childNodes].find((n) => n.nodeType === Node.TEXT_NODE)!;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      const lines = new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size;
+      const r = b.getBoundingClientRect();
+      const root = document.documentElement;
+      return { lines, left: r.left, right: r.right, width: root.clientWidth, scroll: root.scrollWidth, align: getComputedStyle(b).textAlign };
+    });
+    expect(seen.lines, 'lines of the long text').toBeGreaterThan(1);
+    expect(seen.left).toBeGreaterThanOrEqual(0);
+    expect(seen.right).toBeLessThanOrEqual(seen.width);
+    expect(seen.scroll, 'sideways scrolling').toBeLessThanOrEqual(seen.width);
+    expect(seen.align).toBe('start');
+  } finally {
+    await button.evaluate((b, t) => {
+      [...b.childNodes].find((n) => n.nodeType === Node.TEXT_NODE)!.nodeValue = t;
+    }, original);
+  }
+}
+
 interface ApiAccount {
   id: string;
   display_name: string;
@@ -33,6 +77,9 @@ interface ApiAccount {
 }
 
 test('Abteilungsleitung, Funktion an Gruppe, wie bei einer Person', async ({ page, vos }, info) => {
+  // Three confirmations in desktop-hell, two elsewhere, and the four projects
+  // wait in turn on one passkey and the auth bucket: the last one took 2.0 min.
+  test.setTimeout(180_000);
   const project = info.project.name;
   const role = schrift(project);
   await page.goto('/verwaltung/abteilungen');
@@ -84,9 +131,29 @@ test('Abteilungsleitung, Funktion an Gruppe, wie bei einer Person', async ({ pag
     leadDialog.getByText(t('departmentLead.appointed', { name: LEAD, department: fussball })),
   );
   await expect(leadDialog.locator(`[data-lead="${clara.id}"]`)).toContainText(LEAD);
+  // After the passkey the button used is gone: the focus stays in the dialog, on "Aktuelle Leitung".
+  const current = leadDialog.getByRole('heading', { level: 3, name: t('departmentLead.current') });
+  await expectFocusOn(page, current);
   await leadDialog.getByRole('button', { name: t('departmentLead.close') }).click();
   await expect(line).toHaveText(t('departmentLead.line', { names: LEAD }));
   await vos.check('Leitung ernannt');
+
+  // Abberufen, played on the same routes (DELETE): the focus lands there too.
+  // In one project only: every confirmation costs two tokens of the shared
+  // auth bucket (pace), about 13 s, and the four projects wait on one passkey.
+  if (project === 'desktop-hell') {
+    await page.getByRole('button', { name: t('departments.menuFor', { name: fussball }) }).click();
+    await page.getByRole('menuitem', { name: t('departmentLead.action') }).click();
+    await withFreshConfirmation(
+      page,
+      () => leadDialog.getByRole('button', { name: t('departmentLead.revoke') }).click(),
+      leadDialog.getByText(t('departmentLead.revoked', { name: LEAD, department: fussball })),
+    );
+    await expect(leadDialog.locator('[data-lead-none]')).toBeVisible();
+    await expectFocusOn(page, current);
+    await leadDialog.getByRole('button', { name: t('departmentLead.close') }).click();
+    await expect(line).toHaveText(t('departmentLead.lineNone'));
+  }
   await page.unroute(roleList);
 
   // 2. Funktion verbinden, played as well: the group "Übungsleiter" is shared.
@@ -144,7 +211,11 @@ test('Abteilungsleitung, Funktion an Gruppe, wie bei einer Person', async ({ pag
   await next.click();
   await expect(page.getByRole('heading', { level: 1, name: t('personWizard.roles.title') })).toBeVisible();
   // On a phone the exception for roles holds for the tab since step 1.
-  await page.getByRole('button', { name: t('personCopy.open') }).click();
+  const copyOpen = page.getByRole('button', { name: t('personCopy.open') });
+  // fi is empty and not offered (OFFERED de, en): a long Finnish text stands
+  // in for it at 360 px, to see the button wrap instead of running off.
+  if (project === 'mobile-hell') await expectWraps(page.locator('[data-copy-open]'), FINNISH);
+  await copyOpen.click();
   const copy = page.getByRole('dialog', { name: t('personCopy.title') });
   await copy.getByLabel(t('personCopy.search'), { exact: true }).fill(MEMBERS[2]!.given_name);
   await copy.getByRole('button', { name: LEAD }).click();

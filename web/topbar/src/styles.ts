@@ -120,6 +120,15 @@ a { color: inherit; text-decoration: none; }
   font-size: 0.875rem;
   font-weight: 500;
 }
+/* Read out, not shown: the name of the profile button with initials. */
+.vh {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 .profile-btn[aria-expanded='true'] .avatar { outline: 2px solid ${c('primary')}; outline-offset: 2px; }
 .status {
   display: flex;

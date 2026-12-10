@@ -195,7 +195,7 @@ Deutsch ist dabei zweierlei: `locale: 'de-DE'` in `playwright.config.ts` stellt 
 
 Nach jedem Schritt und bei jedem offenen Dialog ruft ein Ablauf `vos.check(name)` auf:
 
-- **axe** mit den Tags `wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa`, `wcag22aa`: `serious` und `critical` sind Befunde, `moderate` und `minor` nur Hinweise (in `report.json` unter `hints`). Was axe nicht entscheiden kann (`incomplete`, etwa Kontrast über einem Bild oder Verlauf), ist ebenfalls ein Hinweis mit `(ungeprüft)` im Text: Ein Mensch sieht sich dann den Screenshot an, besonders im Dunkelmodus.
+- **axe** mit den Tags `wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa`, `wcag22aa`: `serious` und `critical` sind Befunde, `moderate` und `minor` nur Hinweise (in `report.json` unter `hints`). Was axe nicht entscheiden kann (`incomplete`, etwa Kontrast über einem Bild oder Verlauf), ist ebenfalls ein Hinweis, mit Grund im Text, etwa `color-contrast (ungeprüft, bgOverlap): …`: Ein Mensch sieht sich dann den Screenshot an, besonders im Dunkelmodus. Die Gründe erklärt [axe ungeprüft](#axe-ungeprüft). Vor dem Screenshot und vor axe wartet `vos.check` zusammen höchstens 1 s auf laufende Animationen und Übergänge (`document.getAnimations()`, endlose wie ein Ladekreis ausgenommen), denn ein halb eingeblendeter Dialog gibt axe eine Zwischenfarbe. `report.md` nennt die gesamte Wartezeit („Warten auf Animationen vor axe“), wenn sie über 0 liegt.
 - **Waagrechtes Scrollen:** `scrollWidth` größer als die Breite des Viewports ist ein Befund.
 - **Ziele unter 48 px** (`target`, nur in den Mobil-Projekten): Jedes sichtbare Bedienelement (`button`, `a[href]`, Eingabefelder, `select`, `summary` und die Rollen button, tab, menuitem, checkbox, switch, radio, link), auch im Shadow-DOM der Leiste, wird mit seiner Box gemessen. Breite oder Höhe unter 48 px ist ein **Befund**. Ausnahmen:
   - Links im Fließtext zählen nicht (WCAG 2.5.8 nimmt sie aus).
@@ -219,6 +219,27 @@ Die ganze Zeit gesammelt und dem nächsten Schritt zugeordnet:
 Gleiche Befunde (Art und Text) zählen in einem Lauf einmal, auch wenn sie auf mehreren Seiten auftreten (die Leiste ist auf jeder Seite). Ein Befund, der zusätzlich auf einer weiteren Seite steckt, taucht erst nach seiner Behebung auf der ersten Seite auf.
 
 **Selbsttest.** Vor jedem Lauf öffnet der Runner eine Prüfseite des Testkerns, die wie ein Modul hinter dem Ingress liegt. Sie hat absichtlich ein Inline-Skript, ein `console.error`, ein Feld ohne Label, ein 500 px breites Element und einen Knopf von 32 × 32 px (unter 48 px, aber über den 24 px von axe). Kommen dabei nicht genau die Befunde csp, console, axe, overflow und target heraus, je mit Screenshot, ist die Prüfung selbst kaputt, und der Lauf endet mit Exit 2. In derselben Datei stehen drei weitere Tests: „Selbsttest: absichtlich gescheitert“ prüft die Seite und scheitert danach an einem `expect`, „Selbsttest: danach grün“ besteht, und „Selbsttest: Fenster“ öffnet die Prüfseite in einem zweiten Fenster (wie das Druckfenster), erzeugt dort ein `console.error` und einen CSP-Verstoß (ein Bild von fremdem Host) und verlangt beide als Befund am Schritt von `vos.checkWindow`, mit Screenshot. Einen `pageerror` im Fenster löst er nicht aus (die Art gehört nicht zu den fünf des Selbsttests); der Hörer dafür hängt an derselben Stelle (`listen` in `src/check.ts`). Nur wenn die Datei zusammengefasst als gescheitert gilt und der absichtliche Test genau einmal als gescheitert zählt (der grüne Test darf ihn nicht überdecken), ist der Selbsttest in Ordnung (`failed_test_detected` in `report.json`); sonst Exit 2 mit „Selbsttest: gescheiterter Test nicht erkannt“. Der Schritt-Befund des absichtlichen Tests zählt nicht zu den fünf Befundarten, und Modulläufe färbt er nicht rot. Das Projekt `selftest` läuft im Mobil-Viewport (360 px, Touch), sonst gäbe es kein target. Die Prüfseite hat außerdem einen zweiten Knopf von 32 × 32 px, der mit `opacity: 0` versteckt ist und erst bei Hover oder Fokus erscheint, sowie einen Sprunglink, einen Stretched Link, eine Checkbox im Label und ein kleines Eingabefeld mit `opacity: 0` (8 × 16 px): Der Test „Selbsttest“ verlangt, dass als target genau die beiden Knöpfe gemeldet werden, auch nachdem er den Sprunglink fokussiert hat (dann mindestens 48 px hoch).
+
+### axe ungeprüft
+
+Ein Hinweis „ungeprüft“ heißt: axe hat das Element gesehen, kann aber nicht selbst entscheiden. Der Grund steht in Klammern; er ist der `messageKey` der Prüfung von axe (sonst ihre ID), nie ihr Text, denn der kann Inhalte der Seite zitieren. Je Regel und Grund entsteht ein eigener Hinweis mit bis zu drei Selektoren. `report.md` zählt die Hinweise je Regel und Grund („axe ungeprüft je Grund: color-contrast/bgOverlap 8, …“). Unterdrückt wird keiner, auch nicht über `allow.ts`.
+
+Im vollen Lauf `--core` vom 10.12.2026 blieben nur Kontrastfälle (102 verschiedene Hinweise, in 265 Prüfschritten):
+
+| Grund | Bedeutung | Umgang |
+| --- | --- | --- |
+| `color-contrast/elmPartiallyObscuring` (77) | Die Box des Textes ragt über ein anderes Element, meist der Absatz einer Karte oder eines Formulars, dessen Zeilenbox in das nächste Element oder die feste Navigationsleiste reicht. axe weiß dann nicht, welcher Hintergrund unter dem Text liegt. In beiden Farbschemata und auf allen Breiten. | Screenshot ansehen. Der Text selbst liegt auf der Fläche seiner Karte, deren Tokens den Kontrast tragen. Kein Ausnahme-Eintrag. |
+| `color-contrast/elmPartiallyObscured` (15) | Das Element ist teilweise verdeckt, etwa ein Reiter unter dem Rand seiner Leiste oder Text unter der Navigationsleiste unten am Handy. | Wie oben. |
+| `color-contrast/bgOverlap` (8) | Ein Element liegt hinter dem Text, ist aber nicht dessen Vorfahre, etwa die Fläche eines Dialogs über dem `::backdrop`. | Screenshot ansehen. Die Fläche des Dialogs ist deckend, also gilt ihr Kontrast. |
+| `color-contrast/nonBmp` (1) | Der Text besteht nur aus einem Symbol außerhalb der Grundebene von Unicode (Pfeil, Emoji), dessen Kontrast axe nicht misst. | Symbole tragen keine Information allein. |
+| `color-contrast/equalRatio` (1) | Vorder- und Hintergrund ergeben 1:1, im Terminal (xterm zeichnet den Text auf ein Canvas, die DOM-Zeilen sind unsichtbar). | Kein Befund, das Terminal zeigt den Text auf dem Canvas. |
+
+Die Zahl der Prüfschritte mit „ungeprüft“ beim Kontrast sank durch das Warten auf Animationen nur wenig (269 → 265 in denselben Abläufen): Die Ursache ist fast immer die Lage der Boxen, nicht ein halb eingeblendeter Dialog. Kontrast über Verlauf oder `::backdrop` selbst messen (Pixel aus dem Screenshot) bleibt ein späterer Schritt.
+
+Behoben und daher nicht mehr erwartet:
+
+- `aria-valid-attr-value/controlsWithinPopup`: axe kann `aria-controls` neben `aria-haspopup` grundsätzlich nicht prüfen. Menüknöpfe (`ActionMenu`, Apps, Profil, „Mehr“ der Leiste) tragen deshalb nur `aria-haspopup` und `aria-expanded`, kein `aria-controls` (das Muster „Menu Button“ der APG braucht es nicht).
+- `label-content-name-mismatch`: Beim Profilknopf mit einem einzigen Anfangsbuchstaben („E“) kann axe sichtbaren Text und `aria-label` nicht vergleichen. Mit Initialen trägt der Knopf deshalb kein `aria-label` mehr; sein Name ist versteckter Text (`.vh`), der wie bisher mit den Initialen beginnt, die Initialen selbst bleiben `aria-hidden`.
 
 ## Bekannte Befunde und `allow.ts`
 

@@ -32,9 +32,42 @@ export interface RunData {
   csp?: string;
   /** The run is the self-test, whose findings are on purpose. */
   selftest: boolean;
+  /** Time the checks waited for animations before axe, in ms (capped per check, check.ts). */
+  animation_ms?: number;
 }
 
 export const FINDINGS = 'vos-findings';
+
+/** A check result of an axe node (any, all, none), as far as the reason needs it. */
+interface AxeCheck {
+  id: string;
+  data?: unknown;
+}
+
+/**
+ * Why axe could not decide a node (incomplete): the messageKey of the first
+ * check that has one (bgOverlap, controlsWithinPopup, …), else the id of
+ * the first check. Never the message itself, which may quote the page.
+ */
+export function axeReason(node: { any?: AxeCheck[]; all?: AxeCheck[]; none?: AxeCheck[] }): string {
+  const checks = [...(node.any ?? []), ...(node.all ?? []), ...(node.none ?? [])];
+  for (const c of checks) {
+    const key = (c.data as { messageKey?: unknown } | null | undefined)?.messageKey;
+    if (typeof key === 'string' && /^[A-Za-z0-9-]+$/.test(key)) return key;
+  }
+  return checks[0]?.id ?? 'unbekannt';
+}
+
+/** Marks the detail of an axe hint axe could not decide: "<rule> (ungeprüft, <reason>): …". */
+const UNDECIDED = /^(\S+) \(ungeprüft(?:, ([^)]+))?\)/;
+
+/** "color-contrast/bgOverlap" for an undecided axe hint, undefined for any other finding. */
+export function undecided(f: { kind: Kind; detail: string }): string | undefined {
+  if (f.kind !== 'axe') return undefined;
+  const m = UNDECIDED.exec(f.detail);
+  if (!m) return undefined;
+  return m[2] ? `${m[1]}/${m[2]}` : m[1];
+}
 
 /** The kinds the self-test page must yield, no more and no fewer. */
 export const SELFTEST_KINDS: Kind[] = ['axe', 'console', 'csp', 'overflow', 'target'];
