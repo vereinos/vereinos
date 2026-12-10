@@ -4,9 +4,9 @@
 set -e
 
 # Every unit of the package, the backup services without [Install] too. The
-# services of the core update, the backup key and the off-site setup are
-# static and started only by their path units.
-UNITS="vos-core.service vos-supervisor.service vos-docker.service vos-core-backup.service vos-core-backup.timer vos-supervisor-backup.service vos-supervisor-backup.timer vos-core-upgrade.path vos-backup-key.path vos-backup-offsite.service vos-backup-offsite.timer vos-backup-offsite-setup.path"
+# services of the core update, the core restore, the backup key and the
+# off-site setup are static and started only by their path units.
+UNITS="vos-core.service vos-supervisor.service vos-docker.service vos-core-backup.service vos-core-backup.timer vos-supervisor-backup.service vos-supervisor-backup.timer vos-core-upgrade.path vos-core-restore.path vos-backup-key.path vos-backup-offsite.service vos-backup-offsite.timer vos-backup-offsite-setup.path"
 
 if [ "$1" = remove ] && [ -d /run/systemd/system ]; then
 	systemctl --system daemon-reload >/dev/null || true
@@ -30,7 +30,7 @@ if [ "$1" = purge ]; then
 	rm -f /var/lib/systemd/timers/stamp-vos-core-backup.timer /var/lib/systemd/timers/stamp-vos-supervisor-backup.timer \
 		/var/lib/systemd/timers/stamp-vos-backup-offsite.timer
 	kept=""
-	for path in /var/lib/vereinos /var/lib/vereinos-supervisor /var/lib/vereinos-docker /var/lib/vos-core-upgrade /var/lib/vereinos-offsite /var/cache/vereinos-supervisor /var/backups/vereinos /etc/vereinos; do
+	for path in /var/lib/vereinos /var/lib/vereinos-supervisor /var/lib/vereinos-docker /var/lib/vos-core-upgrade /var/lib/vos-core-restore /var/lib/vereinos-offsite /var/cache/vereinos-supervisor /var/backups/vereinos /etc/vereinos; do
 		if [ -e "$path" ]; then
 			kept="$kept $path"
 		fi

@@ -39,6 +39,7 @@ const (
 	envSocket    = "VOS_SUPERVISOR_SOCKET"
 	envDevRelay  = "VOS_DEV_RELAY_PORTS"
 	envRelease   = "VOS_RELEASE_URL"
+	envRestore   = "VOS_RESTORE_UPLOAD_MAX_MB"
 	// envBackupDir is read by vos-core backup create, not by the server;
 	// it is known here so a backup timer's unit does not trigger a warning.
 	envBackupDir = "VOS_BACKUP_DIR"
@@ -50,6 +51,10 @@ const (
 
 	// maxInboxQuotaMB bounds inbox_quota_mb (1 TiB); see docs/postfach.md.
 	maxInboxQuotaMB = 1 << 20
+
+	// maxRestoreUploadMB bounds restore_upload_max_mb (4 GiB); see
+	// docs/backup.md.
+	maxRestoreUploadMB = 4096
 
 	// maxSocketPath is the longest unix socket path that fits sun_path on
 	// Linux and macOS.
@@ -122,6 +127,9 @@ type Config struct {
 	// ReleaseURL is where an update of the core comes from (https only);
 	// the signature, not the source, makes a release trusted.
 	ReleaseURL string `json:"release_url"`
+	// RestoreUploadMaxMB is the largest core backup the browser may
+	// upload for a restore, in MiB.
+	RestoreUploadMaxMB int `json:"restore_upload_max_mb"`
 
 	// File is the configuration file that was read, or "" if none was used.
 	File string `json:"-"`
@@ -136,7 +144,7 @@ type Config struct {
 type sources struct {
 	addr, dataDir, logLevel, retention, publicURL, trustedProxies string
 	tls, httpAddr, httpsAddr, acmeDir                             string
-	quota, socket, devRelay, release                              string
+	quota, socket, devRelay, release, restore                     string
 }
 
 // fileConfig uses pointers to tell a missing key from an empty value.
@@ -155,6 +163,7 @@ type fileConfig struct {
 	SupervisorSocket     *string   `json:"supervisor_socket"`
 	DevRelayPorts        *int      `json:"dev_relay_ports"`
 	ReleaseURL           *string   `json:"release_url"`
+	RestoreUploadMaxMB   *int      `json:"restore_upload_max_mb"`
 }
 
 var logLevels = map[string]slog.Level{
@@ -180,6 +189,7 @@ func Defaults() Config {
 		ACMEDirectoryURL:     LetsEncryptURL,
 		InboxQuotaMB:         2048,
 		ReleaseURL:           DefaultReleaseURL,
+		RestoreUploadMaxMB:   maxRestoreUploadMB,
 	}
 }
 
@@ -247,6 +257,15 @@ func Load(environ []string) (Config, error) {
 		}
 	}
 
+	if v, ok := env[envRestore]; ok {
+		n, err := strconv.Atoi(v)
+		if err != nil {
+			envErr = errors.Join(envErr, fmt.Errorf("restore_upload_max_mb: %q is not a whole number from 1 to %d (from %s)", v, maxRestoreUploadMB, envRestore))
+		} else {
+			cfg.RestoreUploadMaxMB, cfg.src.restore = n, envRestore
+		}
+	}
+
 	if v, ok := env[envDevRelay]; ok {
 		n, err := strconv.Atoi(v)
 		if err != nil {
@@ -287,6 +306,9 @@ func (c *Config) applyFile(fc fileConfig, path string) {
 	if fc.DevRelayPorts != nil {
 		c.DevRelayPorts, c.src.devRelay = *fc.DevRelayPorts, path
 	}
+	if fc.RestoreUploadMaxMB != nil {
+		c.RestoreUploadMaxMB, c.src.restore = *fc.RestoreUploadMaxMB, path
+	}
 }
 
 // splitList splits a comma-separated environment value and trims the entries.
@@ -319,7 +341,7 @@ func parseEnv(environ []string) (known map[string]string, unknown []string) {
 		}
 		switch name {
 		case envConfig, envAddr, envDataDir, envLogLevel, envRetention, envPublicURL, envProxies,
-			envTLS, envHTTPAddr, envHTTPSAddr, envACMEDir, envQuota, envSocket, envBackupDir, envDevRelay, envRelease:
+			envTLS, envHTTPAddr, envHTTPSAddr, envACMEDir, envQuota, envSocket, envBackupDir, envDevRelay, envRelease, envRestore:
 			known[name] = val
 		default:
 			if !seen[name] {
@@ -481,6 +503,10 @@ func (c Config) Validate() error {
 	if c.InboxQuotaMB < 1 || c.InboxQuotaMB > maxInboxQuotaMB {
 		fail("inbox_quota_mb", strconv.Itoa(c.InboxQuotaMB), c.src.quota,
 			fmt.Sprintf("is not a whole number from 1 to %d", maxInboxQuotaMB))
+	}
+	if c.RestoreUploadMaxMB < 1 || c.RestoreUploadMaxMB > maxRestoreUploadMB {
+		fail("restore_upload_max_mb", strconv.Itoa(c.RestoreUploadMaxMB), c.src.restore,
+			fmt.Sprintf("is not a whole number from 1 to %d", maxRestoreUploadMB))
 	}
 	if _, err := ParsePublicURL(c.PublicURL); err != nil {
 		fail("public_url", c.PublicURL, c.src.publicURL, err.Error())

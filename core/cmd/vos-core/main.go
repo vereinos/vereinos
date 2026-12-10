@@ -68,6 +68,7 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/auth"
 	"codeberg.org/oerm/vereinos/core/internal/backchannel"
 	"codeberg.org/oerm/vereinos/core/internal/backup"
+	"codeberg.org/oerm/vereinos/core/internal/backuprestore"
 	"codeberg.org/oerm/vereinos/core/internal/backupstatus"
 	"codeberg.org/oerm/vereinos/core/internal/broadcast"
 	"codeberg.org/oerm/vereinos/core/internal/calendar"
@@ -97,6 +98,7 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/notify"
 	"codeberg.org/oerm/vereinos/core/internal/oidc"
 	"codeberg.org/oerm/vereinos/core/internal/push"
+	"codeberg.org/oerm/vereinos/core/internal/restoreproto"
 	"codeberg.org/oerm/vereinos/core/internal/roles"
 	"codeberg.org/oerm/vereinos/core/internal/ropa"
 	"codeberg.org/oerm/vereinos/core/internal/server"
@@ -135,6 +137,9 @@ func main() {
 	}
 	logStartup(slog.Default(), func(l slog.Level) { slog.SetLogLoggerLevel(l) }, cfg)
 
+	if code := checkRestorePhase(restoreproto.StateDir, os.Stderr); code != 0 {
+		os.Exit(code)
+	}
 	// Before core.key: a restore running at the same time may just be
 	// moving it.
 	unlock, code := lockDataDir(cfg.DataDir, os.Stderr)
@@ -177,7 +182,7 @@ const coreUsage = `vos-core – VereinOS core
   vos-core inbox verify             check the proof of the inbox
   vos-core tls status|retry         certificates the core orders itself
   vos-core config set|unset|get     change one key of the configuration file
-  vos-core backup keygen|install-recipient|create|verify|restore
+  vos-core backup keygen|install-recipient|create|verify|restore|restore-staged
                                     back up and restore the core data, encrypted
   vos-core update snapshot|restore-snapshot
                                     copy of core.db for an update of the core
@@ -345,6 +350,10 @@ func run(ctx context.Context, cfg config.Config, key []byte) error {
 	if err := c.coreUpdate.Ingest(ctx); err != nil {
 		slog.ErrorContext(ctx, "vos-core: taking over the result of the core update failed", "err", err)
 	}
+	defer c.restore.Close()
+	// Sessions of a restore end with a stop; the result of a restore is
+	// recorded in the data now in place.
+	c.restore.Start(ctx)
 	// No ZIP of an access report outlives a restart.
 	if err := c.exports.Prepare(); err != nil {
 		return err
@@ -370,7 +379,7 @@ func run(ctx context.Context, cfg config.Config, key []byte) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	wg.Go(func() {
-		purgeLoop(ctx, purgeInterval, append(purgeJobs(c.members, c.auth, c.audit, c.oidc, c.notify, c.calendar, c.inbox, c.st), pushPurgeJob(c.push), guestsPurgeJob(c.guests), departmentsPurgeJob(c.departments), clubExportPurgeJob(c), clubImportPurgeJob(c), mcpPurgeJob(c.mcp), coreUpdatePurgeJob(c.coreUpdate), broadcastPurgeJob(c.broadcast), modmailPurgeJob(c.modmail)))
+		purgeLoop(ctx, purgeInterval, append(purgeJobs(c.members, c.auth, c.audit, c.oidc, c.notify, c.calendar, c.inbox, c.st), pushPurgeJob(c.push), guestsPurgeJob(c.guests), departmentsPurgeJob(c.departments), clubExportPurgeJob(c), clubImportPurgeJob(c), mcpPurgeJob(c.mcp), coreUpdatePurgeJob(c.coreUpdate), backupRestorePurgeJob(c.restore), broadcastPurgeJob(c.broadcast), modmailPurgeJob(c.modmail)))
 	})
 	// Hints and pushes committed before a crash go out with the first round.
 	wg.Go(func() { c.inbox.RunOutbox(ctx) })
@@ -387,6 +396,7 @@ func run(ctx context.Context, cfg config.Config, key []byte) error {
 	wg.Go(func() { c.modulesAPI.SettleUpdates(ctx) })
 	wg.Go(func() { c.modulesAPI.RunCatalogFetch(ctx) })
 	wg.Go(func() { c.health.Run(ctx) })
+	wg.Go(func() { c.restore.Run(ctx) })
 	// Runs left open by a stop go on with the first step.
 	wg.Go(func() { c.broadcast.Run(ctx) })
 	wg.Go(func() { c.modmail.Run(ctx) })
@@ -751,6 +761,9 @@ type core struct {
 	health *syshealth.Service
 	// backups is the state of the backups for the backup API and health.
 	backups *backupstatus.Source
+	// restore restores a core backup in the browser
+	// (backuprestore_wiring.go).
+	restore *backuprestore.Manager
 	// moduleDataKey derives the data key of a module from core.key
 	// (oidc.ModuleDataKey); install and update jobs hand it on.
 	moduleDataKey func(id string) ([]byte, error)
@@ -967,6 +980,9 @@ func newCore(st *store.Store, cfg config.Config, key []byte, setupLog *slog.Logg
 		return nil, err
 	}
 	if c.backups, err = newBackupStatus(c); err != nil {
+		return nil, err
+	}
+	if c.restore, err = newBackupRestore(c, key); err != nil {
 		return nil, err
 	}
 	if c.health, err = newSysHealth(c); err != nil {
@@ -1266,6 +1282,10 @@ func newHandler(c *core) (h, back http.Handler, err error) {
 	if err != nil {
 		return nil, nil, err
 	}
+	restoreAPI, err := newBackupRestoreAPI(c, authz)
+	if err != nil {
+		return nil, nil, err
+	}
 	// The shell asks for start, stop, backup and a transport; the browser
 	// confirms them and the modules or the transport API runs them.
 	c.terminal.SetRunner(confirmedRunner(modulesAPI, transportAPI))
@@ -1296,6 +1316,7 @@ func newHandler(c *core) (h, back http.Handler, err error) {
 		server.WithAPI(addressdir.Path, addressAPI),
 		server.WithAPI(transport.Prefix, transportAPI),
 		server.WithAPI(backupstatus.Prefix, backupAPI),
+		server.WithAPI(backuprestore.Prefix, restoreAPI),
 		server.WithAPI(dataexport.Prefix, exportsAPI),
 		server.WithAPI(erasure.Prefix, erasuresAPI),
 		server.WithAPI(ropa.Prefix, recordsAPI),

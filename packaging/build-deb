@@ -44,8 +44,8 @@ done
 for p in vos-core vos vos-supervisor; do
 	install -D -m 0755 "$bindir/$p" "$pkg/usr/bin/$p"
 done
-# The root service of the core update (vos-core-upgrade.service), not in
-# PATH: nobody runs it by hand but vos-upgrade status.
+# The root program of the core update and restore (vos-upgrade run and
+# restore), not in PATH: by hand only vos-upgrade status.
 install -D -m 0755 "$bindir/vos-upgrade" "$pkg/usr/lib/vereinos/vos-upgrade"
 [ -s "$notices" ] || { echo "build-deb: $notices is missing or empty" >&2; exit 1; }
 
@@ -57,7 +57,8 @@ install -D -m 0644 "$here/allowed_signers" "$pkg/usr/share/vereinos/allowed_sign
 install -d -m 0755 "$pkg/usr/lib/systemd/system" "$pkg/usr/lib/sysusers.d" "$pkg/usr/lib/tmpfiles.d"
 for unit in vos-core.service vos-supervisor.service vos-docker.service \
 	vos-core-backup.service vos-core-backup.timer vos-supervisor-backup.service vos-supervisor-backup.timer \
-	vos-core-upgrade.path vos-core-upgrade.service vos-backup-key.path vos-backup-key.service \
+	vos-core-upgrade.path vos-core-upgrade.service vos-core-restore.path vos-core-restore.service \
+	vos-backup-key.path vos-backup-key.service \
 	vos-backup-offsite.service vos-backup-offsite.timer vos-backup-offsite-setup.path vos-backup-offsite-setup.service; do
 	install -m 0644 "$here/systemd/$unit" "$pkg/usr/lib/systemd/system/$unit"
 done

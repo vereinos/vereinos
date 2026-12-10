@@ -58,7 +58,7 @@ if [ "$1" = configure ] || [ "$1" = abort-upgrade ] || [ "$1" = abort-deconfigur
 	deb-systemd-helper unmask vos-core-backup.service >/dev/null || true
 	deb-systemd-helper unmask vos-supervisor-backup.service >/dev/null || true
 	deb-systemd-helper unmask vos-backup-offsite.service >/dev/null || true
-	for unit in vos-docker.service vos-supervisor.service vos-core.service vos-core-backup.timer vos-supervisor-backup.timer vos-backup-offsite.timer vos-core-upgrade.path vos-backup-key.path vos-backup-offsite-setup.path; do
+	for unit in vos-docker.service vos-supervisor.service vos-core.service vos-core-backup.timer vos-supervisor-backup.timer vos-backup-offsite.timer vos-core-upgrade.path vos-core-restore.path vos-backup-key.path vos-backup-offsite-setup.path; do
 		deb-systemd-helper unmask "$unit" >/dev/null || true
 		# was-enabled is true on a first installation, so enable runs once
 		# and a unit the administration disabled stays disabled.
@@ -79,10 +79,11 @@ if [ "$1" = configure ] || [ "$1" = abort-upgrade ] || [ "$1" = abort-deconfigur
 		fi
 		# Install and update: a timer the administration disabled stays off
 		# (deb-systemd-invoke starts enabled units only). The path units of
-		# the core update, the backup key and the off-site setup start,
-		# their services never: during an update the running one finishes
-		# it, and the other two run only for a request of vos-core.
-		deb-systemd-invoke start vos-core-backup.timer vos-supervisor-backup.timer vos-backup-offsite.timer vos-core-upgrade.path vos-backup-key.path vos-backup-offsite-setup.path >/dev/null || true
+		# the core update, the core restore, the backup key and the
+		# off-site setup start, their services never: during an update the
+		# running one finishes it, and the others run only for a request
+		# of vos-core.
+		deb-systemd-invoke start vos-core-backup.timer vos-supervisor-backup.timer vos-backup-offsite.timer vos-core-upgrade.path vos-core-restore.path vos-backup-key.path vos-backup-offsite-setup.path >/dev/null || true
 	fi
 fi
 

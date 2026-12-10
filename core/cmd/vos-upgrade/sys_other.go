@@ -27,6 +27,21 @@ func openBelow(base string, parts ...string) (*os.File, error) {
 	return os.Open(path)
 }
 
+func dirBelow(base string, parts ...string) error {
+	path := base
+	for _, p := range parts {
+		path = filepath.Join(path, p)
+		fi, err := os.Lstat(path)
+		if err != nil {
+			return err
+		}
+		if !fi.IsDir() {
+			return fmt.Errorf("open %s: no directory", path)
+		}
+	}
+	return nil
+}
+
 func removeBelow(base string, parts ...string) error {
 	err := os.RemoveAll(filepath.Join(append([]string{base}, parts...)...))
 	if errors.Is(err, os.ErrNotExist) {

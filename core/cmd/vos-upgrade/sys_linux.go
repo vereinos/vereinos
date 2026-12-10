@@ -33,6 +33,16 @@ func openDirBelow(base string, parts ...string) (int, error) {
 	return fd, nil
 }
 
+// dirBelow reports whether base/parts… is a directory, neither it nor a
+// directory on the way a symbolic link.
+func dirBelow(base string, parts ...string) error {
+	fd, err := openDirBelow(base, parts...)
+	if err != nil {
+		return err
+	}
+	return syscall.Close(fd)
+}
+
 // openBelow opens the file base/parts… for reading; neither it nor a
 // directory below base may be a symbolic link. O_NONBLOCK keeps a FIFO
 // from blocking until the caller sees that it is no regular file.

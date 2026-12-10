@@ -24,6 +24,9 @@ import (
 // programs, the clock and the paths.
 type system struct {
 	dataDir, stateDir, lockPath, signers string
+	// recipients is the recipients file of the backups (restore only):
+	// with content, the core is backed up before a restore.
+	recipients string
 
 	exec  func(ctx context.Context, c command) outcome
 	now   func() time.Time
@@ -383,8 +386,14 @@ func aptInstall(deb string, extra ...string) []string {
 
 // run runs c in step and logs it, with its output if output.
 func (j *job) run(step string, c command, output bool) outcome {
-	o := j.s.exec(j.ctx, c)
-	j.log.program(step, c, o, output)
+	return j.s.runLogged(j.ctx, j.log, step, c, output)
+}
+
+// runLogged runs c in step and records it in log, with its output if
+// output.
+func (s *system) runLogged(ctx context.Context, log *runLog, step string, c command, output bool) outcome {
+	o := s.exec(ctx, c)
+	log.program(step, c, o, output)
 	return o
 }
 
@@ -677,45 +686,54 @@ func (j *job) startOld() {
 	j.run(stepStart, command{prog: progSystemctl, args: []string{"start", coreUnit}, env: baseEnv}, false)
 }
 
-// startAndCheck starts the core and waits until it is healthy: within
-// health the unit is active and started.json names version, then for
-// stable it does not restart. It returns a code and the step otherwise.
+// startAndCheck starts the core and waits until it is healthy with
+// version (startHealthy).
 func (j *job) startAndCheck(version string) (string, string) {
-	if err := removeBelow(j.s.dataDir, updateproto.RequestDir, updateproto.StartedFile); err != nil {
-		j.log.linef(stepStart, "removing started.json failed: %v", err)
+	return j.s.startHealthy(j.ctx, j.log, "vos-core "+version, func() {
+		if err := j.setPhase(updateproto.PhaseHealth); err != nil {
+			j.log.linef(stepHealth, "writing the state failed: %v", err)
+		}
+	}, func() bool { return j.startedVersion() == version })
+}
+
+// startHealthy starts the core and waits until it is healthy: within
+// health the unit is active and started reports its start, then for
+// stable it does not restart. It returns a code and the step otherwise.
+// starting runs once the unit was started.
+func (s *system) startHealthy(ctx context.Context, log *runLog, what string, starting func(), started func() bool) (string, string) {
+	if err := removeBelow(s.dataDir, updateproto.RequestDir, updateproto.StartedFile); err != nil {
+		log.linef(stepStart, "removing started.json failed: %v", err)
 	}
 	// A core that failed is held by the start limit of systemd; after a
 	// rollback the old one must start at once.
-	j.run(stepStart, command{prog: progSystemctl, args: []string{"reset-failed", coreUnit}, env: baseEnv}, false)
-	j.run(stepStart, command{prog: progSystemctl, args: []string{"start", coreUnit}, env: baseEnv}, false)
-	if err := j.setPhase(updateproto.PhaseHealth); err != nil {
-		j.log.linef(stepHealth, "writing the state failed: %v", err)
-	}
-	deadline := j.s.now().Add(j.s.health)
+	s.runLogged(ctx, log, stepStart, command{prog: progSystemctl, args: []string{"reset-failed", coreUnit}, env: baseEnv}, false)
+	s.runLogged(ctx, log, stepStart, command{prog: progSystemctl, args: []string{"start", coreUnit}, env: baseEnv}, false)
+	starting()
+	deadline := s.now().Add(s.health)
 	var restarts string
 	for {
-		state, n := j.unitState()
+		state, n := s.unitState(ctx)
 		if state == "failed" {
-			j.log.linef(stepHealth, "the unit vos-core failed (journalctl -u vos-core)")
+			log.linef(stepHealth, "the unit vos-core failed (journalctl -u vos-core)")
 			return updateproto.CodeCoreFailed, stepHealth
 		}
-		if state == "active" && j.startedVersion() == version {
+		if state == "active" && started() {
 			restarts = n
 			break
 		}
-		if !j.s.now().Before(deadline) {
-			j.log.linef(stepHealth, "vos-core %s did not report its start within %s (journalctl -u vos-core)", version, j.s.health)
+		if !s.now().Before(deadline) {
+			log.linef(stepHealth, "%s did not report its start within %s (journalctl -u vos-core)", what, s.health)
 			return updateproto.CodeHealthTimeout, stepHealth
 		}
-		j.s.sleep(j.s.poll)
+		s.sleep(s.poll)
 	}
-	j.log.linef(stepHealth, "vos-core %s started; watching it for %s", version, j.s.stable)
-	until := j.s.now().Add(j.s.stable)
-	for j.s.now().Before(until) {
-		j.s.sleep(j.s.poll)
-		state, n := j.unitState()
+	log.linef(stepHealth, "%s started; watching it for %s", what, s.stable)
+	until := s.now().Add(s.stable)
+	for s.now().Before(until) {
+		s.sleep(s.poll)
+		state, n := s.unitState(ctx)
 		if state != "active" || n != restarts {
-			j.log.linef(stepHealth, "vos-core restarted or stopped (state %s, restarts %s -> %s; journalctl -u vos-core)", printable(state), printable(restarts), printable(n))
+			log.linef(stepHealth, "vos-core restarted or stopped (state %s, restarts %s -> %s; journalctl -u vos-core)", printable(state), printable(restarts), printable(n))
 			return updateproto.CodeCoreFailed, stepHealth
 		}
 	}
@@ -723,8 +741,8 @@ func (j *job) startAndCheck(version string) (string, string) {
 }
 
 // unitState returns ActiveState and NRestarts of vos-core.
-func (j *job) unitState() (string, string) {
-	o := j.s.exec(j.ctx, command{prog: progSystemctl, args: []string{"show", "-p", "ActiveState", "-p", "NRestarts", coreUnit}, env: baseEnv})
+func (s *system) unitState(ctx context.Context) (string, string) {
+	o := s.exec(ctx, command{prog: progSystemctl, args: []string{"show", "-p", "ActiveState", "-p", "NRestarts", coreUnit}, env: baseEnv})
 	f := map[string]string{}
 	for line := range strings.SplitSeq(string(o.stdout), "\n") {
 		if k, v, ok := strings.Cut(line, "="); ok {

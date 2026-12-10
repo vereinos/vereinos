@@ -299,7 +299,7 @@ func runRestoreSnapshot(ctx context.Context, args []string, env recoverEnv) int 
 	if id == "" {
 		about.ID = "snapshot"
 	}
-	replayed, err := queueReplays(ctx, st, log, filepath.Join(before, "core.db"), about, created)
+	replayed, err := queueReplays(ctx, st, log, cliActor, filepath.Join(before, "core.db"), about, created)
 	if err != nil {
 		errf("the snapshot is in place, but reading the erasures since %s from %s failed: %v. "+
 			"Delete again by hand the members and accounts deleted since then (docs/backup.md)", created.Format(time.RFC3339), before, err)
