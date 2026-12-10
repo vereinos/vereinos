@@ -20,8 +20,8 @@ describe('club data', () => {
     const server = new FakeServer();
     fill(server);
     const app = await settingsPage();
-    expect(field(app.container, 'Rolle für Hinweise zum Bescheid').value).toBe('');
-    expect(field(app.container, 'Rolle für Hinweise zum Bescheid').placeholder).toBe('vorstand');
+    expect(field(app.container, 'Funktion für Hinweise zum Bescheid').value).toBe('');
+    expect(field(app.container, 'Funktion für Hinweise zum Bescheid').placeholder).toBe('vorstand');
     await type(field(app.container, 'Name des Vereins'), 'TSV Musterstadt 1890 e. V.');
     await click(button(app.container, 'Speichern'));
     await until(() => app.text().includes('Vereinsdaten gespeichert.'));
@@ -49,7 +49,7 @@ describe('club data', () => {
     const hint = document.getElementById(toggle.getAttribute('aria-describedby')!)?.textContent ?? '';
     for (const key of ['settings.memberMail.hint', 'settings.memberMail.requires', 'settings.memberMail.save']) expect(hint).toContain(de(key));
     expect(de('settings.memberMail.hint')).toContain('ohne Betrag');
-    expect(de('settings.memberMail.hint')).toContain('Mitglieder ohne Konto bekommen keine');
+    expect(de('settings.memberMail.hint')).toContain('Mitglieder ohne Zugang bekommen keine');
     expect(de('settings.memberMail.requires')).toContain('E-Mail-Versand von VereinOS eingerichtet');
     expect(app.container.querySelector('a[href="https://verein.example/hilfe/spenden-mail"]')?.textContent).toBe(de('settings.memberMail.help'));
     expect(app.container.querySelector('a[href="https://verein.example/hilfe/e-mail"]')?.textContent).toBe(de('settings.memberMail.mailHelp'));
@@ -143,7 +143,7 @@ describe('club data', () => {
     const server = new FakeServer();
     fill(server);
     const app = await settingsPage();
-    const role = field(app.container, 'Rolle für Hinweise zum Bescheid');
+    const role = field(app.container, 'Funktion für Hinweise zum Bescheid');
     await type(role, 'gibtsnicht');
     await click(button(app.container, 'Speichern'));
     await until(() => role.getAttribute('aria-invalid') === 'true');

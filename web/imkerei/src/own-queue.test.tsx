@@ -181,7 +181,7 @@ describe('saving in the round while the entries are another person\'s', () => {
   };
 
   it.each<[Language, string]>([
-    ['de', 'Die Einträge auf diesem Gerät gehören zu einem anderen Konto. Deine Änderung wurde nicht gespeichert. Mehr dazu in der Warteschlange.'],
+    ['de', 'Die Einträge auf diesem Gerät gehören zu einem anderen Zugang. Deine Änderung wurde nicht gespeichert. Mehr dazu in der Warteschlange.'],
     ['en', 'The entries on this device belong to another account. Your change was not saved. More in the queue.'],
   ])('says so (%s) and changes nothing', async (language, text) => {
     const server = new FakeServer().install();

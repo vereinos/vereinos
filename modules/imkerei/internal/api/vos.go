@@ -947,7 +947,7 @@ var toms = []i18n{
 		En: "Helpers see only apiaries shared with them; of the stock only the unit and open medicine batches of the product they choose for a treatment, without supplier, price and stock; never the keeper's medicine record or business details.",
 	},
 	{
-		De: "Ohne Netz erfasste Daten bleiben nur im Browser der Modul-Subdomain, wartende Eingaben höchstens 14 Tage, Schnappschüsse höchstens 7 Tage; Schnappschüsse werden verworfen, sobald ein anderes Konto das Modul auf dem Gerät öffnet.",
+		De: "Ohne Netz erfasste Daten bleiben nur im Browser der Modul-Subdomain, wartende Eingaben höchstens 14 Tage, Schnappschüsse höchstens 7 Tage; Schnappschüsse werden verworfen, sobald ein anderer Zugang das Modul auf dem Gerät öffnet.",
 		En: "Data captured without network stays only in the browser of the module subdomain, waiting entries at most 14 days, snapshots at most 7 days; snapshots are dropped once another account opens the module on the device.",
 	},
 }
@@ -1044,7 +1044,7 @@ var (
 	// (mcptool.go): the AI application the person connects themselves is a
 	// third party; the club transfers nothing to a third country.
 	keeperHelpersAndAI = i18n{
-		De: keeperAndHelpers.De + "; Auszüge (Namen, Rolle, Status, Zahl der Völker, Datum, Stärke und Bewertung der letzten Durchsicht, ohne Notizen, Orte und Personen) auf Abruf des Kontos über den Kern an eine KI-Anwendung, die die Person selbst verbunden hat – Dritte in eigener Verantwortung",
+		De: keeperAndHelpers.De + "; Auszüge (Namen, Freigabe (eigener Stand, Ansehen oder Bearbeiten), Status, Zahl der Völker, Datum, Stärke und Bewertung der letzten Durchsicht, ohne Notizen, Orte und Personen) auf Abruf des Zugangs über den Kern an eine KI-Anwendung, die die Person selbst verbunden hat – Dritte in eigener Verantwortung",
 		En: keeperAndHelpers.En + "; extracts (names, role, status, number of hives, date, strength and score of the last inspection, without notes, places and persons) on request of the account through the core to an AI application the person connected themselves – third parties under their own responsibility",
 	}
 	internalAndAI = []string{"internal", "third_party"}
@@ -1173,7 +1173,7 @@ var (
 			RecipientCategories: internalOnly,
 			Retention:           withAction, Recipients: keeperAndHelpers,
 			Categories: i18n{
-				De: "Ableger: Kennung der Teilung, Rolle (Muttervolk oder Ableger), das andere Volk, Zahl der umgebuchten Rähmchen, Verbleib der Königin als fester Code; Personenbezug nur über den Stand",
+				De: "Ableger: Kennung der Teilung, Seite der Teilung (Muttervolk oder Ableger), das andere Volk, Zahl der umgebuchten Rähmchen, Verbleib der Königin als fester Code; Personenbezug nur über den Stand",
 				En: "Splits: identifier of the split, role (mother or daughter), the other hive, number of frames moved, where the queen went as a fixed code; personal only through the apiary",
 			},
 		},
@@ -1366,11 +1366,11 @@ var (
 				En: "Sharing an apiary with helpers: who may see an apiary of someone else (VIEWER) or keep its hives (EDITOR)",
 			},
 			Categories: i18n{
-				De: "Pseudonyme Kennung des Helfers (je Modul), Stand, Rolle, Status, Zeitpunkt der Freigabe, Zeitpunkt, seit dem die Freigabe nicht mehr wirkt; kein Name, keine E-Mail, kein Kennzeichen Gast",
+				De: "Pseudonyme Kennung des Helfers (je Modul), Stand, Art der Freigabe (Ansehen oder Bearbeiten), Status, Zeitpunkt der Freigabe, Zeitpunkt, seit dem die Freigabe nicht mehr wirkt; kein Name, keine E-Mail, kein Kennzeichen Gast",
 				En: "Pseudonymous identifier of the helper (per module), apiary, role, status, time of sharing, time since the share stopped working; no name, no e-mail, no guest flag",
 			},
 			Retention: i18n{
-				De: "Bis die Halterin oder der Halter die Freigabe entfernt, der Helfer den Stand verlässt, der Stand gelöscht wird oder /vos/erase läuft (sofort); 30 Tage, nachdem das Konto weder im Mitgliederverzeichnis noch im Helferverzeichnis als Helfer der Halterin oder des Halters steht (die Freigabe wirkt ab dann nicht mehr)",
+				De: "Bis die Halterin oder der Halter die Freigabe entfernt, der Helfer den Stand verlässt, der Stand gelöscht wird oder /vos/erase läuft (sofort); 30 Tage, nachdem der Zugang weder im Mitgliederverzeichnis noch im Helferverzeichnis als Helfer der Halterin oder des Halters steht (die Freigabe wirkt ab dann nicht mehr)",
 				En: "Until the keeper removes the share, the helper leaves the apiary, the apiary is deleted or /vos/erase runs (at once); 30 days after the account is neither in the member directory nor a helper of the keeper in the helper directory (the share stops working from then)",
 			},
 			Recipients: i18n{
@@ -1410,7 +1410,7 @@ var (
 				En: "Until the person deletes the feed type or /vos/erase runs; feedings keep label, density and sugar content as a copy",
 			},
 			Recipients: i18n{
-				De: "Die Person selbst; Helfer mit Rolle EDITOR an ihren Ständen (zur Auswahl bei der Fütterung), ohne ihre Kennung; Auskunft über /vos/export",
+				De: "Die Person selbst; Helfer mit der Freigabe Bearbeiten (EDITOR) an ihren Ständen (zur Auswahl bei der Fütterung), ohne ihre Kennung; Auskunft über /vos/export",
 				En: "The person itself; helpers with the role EDITOR at its apiaries (to choose when feeding), without its identifier; access requests through /vos/export",
 			},
 		},
@@ -1426,7 +1426,7 @@ var (
 				En: "Until the keeper deletes the product or /vos/erase runs; treatments keep name and withdrawal period",
 			},
 			Recipients: i18n{
-				De: "Die Halterin oder der Halter; Helfer mit Rolle EDITOR an ihren oder seinen Ständen (zur Auswahl bei der Behandlung), ohne ihre oder seine Kennung; Auskunft über /vos/export",
+				De: "Die Halterin oder der Halter; Helfer mit der Freigabe Bearbeiten (EDITOR) an ihren oder seinen Ständen (zur Auswahl bei der Behandlung), ohne ihre oder seine Kennung; Auskunft über /vos/export",
 				En: "The keeper; helpers with the role EDITOR at the keeper's apiaries (to choose when treating), without the keeper's identifier; access requests through /vos/export",
 			},
 		},
@@ -1451,7 +1451,7 @@ var (
 				En: "Stock of veterinary medicines, working material and finished honey: pseudonymous identifier of the keeper (per module), name, category, unit, product, catalog entry, feed type, honey type and container of finished goods, minimum quantity, sale price and tax rate, notes (free text), archived, timestamps",
 			},
 			Recipients: i18n{
-				De: "Die Halterin oder der Halter; Helfer mit Bearbeiten-Rolle (EDITOR) an ihren oder seinen Ständen nur die Einheit des Postens zu dem Mittel, das sie bei einer Behandlung wählen (/api/apiaries/{id}/treatment-lots), ohne Name, Bestand und Kennung; Auskunft über /vos/export",
+				De: "Die Halterin oder der Halter; Helfer mit der Freigabe Bearbeiten (EDITOR) an ihren oder seinen Ständen nur die Einheit des Postens zu dem Mittel, das sie bei einer Behandlung wählen (/api/apiaries/{id}/treatment-lots), ohne Name, Bestand und Kennung; Auskunft über /vos/export",
 				En: "The keeper; helpers with the edit role (EDITOR) at the keeper's apiaries only the unit of the item for the product they choose for a treatment (/api/apiaries/{id}/treatment-lots), without name, stock and identifier; access requests through /vos/export",
 			},
 		},
@@ -1467,7 +1467,7 @@ var (
 				En: "With the stock item (deletable only without movements) or /vos/erase; a consumption with its treatment, feeding or filling. Acquisitions and corrections of veterinary medicines stay held after /vos/erase (medicine_record_holds) while the keeper's medicine record lasts: until five years after the end of the calendar year of the latest entry; working material is not held",
 			},
 			Recipients: i18n{
-				De: "Die Halterin oder der Halter; Helfer mit Bearbeiten-Rolle (EDITOR) an ihren oder seinen Ständen nur Nummer, Rest und Ablauf der offenen Chargen des Mittels, das sie bei einer Behandlung wählen (/api/apiaries/{id}/treatment-lots), ohne Lieferant, Preis, Bestand, Bewegungen und andere Posten; Auskunft über /vos/export",
+				De: "Die Halterin oder der Halter; Helfer mit der Freigabe Bearbeiten (EDITOR) an ihren oder seinen Ständen nur Nummer, Rest und Ablauf der offenen Chargen des Mittels, das sie bei einer Behandlung wählen (/api/apiaries/{id}/treatment-lots), ohne Lieferant, Preis, Bestand, Bewegungen und andere Posten; Auskunft über /vos/export",
 				En: "The keeper; helpers with the edit role (EDITOR) at the keeper's apiaries only number, quantity left and expiry of the open medicine batches of the product they choose for a treatment (/api/apiaries/{id}/treatment-lots), without supplier, price, stock, movements and other items; access requests through /vos/export",
 			},
 		},
@@ -1717,7 +1717,7 @@ var (
 				En: "Sending due tasks as a notification only on explicit request (default: off)",
 			},
 			Categories: i18n{
-				De: "Pseudonyme Kennung des Kontos (je Modul), Schalter „Benachrichtigung“",
+				De: "Pseudonyme Kennung des Zugangs (je Modul), Schalter „Benachrichtigung“",
 				En: "Pseudonymous identifier of the account (per module), switch \"notification\"",
 			},
 			Retention: i18n{
@@ -1730,15 +1730,15 @@ var (
 			ID: "directory", Storage: "memory", LegalBasis: contract, RetentionDays: days(0),
 			RecipientCategories: internalOnly,
 			Subjects: i18n{
-				De: "Alle Konten des Vereins, die sich gerade anmelden können; darunter Halterinnen und Halter, deren Anzeigename ihre Helfer sehen; dazu die Helfer aus „Meine Helfer“ der Mitglieder mit einem Recht der Imkerei, auch Gäste ohne Mitgliedschaft",
+				De: "Alle Zugänge des Vereins, die sich gerade anmelden können; darunter Halterinnen und Halter, deren Anzeigename ihre Helfer sehen; dazu die Helfer aus „Meine Helfer“ der Mitglieder mit einem Recht der Imkerei, auch Gäste ohne Mitgliedschaft",
 				En: "All accounts of the club that can sign in right now; among them keepers whose display name their helpers see; also the helpers from \"My helpers\" of members with a right of beekeeping, guests without membership too",
 			},
 			Purpose: i18n{
-				De: "Helfer zur Auswahl anbieten (eigene Helfer zuerst), Namen der Helfer anzeigen, Name der Halterin oder des Halters für Helfer des Stands anzeigen, Freigaben an Gäste nur im eigenen Paar zulassen, Freigaben ausgeschiedener Konten und beendeter Helfer-Beziehungen beenden (Mitglieder- und Helferverzeichnis des Kerns)",
+				De: "Helfer zur Auswahl anbieten (eigene Helfer zuerst), Namen der Helfer anzeigen, Name der Halterin oder des Halters für Helfer des Stands anzeigen, Freigaben an Gäste nur im eigenen Paar zulassen, Freigaben ausgeschiedener Zugänge und beendeter Helfer-Beziehungen beenden (Mitglieder- und Helferverzeichnis des Kerns)",
 				En: "Offering helpers to choose (own helpers first), showing the names of helpers, showing the name of the keeper to the helpers of the apiary, allowing shares with guests only within the own pair, ending shares of accounts that left and of ended helper relations (member and helper directory of the core)",
 			},
 			Categories: i18n{
-				De: "Pseudonyme Kennung (je Modul) und Anzeigename aller aktiven Konten; Paare Gastgeber – Helfer mit Anzeigename des Helfers und ob er Gast ist; nur im Arbeitsspeicher",
+				De: "Pseudonyme Kennung (je Modul) und Anzeigename aller aktiven Zugänge; Paare Gastgeber – Helfer mit Anzeigename des Helfers und ob er Gast ist; nur im Arbeitsspeicher",
 				En: "Pseudonymous identifier (per module) and display name of every active account; pairs host – helper with the display name of the helper and whether it is a guest; in memory only",
 			},
 			Retention: i18n{
@@ -1758,11 +1758,11 @@ var (
 				En: "Keeping inspections and quick checks of the round and of a hive (with actions) and the steps of a batch inspection as well as planning (with a note), rescheduling, cancelling and recording planned inspections and editing and deleting existing inspections as well as actions of their own at a hive (treatments and feedings too) and harvest drafts on the device without network and sending them once the network is back; showing the round, the hives (the page of a hive too), the open plans, the open batch inspections and the latest inspections of the apiaries loaded last without network, to view and edit existing inspections without network",
 			},
 			Categories: i18n{
-				De: "Nur im Browser (IndexedDB imkerei-offline der Modul-Subdomain), nie auf dem Server: wartende Befehle (Beobachtungen, Datum, bei der Schnellkontrolle Merkmale und Notiz-Freitext, bei der Sammel-Durchsicht, der Durchsicht am Volk und dem Bearbeiten einer Durchsicht Beobachtungen, Aktionen und Notizen der Durchsicht, die Personen nennen können; bei Planungen Volk, Termin, Status und die Notiz der Planung (Freitext, der Personen nennen kann), beim Erfassen einer geplanten Durchsicht deren Beobachtungen, Aktionen und Notizen; bei einer eigenständigen Aktion Volk, Art, Datum, Angaben der Art (bei Behandlungen Mittel, Menge, Charge und Dauer, bei Fütterungen Futtersorte und Menge) und Notiz (Freitext, der Personen nennen kann); bei einem Ernte-Entwurf Stand, Datum, Völker mit entnommenen Waben, Sortenhonig, Wassergehalt und Notiz (Freitext)), Name von Volk, Stand und Sammel-Durchsicht (Freitext), Erfassungszeit; Schnappschüsse mit Name und Rolle der Stände und der Runde (Völker, letzte Sichtungen, Daten von Fütterung und Behandlung), der Völker-Liste je Stand (Name, Status, Art der Durchsicht, Häufigkeit der Durchsicht), der offenen Planungen je Stand (höchstens 100: Kennung, Volk, Termin, ganztägig, Notiz der Planung, Änderungszeit und ob sie Beobachtungen oder Aktionen hat) und der offenen Sammel-Durchsichten (Name, Status, Reihenfolge und Stand der Einträge), all das ohne Koordinaten und Ort und, außer bei den Planungen, ohne Notizen; dazu die letzten 3 abgeschlossenen Durchsichten je Volk aus 90 Tagen (höchstens 300 je Stand) mit Datum, Wetter, Notizen, Beobachtungen und Aktionen, ohne Verfasser, und die Futtersorten je Stand (am eigenen Stand die eigenen, am fremden die der Halterin oder des Halters; auch archivierte) und, nur bei Schreibrecht am Stand, die Behandlungsmittel je Stand (Name, Einheit, Wartezeit; ohne Bestände und Chargen); ein Hash des Kontos (nicht das Subject) und die Rechte",
+				De: "Nur im Browser (IndexedDB imkerei-offline der Modul-Subdomain), nie auf dem Server: wartende Befehle (Beobachtungen, Datum, bei der Schnellkontrolle Merkmale und Notiz-Freitext, bei der Sammel-Durchsicht, der Durchsicht am Volk und dem Bearbeiten einer Durchsicht Beobachtungen, Aktionen und Notizen der Durchsicht, die Personen nennen können; bei Planungen Volk, Termin, Status und die Notiz der Planung (Freitext, der Personen nennen kann), beim Erfassen einer geplanten Durchsicht deren Beobachtungen, Aktionen und Notizen; bei einer eigenständigen Aktion Volk, Art, Datum, Angaben der Art (bei Behandlungen Mittel, Menge, Charge und Dauer, bei Fütterungen Futtersorte und Menge) und Notiz (Freitext, der Personen nennen kann); bei einem Ernte-Entwurf Stand, Datum, Völker mit entnommenen Waben, Sortenhonig, Wassergehalt und Notiz (Freitext)), Name von Volk, Stand und Sammel-Durchsicht (Freitext), Erfassungszeit; Schnappschüsse mit Name und Freigabe der Stände (eigener Stand, Ansehen oder Bearbeiten) und der Runde (Völker, letzte Sichtungen, Daten von Fütterung und Behandlung), der Völker-Liste je Stand (Name, Status, Art der Durchsicht, Häufigkeit der Durchsicht), der offenen Planungen je Stand (höchstens 100: Kennung, Volk, Termin, ganztägig, Notiz der Planung, Änderungszeit und ob sie Beobachtungen oder Aktionen hat) und der offenen Sammel-Durchsichten (Name, Status, Reihenfolge und Stand der Einträge), all das ohne Koordinaten und Ort und, außer bei den Planungen, ohne Notizen; dazu die letzten 3 abgeschlossenen Durchsichten je Volk aus 90 Tagen (höchstens 300 je Stand) mit Datum, Wetter, Notizen, Beobachtungen und Aktionen, ohne Verfasser, und die Futtersorten je Stand (am eigenen Stand die eigenen, am fremden die der Halterin oder des Halters; auch archivierte) und, nur bei Schreibrecht am Stand, die Behandlungsmittel je Stand (Name, Einheit, Wartezeit; ohne Bestände und Chargen); ein Hash des Zugangs (nicht das Subject) und die Rechte",
 				En: "In the browser only (IndexedDB imkerei-offline of the module's subdomain), never on the server: waiting commands (observations, date, for a quick check its tags and the free-text note, for a batch inspection, an inspection of a hive and the edit of an inspection the observations, actions and notes of the inspection, which may name people; for plans hive, date, status and the note of the plan (free text, which may name people), for recording a planned inspection its observations, actions and notes; for an action of its own hive, kind, date, the details of its kind (for treatments product, quantity, lot and duration, for feedings feed type and amount) and note (free text, which may name people); for a harvest draft apiary, date, hives with the frames taken, honey type, water content and note (free text)), name of hive, apiary and batch inspection (free text), time of input; snapshots with name and role of the apiaries and the round (hives, last sightings, dates of feeding and treatment), the list of hives per apiary (name, status, kind of inspection, inspection frequency), the open plans per apiary (at most 100: identifier, hive, date, all day, note of the plan, time of the last change and whether it has observations or actions) and the open batch inspections (name, status, order and state of the entries), all of these without coordinates and place and, but for the plans, without notes; also the latest 3 completed inspections per hive from 90 days (at most 300 per apiary) with date, weather, notes, observations and actions, without their authors, and the feed types per apiary (at an own apiary the own ones, at another's those of its owner; archived ones too) and, only with write access at the apiary, the treatment products per apiary (name, unit, withdrawal period; without stock and lots); a hash of the account (not the subject) and the rights",
 			},
 			Retention: i18n{
-				De: "Ein Befehl bis zur Übertragung oder zum Verwerfen, sonst 14 Tage nach der Eingabe, Schnappschüsse 7 Tage nach dem Speichern (der einer Sammel-Durchsicht, solange Schritte von ihr warten), gelöscht beim nächsten Öffnen des Moduls oder vor einem Abgleich nach Ablauf; bis dahin bleiben sie im Profil des Browsers, abgelaufene Schnappschüsse zeigt die App aber nicht mehr; die Schnappschüsse, sobald auf dem Gerät ein anderes Konto das Modul öffnet, wartende Befehle dann erst, wenn dieses Konto sie nach Rückfrage verwirft (es sieht nur ihre Anzahl). /vos/erase erreicht den Browser nicht; nach Abmelden im Kern bleibt der Inhalt bis dahin auf dem Gerät",
+				De: "Ein Befehl bis zur Übertragung oder zum Verwerfen, sonst 14 Tage nach der Eingabe, Schnappschüsse 7 Tage nach dem Speichern (der einer Sammel-Durchsicht, solange Schritte von ihr warten), gelöscht beim nächsten Öffnen des Moduls oder vor einem Abgleich nach Ablauf; bis dahin bleiben sie im Profil des Browsers, abgelaufene Schnappschüsse zeigt die App aber nicht mehr; die Schnappschüsse, sobald auf dem Gerät ein anderer Zugang das Modul öffnet, wartende Befehle dann erst, wenn dieser Zugang sie nach Rückfrage verwirft (es sieht nur ihre Anzahl). /vos/erase erreicht den Browser nicht; nach Abmelden im Kern bleibt der Inhalt bis dahin auf dem Gerät",
 				En: "A command until it is sent or discarded, else 14 days after its input, snapshots 7 days after they were stored (that of a batch inspection while steps of it wait), deleted the next time the module opens or before a sync after that; until then they stay in the browser profile, though the app no longer shows expired snapshots; the snapshots once another account opens the module on the device, waiting commands only when that account discards them after a confirmation (it sees only their number). /vos/erase does not reach the browser; after signing out in the core the content stays on the device until then",
 			},
 			Recipients: i18n{
@@ -1820,7 +1820,7 @@ var (
 				En: "Sign-in through the core (OIDC) and checking rights",
 			},
 			Categories: i18n{
-				De: "Pseudonyme Kennung, Anzeigename und Rechte des Kontos, nur im Arbeitsspeicher",
+				De: "Pseudonyme Kennung, Anzeigename und Rechte des Zugangs, nur im Arbeitsspeicher",
 				En: "Pseudonymous identifier, display name and rights of the account, in memory only",
 			},
 			Retention: i18n{

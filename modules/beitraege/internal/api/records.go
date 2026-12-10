@@ -53,7 +53,7 @@ var toms = []i18n{
 		En: "The IBAN of a mandate is encrypted with AES-256-GCM; the key is derived from the data key of the core (from core.key) and lies neither in the volume nor in the backup of the module. It does not protect against a server taken over.",
 	},
 	{
-		De: "Die volle IBAN sehen nur Konten mit beitraege.einziehen, und jedes Anzeigen steht im Prüfprotokoll; sonst zeigt das Modul nur Land, Prüfziffer und die letzten vier Zeichen.",
+		De: "Die volle IBAN sehen nur Zugänge mit beitraege.einziehen, und jedes Anzeigen steht im Prüfprotokoll; sonst zeigt das Modul nur Land, Prüfziffer und die letzten vier Zeichen.",
 		En: "Only accounts with beitraege.einziehen see the full IBAN, and every showing is in the audit log; otherwise the module shows only country, check digits and the last four characters.",
 	},
 	{
@@ -64,11 +64,11 @@ var toms = []i18n{
 
 var (
 	members = i18n{
-		De: "Mitglieder des Vereins (auch ohne Konto)",
+		De: "Mitglieder des Vereins (auch ohne Zugang)",
 		En: "Members of the club (also without an account)",
 	}
 	accounts = i18n{
-		De: "Konten mit dem Recht beitraege.verwalten (Kassenwartin, Kassenwart)",
+		De: "Zugänge mit dem Recht beitraege.verwalten (Kassenwartin, Kassenwart)",
 		En: "Accounts with the right beitraege.verwalten (treasurer)",
 	}
 	feePurpose = i18n{
@@ -84,7 +84,7 @@ var (
 		En: "Until the treasurer deletes the entry or the core erases the member (/vos/erase with subject_kind=member, Art. 17 GDPR)",
 	}
 	treasurers = i18n{
-		De: "Konten mit dem Recht beitraege.lesen im Verein (Kassenwartin, Vorstand); Auskunft über /vos/export",
+		De: "Zugänge mit dem Recht beitraege.lesen im Verein (Kassenwartin, Vorstand); Auskunft über /vos/export",
 		En: "Accounts with the right beitraege.lesen in the club (treasurer, board); access requests through /vos/export",
 	}
 	nobody = i18n{De: "Niemand", En: "Nobody"}
@@ -110,12 +110,12 @@ var (
 			"signature and last collection and ends the day after", store.MandateRetainMonths, store.MandateRetainMonths, store.MandateExpiryMonths),
 	}
 	collectors = i18n{
-		De: "Konten mit dem Recht beitraege.lesen im Verein (Kassenwartin, Vorstand) ohne volle IBAN; die volle IBAN nur Konten mit beitraege.einziehen; Auskunft über /vos/export",
+		De: "Zugänge mit dem Recht beitraege.lesen im Verein (Kassenwartin, Vorstand) ohne volle IBAN; die volle IBAN nur Zugänge mit beitraege.einziehen; Auskunft über /vos/export",
 		En: "Accounts with the right beitraege.lesen in the club (treasurer, board) without the full IBAN; the full IBAN only accounts with beitraege.einziehen; access requests through /vos/export",
 	}
 
 	membersAndWriters = i18n{
-		De: members.De + "; Konten, die Posten und Zahlungen erfassen (Kassenwartin, Kassenwart)",
+		De: members.De + "; Zugänge, die Posten und Zahlungen erfassen (Kassenwartin, Kassenwart)",
 		En: members.En + "; accounts that enter charges and payments (treasurer)",
 	}
 	receipts = i18n{
@@ -130,7 +130,7 @@ var (
 	// collection.
 	retainCollections = i18n{
 		De: fmt.Sprintf("Bis zum 31.12. des Jahres, das %d Jahre nach dem Ausführungsdatum liegt, auch nach Löschung eines Mitglieds oder Kontoinhabers "+
-			"(Art. 17 Abs. 3 lit. b DSGVO); die Datenbank verhindert jede Änderung (außer am Zustand) und ein früheres Löschen. Löscht der Kern ein Konto, werden seine Kennungen geleert", store.RetainYears),
+			"(Art. 17 Abs. 3 lit. b DSGVO); die Datenbank verhindert jede Änderung (außer am Zustand) und ein früheres Löschen. Löscht der Kern einen Zugang, werden seine Kennungen geleert", store.RetainYears),
 		En: fmt.Sprintf("Until December 31st of the year %d years after the day of collection, also after the erasure of a member or account holder "+
 			"(Art. 17(3)(b) GDPR); the database refuses any change (but to the state) and an earlier deletion. If the core erases an account, its identifiers are cleared", store.RetainYears),
 	}
@@ -177,12 +177,12 @@ var processing = []record{
 			En: "Accountability: who last changed the payer of a member",
 		},
 		Categories: i18n{
-			De: "Pseudonyme Kennung des Kontos (sub), das die Zeile zuletzt geändert hat",
+			De: "Pseudonyme Kennung des Zugangs (sub), der die Zeile zuletzt geändert hat",
 			En: "Pseudonymous identifier of the account (sub) that last changed the row",
 		},
 		LegalBasis: legitimateInterest,
 		Retention: i18n{
-			De: "Bis zur nächsten Änderung der Zeile, mit der Zeile, oder bis der Kern das Konto löscht (/vos/erase, Art. 17 DSGVO)",
+			De: "Bis zur nächsten Änderung der Zeile, mit der Zeile, oder bis der Kern den Zugang löscht (/vos/erase, Art. 17 DSGVO)",
 			En: "Until the row changes again, with the row, or until the core erases the account (/vos/erase, Art. 17 GDPR)",
 		},
 	},
@@ -214,11 +214,11 @@ var processing = []record{
 			En: "Accountability: who created a mandate and changed it last (audit of the books)",
 		},
 		Categories: i18n{
-			De: "Pseudonyme Kennungen der Konten, die das Mandat angelegt (created_by_sub) und zuletzt geändert (updated_by_sub) haben",
+			De: "Pseudonyme Kennungen der Zugänge, die das Mandat angelegt (created_by_sub) und zuletzt geändert (updated_by_sub) haben",
 			En: "Pseudonymous identifiers of the accounts that created the mandate (created_by_sub) and changed it last (updated_by_sub)",
 		},
 		Retention: i18n{
-			De: "Mit dem Mandat, oder bis der Kern das Konto löscht (/vos/erase, Art. 17 DSGVO)",
+			De: "Mit dem Mandat, oder bis der Kern den Zugang löscht (/vos/erase, Art. 17 DSGVO)",
 			En: "With the mandate, or until the core erases the account (/vos/erase, Art. 17 GDPR)",
 		},
 	},
@@ -233,11 +233,11 @@ var processing = []record{
 			En: "Pre-notification: which amounts are collected through a mandate on which days, as announced to the account holder (plan of due days on the mandate form, source FORM; list for the day of a collection for a serial letter, source LIST), and whether a collection was announced (check in the preview)",
 		},
 		Subjects: i18n{
-			De: "Kontoinhaber von Mandaten, auch ohne Mitgliedschaft; Konten, die Formular oder Liste drucken",
+			De: "Kontoinhaber von Mandaten, auch ohne Mitgliedschaft; Zugänge, die Formular oder Liste drucken",
 			En: "Account holders of mandates, also without membership; accounts that print the form or the list",
 		},
 		Categories: i18n{
-			De: "Mandat, Betrag, Fälligkeit, Art (Formular, Liste, E-Mail), Zeitpunkt, pseudonyme Kennung des Kontos, das gedruckt hat (created_by_sub); keine Namen, keine IBAN",
+			De: "Mandat, Betrag, Fälligkeit, Art (Formular, Liste, E-Mail), Zeitpunkt, pseudonyme Kennung des Zugangs, der gedruckt hat (created_by_sub); keine Namen, keine IBAN",
 			En: "Mandate, amount, due day, kind (form, list, email), time, pseudonymous identifier of the account that printed it (created_by_sub); no names, no IBAN",
 		},
 	},
@@ -249,11 +249,11 @@ var processing = []record{
 			En: "Accountability: who last changed the creditor data of the club (name, address, creditor identifier, account of the club)",
 		},
 		Categories: i18n{
-			De: "Pseudonyme Kennung des Kontos (creditor_changed_by_sub) und Zeitpunkt der Änderung",
+			De: "Pseudonyme Kennung des Zugangs (creditor_changed_by_sub) und Zeitpunkt der Änderung",
 			En: "Pseudonymous identifier of the account (creditor_changed_by_sub) and time of the change",
 		},
 		Retention: i18n{
-			De: "Bis zur nächsten Änderung, oder bis der Kern das Konto löscht (/vos/erase, Art. 17 DSGVO)",
+			De: "Bis zur nächsten Änderung, oder bis der Kern den Zugang löscht (/vos/erase, Art. 17 DSGVO)",
 			En: "Until the next change, or until the core erases the account (/vos/erase, Art. 17 GDPR)",
 		},
 	},
@@ -265,11 +265,11 @@ var processing = []record{
 			En: "Audit log: who showed or printed the full IBAN of a mandate (mandate form, report) and when, who created, assigned, changed, revoked, ended or deleted mandates and who changed the creditor data; who created collections, changed their state, downloaded their file, confirmed a change of the creditor data or the check after a restore and who booked a return (audit of the books); expiry by the module",
 		},
 		Categories: i18n{
-			De: "Zeitpunkt, pseudonyme Kennung des Kontos (sub), Aktion, Kennung des Mandats, Laufs oder Einzugspostens, Art der Änderung (bei einer Rücklastschrift der Grundcode als Wort); keine IBAN, keine Namen, keine Beträge",
+			De: "Zeitpunkt, pseudonyme Kennung des Zugangs (sub), Aktion, Kennung des Mandats, Laufs oder Einzugspostens, Art der Änderung (bei einer Rücklastschrift der Grundcode als Wort); keine IBAN, keine Namen, keine Beträge",
 			En: "Time, pseudonymous identifier of the account (sub), action, identifier of the mandate, collection or collection item, kind of change (for a return the reason code as a word); no IBAN, no names, no amounts",
 		},
 		Retention: i18n{
-			De: fmt.Sprintf("%d Jahre nach dem Eintrag; die Datenbank verhindert jede Änderung und ein früheres Löschen. Löscht der Kern das Konto, bleibt sub bis dahin (berechtigtes Interesse an der Kassenprüfung, Prüfpunkt R7)", store.AuditRetainYears),
+			De: fmt.Sprintf("%d Jahre nach dem Eintrag; die Datenbank verhindert jede Änderung und ein früheres Löschen. Löscht der Kern den Zugang, bleibt sub bis dahin (berechtigtes Interesse an der Kassenprüfung, Prüfpunkt R7)", store.AuditRetainYears),
 			En: fmt.Sprintf("%d years after the entry; the database refuses any change and an earlier deletion. If the core erases the account, sub stays until then (legitimate interest in auditing the books, Prüfpunkt R7)", store.AuditRetainYears),
 		},
 	},
@@ -281,7 +281,7 @@ var processing = []record{
 			En: "Checking that a pseudonym is a member of the club when a reduction or payer is saved, and before a charge run that the core still knows the pseudonyms with charges; showing names and member numbers on the pages of the module (charges, reductions, payers)",
 		},
 		Categories: i18n{
-			De: "Pseudonyme, Vor- und Nachnamen und Mitgliedsnummern aller Mitglieder aus dem Mitgliederregister des Kerns (core.register.read), ohne Ein- und Austrittsdatum und Konto",
+			De: "Pseudonyme, Vor- und Nachnamen und Mitgliedsnummern aller Mitglieder aus dem Mitgliederregister des Kerns (core.register.read), ohne Ein- und Austrittsdatum und Zugang",
 			En: "Pseudonyms, given and family names and member numbers of all members from the member register of the core (core.register.read), without the days of joining and leaving and the account",
 		},
 		Retention: i18n{
@@ -297,7 +297,7 @@ var processing = []record{
 			En: "Charges: what a member owes per fee type and period, with cancellations and corrections as receipts of their own; and the actual bank fee of a return as a charge of its own (kind return_fee), never collected by direct debit",
 		},
 		Categories: i18n{
-			De: "Pseudonym des Mitglieds, Beitragsart (bei einer Bankgebühr der Verweis auf den zurückgebuchten Einzugsposten), Abteilung, Zeitraum, Revision, Fälligkeit, Grundbetrag, Kopie der Ermäßigung, Betrag, Verweis auf den stornierten Posten, pseudonyme Kennung des Kontos, das den Posten angelegt hat (created_by_sub), Zeitpunkt",
+			De: "Pseudonym des Mitglieds, Beitragsart (bei einer Bankgebühr der Verweis auf den zurückgebuchten Einzugsposten), Abteilung, Zeitraum, Revision, Fälligkeit, Grundbetrag, Kopie der Ermäßigung, Betrag, Verweis auf den stornierten Posten, pseudonyme Kennung des Zugangs, der den Posten angelegt hat (created_by_sub), Zeitpunkt",
 			En: "Pseudonym of the member, fee type (for a bank fee the reference to the returned collection item), department, period, revision, due day, base amount, copy of the reduction, amount, reference to the cancelled charge, pseudonymous identifier of the account that wrote it (created_by_sub), time",
 		},
 	},
@@ -309,7 +309,7 @@ var processing = []record{
 			En: "Payments entered by hand (transfer, cash, other), offsets and refunds for a charge, the direct debit of a booked collection and its return with the reason code of the bank (consequences for mandate and recollection)",
 		},
 		Categories: i18n{
-			De: "Sollposten (und damit Pseudonym des Mitglieds), Betrag, Zahltag, Zahlweg, Notiz (höchstens 200 Zeichen), bei Lastschrift und Rücklastschrift der Einzugsposten, bei Rücklastschrift der Grundcode der Bank (etwa AM04 „mangels Deckung“, verrät die finanzielle Lage; nie in Logs), pseudonyme Kennung des Kontos, das die Zahlung erfasst hat (created_by_sub), Zeitpunkt",
+			De: "Sollposten (und damit Pseudonym des Mitglieds), Betrag, Zahltag, Zahlweg, Notiz (höchstens 200 Zeichen), bei Lastschrift und Rücklastschrift der Einzugsposten, bei Rücklastschrift der Grundcode der Bank (etwa AM04 „mangels Deckung“, verrät die finanzielle Lage; nie in Logs), pseudonyme Kennung des Zugangs, der die Zahlung erfasst hat (created_by_sub), Zeitpunkt",
 			En: "Charge (and so the pseudonym of the member), amount, day paid, method, note (at most 200 characters), for a direct debit and its return the collection item, for a return the reason code of the bank (such as AM04 \"insufficient funds\", which reveals the financial situation; never in logs), pseudonymous identifier of the account that entered it (created_by_sub), time",
 		},
 	},
@@ -321,11 +321,11 @@ var processing = []record{
 			En: "Collection by SEPA direct debit: receipt of when how many direct debits with what sum were collected, and matching the file with the upload confirmation of the bank",
 		},
 		Subjects: i18n{
-			De: "Konten, die Läufe anlegen oder ihren Zustand ändern (Kassenwartin, Kassenwart)",
+			De: "Zugänge, die Läufe anlegen oder ihren Zustand ändern (Kassenwartin, Kassenwart)",
 			En: "Accounts that create collections or change their state (treasurer)",
 		},
 		Categories: i18n{
-			De: "Ausführungsdatum, Anzahl, Summe, letzte vier Zeichen des Vereinskontos, Nachrichten-Kennung (MsgId), SHA-256 der Datei, Zustand, pseudonyme Kennungen der Konten, die den Lauf angelegt (created_by_sub) und seinen Zustand zuletzt geändert haben (state_by_sub), Zeitpunkte; nie die Datei selbst",
+			De: "Ausführungsdatum, Anzahl, Summe, letzte vier Zeichen des Vereinskontos, Nachrichten-Kennung (MsgId), SHA-256 der Datei, Zustand, pseudonyme Kennungen der Zugänge, die den Lauf angelegt (created_by_sub) und seinen Zustand zuletzt geändert haben (state_by_sub), Zeitpunkte; nie die Datei selbst",
 			En: "Day of collection, count, sum, last four characters of the account of the club, message ID (MsgId), SHA-256 of the file, state, pseudonymous identifiers of the accounts that created the collection (created_by_sub) and last changed its state (state_by_sub), times; never the file itself",
 		},
 	},
@@ -352,7 +352,7 @@ var processing = []record{
 			En: "Members whose fees are collected, returned, paid or refunded; account holders, also without membership",
 		},
 		Recipients: i18n{
-			De: "Die Vereinskasse (Modul finanzen) über den Kern (core.ledger.read), dort Konten mit Rechten in finanzen",
+			De: "Die Vereinskasse (Modul finanzen) über den Kern (core.ledger.read), dort Zugänge mit Rechten in finanzen",
 			En: "The club's cash book (module finanzen) through the core (core.ledger.read), there accounts with rights in finanzen",
 		},
 		RecipientCategories: []string{"internal", "core"}, ThirdCountryTransfers: []struct{}{},
@@ -386,7 +386,7 @@ var processing = []record{
 		},
 		RetentionDays: days(0),
 		Recipients: i18n{
-			De: "Das Konto mit beitraege.einziehen, das die Datei herunterlädt; die Bank des Vereins, bei der die Kassenwartin sie einreicht",
+			De: "Der Zugang mit beitraege.einziehen, der die Datei herunterlädt; die Bank des Vereins, bei der die Kassenwartin sie einreicht",
 			En: "The account with beitraege.einziehen that downloads the file; the bank of the club the treasurer submits it to",
 		},
 		RecipientCategories: []string{"internal", "third_party"}, ThirdCountryTransfers: []struct{}{},
@@ -436,18 +436,18 @@ var processing = []record{
 		},
 	},
 	{
-		ID: "sessions", Storage: "memory", Subjects: i18n{De: "Konten, die sich am Modul anmelden", En: "Accounts that sign in to the module"}, LegalBasis: contract, RetentionDays: days(0),
+		ID: "sessions", Storage: "memory", Subjects: i18n{De: "Zugänge, die sich am Modul anmelden", En: "Accounts that sign in to the module"}, LegalBasis: contract, RetentionDays: days(0),
 		Recipients: nobody, RecipientCategories: []string{}, ThirdCountryTransfers: []struct{}{},
 		Purpose: i18n{
 			De: "Anmeldung über den Kern (OIDC) und Prüfung der Rechte",
 			En: "Sign-in through the core (OIDC) and checking rights",
 		},
 		Categories: i18n{
-			De: "Pseudonyme Kennung und Rechte des Kontos, nur im Arbeitsspeicher",
+			De: "Pseudonyme Kennung und Rechte des Zugangs, nur im Arbeitsspeicher",
 			En: "Pseudonymous identifier and rights of the account, in memory only",
 		},
 		Retention: i18n{
-			De: "Höchstens 60 Minuten, bei Abmeldung, Löschung des Kontos oder Neustart sofort",
+			De: "Höchstens 60 Minuten, bei Abmeldung, Löschung des Zugangs oder Neustart sofort",
 			En: "At most 60 minutes, at once on sign-out, erasure of the account or restart",
 		},
 	},

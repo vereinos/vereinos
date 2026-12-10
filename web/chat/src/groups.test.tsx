@@ -90,7 +90,7 @@ async function choose(c: HTMLElement, name: string, entry: string) {
 
 describe('"Neues Gespräch"', () => {
   it.each([
-    ['with a role', () => json({ roles: [TRAINER] }), ['Neue Gruppe', 'Gruppe für eine Rolle']],
+    ['with a role', () => json({ roles: [TRAINER] }), ['Neue Gruppe', 'Gruppe für eine Funktion']],
     ['without a role', () => json({ roles: [] }), ['Neue Gruppe']],
     ['without the role directory', () => json({ error: 'roles_unavailable' }, 503), ['Neue Gruppe']],
   ])('always offers "Neue Gruppe" (%s)', async (_, roles, entries) => {
@@ -558,7 +558,7 @@ describe('conversation list', () => {
       return icon ? [icon.getAttribute('data-kind'), icon.getAttribute('aria-label')] : null;
     };
     expect(kind(8)).toEqual(['group', 'Gruppe']);
-    expect(kind(7)).toEqual(['role-group', 'Rollengruppe']);
+    expect(kind(7)).toEqual(['role-group', 'Gruppe für eine Funktion']);
     expect(kind(1)).toBeNull();
   });
 });

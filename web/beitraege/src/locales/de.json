@@ -36,7 +36,7 @@
   "notFound": { "title": "Seite nicht gefunden", "text": "Diese Seite gibt es in den Beiträgen nicht." },
   "noAccess": {
     "title": "Kein Zugriff",
-    "text": "Du darfst die Beiträge nicht ansehen. Wenn du das brauchst, frag die Kassenwartin, den Kassenwart oder den Vorstand nach dem Recht „Beiträge und Auswertungen ansehen“."
+    "text": "Du darfst die Beiträge nicht ansehen. Wenn du das brauchst, frag die Kassenwartin, den Kassenwart oder die Administration deines Vereins nach dem Recht „Beiträge und Auswertungen ansehen“."
   },
   "error": {
     "title": "Laden hat nicht geklappt",
@@ -403,7 +403,7 @@
     "notNow": "Jetzt nicht",
     "finish": "Fertig",
     "hint": "Jederzeit fortsetzen unter Beiträge → Einrichtung oder Verwaltung → Module.",
-    "noAccess": "Die Einrichtung der Beiträge ist nur mit dem Recht „Beiträge einrichten“ möglich. Wenn du das brauchst, frag den Vorstand.",
+    "noAccess": "Die Einrichtung der Beiträge ist nur mit dem Recht „Beiträge einrichten“ möglich. Wenn du das brauchst, frag die Administration deines Vereins.",
     "closed": {
       "later": "Die Einrichtung ist gemerkt. Du kannst jederzeit unter „Einrichtung“ weitermachen.",
       "dismissed": "Die Einrichtung ist ausgeblendet. Du findest sie weiter unter „Einrichtung“ im Menü.",
@@ -597,7 +597,7 @@
     "ibanChangedOn": "IBAN geändert am",
     "showIban": "IBAN anzeigen",
     "ibanTitle": "IBAN von {{reference}}",
-    "ibanLogged": "Die volle IBAN wird nur auf Wunsch gezeigt, und jeder Abruf wird mit deinem Konto protokolliert. Jetzt anzeigen?",
+    "ibanLogged": "Die volle IBAN wird nur auf Wunsch gezeigt, und jeder Abruf wird mit deinem Zugang protokolliert. Jetzt anzeigen?",
     "ibanShow": "Anzeigen",
     "ibanShown": "Konto von {{name}}. Schließe den Dialog, wenn du fertig bist.",
     "change": "Ändern",

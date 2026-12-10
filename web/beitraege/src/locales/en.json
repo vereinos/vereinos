@@ -36,7 +36,7 @@
   "notFound": { "title": "Page not found", "text": "Membership fees have no such page." },
   "noAccess": {
     "title": "No access",
-    "text": "You may not view membership fees. If you need to, ask the treasurer or the board for the right “View fees and reports”."
+    "text": "You may not view membership fees. If you need to, ask the treasurer or the administration of your club for the right “View fees and reports”."
   },
   "error": {
     "title": "Loading did not work",
@@ -401,7 +401,7 @@
     "notNow": "Not now",
     "finish": "Finish",
     "hint": "Continue at any time under Membership fees → Setup or Administration → Modules.",
-    "noAccess": "Setting up membership fees needs the right “Set up membership fees”. If you need it, ask the board.",
+    "noAccess": "Setting up membership fees needs the right “Set up membership fees”. If you need it, ask the administration of your club.",
     "closed": {
       "later": "The setup is saved for later. You can continue at any time under “Setup”.",
       "dismissed": "The setup is hidden. You still find it under “Setup” in the menu.",

@@ -1,6 +1,1 @@
-{
-  "beitraege": {"version": "2026.11.24", "digest": "sha256:bc12a0bddd119dc898554fdb7094ef1b9d19cc819c022e3f56912426d023ac1d"},
-  "chat": {"version": "2026.11.10", "digest": "sha256:71a5a0cfd0f94195784590557575f55d3396e41ea0b8582fedc6d96d0e984d4f"},
-  "imkerei": {"version": "2026.11.21", "digest": "sha256:cd9daeddd8797eb0abe625e43c257491bd78b45abdd0886f9d5d13058c0fbd7b"},
-  "spenden": {"version": "2026.11.20", "digest": "sha256:7d83fc9a78c98f25f2b2e950b87fad6fe73318f3c10f70a1fabaffa350a7cc68"}
-}
+{}
