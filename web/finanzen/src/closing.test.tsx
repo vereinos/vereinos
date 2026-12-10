@@ -761,7 +761,7 @@ describe('closing with four eyes (F4d-ii)', () => {
     await type(statement(app.container), '1000');
     await click(button(app.container, 'Jahr 2025 abschließen'));
     const dialog = openDialog();
-    expect(dialog.textContent).toContain('Wer die Rolle für Benachrichtigungen hat, bekommt eine Nachricht.');
+    expect(dialog.textContent).toContain('Wer die Funktion für Benachrichtigungen hat, bekommt eine Nachricht.');
     expect(dialog.textContent).not.toContain('Sag ihr Bescheid');
     expect(dialog.textContent).toContain('ziehe den Antrag zurück und stelle ihn neu');
     await click(button(dialog, 'Abschluss 2025 beantragen'));
@@ -771,7 +771,7 @@ describe('closing with four eyes (F4d-ii)', () => {
     expect(message.querySelector('svg.lucide-hourglass')).not.toBeNull();
     expect(message.querySelector('svg.lucide-circle-check')).toBeNull();
     expect(message.textContent).toContain('ziehe den Antrag zurück und stelle ihn neu');
-    expect(message.textContent).toContain('Wer die Rolle für Benachrichtigungen hat, bekommt eine Nachricht.');
+    expect(message.textContent).toContain('Wer die Funktion für Benachrichtigungen hat, bekommt eine Nachricht.');
     expect(closes()).toHaveLength(1);
     expect(server.years.find((y) => y.year === 2025)!.state).toBe('OPEN');
     expect(button(app.container, 'Zu den Freigaben').getAttribute('href')).toBe('/approvals');

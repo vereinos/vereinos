@@ -150,7 +150,7 @@ func TestSettingChangeApproval(t *testing.T) {
 	a := request("jugendwart")
 	got := notes()
 	if len(got) != 1 || got[0].role != "kassenwart" || got[0].subject != "" ||
-		got[0].de != "Eine Änderung der Einstellungen (Rolle für Benachrichtigungen) wartet auf die Bestätigung durch eine zweite Person. Offen bis 02.12.2026." ||
+		got[0].de != "Eine Änderung der Einstellungen (Funktion für Benachrichtigungen) wartet auf die Bestätigung durch eine zweite Person. Offen bis 02.12.2026." ||
 		!strings.HasPrefix(got[0].en, "A change of the settings (role for notifications) is waiting") {
 		t.Fatalf("notifications %+v", got)
 	}
@@ -274,8 +274,8 @@ func TestSettingChangeSubjects(t *testing.T) {
 	}
 	w = b.vosCall("GET", "/vos/records")
 	mustStatus(t, w, http.StatusOK)
-	for _, want := range []string{"Änderung der Rolle für Benachrichtigungen", "Kennung der Rolle vorher und nachher",
-		"Rolle für Benachrichtigungen finanzen.bestaetigen oder finanzen.einrichten"} {
+	for _, want := range []string{"Änderung der Funktion für Benachrichtigungen", "Kennung der Funktion vorher und nachher",
+		"Funktion für Benachrichtigungen finanzen.bestaetigen oder finanzen.einrichten"} {
 		if !strings.Contains(w.Body.String(), want) {
 			t.Errorf("records without %q", want)
 		}

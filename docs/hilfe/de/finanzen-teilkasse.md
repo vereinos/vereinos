@@ -20,7 +20,7 @@ Die **Übersicht** und das **Einrichten** zeigen Summen, Ampeln und Konten des g
 
 ## Keine Kasse zugeordnet {#zuordnung}
 
-Steht da „Dir ist noch keine Kasse zugeordnet“, hat der Kassenwart deiner Funktion noch keine Kasse gegeben. Er macht das in der Vereinskasse unter **Einrichten → Konten** mit **Rollen zuordnen** (siehe [Teilkassen einrichten](/hilfe/finanzen-einrichten#teilkassen)). Eine neue Zuordnung braucht bis zu einer Minute; tippe danach **Erneut prüfen**.
+Steht da „Dir ist noch keine Kasse zugeordnet“, hat der Kassenwart deiner Funktion noch keine Kasse gegeben. Er macht das in der Vereinskasse unter **Einrichten → Konten** mit **Funktionen zuordnen** (siehe [Teilkassen einrichten](/hilfe/finanzen-einrichten#teilkassen)). Eine neue Zuordnung braucht bis zu einer Minute; tippe danach **Erneut prüfen**.
 
 Steht da „Deine Kassen lassen sich gerade nicht laden“, antwortet VereinOS nicht. Deine Buchungen sind nicht verloren. Ohne Antwort zeigt die Kasse lieber keine als zu viele Kassen. Tippe nach einem Moment **Erneut versuchen**.
 

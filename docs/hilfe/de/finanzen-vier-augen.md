@@ -4,7 +4,7 @@ Ist das [Vier-Augen-Prinzip](/hilfe/finanzen-einrichten#vier-augen) eingeschalte
 
 ## Umfang {#umfang}
 
-- **Braucht eine zweite Person:** ein [Storno](/hilfe/finanzen#storno), ein [Jahresabschluss](/hilfe/finanzen-abschluss), [Festkasse](/hilfe/finanzen-festkasse) öffnen und Kasse schließen, eine [Zählung mit Differenz](#zaehlung), eine andere [Rolle für Benachrichtigungen](#rolle), das Ausschalten des Prinzips und sechs Kontoänderungen:
+- **Braucht eine zweite Person:** ein [Storno](/hilfe/finanzen#storno), ein [Jahresabschluss](/hilfe/finanzen-abschluss), [Festkasse](/hilfe/finanzen-festkasse) öffnen und Kasse schließen, eine [Zählung mit Differenz](#zaehlung), eine andere [Funktion für Benachrichtigungen](#rolle), das Ausschalten des Prinzips und sechs Kontoänderungen:
   - ein Konto anlegen (Girokonto oder Barkasse),
   - ein Konto deaktivieren,
   - ein Konto wieder aktivieren, auch eine geschlossene Kasse,
@@ -24,16 +24,16 @@ Zählst du eine Kasse, in der jede Buchung einzeln steht, und weicht das Geld vo
 
 **Ohne zweite Person bleiben:** eine Zählung ohne Differenz, jede Zählung einer Theke (ihr Überschuss ist die Tageslosung) und eine gewöhnliche Ausgabe oder Umbuchung vor der Zählung, etwa eine Ausgabe „Fehlbetrag“ oder eine Umbuchung auf eine Theke, nach der die Zählung aufgeht. Solche Buchungen tragen Belegnummer und Person und stehen im Kassenbuch. Eine Buchung auf die Kategorie Kassendifferenz und eine Umbuchung auf eine andere Kasse kurz vor der Zählung listet die Prüfseite [zur Durchsicht](/hilfe/finanzen-pruefhinweise#regeln); eine Ausgabe auf eine andere Kategorie erkennt sie nicht.
 
-## Rolle für Benachrichtigungen {#rolle}
+## Funktion für Benachrichtigungen {#rolle}
 
 An dieser Einstellung hängen die Nachrichten „Freigabe wartet“, die Erinnerungen ans Zählen, Störungsmeldungen und der Monatsstand. Stünde sie auf einer Funktion, die niemand liest, fielen Anträge keiner zweiten Person mehr auf.
 
-Darum heißt der Knopf unter **Einrichten → Einstellungen** bei einer anderen Funktion **Speichern und Rolle beantragen** (so heißt der Knopf in der Vereinskasse noch): Die Frage zum Kleinunternehmer ist dann gespeichert, die Funktion wartet auf eine zweite Person mit **Bestätigen** oder **Kasse einrichten**. Die Nachricht über den Antrag geht noch an die bisherige Funktion; erreicht sie niemanden, sag der zweiten Person Bescheid – unter Freigaben steht der Antrag trotzdem. Leer und `vorstand` sind dieselbe Funktion und brauchen keinen Antrag. Gibt es die neue Funktion beim Bestätigen nicht mehr, wirkt nichts.
+Darum heißt der Knopf unter **Einrichten → Einstellungen** bei einer anderen Funktion **Speichern und Funktion beantragen**: Die Frage zum Kleinunternehmer ist dann gespeichert, die Funktion wartet auf eine zweite Person mit **Bestätigen** oder **Kasse einrichten**. Die Nachricht über den Antrag geht noch an die bisherige Funktion; erreicht sie niemanden, sag der zweiten Person Bescheid – unter Freigaben steht der Antrag trotzdem. Leer und `vorstand` sind dieselbe Funktion und brauchen keinen Antrag. Gibt es die neue Funktion beim Bestätigen nicht mehr, wirkt nichts.
 
 ## Reihenfolge beim Einrichten {#reihenfolge}
 
-- **Am besten:** Erst Geschäftsjahr, Konten, Anfangsbestände und Teilkassen einrichten und die Rolle für Benachrichtigungen einstellen, danach das Prinzip einschalten. Dann wirkt jeder dieser Schritte sofort.
-- **Schon eingeschaltet?** Das geht trotzdem. Jedes neue Konto, jeder Anfangsbestand, jede Zuordnung und eine andere Rolle für Benachrichtigungen wird dann ein Antrag, den eine zweite Person bestätigt.
+- **Am besten:** Erst Geschäftsjahr, Konten, Anfangsbestände und Teilkassen einrichten und die Funktion für Benachrichtigungen einstellen, danach das Prinzip einschalten. Dann wirkt jeder dieser Schritte sofort.
+- **Schon eingeschaltet?** Das geht trotzdem. Jedes neue Konto, jeder Anfangsbestand, jede Zuordnung und eine andere Funktion für Benachrichtigungen wird dann ein Antrag, den eine zweite Person bestätigt.
 - **Im Assistenten** machst du mit den anderen Schritten weiter, während ein Antrag wartet. Ein beantragtes Konto erscheint erst nach der Bestätigung; seinen Anfangsbestand setzt du danach.
 
 ## Nur eine Person darf bestätigen? {#eine-person}

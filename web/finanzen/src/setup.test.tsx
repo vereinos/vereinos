@@ -272,11 +272,11 @@ describe('setup wizard steps', () => {
   it('step 4 saves with "Weiter"; unknown_role stands at the field', async () => {
     const server = setupServer();
     const app = await open(4);
-    const role = field(app.container, 'Rolle für Benachrichtigungen');
+    const role = field(app.container, 'Funktion für Benachrichtigungen');
     await type(role, 'kasse');
     await click(button(app.container, 'Weiter'));
     await until(() => errorOf(role) !== '');
-    expect(errorOf(role)).toContain('Diese Rolle gibt es im Verein nicht.');
+    expect(errorOf(role)).toContain('Diese Funktion gibt es im Verein nicht.');
     expect(h1(app.container).textContent).toBe('Einstellungen');
     await type(role, 'kassenwart');
     await click(button(app.container, 'Weiter'));
