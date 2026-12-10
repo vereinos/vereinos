@@ -128,12 +128,6 @@ describe.each([
     expect(violations(texts, FORBIDDEN[lang], exceptions)).toEqual([]);
   });
 
-  it('check every tooltip text, without exceptions', () => {
-    const hints = texts.filter(([key]) => key.startsWith('hint.'));
-    expect(hints.length).toBeGreaterThan(0);
-    expect(hints.filter(([key]) => exceptionFor(key, EXCEPTIONS[lang]))).toEqual([]);
-  });
-
   it('have a reason for every exception, and none that is stale', () => {
     for (const [key, reason] of exceptions) expect(reason, key).not.toBe('');
     expect(staleExceptions(texts, FORBIDDEN[lang], exceptions)).toEqual([]);
@@ -143,6 +137,18 @@ describe.each([
     expect(MODULE_RIGHTS.length).toBeGreaterThan(5);
     const ids = texts.filter(([, text]) => CORE_ID.test(text) || MODULE_RIGHTS.some((r) => text.includes(r)));
     expect(ids).toEqual([]);
+  });
+});
+
+// The tooltips (hint.*) live in web/app only; the check above covers them, and no exception may.
+describe.each([
+  ['de', de, EXCEPTIONS.de],
+  ['en', en, EXCEPTIONS.en],
+] as const)('tooltip texts of web/app in %s', (_lang, locale, exceptions) => {
+  it('are checked without exceptions', () => {
+    const hints = flatten(locale).filter(([key]) => key.startsWith('hint.'));
+    expect(hints.length).toBeGreaterThan(0);
+    expect(hints.filter(([key]) => exceptionFor(key, exceptions))).toEqual([]);
   });
 });
 
