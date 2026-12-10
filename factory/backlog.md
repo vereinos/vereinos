@@ -183,6 +183,7 @@ Entscheidung 2026-11-13 (Maintainer, Module aktivieren): Beim Hinzufügen eines 
 Entscheidung 2026-11-03 (Maintainer, weniger offene Punkte): (1) die Liste „Nachträglich prüfen“ wird gebündelt nach Thema mit Empfehlung abgearbeitet; (2) kleine Befunde „niedrig“ (Texte, toter Code, Kommentare, Benennung, Doku) behebt der builder in derselben Runde statt Folge-Einträge anzulegen; (3) nach je 3–4 Feature-Jobs ein Sammeljob für die offenen Folgen eines Moduls. Die Kategorien für die Nachprüfung bleiben vorerst unverändert (Punkt 4 zurückgestellt). Regeln in .claude/skills/factory/SKILL.md und .claude/agents/builder.md.
 
 ## Nachträglich prüfen
+- [ ] Seitenliste einklappen – 2f0b23234 – Oberfläche (keine Kern-Kategorie)
 - [ ] Personen Browsercheck-Korrekturen – d7d67aacd – Oberfläche/E2E (keine Kern-Kategorie)
 
 - [ ] Personen W2b Funktion und Zugang ändern – 3c593a7e5 – Zugang und Rechte (letzte Administration, Selbst-Entzug, Einladung ersetzen; Randfall Einladung bei Wiederholung in ideen.md)
@@ -536,7 +537,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 
 - [~] Beschreibungen standardmäßig einklappen – Wunsch Maintainer 2026-12-10: überall in der Oberfläche lange Erklärtexte (Rechte, Module, Einstellungen, Assistenten) standardmäßig eingeklappt, einheitliches Auf-/Zuklappen (Tastatur, Screenreader, i18n de+en); für das nächste Release (job beschreibungen-einklappen-e9ff)
 - [~] Kurzhilfe an Knöpfen (Mouseover) – Wunsch Maintainer 2026-12-10: Knöpfe bekommen beim Darüberfahren eine kurze, informative Erklärung ihrer Funktion; die Herausforderung sind knappe, gute Texte (de+en), Tastatur/Fokus und Touch mitdenken; baut nach beschreibungen-einklappen-e9ff auf (job knoepfe-kurzhilfe-78a9)
-- [~] Seitenliste in den persönlichen Einstellungen einklappen – Wunsch Maintainer 2026-12-10: die linke Seitenliste in den persönlichen Einstellungen lässt sich einklappen und die Texte ausblenden (nur Symbole), um Platz zu sparen; Zustand pro Gerät merken (job seitenliste-einklappen-8b02)
+- [x] Seitenliste in den persönlichen Einstellungen einklappen – Wunsch Maintainer 2026-12-10: die linke Seitenliste in den persönlichen Einstellungen lässt sich einklappen und die Texte ausblenden (nur Symbole), um Platz zu sparen; Zustand pro Gerät merken (job seitenliste-einklappen-8b02)
 - [ ] Kurzhilfe Etappe b – Mitglieder, Abteilungen, Gruppen, Postfach, eigene Sicherheit, Kalender, Rundmail (20 Texte, Spec knoepfe-kurzhilfe-78a9); Final Release 2026.12.4, nach Etappe a
 - [ ] Kurzhilfe Etappe c – Module, Transport, Terminal, E-Mail, KI (11 Texte, Spec knoepfe-kurzhilfe-78a9); Final Release 2026.12.4, nach Etappe b
 - [ ] Backup im Browser wiederherstellen – Maintainer 2026-12-10: vor dem Final Release 2026.12.4 (Vereinsleitung ohne Terminal); groß, eigene Spec
