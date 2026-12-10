@@ -65,6 +65,8 @@ const (
 	CodeRestoreFailed = "restore_failed"
 	CodeHealthTimeout = "health_timeout"
 	CodeInterrupted   = "interrupted"
+	// CodeBusy: the lock stayed taken (a core update runs).
+	CodeBusy = "busy"
 	// CodeNotTaken: nobody took request.json within a minute (no
 	// vos-upgrade, as in development); the core removed it.
 	CodeNotTaken = "not_taken"

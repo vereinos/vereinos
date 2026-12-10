@@ -146,8 +146,10 @@ type Options struct {
 	// IdleTimeout ends a session without action (60 min), TakeTimeout
 	// removes request.json nobody took (60 s), StallTimeout ends an
 	// upload without progress (5 min), Poll is how often the core looks
-	// for vos-upgrade (1 s). Zero means the default; tests shorten them.
-	IdleTimeout, TakeTimeout, StallTimeout, Poll time.Duration
+	// for vos-upgrade (1 s), Tick how often Run ends idle sessions and
+	// takes a result over (10 s). Zero means the default; tests shorten
+	// them.
+	IdleTimeout, TakeTimeout, StallTimeout, Poll, Tick time.Duration
 	// Now nil means time.Now.
 	Now    func() time.Time
 	Logger *slog.Logger
@@ -163,6 +165,17 @@ type Manager struct {
 
 	mu sync.Mutex
 	s  *session
+
+	// ingested is the result.json last taken over, so Ingest reads the
+	// audit log only for a new one.
+	ingestMu sync.Mutex
+	ingested fileStamp
+}
+
+// fileStamp tells a version of a file.
+type fileStamp struct {
+	mod  time.Time
+	size int64
 }
 
 // session is a restore on its way: in memory only, so a restart of the
@@ -198,6 +211,7 @@ func New(opts Options) (*Manager, error) {
 	opts.TakeTimeout = cmp.Or(opts.TakeTimeout, 60*time.Second)
 	opts.StallTimeout = cmp.Or(opts.StallTimeout, 5*time.Minute)
 	opts.Poll = cmp.Or(opts.Poll, time.Second)
+	opts.Tick = cmp.Or(opts.Tick, 10*time.Second)
 	if opts.Busy == nil {
 		opts.Busy = func(context.Context) bool { return false }
 	}
@@ -255,15 +269,19 @@ func (m *Manager) Start(ctx context.Context) {
 	}
 }
 
-// Run ends idle sessions until ctx ends.
+// Run ends idle sessions and takes the result of vos-upgrade over until
+// ctx ends. GET of the state does neither: it only reads.
 func (m *Manager) Run(ctx context.Context) {
-	t := time.NewTicker(time.Minute)
+	t := time.NewTicker(m.opts.Tick)
 	defer t.Stop()
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-t.C:
+			if err := m.Ingest(ctx); err != nil {
+				m.log.WarnContext(ctx, "backup restore: taking over result.json failed", "err", err)
+			}
 			m.sweep()
 		}
 	}
@@ -687,32 +705,78 @@ func Code(err error) string {
 // Apply asks vos-upgrade to restore the ready session id, for the account
 // by with a fresh confirmation (the handler checks it): first
 // ActionRequested, then request.json. With a backup of another
-// installation clubName must be the name of the club in it.
+// installation that names its club, clubName must be that name, and this
+// core must still be unused. m.mu is not held while the audit entry and
+// the file are written; the state requested keeps others out meanwhile.
 func (m *Manager) Apply(ctx context.Context, by string, id, clubName string) error {
 	if m.opts.Busy(ctx) {
 		return ErrBusy
 	}
 	m.mu.Lock()
-	defer m.mu.Unlock()
 	s := m.s
+	var err error
 	switch {
 	case s == nil || s.id != id:
-		return ErrNotFound
+		err = ErrNotFound
 	case s.state == StateFailed && s.code == CodeOtherInstallation:
-		return errOtherInstallation
+		err = errOtherInstallation
 	case s.state != StateReady || s.preview == nil:
-		return ErrNotReady
+		err = ErrNotReady
 	case !s.preview.CanSignIn:
-		return ErrNobodySignIn
+		err = ErrNobodySignIn
 	case s.preview.ClubNameRequired && !sameName(clubName, s.preview.ClubName):
-		return ErrClubName
+		err = ErrClubName
 	case m.restoreUnderWay():
-		return ErrBusy
+		err = ErrBusy
+	}
+	if err != nil {
+		m.mu.Unlock()
+		return err
+	}
+	s.state, s.code = StateRequested, ""
+	p, source := *s.preview, s.source
+	m.mu.Unlock()
+
+	err = m.submit(ctx, by, id, source, p)
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.s != s {
+		return ErrNotFound
+	}
+	switch {
+	case errors.Is(err, errOtherInstallation):
+		// Someone set this core up since the check.
+		if rerr := os.RemoveAll(m.dir(s.id)); rerr != nil {
+			m.log.Warn("backup restore: removing the session failed", "id", s.id, "err", rerr)
+		}
+		s.state, s.code, s.preview, s.holders = StateFailed, CodeOtherInstallation, nil, nil
+		return err
+	case err != nil:
+		s.state = StateReady
+		return err
+	}
+	s.touched = m.opts.Now()
+	m.log.InfoContext(ctx, "backup restore requested; vos-upgrade takes over", "id", id)
+	m.wg.Go(func() { m.watch(s) })
+	return nil
+}
+
+// submit checks once more that a backup of another installation meets an
+// unused core, records ActionRequested and writes request.json.
+func (m *Manager) submit(ctx context.Context, by, id, source string, p Preview) error {
+	if !p.SameInstallation {
+		used, err := m.coreInUse(ctx)
+		if err != nil {
+			return err
+		}
+		if used {
+			return errOtherInstallation
+		}
 	}
 	target := audit.Target{Type: TargetType, ID: id}
 	if _, err := m.opts.Audit.Append(ctx, audit.Entry{Actor: audit.Actor{Type: audit.ActorUser, ID: by}, Action: ActionRequested, Target: target,
-		Details: map[string]string{"source": s.source, "created_at": s.preview.CreatedAt.Format(time.RFC3339),
-			"schema_version": strconv.Itoa(s.preview.SchemaVersion), "same_installation": strconv.FormatBool(s.preview.SameInstallation)}}); err != nil {
+		Details: map[string]string{"source": source, "created_at": p.CreatedAt.Format(time.RFC3339),
+			"schema_version": strconv.Itoa(p.SchemaVersion), "same_installation": strconv.FormatBool(p.SameInstallation)}}); err != nil {
 		return fmt.Errorf("backuprestore: record the request: %w", err)
 	}
 	data, err := json.Marshal(restoreproto.Request{V: restoreproto.Version, ID: id, Account: by})
@@ -720,13 +784,10 @@ func (m *Manager) Apply(ctx context.Context, by string, id, clubName string) err
 		err = writeAtomic(m.request(), data)
 	}
 	if err != nil {
-		m.recordResult(context.WithoutCancel(ctx), restoreproto.Result{ID: id, Outcome: restoreproto.OutcomeRefused,
+		_ = m.recordResult(context.WithoutCancel(ctx), restoreproto.Result{ID: id, Outcome: restoreproto.OutcomeRefused,
 			Code: restoreproto.CodeRequestFailed, Step: restoreproto.StepRequest, Replays: -1})
 		return fmt.Errorf("backuprestore: write the request: %w", err)
 	}
-	s.state, s.code, s.touched = StateRequested, "", m.opts.Now()
-	m.log.InfoContext(ctx, "backup restore requested; vos-upgrade takes over", "id", id)
-	m.wg.Go(func() { m.watch(s) })
 	return nil
 }
 
@@ -815,8 +876,22 @@ func (m *Manager) readResult() (restoreproto.Result, error) {
 }
 
 // Ingest records result.json as ActionResult in the audit log of the data
-// in place now, once for each restore and result.
+// in place now, once for each restore and result. An unchanged
+// result.json costs one stat, no query.
 func (m *Manager) Ingest(ctx context.Context) error {
+	m.ingestMu.Lock()
+	defer m.ingestMu.Unlock()
+	fi, err := os.Stat(m.statePath(updateproto.ResultFile))
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	stamp := fileStamp{mod: fi.ModTime(), size: fi.Size()}
+	if stamp == m.ingested {
+		return nil
+	}
 	r, err := m.readResult()
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
@@ -824,7 +899,11 @@ func (m *Manager) Ingest(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	return m.recordResult(ctx, r)
+	if err := m.recordResult(ctx, r); err != nil {
+		return err
+	}
+	m.ingested = stamp
+	return nil
 }
 
 // recordResult appends ActionResult for r unless the log has it.

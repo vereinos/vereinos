@@ -9,6 +9,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -32,10 +33,17 @@ type restoreJob struct {
 // same time. A refused, rolled back or failed restore ends with exit 0:
 // its result is in result.json.
 func (s *system) restore(ctx context.Context) int {
+	// A core update may have started between the check of the core and
+	// request.json: wait for it a while, then refuse the request. Ending
+	// with request.json in place would start the service again and again
+	// until the path unit gives up for good.
 	unlock, err := s.lock(s.lockPath)
+	for waited := time.Duration(0); errors.Is(err, errLocked) && waited < restoreLockWait; waited += restoreLockRetry {
+		s.sleep(restoreLockRetry)
+		unlock, err = s.lock(s.lockPath)
+	}
 	if errors.Is(err, errLocked) {
-		s.errorf("another run is active; nothing to do")
-		return 0
+		return s.refuseLocked(ctx)
 	}
 	if err != nil {
 		s.errorf("%v", err)
@@ -54,9 +62,15 @@ func (s *system) restore(ctx context.Context) int {
 	if _, err := os.Lstat(s.statePath(updateproto.InflightFile)); err == nil {
 		st, err := s.readRestoreState()
 		if err != nil {
-			s.errorf("a restore was interrupted, but %s is unreadable (%v); see docs/backup.md", s.statePath(updateproto.StateFile), err)
-			_ = os.Remove(s.statePath(updateproto.InflightFile))
-			return 1
+			// The ID is also the directory that holds before.json.
+			ids := s.stagedWithBefore()
+			if len(ids) != 1 {
+				s.errorf("a restore was interrupted, but %s is unreadable (%v) and %d restore(s) left before.json.%s",
+					s.statePath(updateproto.StateFile), err, len(ids), rollbackByHand(s.dataDir, "<id>"))
+				_ = os.Remove(s.statePath(updateproto.InflightFile))
+				return 1
+			}
+			st = restoreproto.State{ID: ids[0]}
 		}
 		j := s.newRestoreJob(ctx, gid, st)
 		j.log.linef(restoreproto.StepRollback, "a restore was interrupted in phase %s (restart of the server or of vos-upgrade)", printable(st.Phase))
@@ -73,12 +87,20 @@ func (s *system) restore(ctx context.Context) int {
 		perr = s.checkStaged(req.ID)
 	}
 	j := s.newRestoreJob(ctx, gid, restoreproto.State{ID: req.ID, Account: req.Account})
+	valid := err == nil && perr == nil
+	// state.json before the request goes: the core, missing request.json,
+	// then sees the restore running and never records not_taken.
+	if valid {
+		if err := j.setPhase(restoreproto.PhaseChecking); err != nil {
+			s.errorf("write the state: %v", err)
+		}
+	}
 	// The request goes in any case: else the path unit would start the
 	// service again and again.
 	if rerr := removeBelow(s.dataDir, restoreproto.RequestDir, restoreproto.RequestFile); rerr != nil {
 		j.log.linef(restoreproto.StepRequest, "removing request.json failed: %v", rerr)
 	}
-	if err != nil || perr != nil {
+	if !valid {
 		j.log.linef(restoreproto.StepRequest, "request.json refused: %s", describeRequestError(err, perr))
 		if !restoreproto.ValidID(req.ID) {
 			j.st = restoreproto.State{}
@@ -87,11 +109,64 @@ func (s *system) restore(ctx context.Context) int {
 		return 0
 	}
 	j.log.linef(restoreproto.StepRequest, "restore of the staged backup %s requested", req.ID)
-	if err := j.setPhase(restoreproto.PhaseChecking); err != nil {
-		s.errorf("write the state: %v", err)
-	}
 	j.restore()
 	return 0
+}
+
+// How long vos-upgrade restore waits for the lock of a running core
+// update, and how often it tries.
+const (
+	restoreLockWait  = 5 * time.Minute
+	restoreLockRetry = 5 * time.Second
+)
+
+// refuseLocked ends a run that never got the lock: a request is refused
+// with busy (nothing changed), an interrupted restore is left for the
+// next start of the path unit.
+func (s *system) refuseLocked(ctx context.Context) int {
+	if _, err := os.Lstat(s.statePath(updateproto.InflightFile)); err == nil {
+		s.errorf("a restore was interrupted, but another run holds %s; it goes back once that ended (systemctl restart vos-core-restore.path)", s.lockPath)
+		return 1
+	}
+	raw, err := readBelow(restoreproto.MaxRequest, s.dataDir, restoreproto.RequestDir, restoreproto.RequestFile)
+	if errors.Is(err, fs.ErrNotExist) {
+		return 0
+	}
+	gid, gerr := s.group()
+	if gerr == nil {
+		gerr = s.prepareStateDir(gid)
+	}
+	if gerr != nil {
+		s.errorf("%v", gerr)
+		return 1
+	}
+	req, _ := parseRestoreRequest(raw)
+	j := s.newRestoreJob(ctx, gid, restoreproto.State{ID: req.ID})
+	if rerr := removeBelow(s.dataDir, restoreproto.RequestDir, restoreproto.RequestFile); rerr != nil {
+		j.log.linef(restoreproto.StepRequest, "removing request.json failed: %v", rerr)
+	}
+	j.log.linef(restoreproto.StepRequest, "another run (a core update) held %s for %s; nothing was changed, ask again later", s.lockPath, restoreLockWait)
+	j.finish(restoreproto.OutcomeRefused, restoreproto.CodeBusy, restoreproto.StepRequest, -1)
+	return 0
+}
+
+// stagedWithBefore returns the IDs below core-restore/ with a before.json:
+// restores that moved data.
+func (s *system) stagedWithBefore() []string {
+	entries, err := os.ReadDir(filepath.Join(s.dataDir, restoreproto.RequestDir))
+	if err != nil {
+		return nil
+	}
+	var ids []string
+	for _, e := range entries {
+		if !restoreproto.ValidID(e.Name()) {
+			continue
+		}
+		if _, err := readBelow(restoreproto.MaxInfo, s.dataDir, restoreproto.RequestDir, e.Name(), restoreproto.BeforeFile); err == nil {
+			ids = append(ids, e.Name())
+		}
+	}
+	return ids
 }
 
 // parseRestoreRequest decodes request.json strictly. It returns what it
@@ -254,6 +329,10 @@ func (j *restoreJob) rollback(code, step string) {
 		failed("restore")
 		return
 	}
+	// vos-core refuses to start in phase rolling_back.
+	if err := j.setPhase(restoreproto.PhaseStarting); err != nil {
+		j.log.linef(restoreproto.StepRollback, "writing the state failed: %v", err)
+	}
 	if code, _ := j.startAndCheck(); code != "" {
 		failed("start")
 		return
@@ -266,15 +345,20 @@ func (j *restoreJob) rollback(code, step string) {
 // byHand are the commands for the person who has to finish a failed
 // rollback.
 func (j *restoreJob) byHand() string {
+	return "\nThe automatic rollback failed; vos-core stays stopped." + rollbackByHand(j.s.dataDir, j.st.ID)
+}
+
+// rollbackByHand are the commands that put the data from before a restore
+// back.
+func rollbackByHand(dataDir, id string) string {
 	return fmt.Sprintf(`
-The automatic rollback failed; vos-core stays stopped. The data from
-before the restore is in %s/%s<time>/ (see %s/%s/%s/%s).
+The data from before the restore is in %s/%s<time>/ (see %s/%s/<id>/%s).
 By hand, as root:
   runuser -u vereinos -- vos-core backup restore-staged --rollback --id %s
   systemctl start vos-core
 What the core logged: journalctl -u vos-core
 See docs/backup.md.
-`, j.s.dataDir, restoreproto.BeforeRestorePrefix, j.s.dataDir, restoreproto.RequestDir, j.st.ID, restoreproto.BeforeFile, j.st.ID)
+`, dataDir, restoreproto.BeforeRestorePrefix, dataDir, restoreproto.RequestDir, restoreproto.BeforeFile, id)
 }
 
 // restorePhaseStep is the step a phase of state.json belongs to.

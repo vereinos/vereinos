@@ -32,8 +32,8 @@ type Preview struct {
 	InboxDocuments        int       `json:"inbox_documents"`
 	// SameInstallation: core.key of the backup is that of this core.
 	SameInstallation bool `json:"same_installation"`
-	// ClubNameRequired: another installation on a fresh core; apply then
-	// needs the name of the club typed in.
+	// ClubNameRequired: another installation on a fresh core whose backup
+	// names its club; apply then needs that name typed in.
 	ClubNameRequired bool `json:"club_name_required"`
 	// YouExist: the account asking holds both rights in the backup.
 	YouExist bool `json:"you_exist"`
@@ -80,14 +80,13 @@ func (m *Manager) inspect(ctx context.Context, dir string, man backup.Manifest, 
 	}
 	p.SameInstallation = len(m.opts.CoreKey) > 0 && subtle.ConstantTimeCompare(key, m.opts.CoreKey) == 1
 	if !p.SameInstallation {
-		var members, accounts int
-		if err := m.opts.Store.DB().QueryRowContext(ctx, `SELECT (SELECT count(*) FROM members), (SELECT count(*) FROM accounts)`).Scan(&members, &accounts); err != nil {
+		used, err := m.coreInUse(ctx)
+		if err != nil {
 			return staged{}, err
 		}
-		if members > 0 || accounts > 1 {
+		if used {
 			return staged{}, errOtherInstallation
 		}
-		p.ClubNameRequired = true
 	}
 	st, err := store.OpenReadOnly(ctx, filepath.Join(dir, "core.db"))
 	if err != nil {
@@ -113,12 +112,27 @@ func (m *Manager) inspect(ctx context.Context, dir string, man backup.Manifest, 
 			return staged{}, err
 		}
 	}
+	// A backup of another installation replaces this fresh core only if
+	// the person types the name of the club in it. A backup without a
+	// name asks for no typing: the fresh confirmation stays, and a fresh
+	// core has nothing to lose.
+	p.ClubNameRequired = !p.SameInstallation && p.ClubName != ""
 	holders, signIn, err := managers(ctx, db)
 	if err != nil {
 		return staged{}, err
 	}
 	p.CanSignIn = signIn > 0
 	return staged{preview: p, holders: holders}, nil
+}
+
+// coreInUse reports whether this core holds more than a fresh setup: a
+// member, or a second account besides the first administrator.
+func (m *Manager) coreInUse(ctx context.Context) (bool, error) {
+	var members, accounts int
+	if err := m.opts.Store.DB().QueryRowContext(ctx, `SELECT (SELECT count(*) FROM members), (SELECT count(*) FROM accounts)`).Scan(&members, &accounts); err != nil {
+		return false, err
+	}
+	return members > 0 || accounts > 1, nil
 }
 
 // managers returns the accounts of the backup that hold both

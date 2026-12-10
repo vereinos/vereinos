@@ -16,6 +16,7 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/backuprestore"
 	"codeberg.org/oerm/vereinos/core/internal/members"
 	"codeberg.org/oerm/vereinos/core/internal/restoreproto"
+	"codeberg.org/oerm/vereinos/core/internal/updateproto"
 )
 
 const stagedID = "0123456789abcdef"
@@ -113,6 +114,10 @@ func TestRestoreStaged(t *testing.T) {
 	if err := db.DB().QueryRow(`SELECT target_type || '/' || target_id FROM erasure_replays`).Scan(&replay); err != nil || replay != "member/"+max {
 		t.Fatalf("erasure_replays %q %v", replay, err)
 	}
+	var replayActor string
+	if err := db.DB().QueryRow(`SELECT actor_type || '/' || actor_id FROM audit_log WHERE action = 'erasure.replay_queued' AND target_id = ?`, stagedID).Scan(&replayActor); err != nil || replayActor != "user/"+account {
+		t.Fatalf("erasure.replay_queued by %q: %v", replayActor, err)
+	}
 	var actor, details string
 	if err := db.DB().QueryRow(`SELECT actor_type || '/' || actor_id, details FROM audit_log WHERE action = ? AND target_type = ? AND target_id = ?`,
 		backuprestore.ActionRestore, backuprestore.TargetType, stagedID).Scan(&actor, &details); err != nil {
@@ -183,5 +188,42 @@ func TestRestoreStagedRollbackHalfway(t *testing.T) {
 	}
 	if got := coreDataSnapshot(t, f.dataDir); !maps.Equal(got, beforeData) {
 		t.Fatal("a refused rollback changed the data")
+	}
+}
+
+// vos-core does not start while vos-upgrade restore exchanges the data;
+// in the phases of its health check and without inflight it does.
+func TestCheckRestorePhase(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		inflight bool
+		state    string
+		want     int
+	}{
+		{"no restore", false, "", 0},
+		{"state without inflight", false, `{"id":"` + stagedID + `","phase":"restoring"}`, 0},
+		{"restoring", true, `{"id":"` + stagedID + `","phase":"restoring"}`, exitConfig},
+		{"rolling back", true, `{"id":"` + stagedID + `","phase":"rolling_back"}`, exitConfig},
+		{"unreadable state", true, `{`, exitConfig},
+		{"starting", true, `{"id":"` + stagedID + `","phase":"starting"}`, 0},
+		{"health", true, `{"id":"` + stagedID + `","phase":"health"}`, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			if tc.inflight {
+				if err := os.WriteFile(filepath.Join(dir, updateproto.InflightFile), nil, 0o640); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tc.state != "" {
+				if err := os.WriteFile(filepath.Join(dir, updateproto.StateFile), []byte(tc.state), 0o640); err != nil {
+					t.Fatal(err)
+				}
+			}
+			var out bytes.Buffer
+			if got := checkRestorePhase(dir, &out); got != tc.want || (tc.want != 0) != strings.Contains(out.String(), "vos-core-restore.service starts vos-core") {
+				t.Fatalf("exit %d, want %d: %s", got, tc.want, out.String())
+			}
+		})
 	}
 }

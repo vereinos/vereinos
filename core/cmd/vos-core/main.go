@@ -98,6 +98,7 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/notify"
 	"codeberg.org/oerm/vereinos/core/internal/oidc"
 	"codeberg.org/oerm/vereinos/core/internal/push"
+	"codeberg.org/oerm/vereinos/core/internal/restoreproto"
 	"codeberg.org/oerm/vereinos/core/internal/roles"
 	"codeberg.org/oerm/vereinos/core/internal/ropa"
 	"codeberg.org/oerm/vereinos/core/internal/server"
@@ -136,6 +137,9 @@ func main() {
 	}
 	logStartup(slog.Default(), func(l slog.Level) { slog.SetLogLoggerLevel(l) }, cfg)
 
+	if code := checkRestorePhase(restoreproto.StateDir, os.Stderr); code != 0 {
+		os.Exit(code)
+	}
 	// Before core.key: a restore running at the same time may just be
 	// moving it.
 	unlock, code := lockDataDir(cfg.DataDir, os.Stderr)

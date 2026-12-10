@@ -46,6 +46,7 @@ type fakeAudit struct {
 	entries   []audit.Entry
 	withFile  []bool
 	appendErr error
+	lists     int
 }
 
 func (f *fakeAudit) Append(_ context.Context, e audit.Entry) (int64, error) {
@@ -63,6 +64,7 @@ func (f *fakeAudit) Append(_ context.Context, e audit.Entry) (int64, error) {
 func (f *fakeAudit) List(_ context.Context, flt audit.Filter) ([]audit.Record, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.lists++
 	var out []audit.Record
 	for i, e := range f.entries {
 		if (flt.Action == "" || e.Action == flt.Action) && (flt.TargetType == "" || e.Target.Type == flt.TargetType) && (flt.TargetID == "" || e.Target.ID == flt.TargetID) {
@@ -656,6 +658,37 @@ func TestPreviewInstallations(t *testing.T) {
 			t.Fatalf("typed name: %v", err)
 		}
 	})
+	t.Run("other installation without a club name", func(t *testing.T) {
+		e := newEnv(t)
+		src := goodSource
+		src.key, src.club = randomKey(t), ""
+		s, err := e.prepareLocal(e.makeBackup(src))
+		if err != nil || s.State != StateReady || s.Preview.SameInstallation || s.Preview.ClubNameRequired || s.Preview.ClubName != "" {
+			t.Fatalf("%+v %v", s, err)
+		}
+		if err := e.m.Apply(context.Background(), adminID, s.ID, ""); err != nil {
+			t.Fatalf("apply: %v", err)
+		}
+	})
+	t.Run("core used after the check", func(t *testing.T) {
+		e := newEnv(t)
+		src := goodSource
+		src.key = randomKey(t)
+		s, err := e.prepareLocal(e.makeBackup(src))
+		if err != nil || s.State != StateReady {
+			t.Fatalf("%+v %v", s, err)
+		}
+		if _, err := e.st.DB().Exec(`INSERT INTO members (id, given_name, family_name, joined_on, created_at, updated_at) VALUES ('44444444-4444-4444-8444-444444444444', 'G', 'F', '2020-01-01', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')`); err != nil {
+			t.Fatal(err)
+		}
+		if err := e.m.Apply(context.Background(), adminID, s.ID, "TSV Beispiel"); Code(err) != CodeOtherInstallation {
+			t.Fatalf("apply: %v", err)
+		}
+		v := e.m.Status(context.Background(), adminID).Session
+		if v.State != StateFailed || v.Code != CodeOtherInstallation || len(e.sessionDirs()) != 0 || len(e.audit.actions()) != 0 {
+			t.Fatalf("%+v %v %v", v, e.sessionDirs(), e.audit.actions())
+		}
+	})
 	t.Run("other installation on a used core", func(t *testing.T) {
 		e := newEnv(t)
 		if _, err := e.st.DB().Exec(`INSERT INTO members (id, given_name, family_name, joined_on, created_at, updated_at) VALUES ('44444444-4444-4444-8444-444444444444', 'G', 'F', '2020-01-01', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z')`); err != nil {
@@ -1025,5 +1058,52 @@ func TestIdentityRedacted(t *testing.T) {
 	i.Forget()
 	if !i.Empty() {
 		t.Fatal("not forgotten")
+	}
+}
+
+// GET of the state only reads: no audit query, no cleanup; Run and Start
+// take result.json over, once until it changes.
+func TestStatusReadsOnly(t *testing.T) {
+	e := newEnv(t, func(o *Options) { o.Tick = 20 * time.Millisecond })
+	res, _ := json.Marshal(restoreproto.Result{ID: "0123456789abcdef", Outcome: restoreproto.OutcomeRefused, Code: restoreproto.CodeBackupFailed, Step: restoreproto.StepPreBackup, Replays: -1})
+	if err := os.WriteFile(filepath.Join(e.stateDir, updateproto.ResultFile), res, 0o640); err != nil {
+		t.Fatal(err)
+	}
+	leftover := filepath.Join(e.dataDir, restoreproto.RequestDir, "fedcba9876543210")
+	if err := os.MkdirAll(leftover, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for range 5 {
+		if st := e.m.Status(context.Background(), adminID); st.Result == nil || st.Result.Code != restoreproto.CodeBackupFailed {
+			t.Fatalf("result %+v", st.Result)
+		}
+	}
+	e.audit.mu.Lock()
+	lists := e.audit.lists
+	e.audit.mu.Unlock()
+	if lists != 0 || len(e.audit.actions()) != 0 {
+		t.Fatalf("GET queried the audit log %d times: %v", lists, e.audit.actions())
+	}
+	if _, err := os.Stat(leftover); err != nil {
+		t.Fatalf("GET cleaned up: %v", err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { e.m.Run(ctx); close(done) }()
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) && len(e.audit.actions()) == 0 {
+		time.Sleep(10 * time.Millisecond)
+	}
+	time.Sleep(100 * time.Millisecond)
+	cancel()
+	<-done
+	e.audit.mu.Lock()
+	lists = e.audit.lists
+	e.audit.mu.Unlock()
+	if a := e.audit.actions(); len(a) != 1 || a[0] != ActionResult || lists != 1 {
+		t.Fatalf("Run: %v, %d queries", a, lists)
+	}
+	if _, err := os.Stat(leftover); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("Run did not clean up: %v", err)
 	}
 }

@@ -7,11 +7,13 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"codeberg.org/oerm/vereinos/core/internal/audit"
@@ -21,11 +23,12 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/config"
 	"codeberg.org/oerm/vereinos/core/internal/restoreproto"
 	"codeberg.org/oerm/vereinos/core/internal/store"
+	"codeberg.org/oerm/vereinos/core/internal/updateproto"
 )
 
-// signInTables are the sessions and sign-in tokens a restore in the
-// browser deletes: everyone signs in again. Passkeys and TOTP stay.
-var signInTables = []string{"sessions", "oidc_tokens", "mcp_tokens", "recovery_tokens"}
+// signInTables are the sessions, sign-in tokens and codes a restore in
+// the browser deletes: everyone signs in again. Passkeys and TOTP stay.
+var signInTables = []string{"sessions", "oidc_tokens", "oidc_codes", "mcp_tokens", "mcp_codes", "recovery_tokens"}
 
 // restoreActor records the restore when vos-upgrade names no account.
 var restoreActor = audit.Actor{Type: audit.ActorSystem, ID: "vos-upgrade"}
@@ -140,7 +143,7 @@ func restoreStaged(ctx context.Context, dataDir, dir, id string, actor audit.Act
 		return exitRuntime
 	}
 	target := audit.Target{Type: backuprestore.TargetType, ID: id}
-	replayed, err := queueReplays(ctx, st, log, filepath.Join(before, "core.db"), target, created)
+	replayed, err := queueReplays(ctx, st, log, actor, filepath.Join(before, "core.db"), target, created)
 	if err != nil {
 		errf("reading the erasures since the backup from %s failed: %v", before, err)
 		return exitRuntime
@@ -277,4 +280,36 @@ func writePrivateJSON(path string, v any) error {
 		err = cerr
 	}
 	return err
+}
+
+// checkRestorePhase refuses the start of the server while vos-upgrade
+// restore exchanges the data (inflight, phase restoring or rolling_back):
+// after a power cut in that moment, data_dir may lack core.db, and the
+// core would offer the first setup to anyone. vos-upgrade goes back and
+// starts the core itself. In the phases starting and health it starts the
+// core for its check. It returns exitConfig after a message on w, so
+// systemd does not restart the core in a loop.
+func checkRestorePhase(stateDir string, w io.Writer) int {
+	if _, err := os.Lstat(filepath.Join(stateDir, updateproto.InflightFile)); err != nil {
+		return 0
+	}
+	var st restoreproto.State
+	data, err := readSmallFile(filepath.Join(stateDir, updateproto.StateFile), restoreproto.MaxRequest)
+	if err == nil {
+		err = json.Unmarshal(data, &st)
+	}
+	if err != nil || st.Phase == restoreproto.PhaseRestoring || st.Phase == restoreproto.PhaseRollingBack {
+		fmt.Fprintf(w, "vos-core: a restore of a core backup is exchanging the data (%s); vos-core-restore.service starts vos-core when it is done.\n"+
+			"Its state: %s. See docs/backup.md.\n", printablePhase(st.Phase), stateDir)
+		return exitConfig
+	}
+	return 0
+}
+
+// printablePhase keeps a phase from state.json short and plain.
+func printablePhase(p string) string {
+	if p == "" || len(p) > 32 || strings.ContainsFunc(p, func(r rune) bool { return (r < 'a' || r > 'z') && r != '_' }) {
+		return "unknown phase"
+	}
+	return "phase " + p
 }

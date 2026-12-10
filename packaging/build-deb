@@ -44,8 +44,8 @@ done
 for p in vos-core vos vos-supervisor; do
 	install -D -m 0755 "$bindir/$p" "$pkg/usr/bin/$p"
 done
-# The root service of the core update and the core restore
-# (vos-core-upgrade.service, vos-core-restore.service), not in PATH: nobody runs it by hand but vos-upgrade status.
+# The root program of the core update and restore (vos-upgrade run and
+# restore), not in PATH: by hand only vos-upgrade status.
 install -D -m 0755 "$bindir/vos-upgrade" "$pkg/usr/lib/vereinos/vos-upgrade"
 [ -s "$notices" ] || { echo "build-deb: $notices is missing or empty" >&2; exit 1; }
 

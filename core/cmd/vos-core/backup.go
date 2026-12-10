@@ -774,7 +774,7 @@ func runBackupRestore(ctx context.Context, args []string, env recoverEnv) int {
 	fmt.Fprintf(env.stdout, "Restored the core backup of %s into %s.\n", created, dataDir)
 	replayed := -1
 	if before != "" {
-		if replayed, err = queueReplays(ctx, st, log, filepath.Join(before, "core.db"), audit.Target{Type: "backup", ID: filepath.Base(path)}, m.CreatedAt); err != nil {
+		if replayed, err = queueReplays(ctx, st, log, cliActor, filepath.Join(before, "core.db"), audit.Target{Type: "backup", ID: filepath.Base(path)}, m.CreatedAt); err != nil {
 			errf("the backup is restored, but reading the erasures since the backup from %s failed: %v. "+
 				"Delete again by hand the members and accounts deleted since %s (docs/backup.md)", before, err, created)
 			return exitRuntime
@@ -802,9 +802,9 @@ func runBackupRestore(ctx context.Context, args []string, env recoverEnv) int {
 // backup or snapshot was created (the snapshot follows that time, and
 // entries carry whole seconds), and queues them in st (erasure_replays),
 // recorded as erasure.replay_queued about the backup or the update
-// (about). vos-core erases them again at its next start. It returns how
-// many, -1 without an old database.
-func queueReplays(ctx context.Context, st *store.Store, log *audit.Log, old string, about audit.Target, created time.Time) (int, error) {
+// (about) by actor. vos-core erases them again at its next start. It
+// returns how many, -1 without an old database.
+func queueReplays(ctx context.Context, st *store.Store, log *audit.Log, actor audit.Actor, old string, about audit.Target, created time.Time) (int, error) {
 	prev, err := store.OpenReadOnly(ctx, old)
 	if errors.Is(err, fs.ErrNotExist) {
 		return -1, nil
@@ -818,7 +818,7 @@ func queueReplays(ctx context.Context, st *store.Store, log *audit.Log, old stri
 		return 0, err
 	}
 	err = st.Tx(ctx, func(tx *sql.Tx) error {
-		return erasure.QueueReplaysTx(ctx, tx, log, cliActor, about, deleted)
+		return erasure.QueueReplaysTx(ctx, tx, log, actor, about, deleted)
 	})
 	if err != nil {
 		return 0, err

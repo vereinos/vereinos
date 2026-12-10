@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"os"
@@ -23,6 +24,11 @@ type restoreHost struct {
 	backupFails, stagedFails, stagedRollbackFails bool
 	// healthyAfterRollback: the data from before starts fine.
 	healthyAfterRollback bool
+	// startPhases are the phases in state.json at each start of vos-core;
+	// requestAtState whether request.json still existed when state.json
+	// was first written.
+	startPhases    []string
+	requestAtState []bool
 }
 
 func newRestoreHost(t *testing.T) *restoreHost {
@@ -33,6 +39,13 @@ func newRestoreHost(t *testing.T) *restoreHost {
 	writeFile(t, h.s.recipients, []byte("age1example\n"))
 	writeFile(t, filepath.Join(h.s.dataDir, restoreproto.RequestDir, testID, restoreproto.StagedDir, "core.db"), []byte("staged"))
 	h.s.exec = h.exec
+	chown := h.s.chown
+	h.s.chown = func(path string, uid, gid int) error {
+		if strings.HasPrefix(filepath.Base(path), "."+updateproto.StateFile+".") {
+			h.requestAtState = append(h.requestAtState, exists(filepath.Join(h.s.dataDir, restoreproto.RequestDir, restoreproto.RequestFile)))
+		}
+		return chown(path, uid, gid)
+	}
 	return h
 }
 
@@ -45,6 +58,11 @@ func (h *restoreHost) exec(ctx context.Context, c command) outcome {
 			return outcome{code: 1, stderr: []byte("Job for vos-core-backup.service failed.\n")}
 		}
 		return outcome{}
+	case c.prog == progSystemctl && args == "start vos-core":
+		var st restoreproto.State
+		data, _ := os.ReadFile(filepath.Join(h.s.stateDir, updateproto.StateFile))
+		_ = json.Unmarshal(data, &st)
+		h.startPhases = append(h.startPhases, st.Phase)
 	case c.prog == progRunuser && slices.Contains(c.args, "restore-staged"):
 		h.calls = append(h.calls, c)
 		if h.running {
@@ -171,6 +189,15 @@ func TestRestoreFlows(t *testing.T) {
 					t.Errorf("log lacks %q:\n%s", want, log)
 				}
 			}
+			// vos-core refuses to start in these phases.
+			for _, p := range h.startPhases {
+				if p == restoreproto.PhaseRestoring || p == restoreproto.PhaseRollingBack {
+					t.Errorf("vos-core started in phase %s", p)
+				}
+			}
+			if len(h.requestAtState) == 0 || !h.requestAtState[0] {
+				t.Errorf("request.json went before state.json: %v", h.requestAtState)
+			}
 			if strings.Contains(log, memberName) {
 				t.Errorf("the log holds data of the core:\n%s", log)
 			}
@@ -264,5 +291,72 @@ func TestForRestore(t *testing.T) {
 	r := s.forRestore()
 	if r.stateDir != restoreproto.StateDir || r.recipients != restoreproto.Recipients || r.dataDir != s.dataDir || r.lockPath != s.lockPath {
 		t.Fatalf("%+v", r)
+	}
+}
+
+// A core update holds the lock: vos-upgrade restore waits, then refuses
+// the request and removes it, so the path unit does not start it again
+// and again.
+func TestRestoreLocked(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		tries int // the lock is taken for that many tries
+		want  string
+	}{
+		{"free after a while", 3, restoreproto.OutcomeRestored},
+		{"taken throughout", 1 << 30, restoreproto.OutcomeRefused},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			h := newRestoreHost(t)
+			n := 0
+			h.s.lock = func(string) (func(), error) {
+				if n++; n <= tc.tries {
+					return nil, errLocked
+				}
+				return func() {}, nil
+			}
+			h.request(goodRestoreRequest())
+			start := h.now
+			r := h.restore()
+			if r.Outcome != tc.want {
+				t.Fatalf("result %+v", r)
+			}
+			if tc.want == restoreproto.OutcomeRefused {
+				if r.Code != restoreproto.CodeBusy || r.ID != testID || len(h.changing()) != 0 || h.now.Sub(start) < restoreLockWait {
+					t.Fatalf("result %+v calls %q waited %s", r, h.changing(), h.now.Sub(start))
+				}
+			}
+		})
+	}
+	// An interrupted restore is never refused: it waits for the next run.
+	h := newRestoreHost(t)
+	h.s.lock = func(string) (func(), error) { return nil, errLocked }
+	writeFile(t, filepath.Join(h.s.stateDir, updateproto.InflightFile), nil)
+	if code := h.s.restore(context.Background()); code != 1 || !exists(filepath.Join(h.s.stateDir, updateproto.InflightFile)) {
+		t.Fatalf("exit %d", code)
+	}
+}
+
+// inflight with an unreadable state.json: the ID comes from the one
+// before.json; without exactly one, the commands go to stderr.
+func TestRestoreInterruptedWithoutState(t *testing.T) {
+	h := newRestoreHost(t)
+	h.running = false
+	writeFile(t, filepath.Join(h.s.stateDir, updateproto.StateFile), []byte("{"))
+	writeFile(t, filepath.Join(h.s.stateDir, updateproto.InflightFile), nil)
+	writeFile(t, filepath.Join(h.s.dataDir, restoreproto.RequestDir, testID, restoreproto.BeforeFile), []byte(`{}`))
+	r := h.restore()
+	if r.ID != testID || r.Outcome != restoreproto.OutcomeRolledBack || r.Code != restoreproto.CodeInterrupted || !h.running {
+		t.Fatalf("result %+v running %v", r, h.running)
+	}
+
+	h = newRestoreHost(t)
+	writeFile(t, filepath.Join(h.s.stateDir, updateproto.StateFile), []byte("{"))
+	writeFile(t, filepath.Join(h.s.stateDir, updateproto.InflightFile), nil)
+	if code := h.s.restore(context.Background()); code != 1 {
+		t.Fatalf("exit %d", code)
+	}
+	if msg := h.s.stderr.(*bytes.Buffer).String(); !strings.Contains(msg, "restore-staged --rollback --id <id>") || !strings.Contains(msg, "systemctl start vos-core") {
+		t.Fatalf("stderr %s", msg)
 	}
 }

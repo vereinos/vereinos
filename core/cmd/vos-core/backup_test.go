@@ -1027,7 +1027,7 @@ func TestQueueReplaysSameSecond(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			n, err := queueReplays(ctx, st, log, old, audit.Target{Type: "backup", ID: "core-test.tar.age"}, tc.created)
+			n, err := queueReplays(ctx, st, log, cliActor, old, audit.Target{Type: "backup", ID: "core-test.tar.age"}, tc.created)
 			if err != nil || n != tc.want {
 				t.Fatalf("queueReplays = %d, %v, want %d", n, err, tc.want)
 			}

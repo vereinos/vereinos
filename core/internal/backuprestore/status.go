@@ -68,12 +68,9 @@ type Status struct {
 }
 
 // Status returns the state of the restore for the account by: the
-// session, a running restore, the last result and the core backups.
+// session, a running restore, the last result and the core backups. It
+// only reads files and memory, never the database: the browser polls it.
 func (m *Manager) Status(ctx context.Context, by string) Status {
-	if err := m.Ingest(ctx); err != nil {
-		m.log.WarnContext(ctx, "backup restore: taking over result.json failed", "err", err)
-	}
-	m.sweep()
 	st := Status{Available: m.Available(), UploadMax: m.opts.UploadMax, PreBackup: PreBackupOff, Backups: m.listBackups()}
 	if backup.RecipientsState(m.opts.Recipients) == backup.RecipientsOK {
 		st.PreBackup = PreBackupOK
