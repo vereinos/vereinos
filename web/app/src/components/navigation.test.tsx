@@ -1,6 +1,7 @@
 import { act } from 'react';
 import { describe, expect, it } from 'vitest';
-import { click, flush, renderApp, RIGHTS_ADMIN, rightsOnly, stubApi } from '@/test/render';
+import { loadSettings, STORAGE_KEY } from '@/lib/settings';
+import { click, flush, jsonResponse, renderApp, RIGHTS_ADMIN, rightsOnly, settingsButton, stubApi } from '@/test/render';
 import { ADMIN_DESTINATIONS } from './destinations';
 import { BAR_MAX, hiddenInBar } from './navigation';
 
@@ -126,5 +127,130 @@ describe('the navigation bar below 600px', () => {
     await flush();
     expect(barLabels(members.container)).toEqual(['Schreibtisch', 'Kalender', 'Postfach', 'Benachrichtigungen']);
     expect(more(members.container)).toBeNull();
+  });
+});
+
+const railToggle = (c: HTMLElement) => c.querySelector<HTMLButtonElement>('nav [data-rail-toggle]');
+const railRadio = (c: HTMLElement, value: string) => c.querySelector<HTMLInputElement>(`input[name="vos-rail"][value="${value}"]`);
+/** The links of the rail (the first nav; a page may have its own tabs in a nav). */
+const navLinks = (c: HTMLElement) => [...c.querySelector('nav')!.querySelectorAll<HTMLAnchorElement>(':scope > ul > li > a')];
+const classes = (el: Element | null) => el?.className.split(/\s+/) ?? [];
+
+describe('the rail from 600px', () => {
+  it('shows labels by default, with a native toggle that names the list it controls', async () => {
+    stubApi({ rights: RIGHTS_ADMIN });
+    const app = await renderApp({ path: '/' });
+    await flush();
+    const toggle = railToggle(app.container)!;
+    expect(toggle.tagName).toBe('BUTTON');
+    expect(toggle.type).toBe('button');
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(toggle.getAttribute('aria-label')).toBe('Beschriftung der Seitenleiste');
+    expect(toggle.title).toBe('Beschriftung ausblenden');
+    expect(toggle.getAttribute('aria-controls')).toBe(app.container.querySelector('nav > ul')!.id);
+    expect(classes(toggle)).toEqual(expect.arrayContaining(['max-medium:hidden', 'medium:mt-auto', 'size-12']));
+    expect(classes(app.container.querySelector('nav'))).toContain('medium:w-24');
+    expect(classes(app.container.querySelector('main'))).toContain('medium:pl-30');
+    for (const a of navLinks(app.container)) {
+      expect(a.hasAttribute('title')).toBe(false);
+      expect(a.querySelector('span:last-child')!.className).not.toContain('sr-only');
+    }
+  });
+
+  it('drops the labels on a click, keeps the names and the focus, and stores the choice', async () => {
+    stubApi({ rights: RIGHTS_ADMIN });
+    const app = await renderApp({ path: '/kalender' });
+    await flush();
+    const toggle = railToggle(app.container)!;
+    toggle.focus();
+    await click(toggle);
+
+    expect(railToggle(app.container)).toBe(toggle);
+    expect(document.activeElement).toBe(toggle);
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(toggle.getAttribute('aria-label')).toBe('Beschriftung der Seitenleiste');
+    expect(toggle.title).toBe('Beschriftung einblenden');
+    expect(classes(app.container.querySelector('nav'))).toContain('medium:w-20');
+    expect(classes(app.container.querySelector('nav'))).not.toContain('medium:w-24');
+    expect(classes(app.container.querySelector('main'))).toContain('medium:pl-26');
+    expect(classes(app.container.querySelector('main'))).not.toContain('medium:pl-30');
+
+    const links = navLinks(app.container);
+    expect(links.map((a) => a.textContent)).toEqual(['Schreibtisch', 'Kalender', 'Postfach', 'Benachrichtigungen']);
+    for (const a of links) {
+      expect(a.title).toBe(a.textContent);
+      // Hidden on the rail only, for screen readers; the bar below 600px keeps it.
+      expect(classes(a.querySelector('span:last-child'))).toContain('medium:sr-only');
+      expect(classes(a.querySelector('span:last-child'))).not.toContain('sr-only');
+    }
+    expect(links.filter((a) => a.getAttribute('aria-current') === 'page').map((a) => a.textContent)).toEqual(['Kalender']);
+    expect(JSON.parse(window.localStorage.getItem(STORAGE_KEY)!)).toMatchObject({ rail: 'icons' });
+
+    await click(toggle);
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(navLinks(app.container).every((a) => !a.hasAttribute('title'))).toBe(true);
+    expect(JSON.parse(window.localStorage.getItem(STORAGE_KEY)!)).toMatchObject({ rail: 'labels' });
+  });
+
+  it('keeps toggle and profile menu in step', async () => {
+    stubApi({ rights: RIGHTS_ADMIN });
+    const app = await renderApp({ path: '/' });
+    await flush();
+    await click(settingsButton(app.container));
+    const toggle = railToggle(app.container)!;
+    expect(railRadio(app.container, 'labels')!.checked).toBe(true);
+    expect(railRadio(app.container, 'labels')!.closest('label')!.textContent).toBe('Mit Beschriftung');
+    expect(railRadio(app.container, 'icons')!.closest('label')!.textContent).toBe('Nur Symbole');
+    expect(railRadio(app.container, 'icons')!.closest('fieldset')!.querySelector('legend')!.textContent).toBe('Seitenleiste');
+
+    await click(railRadio(app.container, 'icons'));
+    expect(railRadio(app.container, 'icons')!.checked).toBe(true);
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+
+    await click(toggle);
+    expect(railRadio(app.container, 'labels')!.checked).toBe(true);
+    expect(railRadio(app.container, 'icons')!.checked).toBe(false);
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('keeps the choice after signing out, for the next sign-in on this device', async () => {
+    stubApi({ rights: RIGHTS_ADMIN, routes: { 'POST /api/v1/auth/logout': () => jsonResponse({}) } });
+    const app = await renderApp({ path: '/' });
+    await flush();
+    await click(railToggle(app.container));
+    await click(settingsButton(app.container));
+    const signOut = [...app.container.querySelectorAll('button')].find((b) => b.textContent === 'Abmelden');
+    await click(signOut!);
+    await flush();
+    expect(app.container.querySelector('h1')?.textContent).toBe('Anmelden');
+    expect(loadSettings(['de']).rail).toBe('icons');
+  });
+
+  it('works the same in the administration, which uses the same component', async () => {
+    stubApi({ rights: RIGHTS_ADMIN });
+    const app = await renderApp({ path: '/verwaltung/personen', settings: { scheme: 'system', language: 'de', rail: 'icons' } });
+    await flush();
+    expect(app.container.querySelector('nav')!.getAttribute('aria-label')).toBe('Navigation der Verwaltung');
+    const toggle = railToggle(app.container)!;
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(classes(app.container.querySelector('nav'))).toContain('medium:w-20');
+    const links = navLinks(app.container);
+    expect(links.map((a) => a.title)).toEqual(['Übersicht', 'Personen', 'Struktur', 'Postfach', 'Verein', 'Funktionen']);
+    expect(links.find((a) => a.getAttribute('aria-current') === 'page')?.textContent).toBe('Personen');
+
+    await click(toggle);
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(classes(app.container.querySelector('nav'))).toContain('medium:w-24');
+  });
+
+  it('leaves the bar below 600px as it is, even with icons only stored', async () => {
+    stubApi({ rights: RIGHTS_ADMIN });
+    const app = await renderApp({ path: '/verwaltung', settings: { scheme: 'system', language: 'de', rail: 'icons' } });
+    await flush();
+    expect(barLabels(app.container)).toEqual(['Übersicht', 'Personen', 'Struktur', 'Postfach']);
+    expect(more(app.container)!.textContent).toBe('Mehr');
+    expect(classes(railToggle(app.container))).toContain('max-medium:hidden');
+    await click(settingsButton(app.container));
+    expect(classes(railRadio(app.container, 'icons')!.closest('fieldset'))).toContain('max-medium:hidden');
   });
 });

@@ -50,7 +50,8 @@ export function renderApp({
   path?: string;
   /** Router state of the first entry, as a Link with state would give it. */
   state?: unknown;
-  settings?: Settings;
+  /** Without rail: labels. */
+  settings?: Omit<Settings, 'rail'> & Partial<Pick<Settings, 'rail'>>;
   i18nOptions?: InitOptions;
 } = {}) {
   const i18n = createI18n(settings.language as Language, i18nOptions);

@@ -50,12 +50,13 @@ export function SettingsProvider({
   seed = DEFAULT_SEED,
 }: {
   children: ReactNode;
-  initial?: Settings;
+  /** Settings to start with instead of the stored ones; the rail defaults to labels. */
+  initial?: Omit<Settings, 'rail'> & Partial<Pick<Settings, 'rail'>>;
   /** Colour while the club has none. */
   seed?: string;
 }) {
   const { i18n } = useTranslation();
-  const [settings, setSettings] = useState<Settings>(() => initial ?? loadSettings());
+  const [settings, setSettings] = useState<Settings>(() => (initial ? { rail: 'labels', ...initial } : loadSettings()));
   const [club, setClubState] = useState<Club | null>(null);
   // The last known colour until the core answers, as main.tsx applied it.
   const [clubColor, setClubColor] = useState<string | null>(() => loadCachedColor());
