@@ -51,7 +51,8 @@ describe('top bar', () => {
     expect(bar!.compareDocumentPosition(container.querySelector('main')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     const nav = container.querySelector('nav')!;
     expect(nav.textContent).not.toContain('Einstellungen');
-    expect(nav.querySelector('button')).toBeNull();
+    // Its only button shows or hides the labels of the rail.
+    expect([...nav.querySelectorAll('button')].map((b) => b.getAttribute('aria-label'))).toEqual(['Beschriftung der Seitenleiste']);
     expect(settingsButton(container)?.getAttribute('aria-label')).toBe('E – Profil und Einstellungen');
   });
 
@@ -157,6 +158,7 @@ describe('settings menu', () => {
     expect(JSON.parse(window.localStorage.getItem(STORAGE_KEY)!)).toEqual({
       scheme: 'dark',
       language: 'de',
+      rail: 'labels',
     });
   });
 

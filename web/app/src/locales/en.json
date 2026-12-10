@@ -34,7 +34,12 @@
     "broadcast": "Club mail",
     "people": "People",
     "otherAccess": "Other accounts",
-    "peopleTabs": "People and other accounts"
+    "peopleTabs": "People and other accounts",
+    "rail": {
+      "toggle": "Side navigation labels",
+      "collapse": "Hide labels",
+      "expand": "Show labels"
+    }
   },
   "settings": {
     "title": "Settings",
@@ -44,6 +49,11 @@
       "system": "Same as device",
       "light": "Light",
       "dark": "Dark"
+    },
+    "rail": {
+      "label": "Side navigation",
+      "labels": "With labels",
+      "icons": "Icons only"
     },
     "language": {
       "label": "Language",

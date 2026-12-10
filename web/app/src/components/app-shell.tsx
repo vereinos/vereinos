@@ -5,6 +5,7 @@ import type { VosTopbar } from '@vereinos/topbar';
 import { cn } from '@vereinos/ui/lib/utils';
 import { isAdminPath } from '@/lib/admin';
 import { useAuth } from '@/lib/auth-context';
+import { useSettings } from '@/lib/settings-context';
 import { ClubWizardProvider } from '@/lib/club-wizard-context';
 import { reloadPage } from '@/lib/reload';
 import { ExportAccessProvider } from './export-access';
@@ -20,6 +21,7 @@ export function AppShell() {
   const { auth } = useAuth();
   const displayName = auth.state === 'ready' ? auth.status.account?.displayName : undefined;
   const admin = isAdminPath(useLocation().pathname);
+  const { settings } = useSettings();
   const bar = useRef<VosTopbar>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const toggleSettings = useCallback(() => setSettingsOpen((o) => !o), []);
@@ -62,7 +64,11 @@ export function AppShell() {
             <main
               id="main"
               tabIndex={-1}
-              className="mx-auto w-full max-w-5xl px-4 pt-6 pb-28 focus:outline-hidden medium:pb-8 medium:pl-30 medium:pr-6"
+              className={cn(
+                'mx-auto w-full max-w-5xl px-4 pt-6 pb-28 focus:outline-hidden medium:pb-8 medium:pr-6 motion-safe:transition-[padding]',
+                // The rail is 96px with labels, 80px without (Navigation); 24px to spare either way.
+                settings.rail === 'icons' ? 'medium:pl-26' : 'medium:pl-30',
+              )}
             >
               <Outlet />
             </main>

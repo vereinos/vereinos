@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router';
-import { Ellipsis } from 'lucide-react';
+import { Ellipsis, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { cn } from '@vereinos/ui/lib/utils';
 import { ADMIN_PATH, hasAnyRight, hasAnyRightSomewhere, isAdminPath } from '@/lib/admin';
 import { useGrants, type GrantsState } from '@/lib/grants-context';
+import { useSettings } from '@/lib/settings-context';
 import { ADMIN_DESTINATIONS, MEMBER_DESTINATIONS, type Destination } from './destinations';
 import { navIndicatorClass, navItemClass } from './nav-styles';
 
@@ -56,23 +57,33 @@ export function hiddenInBar(destinations: Destination[]): Set<string> {
  * the administration (/verwaltung). The rail shows all of them, the bar at
  * most BAR_MAX, the rest behind "More" (hiddenInBar). Settings and account
  * open from the profile button of the top bar.
+ *
+ * The rail can drop its labels (settings.rail, per device): it narrows to
+ * 80px and keeps each label for screen readers and as title. The bar below
+ * 600px stays as it is.
  */
 export function Navigation() {
   const { t } = useTranslation();
   const { pathname } = useLocation();
   const grants = useGrants();
+  const { settings, update } = useSettings();
+  const listId = useId();
   const admin = isAdminPath(pathname);
   const destinations = allowedDestinations(admin ? ADMIN_DESTINATIONS : MEMBER_DESTINATIONS, grants);
   const hidden = hiddenInBar(destinations);
+  const iconsOnly = settings.rail === 'icons';
   return (
     <nav
       aria-label={t(admin ? 'nav.adminLabel' : 'nav.label')}
-      className="fixed inset-x-0 bottom-0 z-20 flex h-20 items-stretch bg-surface-container text-on-surface-variant medium:top-16 medium:right-auto medium:bottom-0 medium:h-auto medium:w-24 medium:flex-col medium:items-center medium:gap-3 medium:py-6"
+      className={cn(
+        'fixed inset-x-0 bottom-0 z-20 flex h-20 items-stretch bg-surface-container text-on-surface-variant medium:top-16 medium:right-auto medium:bottom-0 medium:h-auto medium:flex-col medium:items-center medium:gap-3 medium:py-6 motion-safe:transition-[width]',
+        iconsOnly ? 'medium:w-20' : 'medium:w-24',
+      )}
     >
-      <ul className="flex flex-1 items-stretch medium:w-full medium:flex-none medium:flex-col medium:gap-3">
+      <ul id={listId} className="flex flex-1 items-stretch medium:w-full medium:flex-none medium:flex-col medium:gap-3">
         {destinations.map((d) => (
           <li key={d.to} className={cn('flex flex-1 medium:flex-none', hidden.has(d.to) && 'max-medium:hidden')}>
-            <Item destination={d} pathname={pathname} />
+            <Item destination={d} pathname={pathname} iconsOnly={iconsOnly} />
           </li>
         ))}
       </ul>
@@ -82,6 +93,18 @@ export function Navigation() {
           pathname={pathname}
         />
       )}
+      <button
+        type="button"
+        aria-expanded={!iconsOnly}
+        aria-controls={listId}
+        aria-label={t('nav.rail.toggle')}
+        title={t(iconsOnly ? 'nav.rail.expand' : 'nav.rail.collapse')}
+        onClick={() => update({ rail: iconsOnly ? 'labels' : 'icons' })}
+        className="flex size-12 shrink-0 items-center justify-center rounded-full text-on-surface-variant hover:bg-on-surface/8 focus-visible:outline-3 focus-visible:outline-solid focus-visible:-outline-offset-3 focus-visible:outline-ring max-medium:hidden medium:mt-auto"
+        data-rail-toggle=""
+      >
+        {iconsOnly ? <PanelLeftOpen aria-hidden="true" className="size-6" /> : <PanelLeftClose aria-hidden="true" className="size-6" />}
+      </button>
     </nav>
   );
 }
@@ -91,7 +114,18 @@ export function Navigation() {
  * pages are current exactly; others stay current on their subpages, a
  * destination with sections on each of them.
  */
-function Item({ destination, pathname, onBar = true }: { destination: Destination; pathname: string; onBar?: boolean }) {
+function Item({
+  destination,
+  pathname,
+  onBar = true,
+  iconsOnly = false,
+}: {
+  destination: Destination;
+  pathname: string;
+  onBar?: boolean;
+  /** The rail without labels: the label stays for screen readers and shows on hover. */
+  iconsOnly?: boolean;
+}) {
   const { t } = useTranslation();
   const { to, label, icon: Icon } = destination;
   const active = isCurrent(destination, pathname);
@@ -99,6 +133,7 @@ function Item({ destination, pathname, onBar = true }: { destination: Destinatio
     <Link
       to={to}
       aria-current={active ? 'page' : undefined}
+      title={iconsOnly ? t(label) : undefined}
       className={
         onBar
           ? cn(navItemClass, active ? 'text-on-surface' : 'text-on-surface-variant')
@@ -108,7 +143,7 @@ function Item({ destination, pathname, onBar = true }: { destination: Destinatio
       {onBar ? (
         <>
           <Indicator icon={<Icon aria-hidden="true" className="size-6" />} active={active} />
-          <Label text={t(label)} active={active} />
+          <Label text={t(label)} active={active} srOnly={iconsOnly} />
         </>
       ) : (
         <>
@@ -133,13 +168,15 @@ function Indicator({ icon, active }: { icon: ReactNode; active: boolean }) {
   );
 }
 
-function Label({ text, active }: { text: string; active: boolean }) {
+/** srOnly: only on the rail, for screen readers; the bar below 600px keeps it. */
+function Label({ text, active, srOnly = false }: { text: string; active: boolean; srOnly?: boolean }) {
   return (
     <span
       className={cn(
         // Long labels ("Benachrichtigungen") hyphenate instead of overflowing the 96px rail.
         'w-full px-1 text-center text-label-medium hyphens-auto wrap-break-word',
         active && 'font-bold',
+        srOnly && 'medium:sr-only',
       )}
     >
       {text}

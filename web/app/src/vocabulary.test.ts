@@ -19,6 +19,7 @@ const FORBIDDEN: Record<'de' | 'en', Rule[]> = {
     { word: /Rolle admin/, hint: 'die Funktion Administration' },
     { word: /Vorstand/, hint: 'Administration (wer Funktionen vergibt) oder Vorsitz' },
     { word: /Funktionen für euren/, hint: 'Module für euren' },
+    { word: /Sidebar|\bRail\b|Navigationsschiene/i, hint: 'Seitenleiste' },
   ],
   en: [
     { word: /access to the administration/i, hint: 'account' },

@@ -15,7 +15,7 @@ import { HELPERS_PATH } from '@/lib/guests';
 import { HELP_PATH } from '@/lib/help';
 import { CONSENT_PARAM, INBOX_PATH } from '@/lib/inbox';
 import { NOTIFICATION_SETTINGS_PATH } from '@/lib/notifications';
-import { COLOR_SCHEMES } from '@/lib/settings';
+import { COLOR_SCHEMES, RAILS } from '@/lib/settings';
 import { useSettings } from '@/lib/settings-context';
 import { SECURITY_PATH } from '@/pages/security';
 import { useExportAccess } from './export-access';
@@ -24,7 +24,7 @@ const optionClass =
   'flex min-h-12 cursor-pointer items-center gap-3 rounded-small px-3 text-body-large hover:bg-on-surface/8 has-focus-visible:outline-3 has-focus-visible:outline-solid has-focus-visible:outline-ring';
 
 /**
- * Colour scheme, language and account, opened from the profile button of the
+ * Colour scheme, rail, language and account, opened from the profile button of the
  * top bar and anchored below it on the right. The shell owns the open state:
  * onClose(true) asks it to give the focus back to that button; isTrigger
  * tells a pointer on the button (which toggles the menu itself) from one
@@ -138,6 +138,26 @@ export function SettingsMenu({
               className="size-5 accent-primary"
             />
             {t(`settings.scheme.${scheme}`)}
+          </label>
+        ))}
+      </fieldset>
+
+      {/* The rail exists from 600px only; below there is nothing to choose. */}
+      <fieldset className="mb-3 max-medium:hidden">
+        <legend className="mb-1 text-title-small text-on-surface-variant">
+          {t('settings.rail.label')}
+        </legend>
+        {RAILS.map((rail) => (
+          <label key={rail} className={optionClass}>
+            <input
+              type="radio"
+              name="vos-rail"
+              value={rail}
+              checked={settings.rail === rail}
+              onChange={() => update({ rail })}
+              className="size-5 accent-primary"
+            />
+            {t(`settings.rail.${rail}`)}
           </label>
         ))}
       </fieldset>

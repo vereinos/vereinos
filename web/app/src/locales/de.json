@@ -34,7 +34,12 @@
     "broadcast": "Rundmail",
     "people": "Personen",
     "otherAccess": "Weitere Zugänge",
-    "peopleTabs": "Personen und weitere Zugänge"
+    "peopleTabs": "Personen und weitere Zugänge",
+    "rail": {
+      "toggle": "Beschriftung der Seitenleiste",
+      "collapse": "Beschriftung ausblenden",
+      "expand": "Beschriftung einblenden"
+    }
   },
   "settings": {
     "title": "Einstellungen",
@@ -44,6 +49,11 @@
       "system": "Wie das Gerät",
       "light": "Hell",
       "dark": "Dunkel"
+    },
+    "rail": {
+      "label": "Seitenleiste",
+      "labels": "Mit Beschriftung",
+      "icons": "Nur Symbole"
     },
     "language": {
       "label": "Sprache",
