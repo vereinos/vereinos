@@ -541,11 +541,11 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [x] Seitenliste in den persönlichen Einstellungen einklappen – Wunsch Maintainer 2026-12-10: die linke Seitenliste in den persönlichen Einstellungen lässt sich einklappen und die Texte ausblenden (nur Symbole), um Platz zu sparen; Zustand pro Gerät merken (job seitenliste-einklappen-8b02)
 - [ ] Kurzhilfe Etappe b – Mitglieder, Abteilungen, Gruppen, Postfach, eigene Sicherheit, Kalender, Rundmail (20 Texte, Spec knoepfe-kurzhilfe-78a9); Final Release 2026.12.4, nach Etappe a
 - [ ] Kurzhilfe Etappe c – Module, Transport, Terminal, E-Mail, KI (11 Texte, Spec knoepfe-kurzhilfe-78a9); Final Release 2026.12.4, nach Etappe b
-- [ ] Backup im Browser wiederherstellen – Maintainer 2026-12-10: vor dem Final Release 2026.12.4 (Vereinsleitung ohne Terminal); groß, eigene Spec
-- [ ] Wortwahl Konto/Rolle bereinigen – Maintainer 2026-12-10 „alles vor dem Release“: Go-Texte (Einladungsmail, Export-Spalten), Oberflächen web/finanzen und web/spenden („Rolle …“, „Verwaltung → Rollen“); Module bekommen neue Images
+- [~] Backup im Browser wiederherstellen – Maintainer 2026-12-10: vor dem Final Release 2026.12.4 (Vereinsleitung ohne Terminal); groß, eigene Spec (job backup-restore-14ef)
+- [~] Wortwahl Konto/Rolle bereinigen – Maintainer 2026-12-10 „alles vor dem Release“: Go-Texte (Einladungsmail, Export-Spalten), Oberflächen web/finanzen und web/spenden („Rolle …“, „Verwaltung → Rollen“); Module bekommen neue Images (job wortwahl-f974)
 - [ ] Personen-Kleinkram vor Final Release – Fehlermeldung im Assistenten bei nicht ladender Vorlage (Schritt 3); W3b-UX (Satz bei fehlendem Geltungsbereich, noCandidates, „Zurücksetzen“-Knopf); 409 beim gleichzeitigen Anlegen der Abteilungsleitung aus der Vorlage im Dialog behandeln; ideen.md W2b low (changeTaskKey ohne Zustand für die Einladung)
 - [ ] Browser-Bestätigung Personen – Druck „Wer darf was?“ quer und ohne leere erste Seite, 360 px, Fokus nach der Passkey-Bestätigung im Abteilungsleitungs-Dialog, Link personCopy.open (Finnisch); als E2E-Ablauf, die 109 axe-Hinweise sichten
-- [ ] Zyklus-Regeln dokumentieren – Maintainer 2026-12-10: fester Halbjahres-Zyklus für den Kern; docs/ (de): Stabilität der sdk/-Verträge für Module, Update ohne Datenverlust über mindestens zwei Releases, Support-Fenster älterer Versionen, Sicherheits-Hotfix-Weg (mindestens hohe Priorität), Versionsschema YYYY.M.N; vor Veröffentlichung
+- [~] Zyklus-Regeln dokumentieren – Maintainer 2026-12-10: fester Halbjahres-Zyklus für den Kern; docs/ (de): Stabilität der sdk/-Verträge für Module, Update ohne Datenverlust über mindestens zwei Releases, Support-Fenster älterer Versionen, Sicherheits-Hotfix-Weg (mindestens hohe Priorität), Versionsschema YYYY.M.N; vor Veröffentlichung (job zyklus-fb33)
 - [ ] Final Release 2026.12.4 bauen – erst wenn alle Zeilen oben erledigt, Nachprüfungen abgehakt, frische VM-Installation und Update von 2026.12.2 getestet; dann Maintainer signiert, Tag, Images (nur mit Ja), Repo öffentlich; danach fester Kern-Zyklus halbjährlich
 
 ## Einrichtung (von Hand, nicht über die Fabrik)
@@ -572,7 +572,7 @@ Vorschlag zum Aufräumen vom 2026-12-07: Die offenen Zeilen sind wörtlich über
 ## A – Kandidaten für das übernächste Release
 
 ### Kern und Betrieb
-- [ ] Backup im Browser wiederherstellen (Maintainer 2026-12-08, erster großer Job nach 2026.12.3): heute nur im Terminal (docs/backup.md „Wiederherstellen“); Kern und einzelnes Modul aus einem Backup in der Verwaltung zurückholen, Passkey-Bestätigung, über den Supervisor mit Rückweg wie beim Kern-Update; Grundsatz: keine Serverbefehle für Vereinsleitungen
+- [~] Backup im Browser wiederherstellen (Maintainer 2026-12-08, erster großer Job nach 2026.12.3): heute nur im Terminal (docs/backup.md „Wiederherstellen“); Kern und einzelnes Modul aus einem Backup in der Verwaltung zurückholen, Passkey-Bestätigung, über den Supervisor mit Rückweg wie beim Kern-Update; Grundsatz: keine Serverbefehle für Vereinsleitungen
 
 - [ ] Kern K1 Teil 2: Notfallblatt zum Ausdrucken; Wiederherstellungsprobe (verify mit Identität) mit vierteljährlicher Erinnerung (Migration für Datum der letzten Probe); Schlüssel wechseln/weitere Empfänger in der Oberfläche (aus Spec K1)
 - [ ] Kern K2-ii: signierte Release-Info release.json mit kind security|feature (CRA) und echte UpdateSource in coreupdate – Hinweis „neue Kern-Version verfügbar“ (aus Spec K2)
