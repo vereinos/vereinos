@@ -6,7 +6,13 @@
 // package and puts the snapshot of core.db back (docs/installation.md,
 // "Update").
 //
+// Started by vos-core-restore.path, it restores a core backup the core
+// checked and staged in the browser: a backup before, stop, vos-core
+// backup restore-staged, start, health check, and the data from before
+// back if the core does not become healthy (docs/backup.md).
+//
 //	vos-upgrade run      handle request.json or an interrupted update
+//	vos-upgrade restore  handle a request to restore or an interrupted restore
 //	vos-upgrade status   show the result of the last update and its log
 //
 // It runs programs only by absolute path, with a fixed environment and
@@ -22,17 +28,20 @@ import (
 	"strconv"
 	"time"
 
+	"codeberg.org/oerm/vereinos/core/internal/restoreproto"
 	"codeberg.org/oerm/vereinos/core/internal/updateproto"
 )
 
 const usage = `vos-upgrade – update of the VereinOS core (root, started by systemd)
 
   vos-upgrade run       handle a request of vos-core or an interrupted update
+  vos-upgrade restore   handle a request to restore a core backup or an
+                        interrupted restore
   vos-upgrade status    show the result of the last update and its log
 
-Exit codes: 0 done (also when the update was refused or rolled back; the
-result is in /var/lib/vos-core-upgrade/result.json), 1 runtime error,
-2 wrong usage.
+Exit codes: 0 done (also when the update or restore was refused or rolled
+back; the result is in /var/lib/vos-core-upgrade/result.json or
+/var/lib/vos-core-restore/result.json), 1 runtime error, 2 wrong usage.
 `
 
 func main() {
@@ -43,6 +52,8 @@ func dispatch(ctx context.Context, args []string, s *system, stdout, stderr io.W
 	switch {
 	case len(args) == 1 && args[0] == "run":
 		return s.run(ctx)
+	case len(args) == 1 && args[0] == "restore":
+		return s.forRestore().restore(ctx)
 	case len(args) == 1 && args[0] == "status":
 		return s.status(stdout)
 	case len(args) == 1 && (args[0] == "help" || args[0] == "-h" || args[0] == "--help"):
@@ -73,6 +84,15 @@ func realSystem() *system {
 		stable:    30 * time.Second,
 		poll:      time.Second,
 	}
+}
+
+// forRestore is s with the state directory of the restore and the
+// recipients file; lock, programs and data directory stay.
+func (s *system) forRestore() *system {
+	r := *s
+	r.stateDir = restoreproto.StateDir
+	r.recipients = restoreproto.Recipients
+	return &r
 }
 
 // vereinosGroup is the group of vos-core: it may read state, result and

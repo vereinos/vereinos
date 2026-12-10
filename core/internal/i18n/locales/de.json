@@ -7,8 +7,8 @@
     "invite": {
       "subject": "Einladung zu {{club}}",
       "subjectNoClub": "Einladung zu VereinOS",
-      "intro": "du bist eingeladen, dein Konto bei {{club}} anzulegen.",
-      "introNoClub": "du bist eingeladen, dein Konto in VereinOS anzulegen.",
+      "intro": "du bist eingeladen, deinen Zugang zu {{club}} einzurichten.",
+      "introNoClub": "du bist eingeladen, deinen Zugang zu VereinOS einzurichten.",
       "body": "Hallo,\n\n{{intro}} Öffne dazu diesen Link und folge den Schritten:\n\n{{link}}\n\nDer Link gilt bis {{date}} um {{time}} Uhr und nur einmal. Gib ihn nicht weiter.\n\nWenn du das nicht erwartest, ignoriere diese Nachricht."
     },
     "broadcast": {
@@ -36,8 +36,8 @@
     "overview": "Übersicht",
     "part": "Teil",
     "state": "Status",
-    "core": "Kern: Grunddaten (Konto, Mitgliedschaft, Prüfprotokoll)",
-    "noAccount": "Kein Konto – nur Module, die Mitglieder auch ohne Konto kennen (etwa für Beiträge), wurden gefragt.",
+    "core": "Kern: Grunddaten (Zugang, Mitgliedschaft, Prüfprotokoll)",
+    "noAccount": "Kein Zugang – nur Module, die Mitglieder auch ohne Zugang kennen (etwa für Beiträge), wurden gefragt.",
     "memberPart": "Daten zum Mitglied",
     "processings": "Verarbeitungen",
     "purpose": "Zweck",
@@ -104,7 +104,7 @@
       "department_memberships": "Kern: Abteilungen",
       "helpers": "Kern: Helfer und Gastgeber",
       "groups": "Kern: Gruppen",
-      "scoped_roles": "Kern: Rollen mit Geltungsbereich",
+      "scoped_roles": "Kern: Funktionen mit Geltungsbereich",
       "mail_objection": "Kern: Widerspruch gegen Rundmails",
       "module_mails": "Kern: E-Mails von Modulen"
     },
@@ -132,7 +132,7 @@
       "groups": "Gruppen (von Hand und heute aus Regel)",
       "helpers": "Helfer",
       "hosts": "Gastgeber",
-      "scoped_roles": "Rollen mit Geltungsbereich (Rolle und Abteilung)"
+      "scoped_roles": "Funktionen mit Geltungsbereich (Funktion und Abteilung)"
     },
     "noMailLog": "Der Kern führt kein Versandprotokoll je Person: Er speichert keine Inhalte von E-Mails an Sie und keine Empfängeradressen. Nur von E-Mails, die Module Ihnen geschickt haben, stehen Modul, Art der Mail, Zeitpunkt und Status in core/module_mails.json. Änderungen an der Einrichtung des Vereinspostfachs stehen im Prüfprotokoll (Einträge mail.*) in core/person.json."
   },
@@ -193,7 +193,7 @@
     "core_toms": {
       "transport": "Verschlüsselte Übertragung: Verbindungen zum Kern laufen über HTTPS (TLS), mit eigenem, automatisch erneuertem Zertifikat oder hinter einem Proxy des Vereins. Module erreicht der Kern nur intern, mit einem signierten Aufruf je Anfrage.",
       "signin": "Anmeldung: mit Passkey und Benutzerverifikation, ohne Passwort, oder über einen externen Anbieter, den der Verein freischaltet. Eine Authenticator-App dient als zweiter Faktor; heikle Änderungen verlangen eine frische Bestätigung mit Passkey oder Code.",
-      "rights": "Rollen und Rechte: Jede Verwaltungsfunktion verlangt ein eigenes Recht, das der Kern bei jeder Anfrage prüft. Module erhalten nur die Rechte aus ihrem Manifest und je Modul verschiedene pseudonyme Kennungen.",
+      "rights": "Funktionen und Rechte: Jede Verwaltungsfunktion verlangt ein eigenes Recht, das der Kern bei jeder Anfrage prüft. Module erhalten nur die Rechte aus ihrem Manifest und je Modul verschiedene pseudonyme Kennungen.",
       "audit": "Prüfprotokoll: Verwaltungsaktionen stehen mit Zeit, Auslöser und Ziel in einem verketteten, gegen Änderung gesicherten Protokoll, ohne Namen und Inhalte.",
       "backup": "Verschlüsselte Backups: Kern und Module werden nachts gesichert und mit age verschlüsselt; der geheime Schlüssel liegt nie auf dem Server. Alte Backups löscht der Kern nach der Frist.",
       "containers": "Container-Härtung: Module laufen rootless, mit schreibgeschütztem Dateisystem, ohne Capabilities, mit Speicher- und CPU-Grenzen und ohne Internet, sofern sie es nicht offen anfragen. Jedes Modul hat eine eigene Datenbank.",
@@ -275,7 +275,7 @@
       },
       "passkey": {
         "title": "Gast hat einen Passkey eingerichtet",
-        "text": "{{name}} hat auf {{device}} einen Passkey eingerichtet. Wenn das nicht {{name}} war, setze den Zugang unter Konto → Meine Helfer zurück."
+        "text": "{{name}} hat auf {{device}} einen Passkey eingerichtet. Wenn das nicht {{name}} war, setze den Zugang unter Mein Zugang → Meine Helfer zurück."
       }
     }
   },

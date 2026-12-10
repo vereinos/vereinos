@@ -36,6 +36,7 @@ var standConfigKeys = map[string]bool{
 	"member_retention_years": true,
 	"public_url":             true,
 	"release_url":            true,
+	"restore_upload_max_mb":  true,
 	"supervisor_socket":      true,
 	"tls":                    true,
 	"tls_http_addr":          true,

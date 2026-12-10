@@ -1,0 +1,53 @@
+[Unit]
+Description=VereinOS core restore (backup checked by vos-core, automatic rollback)
+Documentation=https://codeberg.org/oerm/vereinos/src/branch/main/docs/backup.md
+# Started by vos-core-restore.path only. No maintainer script starts it.
+
+[Service]
+Type=oneshot
+# root: it starts the backup service, stops and starts vos-core and runs
+# vos-core backup restore-staged as vereinos (runuser). It never decrypts:
+# vos-core checked the backup and left its plain text in
+# /var/lib/vereinos/core-restore/<id>/staged/. Programs run by absolute
+# path only, without a shell and with a fixed environment.
+ExecStart=/usr/lib/vereinos/vos-upgrade restore
+# Backup before, exchange, health check and rollback.
+TimeoutStartSec=1h
+# 0750 root:vereinos (tmpfiles.conf): vos-core reads state, result and log.
+StateDirectory=vos-core-restore
+StateDirectoryMode=0750
+UMask=0027
+# The data of the core and the lock it shares with the core update are
+# writable, nothing else.
+ProtectSystem=strict
+ReadWritePaths=/var/lib/vereinos -/run/vos-core-upgrade.lock
+# runuser drops to vereinos (setuid, setgid, PAM); root reads and removes
+# the request in the directory of vereinos and gives the state directory
+# its group.
+CapabilityBoundingSet=CAP_CHOWN CAP_DAC_OVERRIDE CAP_SETUID CAP_SETGID
+NoNewPrivileges=yes
+PrivateNetwork=yes
+IPAddressDeny=any
+# systemctl and runuser talk to systemd and the journal over unix sockets.
+RestrictAddressFamilies=AF_UNIX
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+# No ProcSubset=pid: vos-upgrade reads the boot ID below /proc/sys.
+ProtectProc=invisible
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RemoveIPC=yes
+SystemCallArchitectures=native
+# No ~@privileged: runuser needs setuid, setgid and setgroups.
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM

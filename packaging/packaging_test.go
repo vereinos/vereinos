@@ -230,18 +230,19 @@ func TestCoreUnitPaths(t *testing.T) {
 }
 
 // Every unit in systemd/ goes into the package and into the maintainer
-// scripts; the services of the core update and of the backup key only into
-// prerm (on remove), as their path units start them.
+// scripts; the services of the core update, the core restore, the backup
+// key and the off-site setup only into prerm (on remove), as their path
+// units start them.
 func TestUnitsInPackage(t *testing.T) {
 	files, err := filepath.Glob("systemd/*")
-	if err != nil || len(files) != 15 {
+	if err != nil || len(files) != 17 {
 		t.Fatalf("units: %v %v", files, err)
 	}
 	buildDeb, postinst, prerm, postrm := read(t, "build-deb"), read(t, "maintscripts/postinst"), read(t, "maintscripts/prerm"), read(t, "maintscripts/postrm")
 	for _, f := range files {
 		name := filepath.Base(f)
 		for script, content := range map[string]string{"build-deb": buildDeb, "postinst": postinst, "prerm": prerm, "postrm": postrm} {
-			if (name == upgradeService || name == backupKeyService || name == offsiteSetupService) && (script == "postinst" || script == "postrm") {
+			if (name == upgradeService || name == restoreService || name == backupKeyService || name == offsiteSetupService) && (script == "postinst" || script == "postrm") {
 				continue
 			}
 			if !strings.Contains(content, name) {
@@ -249,7 +250,7 @@ func TestUnitsInPackage(t *testing.T) {
 			}
 		}
 	}
-	if !strings.Contains(postinst, "deb-systemd-invoke start vos-core-backup.timer vos-supervisor-backup.timer vos-backup-offsite.timer vos-core-upgrade.path vos-backup-key.path vos-backup-offsite-setup.path") {
+	if !strings.Contains(postinst, "deb-systemd-invoke start vos-core-backup.timer vos-supervisor-backup.timer vos-backup-offsite.timer vos-core-upgrade.path vos-core-restore.path vos-backup-key.path vos-backup-offsite-setup.path") {
 		t.Error("postinst does not start the timers and path units")
 	}
 }
@@ -731,13 +732,75 @@ func TestUpgradeServiceOnlyOnRemove(t *testing.T) {
 			case code == "fi":
 				inRemove = false
 			}
-			if strings.Contains(code, upgradeService) && !(name == "prerm" && inRemove) {
-				t.Errorf("%s:%d names %s: %s", name, i+1, upgradeService, strings.TrimSpace(line))
+			for _, svc := range []string{upgradeService, restoreService} {
+				if strings.Contains(code, svc) && !(name == "prerm" && inRemove) {
+					t.Errorf("%s:%d names %s: %s", name, i+1, svc, strings.TrimSpace(line))
+				}
 			}
 		}
 	}
-	if !strings.Contains(read(t, "maintscripts/prerm"), upgradeService) {
-		t.Error("prerm does not stop the service of the core update on remove")
+	if !strings.Contains(read(t, "maintscripts/prerm"), upgradeService) || !strings.Contains(read(t, "maintscripts/prerm"), restoreService) {
+		t.Error("prerm does not stop the services of the core update and restore on remove")
+	}
+}
+
+// restoreService is the root service of the restore of a core backup.
+const restoreService = "vos-core-restore.service"
+
+// vos-core-restore.path starts the service on a request of vos-core and on
+// an interrupted restore; the service runs vos-upgrade restore as root,
+// oneshot, without network, with only the data of the core and the lock
+// writable.
+func TestRestoreUnits(t *testing.T) {
+	p := unit(t, "vos-core-restore.path")
+	if got := p["Path.PathExists"]; !slices.Equal(got, []string{"/var/lib/vereinos/core-restore/request.json", "/var/lib/vos-core-restore/inflight"}) {
+		t.Errorf("PathExists=%q", got)
+	}
+	if !slices.Equal(p["Path.Unit"], []string{restoreService}) || !slices.Equal(p["Install.WantedBy"], []string{"multi-user.target"}) {
+		t.Errorf("Unit=%q WantedBy=%q", p["Path.Unit"], p["Install.WantedBy"])
+	}
+	// The core and vos-upgrade use the paths of the units.
+	proto := read(t, "../core/internal/restoreproto/restoreproto.go")
+	for _, want := range []string{`StateDir = "/var/lib/vos-core-restore"`, `RequestDir  = "core-restore"`, `RequestFile = "request.json"`, `BackupUnit = "vos-core-backup.service"`} {
+		if !strings.Contains(proto, want) {
+			t.Errorf("restoreproto lacks %s", want)
+		}
+	}
+	if !strings.Contains(read(t, "../core/cmd/vos-upgrade/main.go"), `lockPath:  "/run/vos-core-upgrade.lock"`) {
+		t.Error("vos-upgrade locks elsewhere")
+	}
+	u := unit(t, restoreService)
+	for k, v := range map[string]string{
+		"Service.Type": "oneshot", "Service.ExecStart": "/usr/lib/vereinos/vos-upgrade restore", "Service.TimeoutStartSec": "1h",
+		"Service.StateDirectory": "vos-core-restore", "Service.StateDirectoryMode": "0750", "Service.UMask": "0027",
+		"Service.ProtectSystem": "strict", "Service.ReadWritePaths": "/var/lib/vereinos -/run/vos-core-upgrade.lock",
+		"Service.CapabilityBoundingSet": "CAP_CHOWN CAP_DAC_OVERRIDE CAP_SETUID CAP_SETGID", "Service.NoNewPrivileges": "yes",
+		"Service.PrivateNetwork": "yes", "Service.IPAddressDeny": "any", "Service.RestrictAddressFamilies": "AF_UNIX",
+		"Service.ProtectHome": "yes", "Service.PrivateTmp": "yes", "Service.PrivateDevices": "yes", "Service.ProtectKernelTunables": "yes",
+		"Service.ProtectKernelModules": "yes", "Service.ProtectKernelLogs": "yes", "Service.ProtectControlGroups": "yes",
+		"Service.ProtectClock": "yes", "Service.ProtectHostname": "yes", "Service.RestrictNamespaces": "yes",
+		"Service.RestrictSUIDSGID": "yes", "Service.RestrictRealtime": "yes", "Service.LockPersonality": "yes",
+		"Service.MemoryDenyWriteExecute": "yes", "Service.SystemCallArchitectures": "native", "Service.SystemCallFilter": "@system-service",
+	} {
+		if !slices.Equal(u[k], []string{v}) {
+			t.Errorf("%s=%q, want %s", k, u[k], v)
+		}
+	}
+	// root: it stops vos-core and drops to vereinos with runuser.
+	for _, k := range []string{"Service.User", "Service.Group", "Service.ProcSubset", "Install.WantedBy"} {
+		if len(u[k]) > 0 {
+			t.Errorf("%s=%q", k, u[k])
+		}
+	}
+	tmpfiles := read(t, "tmpfiles.conf")
+	for _, line := range []string{"d /var/lib/vos-core-restore     0750 root                vereinos            -",
+		"f /run/vos-core-upgrade.lock    0600 root                root                -"} {
+		if !strings.Contains(tmpfiles, line) {
+			t.Errorf("tmpfiles.conf lacks %q", line)
+		}
+	}
+	if !strings.Contains(read(t, "check-units"), restoreService) || !strings.Contains(read(t, "maintscripts/postrm"), "/var/lib/vos-core-restore") {
+		t.Error("check-units or postrm do not know the restore")
 	}
 }
 
@@ -809,7 +872,7 @@ func TestBackupKeyUnits(t *testing.T) {
 	// The path unit is enabled and started like that of the core update,
 	// its service is stopped on remove only.
 	postinst := read(t, "maintscripts/postinst")
-	if !strings.Contains(postinst, "vos-core-upgrade.path vos-backup-key.path vos-backup-offsite-setup.path; do") {
+	if !strings.Contains(postinst, "vos-core-upgrade.path vos-core-restore.path vos-backup-key.path vos-backup-offsite-setup.path; do") {
 		t.Error("postinst does not enable vos-backup-key.path")
 	}
 	if !strings.Contains(read(t, "maintscripts/prerm"), backupKeyService) || !strings.Contains(read(t, "check-units"), backupKeyService) {
@@ -996,7 +1059,7 @@ func testOffsiteCondition(t *testing.T, cond string) {
 // names the new units.
 func TestOffsiteInPackage(t *testing.T) {
 	postinst := read(t, "maintscripts/postinst")
-	for _, s := range []string{"deb-systemd-helper unmask vos-backup-offsite.service", "vos-supervisor-backup.timer vos-backup-offsite.timer vos-core-upgrade.path vos-backup-key.path vos-backup-offsite-setup.path; do"} {
+	for _, s := range []string{"deb-systemd-helper unmask vos-backup-offsite.service", "vos-supervisor-backup.timer vos-backup-offsite.timer vos-core-upgrade.path vos-core-restore.path vos-backup-key.path vos-backup-offsite-setup.path; do"} {
 		if !strings.Contains(postinst, s) {
 			t.Errorf("postinst lacks %q", s)
 		}

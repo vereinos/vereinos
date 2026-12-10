@@ -880,7 +880,7 @@ func TestDispatch(t *testing.T) {
 	if code := dispatch(context.Background(), []string{"install", "/tmp/x.deb"}, newFakeHost(t).s, &out, &errOut); code != 2 {
 		t.Fatalf("exit %d", code)
 	}
-	if code := dispatch(context.Background(), []string{"help"}, newFakeHost(t).s, &out, &errOut); code != 0 || !strings.Contains(out.String(), "vos-upgrade run") {
+	if code := dispatch(context.Background(), []string{"help"}, newFakeHost(t).s, &out, &errOut); code != 0 || !strings.Contains(out.String(), "vos-upgrade run") || !strings.Contains(out.String(), "vos-upgrade restore") {
 		t.Fatalf("help: %d %s", code, out.String())
 	}
 }
