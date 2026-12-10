@@ -11,7 +11,7 @@ import { settle, status } from './test/setup-ui';
 import { RIGHT_AUDIT, RIGHT_BOOK, RIGHT_CLOSE, RIGHT_CONFIRM, RIGHT_READ, RIGHT_SETUP, RIGHT_SUB_CASH } from './types';
 
 /** The two sentences who learns of a waiting approval (F4d-v): with a message, and without. */
-const SENT = 'Wer die Rolle für Benachrichtigungen hat, bekommt eine Nachricht.';
+const SENT = 'Wer die Funktion für Benachrichtigungen hat, bekommt eine Nachricht.';
 const TELL = 'Sag ihr Bescheid – sie bekommt keine Nachricht.';
 
 const approvalCalls = (s: FakeServer) => s.callsTo('GET', /^\/api\/approvals/);
@@ -62,9 +62,9 @@ describe('the switch of four eyes', () => {
     expect(box.textContent).toContain('Zustand: ausgeschaltet');
     expect(box.textContent).toContain(warning);
     expect(box.textContent).toContain('„Buchen“ allein reicht nur für Stornos.');
-    expect(box.textContent).toContain('Verwaltung → Rollen');
-    expect(box.textContent).toContain('Verwaltung → Konten');
-    expect(box.querySelector('a[href$="/hilfe/rollen"]')?.textContent).toBe('Hilfe: Rollen');
+    expect(box.textContent).toContain('Verwaltung → Funktionen');
+    expect(box.textContent).toContain('Verwaltung → Personen');
+    expect(box.querySelector('a[href$="/hilfe/rollen"]')?.textContent).toBe('Hilfe: Funktionen');
     // Who confirms what, as a list.
     expect([...box.querySelectorAll('dl > div')].map((d) => plain(d.textContent!))).toEqual([
       'Storno:„Buchen“ oder „Bestätigen“',
@@ -72,7 +72,7 @@ describe('the switch of four eyes', () => {
       'Festkasse öffnen oder schließen:„Bestätigen“ oder „Einrichten“ und „Buchen“',
       'Kontoänderungen:„Bestätigen“ oder „Einrichten“',
       'Zählung mit Differenz:„Buchen“ oder „Bestätigen“',
-      'Rolle für Benachrichtigungen:„Bestätigen“ oder „Einrichten“',
+      'Funktion für Benachrichtigungen:„Bestätigen“ oder „Einrichten“',
       'Ausschalten:„Bestätigen“ oder „Einrichten“',
     ]);
     expect(box.textContent).toContain('Gewöhnliche Buchungen und Zählungen ohne Differenz sind davon nicht betroffen.');
@@ -82,7 +82,7 @@ describe('the switch of four eyes', () => {
     expect(dialog.textContent).toContain('Vier-Augen-Prinzip einschalten?');
     // The dialog says the consequence itself: nobody switches off alone, and how a second account gets the right.
     expect(dialog.textContent).toContain('Danach kann niemand es allein wieder ausschalten, auch du nicht.');
-    expect(dialog.textContent).toContain('Verwaltung → Rollen');
+    expect(dialog.textContent).toContain('Verwaltung → Funktionen');
     expect(dialog.querySelector('a[href$="/hilfe/rollen"]')).not.toBeNull();
     expect((button(dialog, 'Vier-Augen-Prinzip einschalten') as HTMLButtonElement).disabled).toBe(true);
     await click(button(dialog, 'Abbrechen'));

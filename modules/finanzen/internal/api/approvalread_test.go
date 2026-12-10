@@ -342,9 +342,9 @@ func TestApprovalReadersNeedRead(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, s := range []string{
-		"Konten, die eine Freigabe entscheiden dürfen, jeweils mit finanzen.lesen",
+		"Zugänge, die eine Freigabe entscheiden dürfen, jeweils mit finanzen.lesen",
 		"Accounts that may decide an approval, each with finanzen.lesen",
-		"Rollennamen sehen damit auch Konten mit finanzen.lesen und finanzen.bestaetigen",
+		"Funktionsnamen sehen damit auch Zugänge mit finanzen.lesen und finanzen.bestaetigen",
 		"oder (mit finanzen.lesen) entscheiden",
 	} {
 		if !strings.Contains(w.Body.String(), s) {

@@ -102,11 +102,11 @@ describe('rights', () => {
     await until(() => app.text().includes('Beitrag'));
     expect(menu(app.container)).toEqual(['Kassenbuch', 'Übersicht', 'Eingangskorb', 'Einrichten']);
     for (const [path, title] of [
-      ['/settings', 'Rolle für Benachrichtigungen'],
+      ['/settings', 'Funktion für Benachrichtigungen'],
       ['/accounts', 'Konto anlegen'],
       ['/categories', 'Kostenstelle anlegen'],
       ['/setup', 'Schritt 4 von 5'],
-      ['/setup?step=4', 'Rolle für Benachrichtigungen'],
+      ['/setup?step=4', 'Funktion für Benachrichtigungen'],
     ] as const) {
       const page = await renderApp({ path });
       await until(() => page.text().includes(title));
@@ -129,7 +129,7 @@ describe('rights', () => {
     const link = ledger.container.querySelector('a[href="/setup"]');
     expect(link === null, 'ledger').toBe(!may);
     const settings = await renderApp({ path: '/settings' });
-    await until(() => settings.text().includes(may ? 'Rolle für Benachrichtigungen' : 'Kein Zugriff'));
+    await until(() => settings.text().includes(may ? 'Funktion für Benachrichtigungen' : 'Kein Zugriff'));
     const button = [...settings.container.querySelectorAll('main a')].find((a) => a.textContent === 'Einrichtungs-Assistent');
     expect(button?.getAttribute('href') ?? null, 'settings').toBe(may ? '/setup' : null);
   });

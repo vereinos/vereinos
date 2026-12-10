@@ -176,13 +176,13 @@ describe('dialogs of an account with four eyes', () => {
 
   it('"Zuordnung beantragen" keeps the roles and waits', async () => {
     const app = await openAccounts();
-    await click(button(app.container, 'Rollen zuordnen für B1'));
+    await click(button(app.container, 'Funktionen zuordnen für B1'));
     const dialog = openDialog();
-    expect(plain(firstAfterTitle(dialog))).toContain('Die neuen Rollen gelten erst, wenn eine zweite Person');
+    expect(plain(firstAfterTitle(dialog))).toContain('Die neuen Funktionen gelten erst, wenn eine zweite Person');
     await until(() => (dialog.textContent ?? '').includes('Kassenwart'));
     await click([...dialog.querySelectorAll('label')].find((l) => l.textContent?.includes('Kassenwart'))!.querySelector('input'));
     await submit(dialog, de.accountChange.request.subCash);
-    await until(() => plain(status(app.container)).includes('Neue Rollen für B1 beantragt'));
+    await until(() => plain(status(app.container)).includes('Neue Funktionen für B1 beantragt'));
     expect(server.assignments).toEqual([]);
     expect(server.approvals[0]!.payload).toMatchObject({ field: 'SUB_CASH', before: [], after: [{ role_id: 'kassenwart', name: 'Kassenwart' }] });
   });

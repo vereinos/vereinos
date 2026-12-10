@@ -49,9 +49,6 @@ var coreRightID = regexp.MustCompile(`\bcore\.[a-z]+\.[a-z_]+`)
 // (spec, "Später").
 var keptPhrases = map[string]map[string]string{
 	"de": {
-		"Rolle für Benachrichtigungen":    "Beschriftung der Vereinskasse",
-		"Rollen zuordnen":                 "Schaltfläche der Vereinskasse",
-		"Speichern und Rolle beantragen":  "Schaltfläche der Vereinskasse",
 		"Rolle für Hinweise zum Bescheid": "Beschriftung der Spenden",
 	},
 	"en": {
