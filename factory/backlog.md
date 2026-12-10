@@ -183,6 +183,7 @@ Entscheidung 2026-11-13 (Maintainer, Module aktivieren): Beim Hinzufügen eines 
 Entscheidung 2026-11-03 (Maintainer, weniger offene Punkte): (1) die Liste „Nachträglich prüfen“ wird gebündelt nach Thema mit Empfehlung abgearbeitet; (2) kleine Befunde „niedrig“ (Texte, toter Code, Kommentare, Benennung, Doku) behebt der builder in derselben Runde statt Folge-Einträge anzulegen; (3) nach je 3–4 Feature-Jobs ein Sammeljob für die offenen Folgen eines Moduls. Die Kategorien für die Nachprüfung bleiben vorerst unverändert (Punkt 4 zurückgestellt). Regeln in .claude/skills/factory/SKILL.md und .claude/agents/builder.md.
 
 ## Nachträglich prüfen
+- [ ] Wortwahl Konto/Rolle bereinigen – a9052709e – Nutzerdaten (Verarbeitungsverzeichnis, Auskunftsbericht, Einladungsmail), nur Texte
 - [ ] Beschreibungen einklappen – 5546ae8a7 – Oberfläche (keine Kern-Kategorie)
 - [ ] Seitenliste einklappen – 2f0b23234 – Oberfläche (keine Kern-Kategorie)
 - [ ] Personen Browsercheck-Korrekturen – d7d67aacd – Oberfläche/E2E (keine Kern-Kategorie)
@@ -542,7 +543,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] Kurzhilfe Etappe b – Mitglieder, Abteilungen, Gruppen, Postfach, eigene Sicherheit, Kalender, Rundmail (20 Texte, Spec knoepfe-kurzhilfe-78a9); Final Release 2026.12.4, nach Etappe a
 - [ ] Kurzhilfe Etappe c – Module, Transport, Terminal, E-Mail, KI (11 Texte, Spec knoepfe-kurzhilfe-78a9); Final Release 2026.12.4, nach Etappe b
 - [~] Backup im Browser wiederherstellen – Maintainer 2026-12-10: vor dem Final Release 2026.12.4 (Vereinsleitung ohne Terminal); groß, eigene Spec (job backup-restore-14ef)
-- [~] Wortwahl Konto/Rolle bereinigen – Maintainer 2026-12-10 „alles vor dem Release“: Go-Texte (Einladungsmail, Export-Spalten), Oberflächen web/finanzen und web/spenden („Rolle …“, „Verwaltung → Rollen“); Module bekommen neue Images (job wortwahl-f974)
+- [x] Wortwahl Konto/Rolle bereinigen – Maintainer 2026-12-10 „alles vor dem Release“: Go-Texte (Einladungsmail, Export-Spalten), Oberflächen web/finanzen und web/spenden („Rolle …“, „Verwaltung → Rollen“); Module bekommen neue Images (job wortwahl-f974)
 - [ ] Wortwahl Etappe 2 – Vereinskasse: web/finanzen (ca. 66× „Rolle“, „Verwaltung → Rollen/Konten“, „Rollenverwaltung öffnen“, „Vorstand“ im Sinn von „wer Rechte vergibt“), Go-Texte approvalnotice/scope.go/records.go; neue Modulversion finanzen, danach keptPhrases im Hilfetest und Vokabeltest auf web/finanzen ausdehnen (Spec wortwahl-f974)
 - [ ] Wortwahl Etappe 3 – übrige Module: spenden (Rolle für Hinweise zum Bescheid), chat (ca. 15 Texte Rolle/Rollengruppe), beitraege („mit deinem Konto“, „frag den Vorstand“), imkerei („Konto“, „Konto → Meine Helfer“, Rolle der Freigabe → „Freigabe“); neue Modulversionen und Images, Vokabeltest über alle web/*/src/locales (Spec wortwahl-f974)
 - [ ] Personen-Kleinkram vor Final Release – Fehlermeldung im Assistenten bei nicht ladender Vorlage (Schritt 3); W3b-UX (Satz bei fehlendem Geltungsbereich, noCandidates, „Zurücksetzen“-Knopf); 409 beim gleichzeitigen Anlegen der Abteilungsleitung aus der Vorlage im Dialog behandeln; ideen.md W2b low (changeTaskKey ohne Zustand für die Einladung)
