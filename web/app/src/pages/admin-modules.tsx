@@ -8,6 +8,7 @@ import { ActionMenu, type MenuAction } from '@/components/action-menu';
 import { useDesktopOnly } from '@/components/desktop-only';
 import { Forbidden } from '@/components/forbidden';
 import { HelpLink } from '@/components/help-link';
+import { Hint } from '@/components/hint';
 import { lockOf, ModuleCard, type HintProps } from '@/components/module-card';
 import { availableModules, ModuleCatalog, type CatalogView } from '@/components/module-catalog';
 import { BackToModules, ModuleCare, ModuleDetail, STARTABLE } from '@/components/module-detail';
@@ -931,17 +932,18 @@ export function AdminModulesPage() {
 
   const refreshButton = load.state === 'ready' && (
     <>
-      <Button
-        variant="ghost"
-        size="icon"
-        onClick={refresh}
-        aria-disabled={busy || undefined}
-        aria-label={busy ? t('modules.refreshing') : t('modules.refreshAt', { time: time(load.at) })}
-        title={busy ? t('modules.refreshing') : t('modules.refreshAt', { time: time(load.at) })}
-        data-refresh=""
-      >
-        <RefreshCw aria-hidden="true" className={cn(busy && 'motion-safe:animate-spin')} />
-      </Button>
+      <Hint name="modules.refresh" values={{ time: time(load.at) }}>
+        <Button
+          variant="ghost"
+          size="icon"
+          onClick={refresh}
+          aria-disabled={busy || undefined}
+          aria-label={busy ? t('modules.refreshing') : t('modules.refreshAt', { time: time(load.at) })}
+          data-refresh=""
+        >
+          <RefreshCw aria-hidden="true" className={cn(busy && 'motion-safe:animate-spin')} />
+        </Button>
+      </Hint>
       <p role="status" className="sr-only">
         {busy ? t('modules.refreshing') : t('modules.updated', { time: time(load.at) })}
       </p>

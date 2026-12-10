@@ -1,0 +1,93 @@
+import type { Locator, Page } from '@playwright/test';
+import { expect, test } from '../../src/check.ts';
+import { ADMIN, api } from '../../src/core.ts';
+import { desktopView } from '../../src/desktop.ts';
+import { texts } from '../../src/i18n.ts';
+
+// Tooltips on buttons (spec knoepfe-kurzhilfe, stage a): hover over an icon
+// button, keyboard focus on a button with consequences, Escape in a dialog
+// and the tooltip inside the viewport at 360 px. Reads only: no button is
+// pressed that changes anything.
+const t = texts('app');
+
+/** The tooltip right after a button. */
+const tooltipOf = (button: Locator) => button.locator('xpath=following-sibling::*[@role="tooltip"][1]');
+
+/** Presses Tab until target has the focus; the keyboard, not focus(), so the ring and the tooltip show. */
+async function tabTo(page: Page, target: Locator, max = 20) {
+  for (let i = 0; i < max; i++) {
+    await page.keyboard.press('Tab');
+    if (await target.evaluate((el) => el === document.activeElement)) return;
+  }
+  throw new Error('target not reached with Tab');
+}
+
+/** Whether the box of the tooltip lies wholly in the viewport. */
+async function expectInViewport(page: Page, tip: Locator) {
+  const box = await tip.boundingBox();
+  const size = page.viewportSize();
+  expect(box && size).toBeTruthy();
+  expect(box!.x).toBeGreaterThanOrEqual(0);
+  expect(box!.y).toBeGreaterThanOrEqual(0);
+  expect(box!.x + box!.width).toBeLessThanOrEqual(size!.width);
+  expect(box!.y + box!.height).toBeLessThanOrEqual(size!.height);
+}
+
+test('Kurzhilfe', async ({ page, vos }) => {
+  // The icon button of the groups page: the pointer rests on it, the tooltip shows its name.
+  await page.goto('/verwaltung/gruppen');
+  await expect(page.getByRole('heading', { level: 1, name: t('groups.title') })).toBeVisible();
+  const menu = page.getByRole('button', { name: t('groups.pageMenu') });
+  await menu.hover();
+  const menuTip = tooltipOf(menu);
+  await expect(menuTip).toBeVisible();
+  await expect(menuTip).toHaveText(t('groups.pageMenu'));
+  await expect(menuTip).toHaveAttribute('aria-hidden', 'true');
+  // At the right edge of a 360 px screen it moves left, inside the viewport.
+  await expectInViewport(page, menuTip);
+  await vos.check('Kurzhilfe am Symbolknopf');
+  await page.mouse.move(0, 0);
+  await expect(menuTip).toBeHidden();
+
+  // The own person page: Tab to "Sperren" shows the tooltip. The own account
+  // cannot be locked, so it says why, the same text as its description.
+  const { accounts } = (await api(page, 'GET', '/api/v1/accounts')) as { accounts: { display_name: string; member_id: string | null }[] };
+  const member = accounts.find((a) => a.display_name === ADMIN && a.member_id)?.member_id;
+  if (!member) throw new Error('set-up incomplete: administrator member missing');
+  await page.goto(`/verwaltung/personen/${member}`);
+  await desktopView(page, 'accounts');
+  const more = page.locator('[data-person-access] [data-more-actions]');
+  await more.locator('summary').click();
+  const lock = more.getByRole('button', { name: t('accounts.actions.lockLabel', { name: ADMIN }) });
+  await expect(lock).toBeVisible();
+  await more.locator('summary').focus();
+  await tabTo(page, lock);
+  const lockTip = tooltipOf(lock);
+  await expect(lockTip).toBeVisible();
+  await expect(lockTip).toHaveText(t('accounts.reason.self'));
+  await expect(lock).toHaveAccessibleDescription(t('accounts.reason.self'));
+  await expectInViewport(page, lockTip);
+  await page.keyboard.press('Escape');
+  await expect(lockTip).toBeHidden();
+  await expect(lock).toBeFocused();
+
+  // In a dialog the first Escape closes the tooltip of an arrow, the second the dialog.
+  await page.goto('/');
+  const customize = page.getByRole('button', { name: t('desk.tiles.customize') });
+  await customize.focus();
+  await page.keyboard.press('Enter');
+  const dialog = page.getByRole('dialog', { name: t('desk.tiles.customize') });
+  await expect(dialog).toBeVisible();
+  const arrow = dialog.locator('[data-move="up"]').first();
+  await tabTo(page, arrow);
+  const arrowTip = tooltipOf(arrow);
+  await expect(arrowTip).toBeVisible();
+  await expectInViewport(page, arrowTip);
+  await vos.check('Kurzhilfe im Dialog');
+  await page.keyboard.press('Escape');
+  await expect(arrowTip).toBeHidden();
+  await expect(dialog).toBeVisible();
+  await expect(arrow).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+});

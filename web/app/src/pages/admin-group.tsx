@@ -19,6 +19,7 @@ import { useReauth } from '@/components/reauth-dialog';
 import { RightSentenceList } from '@/components/right-sentence-list';
 import { useBindErrorText } from '@/components/role-groups';
 import { wrapButtonClass } from '@/components/wrap-button';
+import { Hint } from '@/components/hint';
 import { ApiError } from '@/lib/auth';
 import { useAuth } from '@/lib/auth-context';
 import { buildTree, flatten, listDepartments, pathText, type Department } from '@/lib/departments';
@@ -648,9 +649,11 @@ function GroupRolesSection({
                   </Link>
                 )}
                 {canBind && role && (
-                  <Button type="button" variant="ghost" className={wrapButtonClass} aria-describedby={`group-role-${id}`} onClick={() => setReleasing(role)}>
-                    {t('groups.roles.bind.release')}
-                  </Button>
+                  <Hint name="groups.releaseRole">
+                    <Button type="button" variant="ghost" className={wrapButtonClass} aria-describedby={`group-role-${id}`} onClick={() => setReleasing(role)}>
+                      {t('groups.roles.bind.release')}
+                    </Button>
+                  </Hint>
                 )}
               </li>
             );

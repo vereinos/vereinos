@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Plus, X } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
+import { Tooltip } from '@vereinos/ui/components/tooltip';
 import { cn } from '@vereinos/ui/lib/utils';
 import { Select } from '@vereinos/ui/components/select';
 import { wrapButtonClass } from '@/components/wrap-button';
@@ -272,9 +273,11 @@ function RuleLineFields({
         )}
       </fieldset>
       {removable && (
-        <Button type="button" variant="ghost" size="icon" className="absolute end-1 top-1" aria-label={t('groups.rule.remove', { n })} onClick={onRemove}>
-          <X aria-hidden="true" />
-        </Button>
+        <Tooltip mode="label">
+          <Button type="button" variant="ghost" size="icon" className="absolute end-1 top-1" aria-label={t('groups.rule.remove', { n })} onClick={onRemove}>
+            <X aria-hidden="true" />
+          </Button>
+        </Tooltip>
       )}
     </div>
   );

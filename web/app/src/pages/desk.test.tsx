@@ -269,7 +269,7 @@ describe('desk tiles', () => {
     expect(tileNames(app.container)).toEqual(['Brett', 'Imkerei']);
     // Opened again, the dialog starts from the stored state.
     await click(button(app.container, 'Kacheln anpassen'));
-    expect([...dialog()!.querySelectorAll('li > span')].map((s) => s.textContent)).toEqual(['Brett', 'Imkerei']);
+    expect([...dialog()!.querySelectorAll('li > span:not([role="tooltip"])')].map((s) => s.textContent)).toEqual(['Brett', 'Imkerei']);
   });
 
   it('keeps the dialog open with a message when saving fails', async () => {

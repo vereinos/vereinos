@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { Plus, X } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
+import { Tooltip } from '@vereinos/ui/components/tooltip';
 import { useDepartmentError } from '@/components/department-dialogs';
 import { PageHeading } from '@/components/page-heading';
 import { TextField } from '@/components/text-field';
@@ -227,16 +228,18 @@ export function DepartmentsWizardPage() {
                   onChange={(ev) => update(e.key, { name: ev.target.value })}
                 />
                 {entries.length > 1 && !e.id && (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    className="mt-6"
-                    aria-label={t('departmentsWizard.departments.remove', { n: i + 1 })}
-                    onClick={() => removeRow(e.key)}
-                  >
-                    <X aria-hidden="true" />
-                  </Button>
+                  <Tooltip mode="label">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      className="mt-6"
+                      aria-label={t('departmentsWizard.departments.remove', { n: i + 1 })}
+                      onClick={() => removeRow(e.key)}
+                    >
+                      <X aria-hidden="true" />
+                    </Button>
+                  </Tooltip>
                 )}
               </li>
             ))}

@@ -1,3 +1,4 @@
+import { act } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { click, flush, jsonResponse, rightsOnly, SIGNED_IN } from '@/test/render';
 import { apiMember, renderMembersApp, requests, stubMembersApi } from '@/test/members';
@@ -230,6 +231,33 @@ describe('the person page', () => {
     expect(writes(mock)).toEqual(['POST /api/v1/accounts/acc-2/lock', 'POST /api/v1/accounts/acc-2/unlock', 'DELETE /api/v1/accounts/acc-2']);
     expect(access().querySelector('[data-access-state]')?.textContent).toBe('Zugang: keiner');
     expect(rights()).toBeNull();
+  });
+
+  it('describes what locking does in a tooltip that keyboard focus opens', async () => {
+    await open({ held: { admin: [ME] } });
+    const lock = button(access(), 'Zugang von Klaus sperren');
+    const described = lock.getAttribute('aria-describedby')!.split(' ').map((id) => document.getElementById(id)?.textContent);
+    expect(described).toEqual(['Beendet alle Anmeldungen und nimmt die Funktionen. Beim Entsperren kannst du sie zurückgeben.']);
+    const tip = lock.nextElementSibling as HTMLElement;
+    expect(tip.getAttribute('role')).toBe('tooltip');
+    expect(tip.hidden).toBe(true);
+    // As after Tab: like a browser, jsdom shows no focus ring after a click.
+    act(() => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab' }));
+      lock.focus();
+    });
+    expect(tip.hidden).toBe(false);
+    act(() => lock.blur());
+    expect(tip.hidden).toBe(true);
+  });
+
+  it('shows why a role cannot be taken as the tooltip of its button', async () => {
+    await open({ ...KLAUS, held: { rollenwart: [ME], kassenwart: ['acc-2'] }, rights: rightsOnly('core.roles.read', 'core.roles.write', 'core.members.read', 'core.accounts.read') });
+    const x = chip('kassenwart')!.querySelector('button')!;
+    const tip = x.nextElementSibling!;
+    expect(tip.getAttribute('aria-hidden')).toBe('true');
+    expect(tip.textContent).toBe('Diese Funktion hat Rechte, die du selbst nicht hast. Niemand vergibt oder entzieht mehr, als er selbst hat.');
+    expect(x.getAttribute('aria-describedby')!.split(' ')).toHaveLength(1);
   });
 
   it('offers a new invitation when deleting the account (moved from the accounts page)', async () => {

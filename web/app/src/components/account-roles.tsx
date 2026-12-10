@@ -40,6 +40,7 @@ import {
 import { useApiError } from '@/lib/use-api-error';
 import { Dialog } from './dialog';
 import { HelpLink } from './help-link';
+import { BlockedHint, Hint } from './hint';
 import { ReauthCancelled, useReauth } from './reauth-dialog';
 import { RoleOrigins, useStaysThroughGroups, type Origins } from './role-origins';
 
@@ -436,6 +437,9 @@ export function useRoleAssignments(
   };
 }
 
+const unassignClass =
+  '-m-3 inline-flex size-12 shrink-0 items-center justify-center rounded-full focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-ring';
+
 const chipClass =
   'inline-flex min-h-8 items-center gap-1 rounded-small border border-outline-variant bg-surface-container-low py-1 pl-3 text-label-large text-on-surface-variant';
 
@@ -489,21 +493,20 @@ export function AccountRoles({ account, roles }: { account: RoleAccount; roles: 
                 <li key={role.id} className={cn(chipClass, editable ? 'pr-1' : 'pr-3')}>
                   <span className="wrap-anywhere">{role.name}</span>
                   {editable && (
-                    <button
-                      type="button"
-                      aria-label={t('roles.account.unassignLabel', { role: role.name, name: account.displayName })}
-                      aria-disabled={reason !== null || busy || undefined}
-                      aria-describedby={reason ? reasonId(reason) : undefined}
-                      onClick={() => {
-                        if (reason === null && !busy) roles.requestUnassign(account, role);
-                      }}
-                      className={cn(
-                        '-m-3 inline-flex size-12 shrink-0 items-center justify-center rounded-full focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-ring',
-                        reason === null ? 'text-on-surface-variant hover:bg-on-surface/8' : 'opacity-38',
-                      )}
-                    >
-                      <X aria-hidden="true" className="size-4" />
-                    </button>
+                    <Hint name="roles.unassign" blocked={reason && t(`roles.reason.${reason}`)}>
+                      <button
+                        type="button"
+                        aria-label={t('roles.account.unassignLabel', { role: role.name, name: account.displayName })}
+                        aria-disabled={reason !== null || busy || undefined}
+                        aria-describedby={reason ? reasonId(reason) : undefined}
+                        onClick={() => {
+                          if (reason === null && !busy) roles.requestUnassign(account, role);
+                        }}
+                        className={cn(unassignClass, reason === null ? 'text-on-surface-variant hover:bg-on-surface/8' : 'opacity-38')}
+                      >
+                        <X aria-hidden="true" className="size-4" />
+                      </button>
+                    </Hint>
                   )}
                 </li>
               );
@@ -519,21 +522,20 @@ export function AccountRoles({ account, roles }: { account: RoleAccount; roles: 
                 <li key={`${role.id}/${department}`} className={cn(chipClass, editable ? 'pr-1' : 'pr-3')}>
                   <span className="wrap-anywhere">{name}</span>
                   {editable && (
-                    <button
-                      type="button"
-                      aria-label={t('roles.account.unassignLabel', { role: name, name: account.displayName })}
-                      aria-disabled={reason !== null || busy || undefined}
-                      aria-describedby={reason ? reasonId(reason) : undefined}
-                      onClick={() => {
-                        if (reason === null && !busy) roles.requestUnassign(account, role, department);
-                      }}
-                      className={cn(
-                        '-m-3 inline-flex size-12 shrink-0 items-center justify-center rounded-full focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-ring',
-                        reason === null ? 'text-on-surface-variant hover:bg-on-surface/8' : 'opacity-38',
-                      )}
-                    >
-                      <X aria-hidden="true" className="size-4" />
-                    </button>
+                    <Hint name="roles.unassign" blocked={reason && t(`roles.reason.${reason}`)}>
+                      <button
+                        type="button"
+                        aria-label={t('roles.account.unassignLabel', { role: name, name: account.displayName })}
+                        aria-disabled={reason !== null || busy || undefined}
+                        aria-describedby={reason ? reasonId(reason) : undefined}
+                        onClick={() => {
+                          if (reason === null && !busy) roles.requestUnassign(account, role, department);
+                        }}
+                        className={cn(unassignClass, reason === null ? 'text-on-surface-variant hover:bg-on-surface/8' : 'opacity-38')}
+                      >
+                        <X aria-hidden="true" className="size-4" />
+                      </button>
+                    </Hint>
                   )}
                 </li>
               );
@@ -549,19 +551,21 @@ export function AccountRoles({ account, roles }: { account: RoleAccount; roles: 
           <p className="text-body-small text-on-surface-variant">{t('roles.account.disabled')}</p>
         )}
         {editable && assignable && (
-          <Button
-            variant="outline"
-            className={cn('self-start', leavingOn && 'opacity-38')}
-            aria-label={t('roles.account.assignLabel', { name: account.displayName })}
-            aria-disabled={busy || leavingOn !== null || undefined}
-            aria-describedby={leavingOn ? leavingId : undefined}
-            onClick={() => {
-              if (!busy && !leavingOn) roles.requestAssign(account);
-            }}
-          >
-            <Plus aria-hidden="true" />
-            {t('roles.account.assign')}
-          </Button>
+          <BlockedHint reason={leavingOn && t('roles.account.leaving', { date: formatDate(leavingOn, i18n.language) })}>
+            <Button
+              variant="outline"
+              className={cn('self-start', leavingOn && 'opacity-38')}
+              aria-label={t('roles.account.assignLabel', { name: account.displayName })}
+              aria-disabled={busy || leavingOn !== null || undefined}
+              aria-describedby={leavingOn ? leavingId : undefined}
+              onClick={() => {
+                if (!busy && !leavingOn) roles.requestAssign(account);
+              }}
+            >
+              <Plus aria-hidden="true" />
+              {t('roles.account.assign')}
+            </Button>
+          </BlockedHint>
         )}
         {editable && assignable && leavingOn && (
           <p id={leavingId} className="text-body-small text-on-surface-variant">

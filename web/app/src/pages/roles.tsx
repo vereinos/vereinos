@@ -18,6 +18,7 @@ import { ReauthCancelled } from '@/components/reauth-dialog';
 import { ReachCancelled, useReachConfirm } from '@/components/reach-confirm-dialog';
 import { textLinkClass } from '@/components/text-link';
 import { wrapButtonClass } from '@/components/wrap-button';
+import { BlockedHint, Hint } from '@/components/hint';
 import { MEMBERS_PATH } from '@/lib/members';
 import { ApiError } from '@/lib/auth';
 import { useAuth } from '@/lib/auth-context';
@@ -382,6 +383,7 @@ function RoleCard({
   const titleId = useId();
   const reasonId = useId();
   const blocked = manage === false;
+  const reason = blocked && t('roles.reason.manage');
   const action = (label: string, onClick: () => void) => ({
     'aria-label': label,
     'aria-disabled': blocked || undefined,
@@ -416,22 +418,28 @@ function RoleCard({
       {manage !== null && (
         <div className="flex flex-col gap-2">
           <div className="flex flex-wrap gap-2">
-            <Button variant="outline" {...action(t('roles.functions.editLabel', { role: role.name }), onEdit)}>
-              <Pencil aria-hidden="true" />
-              {t('roles.functions.edit')}
-            </Button>
-            <Button variant="outline" {...action(t('roles.list.renameLabel', { role: role.name }), onRename)}>
-              <PencilLine aria-hidden="true" />
-              {t('roles.list.rename')}
-            </Button>
-            <Button variant="outline" {...action(t('roles.list.deleteLabel', { role: role.name }), onDelete)}>
-              <Trash2 aria-hidden="true" />
-              {t('roles.list.delete')}
-            </Button>
+            <BlockedHint reason={reason}>
+              <Button variant="outline" {...action(t('roles.functions.editLabel', { role: role.name }), onEdit)}>
+                <Pencil aria-hidden="true" />
+                {t('roles.functions.edit')}
+              </Button>
+            </BlockedHint>
+            <BlockedHint reason={reason}>
+              <Button variant="outline" {...action(t('roles.list.renameLabel', { role: role.name }), onRename)}>
+                <PencilLine aria-hidden="true" />
+                {t('roles.list.rename')}
+              </Button>
+            </BlockedHint>
+            <Hint name="roles.delete" blocked={reason}>
+              <Button variant="outline" {...action(t('roles.list.deleteLabel', { role: role.name }), onDelete)}>
+                <Trash2 aria-hidden="true" />
+                {t('roles.list.delete')}
+              </Button>
+            </Hint>
           </div>
           {blocked && (
             <p id={reasonId} className="text-body-small text-on-surface-variant">
-              {t('roles.reason.manage')}
+              {reason}
             </p>
           )}
         </div>

@@ -72,7 +72,7 @@ describe('where the roles of an account come from', () => {
     expect(leser.querySelector('[data-origin="direct"]')).toBeNull();
     expect(leser.textContent).toContain('über Gruppe Übungsleiter');
     // The chips stay the direct roles.
-    expect([...klaus.querySelectorAll('[role="group"] li')].map((c) => c.textContent)).toEqual(['Kassenwart']);
+    expect([...klaus.querySelectorAll('[role="group"] li')].map((c) => c.querySelector('span')?.textContent)).toEqual(['Kassenwart']);
 
     // Closing and opening again asks no more.
     await click(disclosure(klaus));

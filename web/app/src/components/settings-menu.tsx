@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { Bell, CircleHelp, FileArchive, HandHelping, LogOut, MailCheck, ShieldCheck, Wrench, X } from 'lucide-react';
 import { Button, buttonVariants } from '@vereinos/ui/components/button';
+import { Tooltip } from '@vereinos/ui/components/tooltip';
 import { cn } from '@vereinos/ui/lib/utils';
 import { OFFERED, type Language } from '@/i18n';
 import { saveAccountLanguage } from '@/lib/account-language';
@@ -113,14 +114,11 @@ export function SettingsMenu({
         <h2 id={titleId} className="text-title-large">
           {t('settings.title')}
         </h2>
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label={t('settings.close')}
-          onClick={() => onClose(true)}
-        >
-          <X aria-hidden="true" />
-        </Button>
+        <Tooltip mode="label">
+          <Button variant="ghost" size="icon" aria-label={t('settings.close')} onClick={() => onClose(true)}>
+            <X aria-hidden="true" />
+          </Button>
+        </Tooltip>
       </div>
 
       <fieldset className="mb-3">

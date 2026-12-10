@@ -6,6 +6,7 @@ import { cn } from '@vereinos/ui/lib/utils';
 import { helpHref } from '@/lib/help';
 import { JOB_SLOW_MS, type ModuleJob, type ModuleSetup } from '@/lib/modules';
 import { HelpLink } from './help-link';
+import { Hint } from './hint';
 import { SetupNowLink } from './module-dialogs';
 import { ServerDetails } from './module-server-details';
 import { wrapButtonClass } from './wrap-button';
@@ -222,9 +223,11 @@ export function JobOutcome({
         )}
       </div>
       {onDismiss && (
-        <Button variant="ghost" size="icon" aria-label={t('modules.job.dismiss')} onClick={onDismiss}>
-          <X aria-hidden="true" />
-        </Button>
+        <Hint name="modules.dismiss">
+          <Button variant="ghost" size="icon" aria-label={t('modules.job.dismiss')} onClick={onDismiss}>
+            <X aria-hidden="true" />
+          </Button>
+        </Hint>
       )}
     </section>
   );

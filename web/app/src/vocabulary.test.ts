@@ -121,6 +121,12 @@ describe.each([
     expect(violations(texts, FORBIDDEN[lang], EXCEPTIONS[lang])).toEqual([]);
   });
 
+  it('check every tooltip text, without exceptions', () => {
+    const hints = texts.filter(([key]) => key.startsWith('hint.'));
+    expect(hints.length).toBeGreaterThan(0);
+    expect(hints.filter(([key]) => exceptionFor(key, EXCEPTIONS[lang]))).toEqual([]);
+  });
+
   it('have a reason for every exception, and none that is stale', () => {
     for (const [key, reason] of EXCEPTIONS[lang]) expect(reason, key).not.toBe('');
     expect(staleExceptions(texts, FORBIDDEN[lang], EXCEPTIONS[lang])).toEqual([]);

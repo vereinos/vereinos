@@ -1482,8 +1482,6 @@
       "dialogIntro": "Choose which tiles you see and in which order. This applies on all your devices.",
       "show": "Show",
       "showName": "Show “{{name}}”",
-      "up": "Move up",
-      "down": "Move down",
       "upName": "Move “{{name}}” up",
       "downName": "Move “{{name}}” down",
       "moved": "“{{name}}” is now at position {{position}} of {{total}}.",
@@ -5853,5 +5851,37 @@
     "less": "Show less",
     "moreRights": "Show all rights",
     "lessRights": "Show fewer rights"
+  },
+  "hint": {
+    "modules": {
+      "refresh": "Loads the state of the modules again. Last checked: {{time}}.",
+      "dismiss": "Only hides this message; the module stays as it is."
+    },
+    "accounts": {
+      "invite": "With the link, the person sets up an account with a passkey.",
+      "newLink": "The previous invitation link stops working.",
+      "revoke": "The invitation link stops working. You can invite again any time.",
+      "lock": "Ends all sign-ins and takes the roles. Unlocking can give them back.",
+      "unlock": "The person can sign in again. You choose the roles next.",
+      "delete": "Final, cannot be undone. The member stays and can be invited again."
+    },
+    "roles": {
+      "unassign": "Takes the directly given role. You can give it again any time.",
+      "delete": "Takes the role from everyone. You see how many are affected first.",
+      "unbindGroup": "Anyone who has the role only through this group loses it at once."
+    },
+    "groups": {
+      "releaseRole": "The group no longer gives this role to its members."
+    },
+    "departments": {
+      "revokeLead": "The person no longer leads the department. You can appoint again any time."
+    },
+    "helpers": {
+      "invite": "The person then sees only what you share with them in modules.",
+      "revokeInvite": "The invitation link stops working. You can invite again any time.",
+      "newLink": "Creates a sign-in link for 24 hours that you send to the person.",
+      "reset": "Signs out everywhere and deletes the passkeys. A new link is needed then.",
+      "remove": "The person stops helping you and no longer sees what you shared."
+    }
   }
 }

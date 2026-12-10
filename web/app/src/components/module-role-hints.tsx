@@ -10,6 +10,7 @@ import { ROLES_PATH } from '@/lib/roles';
 import { Checking } from './checking';
 import { Dialog } from './dialog';
 import { HelpLink } from './help-link';
+import { Hint } from './hint';
 import { wrapButtonClass } from './wrap-button';
 
 /** The selection of suggested roles, preselected for hints; starts anew when the hints change. */
@@ -244,9 +245,11 @@ export function RoleHintsOutcome({ result, onDismiss }: { result: RoleHintsResul
           </Link>
         )}
       </div>
-      <Button variant="ghost" size="icon" aria-label={t('modules.job.dismiss')} onClick={onDismiss}>
-        <X aria-hidden="true" />
-      </Button>
+      <Hint name="modules.dismiss">
+        <Button variant="ghost" size="icon" aria-label={t('modules.job.dismiss')} onClick={onDismiss}>
+          <X aria-hidden="true" />
+        </Button>
+      </Hint>
     </section>
   );
 }

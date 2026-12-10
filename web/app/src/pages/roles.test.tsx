@@ -1,6 +1,7 @@
+import { act } from 'react';
 import { describe, expect, it } from 'vitest';
 import { SOURCE_LANGUAGES } from '@/i18n';
-import { click, expectForbidden, flush, idsOutsideDetails, jsonResponse } from '@/test/render';
+import { click, expectForbidden, flush, idsOutsideDetails, jsonResponse, rightsOnly } from '@/test/render';
 import { renderMembersApp, requests, stubMembersApi } from '@/test/members';
 import { dept, deptId } from '@/test/departments';
 import { groupId, manualGroup } from '@/test/groups';
@@ -494,4 +495,44 @@ describe('roles translations', () => {
       expect(accounts.text()).toContain(language === 'de' ? 'Keine Funktion' : 'No role');
     });
   }
+});
+
+describe('tooltips on the roles page', () => {
+  /** The tooltip right after a button. */
+  const tooltipOf = (b: Element) => {
+    const tip = b.nextElementSibling;
+    expect(tip?.getAttribute('role')).toBe('tooltip');
+    return tip as HTMLElement;
+  };
+
+  it('shows the reason of a blocked button as its tooltip, read once', async () => {
+    const api = rolesApi({ roles: [ADMIN, KASSE, ROLLEN], held: { rollenwart: [ME] } });
+    stubMembersApi({ rights: rightsOnly(...ROLLEN.rights), override: (method, url, init) => api.handle(method, url, init) });
+    await renderMembersApp({ path: '/verwaltung/rollen' });
+    await flush();
+    const reason = 'Diese Funktion hat Rechte, die du selbst nicht hast. Ändern, umbenennen und löschen kann sie nur, wer alle ihre Rechte hat.';
+    const del = button(card('Kassenwart'), 'Löschen: Kassenwart');
+    expect(del.getAttribute('aria-disabled')).toBe('true');
+    expect(document.getElementById(del.getAttribute('aria-describedby')!)?.textContent).toBe(reason);
+    const tip = tooltipOf(del);
+    expect(tip.textContent).toBe(reason);
+    expect(tip.getAttribute('aria-hidden')).toBe('true');
+    expect(tip.hidden).toBe(true);
+    // As after Tab: like a browser, jsdom shows no focus ring after a click.
+    act(() => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab' }));
+      del.focus();
+    });
+    expect(tip.hidden).toBe(false);
+  });
+
+  it('describes what deleting does on a button that works', async () => {
+    stub({ held: { admin: [ME] } });
+    await renderMembersApp({ path: '/verwaltung/rollen' });
+    await flush();
+    const del = button(card('Kassenwart'), 'Löschen: Kassenwart');
+    const ids = del.getAttribute('aria-describedby')!.split(' ');
+    expect(ids.map((id) => document.getElementById(id)?.textContent)).toEqual(['Nimmt die Funktion allen Personen. Vorher siehst du, wie viele es trifft.']);
+    expect(tooltipOf(del).getAttribute('aria-hidden')).toBeNull();
+  });
 });
