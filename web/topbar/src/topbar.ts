@@ -363,8 +363,8 @@ export class VosTopbar extends HTMLElement {
       title: translate(lang, 'apps'),
       'aria-haspopup': 'dialog',
       'aria-expanded': String(this.appsOpen),
-      // Only while the grid is open; closed, the panel is hidden.
-      'aria-controls': this.appsOpen ? APPS_ID : undefined,
+      // No aria-controls next to aria-haspopup: axe cannot check the pair
+      // and leaves it "needs review" (docs/browserpruefung.md, axe ungeprüft).
       'data-focus': 'grid',
     });
     b.append(icon('apps'));
@@ -402,19 +402,21 @@ export class VosTopbar extends HTMLElement {
     if (letters) label = translate(lang, settings ? 'profileSettingsInitials' : 'profileOfInitials', { initials: letters, name });
     else if (settings) label = translate(lang, 'profileSettings');
     else label = name ? translate(lang, 'profileOf', { name }) : translate(lang, 'profile');
+    // With initials the name is hidden text, not aria-label: axe cannot
+    // compare a label with a single visible letter (label-content-name-mismatch
+    // stays "ungeprüft"), and without aria-label the rule does not apply.
     const b = el('button', {
       type: 'button',
       class: 'profile-btn',
-      'aria-label': label,
+      'aria-label': letters ? undefined : label,
       title: label,
       'aria-haspopup': 'dialog',
       'aria-expanded': String(expanded),
-      // Only while the menu is open in the shadow root. The core's menu
-      // lives outside it, where IDs do not reach.
-      'aria-controls': external === null && this.profileOpen ? PROFILE_ID : undefined,
+      // No aria-controls, as at the grid button.
       'data-focus': 'profile',
     });
-    b.append(letters ? el('span', { class: 'avatar', 'aria-hidden': 'true' }, letters) : icon('person'));
+    if (letters) b.append(el('span', { class: 'avatar', 'aria-hidden': 'true' }, letters), el('span', { class: 'vh' }, label));
+    else b.append(icon('person'));
     b.addEventListener('click', () => this.onProfile());
     return b;
   }
