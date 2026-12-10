@@ -82,7 +82,7 @@ for line in PrivateNetwork=yes IPAddressDeny=any RestrictAddressFamilies=AF_UNIX
 done
 grep -q '^User=\|^Group=' "$restore" && die "vos-core-restore.service must run as root: it stops vos-core and uses runuser"
 grep -qx 'Unit=vos-core-restore.service' "$dir/vos-core-restore.path" || die "vos-core-restore.path does not start vos-core-restore.service"
-grep -q '^f /run/vos-core-upgrade.lock 0600 root root ' /usr/lib/tmpfiles.d/vereinos.conf ||
+grep -Eq '^f +/run/vos-core-upgrade\.lock +0600 +root +root ' /usr/lib/tmpfiles.d/vereinos.conf ||
 	die "tmpfiles: /run/vos-core-upgrade.lock is missing (ProtectSystem=strict cannot create it)"
 level=$(exposure vos-core-restore.service)
 [ -n "$level" ] || die "no exposure level for vos-core-restore.service"
