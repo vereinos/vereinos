@@ -4,6 +4,7 @@ import { useParams, useSearchParams } from 'react-router';
 import { Download, MailCheck } from 'lucide-react';
 import { Button, buttonVariants } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
+import { Hint } from '@/components/hint';
 import { PageHeading } from '@/components/page-heading';
 import { wrapButtonClass } from '@/components/wrap-button';
 import {
@@ -291,9 +292,11 @@ function ConsentState({
               : t('inbox.consent.activeNoDate')}
           </p>
           {!confirming ? (
-            <Button variant="outline" className={wrapButtonClass} onClick={() => setConfirming(true)}>
-              {t('inbox.consent.withdrawButton')}
-            </Button>
+            <Hint name="inbox.withdrawOwn">
+              <Button variant="outline" className={wrapButtonClass} onClick={() => setConfirming(true)}>
+                {t('inbox.consent.withdrawButton')}
+              </Button>
+            </Hint>
           ) : (
             <div className="flex flex-col items-start gap-2">
               <p className="text-body-large">{t('inbox.consent.withdrawConfirm')}</p>

@@ -153,6 +153,18 @@ describe('departments of a member', () => {
     expect(section(app.container).textContent).toContain('Die Zugehörigkeit ist gelöscht.');
   });
 
+  it('describes ending and deleting after the name of the department', async () => {
+    const { app } = await render();
+    const li = section(app.container).querySelector('li')!;
+    const description = (label: string) =>
+      byText(li, 'button', label)
+        .getAttribute('aria-describedby')!
+        .split(' ')
+        .map((id) => document.getElementById(id)?.textContent);
+    expect(description('Beenden')).toEqual(['Fußball', 'Trägt den letzten Tag ein. Der Eintrag bleibt als Nachweis erhalten.']);
+    expect(description('Löschen')).toEqual(['Fußball', 'Nur für Fehleinträge, nicht rückgängig. Wer gegangen ist, bekommt „Beenden“.']);
+  });
+
   it('only shows them to whoever may read but not write members', async () => {
     const { app } = await render(undefined, { rights: rightsOnly('core.members.read') });
     expect(section(app.container).querySelectorAll('li')).toHaveLength(2);

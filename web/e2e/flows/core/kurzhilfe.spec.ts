@@ -4,7 +4,7 @@ import { ADMIN, api } from '../../src/core.ts';
 import { desktopView } from '../../src/desktop.ts';
 import { texts } from '../../src/i18n.ts';
 
-// Tooltips on buttons (spec knoepfe-kurzhilfe, stage a): hover over an icon
+// Tooltips on buttons (spec knoepfe-kurzhilfe, stages a and b): hover over an icon
 // button, keyboard focus on a button with consequences, Escape in a dialog
 // and the tooltip inside the viewport at 360 px. Reads only: no button is
 // pressed that changes anything.
@@ -70,6 +70,32 @@ test('Kurzhilfe', async ({ page, vos }) => {
   await page.keyboard.press('Escape');
   await expect(lockTip).toBeHidden();
   await expect(lock).toBeFocused();
+
+  // Stage b, the own security page. The administrator has one passkey: its
+  // blocked remove button shows the reason on hover.
+  await page.goto('/konto/sicherheit');
+  const passkeys = page.getByRole('region', { name: t('auth.security.passkeys.title') });
+  const removeKey = passkeys.getByRole('button').filter({ hasText: t('auth.security.passkeys.remove') });
+  await expect(removeKey).toHaveCount(1);
+  await expect(removeKey).toHaveAttribute('aria-disabled', 'true');
+  await removeKey.hover();
+  await expect(tooltipOf(removeKey)).toBeVisible();
+  await expect(tooltipOf(removeKey)).toHaveText(t('auth.security.passkeys.lastReason'));
+  await expectInViewport(page, tooltipOf(removeKey));
+  await page.mouse.move(0, 0);
+  await expect(tooltipOf(removeKey)).toBeHidden();
+  // Back from the help link with the keyboard to "Sign out everywhere": the
+  // tooltip describes the button.
+  const devices = page.getByRole('region', { name: t('auth.security.devices.title') });
+  const everywhere = devices.getByRole('button', { name: t('auth.security.devices.signOutEverywhere') });
+  await devices.locator('a').last().focus();
+  await page.keyboard.press('Shift+Tab');
+  await expect(everywhere).toBeFocused();
+  await expect(tooltipOf(everywhere)).toBeVisible();
+  await expect(everywhere).toHaveAccessibleDescription(t('hint.security.signOutEverywhere'));
+  await expectInViewport(page, tooltipOf(everywhere));
+  await page.keyboard.press('Escape');
+  await expect(tooltipOf(everywhere)).toBeHidden();
 
   // In a dialog the first Escape closes the tooltip of an arrow, the second the dialog.
   await page.goto('/');

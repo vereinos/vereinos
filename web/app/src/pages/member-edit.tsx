@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { FileText } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
+import { Hint } from '@/components/hint';
 import { LeaveSection, MemberForm, useSubmitError } from '@/components/member-form';
 import { DataExportPanel } from '@/components/data-export-panel';
 import { MemberDepartmentsSection } from '@/components/member-departments';
@@ -495,9 +496,11 @@ function DeliveryState({ member }: { member: Member }) {
         </p>
       )}
       {consent && !confirming && (consent.given || !left) && (
-        <Button variant="outline" className={wrapButtonClass} onClick={() => setConfirming(true)}>
-          {t(consent.given ? 'inboxAdmin.member.withdraw' : 'inboxAdmin.member.enter')}
-        </Button>
+        <Hint name={consent.given ? 'inbox.withdrawMember' : 'inbox.enterConsent'}>
+          <Button variant="outline" className={wrapButtonClass} onClick={() => setConfirming(true)}>
+            {t(consent.given ? 'inboxAdmin.member.withdraw' : 'inboxAdmin.member.enter')}
+          </Button>
+        </Hint>
       )}
       {consent && confirming && (
         <div className="flex flex-col items-start gap-2">

@@ -5,6 +5,7 @@ import { Trash2 } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
 import { useDesktopOnly } from '@/components/desktop-only';
 import { Dialog } from '@/components/dialog';
+import { Hint } from '@/components/hint';
 import { ReauthCancelled, useReauth } from '@/components/reauth-dialog';
 import { wrapButtonClass } from '@/components/wrap-button';
 import { ApiError, errorKind } from '@/lib/auth';
@@ -92,10 +93,12 @@ function EraseSection({ memberId }: { memberId: string }) {
       {desktop.blocked ? (
         desktop.notice
       ) : (
-        <Button variant="outline" className={wrapButtonClass} aria-disabled={busy || undefined} onClick={() => void ask()}>
-          <Trash2 aria-hidden="true" />
-          {t('members.erase.start')}
-        </Button>
+        <Hint name="members.erase">
+          <Button variant="outline" className={wrapButtonClass} aria-disabled={busy || undefined} onClick={() => void ask()}>
+            <Trash2 aria-hidden="true" />
+            {t('members.erase.start')}
+          </Button>
+        </Hint>
       )}
       <div aria-live="assertive" aria-atomic="true" className="text-body-medium text-error empty:hidden">
         {error}

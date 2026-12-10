@@ -48,6 +48,12 @@ describe('groups of a member', () => {
     expect(items[1]!.textContent).not.toContain('aus Regel');
     expect(items[1]!.querySelector('button')?.textContent).toBe('Entfernen');
     expect(items[0]!.querySelector('a')?.getAttribute('href')).toBe(`/verwaltung/gruppen/${YOUTH.id}`);
+    // Removing happens at once, so the tooltip says what follows, after the name of the group.
+    const ids = items[1]!.querySelector('button')!.getAttribute('aria-describedby')!.split(' ');
+    expect(ids.map((id) => document.getElementById(id)?.textContent)).toEqual([
+      'Übungsleiter',
+      'Die Person verliert Funktionen, die nur diese Gruppe gibt. Neu hinzufügen geht.',
+    ]);
   });
 
   it('adds to a group by hand only, and removes from one', async () => {

@@ -7,6 +7,7 @@ import { cn } from '@vereinos/ui/lib/utils';
 import { Select } from '@vereinos/ui/components/select';
 import { ConfirmDialog, DialogButtons, DialogError, useDepartmentError } from '@/components/department-dialogs';
 import { Dialog } from '@/components/dialog';
+import { Hint } from '@/components/hint';
 import { TextField } from '@/components/text-field';
 import { textLinkClass } from '@/components/text-link';
 import { wrapButtonClass } from '@/components/wrap-button';
@@ -200,14 +201,16 @@ export function MemberDepartmentsSection({ member, readOnly = false, nested = fa
                       </Button>
                     )}
                     {m.status !== 'past' && !m.endedOn && (
-                      <Button
-                        variant="ghost"
-                        className={wrapButtonClass}
-                        aria-describedby={`${titleId}-${m.id}`}
-                        onClick={() => setOpen({ kind: 'end', m })}
-                      >
-                        {t('departments.member.action.end')}
-                      </Button>
+                      <Hint name="departments.endMembership">
+                        <Button
+                          variant="ghost"
+                          className={wrapButtonClass}
+                          aria-describedby={`${titleId}-${m.id}`}
+                          onClick={() => setOpen({ kind: 'end', m })}
+                        >
+                          {t('departments.member.action.end')}
+                        </Button>
+                      </Hint>
                     )}
                     <Button
                       variant="ghost"
@@ -217,14 +220,16 @@ export function MemberDepartmentsSection({ member, readOnly = false, nested = fa
                     >
                       {t('departments.member.action.correct')}
                     </Button>
-                    <Button
-                      variant="ghost"
-                      className={wrapButtonClass}
-                      aria-describedby={`${titleId}-${m.id}`}
-                      onClick={() => setOpen({ kind: 'remove', m })}
-                    >
-                      {t('departments.member.action.remove')}
-                    </Button>
+                    <Hint name="departments.removeMembership">
+                      <Button
+                        variant="ghost"
+                        className={wrapButtonClass}
+                        aria-describedby={`${titleId}-${m.id}`}
+                        onClick={() => setOpen({ kind: 'remove', m })}
+                      >
+                        {t('departments.member.action.remove')}
+                      </Button>
+                    </Hint>
                   </div>
                 )}
               </li>

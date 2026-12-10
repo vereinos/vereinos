@@ -8,6 +8,7 @@ import { helpHref } from '@/lib/help';
 import { disconnect, listConnections, RIGHT_MCP_USE, type Connection } from '@/lib/mcp';
 import { Dialog } from './dialog';
 import { HelpLink } from './help-link';
+import { Hint } from './hint';
 
 type Load = { state: 'loading' } | { state: 'error' } | { state: 'ready'; connections: Connection[] };
 
@@ -110,16 +111,18 @@ export function McpConnections({ className }: { className: string }) {
                   {c.lastUsedAt ? t('mcp.connections.lastUsed', { date: date(c.lastUsedAt) }) : t('mcp.connections.neverUsed')}
                 </p>
               </div>
-              <Button
-                variant="ghost"
-                className="shrink-0 self-start medium:self-auto"
-                aria-label={t('mcp.connections.disconnectLabel', { name: name(c) })}
-                aria-disabled={busy || undefined}
-                onClick={() => setConfirm(c)}
-              >
-                <Unlink aria-hidden="true" />
-                {t('mcp.connections.disconnect')}
-              </Button>
+              <Hint name="security.disconnectAi">
+                <Button
+                  variant="ghost"
+                  className="shrink-0 self-start medium:self-auto"
+                  aria-label={t('mcp.connections.disconnectLabel', { name: name(c) })}
+                  aria-disabled={busy || undefined}
+                  onClick={() => setConfirm(c)}
+                >
+                  <Unlink aria-hidden="true" />
+                  {t('mcp.connections.disconnect')}
+                </Button>
+              </Hint>
             </li>
           ))}
         </ul>

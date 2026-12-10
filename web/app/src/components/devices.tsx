@@ -7,6 +7,7 @@ import { useAuth } from '@/lib/auth-context';
 import { helpHref } from '@/lib/help';
 import { Dialog } from './dialog';
 import { HelpLink } from './help-link';
+import { Hint } from './hint';
 
 type Load = { state: 'loading' } | { state: 'error' } | { state: 'ready'; sessions: SessionInfo[] };
 
@@ -137,27 +138,31 @@ export function Devices({ className }: { className: string }) {
                   {t('auth.security.devices.until', { date: date(s.expiresAt) })}
                 </p>
               </div>
-              <Button
-                variant="ghost"
-                className="shrink-0 self-start medium:self-auto"
-                aria-label={t('auth.security.devices.signOutLabel', {
-                  name: s.current ? `${name(s)} (${t('auth.security.devices.thisDevice')})` : name(s),
-                })}
-                aria-disabled={busy || undefined}
-                onClick={() => signOutDevice(s)}
-              >
-                <LogOut aria-hidden="true" />
-                {t('auth.security.devices.signOut')}
-              </Button>
+              <Hint name="security.signOutDevice">
+                <Button
+                  variant="ghost"
+                  className="shrink-0 self-start medium:self-auto"
+                  aria-label={t('auth.security.devices.signOutLabel', {
+                    name: s.current ? `${name(s)} (${t('auth.security.devices.thisDevice')})` : name(s),
+                  })}
+                  aria-disabled={busy || undefined}
+                  onClick={() => signOutDevice(s)}
+                >
+                  <LogOut aria-hidden="true" />
+                  {t('auth.security.devices.signOut')}
+                </Button>
+              </Hint>
             </li>
           ))}
         </ul>
       )}
       <div className="flex flex-col items-start gap-2">
-        <Button variant="outline" aria-disabled={busy || undefined} onClick={() => setConfirm({ kind: 'everywhere' })}>
-          <LogOut aria-hidden="true" />
-          {t('auth.security.devices.signOutEverywhere')}
-        </Button>
+        <Hint name="security.signOutEverywhere">
+          <Button variant="outline" aria-disabled={busy || undefined} onClick={() => setConfirm({ kind: 'everywhere' })}>
+            <LogOut aria-hidden="true" />
+            {t('auth.security.devices.signOutEverywhere')}
+          </Button>
+        </Hint>
         <HelpLink href={helpHref('angemeldet-bleiben', 'geraete')}>{t('auth.security.devices.help')}</HelpLink>
       </div>
       <Dialog

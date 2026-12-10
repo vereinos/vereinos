@@ -5,6 +5,7 @@ import { Button } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
 import { Select } from '@vereinos/ui/components/select';
 import { Dialog } from '@/components/dialog';
+import { Hint } from '@/components/hint';
 import { TextField } from '@/components/text-field';
 import { ApiError } from '@/lib/auth';
 import { countryOptions } from '@/lib/countries';
@@ -440,25 +441,29 @@ export function LeaveSection({ leftOn, status, onLeave, onCancelLeave, hasAccoun
           {message}
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button
-            type="submit"
-            variant="outline"
-            aria-disabled={busy || unchanged || undefined}
-            className={cn(unchanged && 'opacity-38')}
-          >
-            {leftOn ? t('members.leave.change') : t('members.leave.submit')}
-          </Button>
-          {cancellable && (
+          <Hint name="members.leave">
             <Button
-              type="button"
-              variant="ghost"
-              aria-disabled={cancelBlocked || undefined}
-              onClick={() => {
-                if (!cancelBlocked) setConfirming(true);
-              }}
+              type="submit"
+              variant="outline"
+              aria-disabled={busy || unchanged || undefined}
+              className={cn(unchanged && 'opacity-38')}
             >
-              {t('members.leave.cancel')}
+              {leftOn ? t('members.leave.change') : t('members.leave.submit')}
             </Button>
+          </Hint>
+          {cancellable && (
+            <Hint name="members.cancelLeave">
+              <Button
+                type="button"
+                variant="ghost"
+                aria-disabled={cancelBlocked || undefined}
+                onClick={() => {
+                  if (!cancelBlocked) setConfirming(true);
+                }}
+              >
+                {t('members.leave.cancel')}
+              </Button>
+            </Hint>
           )}
         </div>
       </form>
