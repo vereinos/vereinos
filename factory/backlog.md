@@ -183,6 +183,7 @@ Entscheidung 2026-11-13 (Maintainer, Module aktivieren): Beim Hinzufügen eines 
 Entscheidung 2026-11-03 (Maintainer, weniger offene Punkte): (1) die Liste „Nachträglich prüfen“ wird gebündelt nach Thema mit Empfehlung abgearbeitet; (2) kleine Befunde „niedrig“ (Texte, toter Code, Kommentare, Benennung, Doku) behebt der builder in derselben Runde statt Folge-Einträge anzulegen; (3) nach je 3–4 Feature-Jobs ein Sammeljob für die offenen Folgen eines Moduls. Die Kategorien für die Nachprüfung bleiben vorerst unverändert (Punkt 4 zurückgestellt). Regeln in .claude/skills/factory/SKILL.md und .claude/agents/builder.md.
 
 ## Nachträglich prüfen
+- [ ] Zyklus-Regeln dokumentieren – 92f4da13f – Deployment/Sicherheit (SECURITY.md, docs/versionen.md), nur Dokumentation; Zahlen und Fristen vom Maintainer prüfen
 - [ ] Wortwahl Konto/Rolle bereinigen – a9052709e – Nutzerdaten (Verarbeitungsverzeichnis, Auskunftsbericht, Einladungsmail), nur Texte
 - [ ] Beschreibungen einklappen – 5546ae8a7 – Oberfläche (keine Kern-Kategorie)
 - [ ] Seitenliste einklappen – 2f0b23234 – Oberfläche (keine Kern-Kategorie)
@@ -548,7 +549,7 @@ Automatisch gemergte Jobs, die Zugangsrechte, Nutzerdaten, Migrationen, Deployme
 - [ ] Wortwahl Etappe 3 – übrige Module: spenden (Rolle für Hinweise zum Bescheid), chat (ca. 15 Texte Rolle/Rollengruppe), beitraege („mit deinem Konto“, „frag den Vorstand“), imkerei („Konto“, „Konto → Meine Helfer“, Rolle der Freigabe → „Freigabe“); neue Modulversionen und Images, Vokabeltest über alle web/*/src/locales (Spec wortwahl-f974)
 - [ ] Personen-Kleinkram vor Final Release – Fehlermeldung im Assistenten bei nicht ladender Vorlage (Schritt 3); W3b-UX (Satz bei fehlendem Geltungsbereich, noCandidates, „Zurücksetzen“-Knopf); 409 beim gleichzeitigen Anlegen der Abteilungsleitung aus der Vorlage im Dialog behandeln; ideen.md W2b low (changeTaskKey ohne Zustand für die Einladung)
 - [ ] Browser-Bestätigung Personen – Druck „Wer darf was?“ quer und ohne leere erste Seite, 360 px, Fokus nach der Passkey-Bestätigung im Abteilungsleitungs-Dialog, Link personCopy.open (Finnisch); als E2E-Ablauf, die 109 axe-Hinweise sichten
-- [~] Zyklus-Regeln dokumentieren – Maintainer 2026-12-10: fester Halbjahres-Zyklus für den Kern; docs/ (de): Stabilität der sdk/-Verträge für Module, Update ohne Datenverlust über mindestens zwei Releases, Support-Fenster älterer Versionen, Sicherheits-Hotfix-Weg (mindestens hohe Priorität), Versionsschema YYYY.M.N; vor Veröffentlichung (job zyklus-fb33)
+- [x] Zyklus-Regeln dokumentieren – Maintainer 2026-12-10: fester Halbjahres-Zyklus für den Kern; docs/ (de): Stabilität der sdk/-Verträge für Module, Update ohne Datenverlust über mindestens zwei Releases, Support-Fenster älterer Versionen, Sicherheits-Hotfix-Weg (mindestens hohe Priorität), Versionsschema YYYY.M.N; vor Veröffentlichung (job zyklus-fb33)
 - [ ] Final Release 2026.12.4 bauen – erst wenn alle Zeilen oben erledigt, Nachprüfungen abgehakt, frische VM-Installation und Update von 2026.12.2 getestet; dann Maintainer signiert, Tag, Images (nur mit Ja), Repo öffentlich; danach fester Kern-Zyklus halbjährlich
 
 ## Einrichtung (von Hand, nicht über die Fabrik)
