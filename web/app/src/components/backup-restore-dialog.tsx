@@ -47,9 +47,9 @@ const linkClass =
   'inline-flex min-h-12 items-center rounded-small underline underline-offset-4 focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring';
 
 /** Codes whose text points to a help page with the way out. */
-const HELP_FOR: Record<string, { section: 'probleme'; label: string }> = {
-  schema_too_new: { section: 'probleme', label: 'backup.restore.code.schemaHelp' },
-  other_installation: { section: 'probleme', label: 'backup.restore.code.otherHelp' },
+const HELP_FOR: Record<string, { href: string; label: string }> = {
+  schema_too_new: { href: helpHref('kern-update'), label: 'backup.restore.code.schemaHelp' },
+  other_installation: { href: helpHref('backup-wiederherstellen', 'probleme'), label: 'backup.restore.code.otherHelp' },
 };
 
 /** Where a person starts again when the dialog opens on a session of the server. */
@@ -400,7 +400,7 @@ export function BackupRestoreDialog({
       <p role="alert" className="text-body-medium text-error empty:sr-only" data-restore-problem={problem || undefined}>
         {problemText}
       </p>
-      {help && <HelpLink href={helpHref('backup-wiederherstellen', help.section)}>{t(help.label)}</HelpLink>}
+      {help && <HelpLink href={help.href}>{t(help.label)}</HelpLink>}
     </div>
   );
   const sending = (

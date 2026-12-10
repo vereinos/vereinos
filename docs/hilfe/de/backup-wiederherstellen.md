@@ -34,14 +34,16 @@ Willst du nur Mitglieder aus einer Tabelle ergänzen, nimm **Daten importieren**
 
 VereinOS nutzt die Identität nur für die Prüfung und speichert sie nicht. Hast du den Verdacht, dass jemand Fremdes Zugriff auf den Server hatte, richte danach einen neuen Schlüssel ein ([Backup einrichten](/hilfe/backup#einrichten)). Ohne Identität lässt sich kein Backup öffnen, von niemandem.
 
+**Identität verloren?** Dann bleiben die Backups mit diesem Schlüssel für immer zu, auch für VereinOS. Richte gleich einen neuen Schlüssel ein ([Backup einrichten](/hilfe/backup#einrichten)), damit sich die nächsten Backups wieder öffnen lassen.
+
 ## Wenn es nicht klappt {#probleme}
 
 - **Identität passt nicht:** Gibt es mehrere, etwa nach einem Wechsel, versuche die andere.
 - **Backup beschädigt:** Nimm ein anderes, älteres Backup.
 - **Neuere Version:** Das Backup stammt von einem neueren VereinOS. Aktualisiere zuerst ([Kern aktualisieren](/hilfe/kern-update)).
-- **Anderer Server:** Ein Backup einer anderen Installation geht im Browser nur auf einem frisch eingerichteten Server. Dort tippst du zur Sicherheit den Namen des Vereins ab.
+- **Anderer Server:** Das Backup stammt von einer anderen Installation. Im Browser geht das nur auf einem frisch eingerichteten Server; dort tippst du zur Sicherheit den Namen des Vereins ab. Soll es auf diesen Server, gib das der Person, die den Server betreut: Sie richtet VereinOS neu ein oder spielt das Backup nach der Anleitung [Backup und Wiederherstellung](https://codeberg.org/oerm/vereinos/src/branch/main/docs/backup.md#kern) ein.
 - **Niemand könnte sich anmelden:** Im Backup hat niemand Administration mit Passkey oder Authenticator-App. Dann ist die Wiederherstellung gesperrt.
 - **Gerade läuft schon etwas anderes:** Ein Kern-Update, ein Transport oder ein Auftrag für die Module läuft. Warte, bis er fertig ist, und versuche es noch einmal. Dasselbe gilt für das Ergebnis „Gleichzeitig lief ein Update von VereinOS“: Es hat sich nichts geändert.
 - **Auftrag nicht übernommen:** Auf dem Server fehlt der Dienst dafür, etwa in einer Testumgebung. Es hat sich nichts geändert.
 
-Das Ergebnis steht danach als Karte auf der Seite **Backup**. **Abgelehnt** heißt: nichts geändert. **Zurückgenommen** heißt: Es ging etwas schief, und VereinOS ist von selbst zum vorigen Stand zurückgekehrt. **VereinOS braucht Hilfe** heißt: Auch das Zurückkehren ist gescheitert. Lade dann das Protokoll herunter und gib es der Person, die den Server betreut. Für sie steht der Weg in der Anleitung [Backup und Wiederherstellung](https://codeberg.org/oerm/vereinos/src/branch/main/docs/backup.md#im-browser). Der vorige Stand ist nicht verloren.
+Das Ergebnis steht danach als Karte auf der Seite **Backup**. „**Wiederherstellung abgelehnt, nichts geändert**“ sagt es schon. „**Wiederherstellung zurückgenommen**“ heißt: Es ging etwas schief, und VereinOS ist von selbst zum vorigen Stand zurückgekehrt. „**Wiederherstellung gescheitert – VereinOS braucht Hilfe**“ heißt: Auch das Zurückkehren ist gescheitert. Lade dann das Protokoll herunter und gib es der Person, die den Server betreut. Für sie steht der Weg in der Anleitung [Backup und Wiederherstellung](https://codeberg.org/oerm/vereinos/src/branch/main/docs/backup.md#im-browser). Der vorige Stand ist nicht verloren.

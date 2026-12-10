@@ -27,8 +27,17 @@ import { identityKeys } from '../../src/redact.ts';
 // so only the desktop projects run the assistant, one after the other. The
 // first to come (they start in any order) claims the run up to the preview
 // and ends it with "Not now"; the second waits for it and goes on up to
-// the order. The phones only see that it waits for a computer.
+// the order. The phones only see that it waits for a computer. No retry:
+// a second try of the first would claim the run again while the second
+// holds the session.
+//
+// No trace: it would keep the identities that the flow fills in (the
+// reporter blacks out its texts, not the archive of a trace). For the same
+// reason the field is emptied before the screenshot of a failed step.
 const t = texts('app');
+
+test.use({ trace: 'off' });
+test.describe.configure({ retries: 0 });
 const API = '/api/v1/system/backup/restore';
 const CLAIM = path.join(CORE_DIR, 'restore-first');
 const FIRST_DONE = path.join(CORE_DIR, 'restore-first.done');
@@ -152,6 +161,8 @@ test('Backup wiederherstellen', async ({ page, vos }, info) => {
     expect((await status(page)).session?.state).toBe('requested');
     await vos.check('Auftrag erteilt');
   } finally {
+    const field = page.locator('[data-restore-identity]');
+    if (!page.isClosed() && (await field.count()) > 0) await field.fill('', { timeout: 2_000 }).catch(() => undefined);
     if (dryRun) {
       // Also after a failure: the second project needs the core without a session.
       if (!page.isClosed()) {

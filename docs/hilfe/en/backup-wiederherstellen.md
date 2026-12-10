@@ -34,14 +34,16 @@ If you only want to add members from a table, use **Import data**. It replaces n
 
 VereinOS uses the identity only for the check and does not store it. If you suspect that a stranger had access to the server, set up a new key afterwards ([Set up backups](/hilfe/backup#einrichten)). Without the identity nobody can open a backup.
 
+**Identity lost?** Then the backups made with this key stay closed for good, for VereinOS as well. Set up a new key right away ([Set up backups](/hilfe/backup#einrichten)), so that the next backups can be opened again.
+
 ## If it does not work {#probleme}
 
 - **Identity does not match:** If there are several, for example after a change, try the other one.
 - **Backup damaged:** Take another, older backup.
 - **Newer version:** The backup comes from a newer VereinOS. Update first ([Update the core](/hilfe/kern-update)).
-- **Other server:** A backup of another installation works in the browser only on a freshly set up server. There you type the name of the club to be safe.
+- **Other server:** The backup comes from another installation. In the browser that works only on a freshly set up server; there you type the name of the club to be safe. Should it go onto this server, hand it to the person who looks after the server: they set up VereinOS anew or bring the backup back as the guide [Backup and restore](https://codeberg.org/oerm/vereinos/src/branch/main/docs/backup.md#kern) (German) says.
 - **Nobody could sign in:** In the backup nobody has the administration with a passkey or an authenticator app. Then the restore is locked.
 - **Something else is running:** A core update, a transport or a job for the modules is running. Wait until it is done and try again. The same goes for the result “An update of VereinOS ran at the same time”: nothing changed.
 - **Order not taken:** The service for it is missing on the server, for example in a test environment. Nothing changed.
 
-The result then shows as a card on the **Backup** page. **Refused** means: nothing changed. **Taken back** means: something went wrong, and VereinOS went back to the state from before by itself. **VereinOS needs help** means: going back failed as well. Then download the log and give it to the person who looks after the server. The way for them is in the guide [Backup and restore](https://codeberg.org/oerm/vereinos/src/branch/main/docs/backup.md#im-browser) (German). The state from before is not lost.
+The result then shows as a card on the **Backup** page. “**Restore refused, nothing changed**” says it already. “**Restore taken back**” means: something went wrong, and VereinOS went back to the state from before by itself. “**Restore failed – VereinOS needs help**” means: going back failed as well. Then download the log and give it to the person who looks after the server. The way for them is in the guide [Backup and restore](https://codeberg.org/oerm/vereinos/src/branch/main/docs/backup.md#im-browser) (German). The state from before is not lost.

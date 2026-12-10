@@ -358,11 +358,11 @@ describe('restore section', () => {
   });
 
   for (const tc of [
-    { code: 'no_identity_match', step: 'identity', text: 'Diese Identität passt nicht zu diesem Backup' },
-    { code: 'corrupt', step: 'source', text: 'Das Backup ist beschädigt' },
-    { code: 'not_core', step: 'source', text: 'Backup eines Moduls' },
-    { code: 'schema_too_new', step: 'source', text: 'Aktualisiere VereinOS zuerst' },
-    { code: 'other_installation', step: 'source', text: 'von einem anderen Server' },
+    { code: 'no_identity_match', step: 'identity', text: 'Diese Identität passt nicht zu diesem Backup', help: '' },
+    { code: 'corrupt', step: 'source', text: 'Das Backup ist beschädigt', help: '' },
+    { code: 'not_core', step: 'source', text: 'Backup eines Moduls', help: '' },
+    { code: 'schema_too_new', step: 'source', text: 'Aktualisiere VereinOS zuerst', help: '/hilfe/kern-update' },
+    { code: 'other_installation', step: 'source', text: 'von einem anderen Server', help: '/hilfe/backup-wiederherstellen#probleme' },
   ]) {
     it(`a check that ends with ${tc.code} names it and goes back to ${tc.step}`, async () => {
       const srv = server();
@@ -374,6 +374,9 @@ describe('restore section', () => {
       await tick();
       expect(view()).toBe(tc.step);
       expect(openDialog().querySelector('[data-restore-problem]')?.textContent).toContain(tc.text);
+      // The help of the problem: its own page where the text promises it.
+      const help = openDialog().querySelector('[data-restore-problem]')!.parentElement!.querySelector('a');
+      expect(help?.getAttribute('href') ?? '').toBe(tc.help);
     });
   }
 
@@ -687,7 +690,8 @@ describe('restore section', () => {
     await click(section()!.querySelector('[data-restore-start]'));
     expect(view()).toBe('source');
     expect(openDialog().querySelector('[data-restore-problem]')?.textContent).toContain('Aktualisiere VereinOS zuerst');
-    expect(openDialog().querySelector('a[href="/hilfe/backup-wiederherstellen#probleme"]')).not.toBeNull();
+    const link = openDialog().querySelector('a[href="/hilfe/kern-update"]');
+    expect(link?.textContent).toContain('So wird VereinOS aktualisiert');
   });
 
   it('tells who may manage modules but not accounts why there is no restore', async () => {
