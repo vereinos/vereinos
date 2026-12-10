@@ -1,0 +1,110 @@
+# Versionen, Zyklus und Sicherheitsupdates
+
+Verbindliche Regeln dafür, wann ein neuer Kern erscheint, wie lange eine Version Sicherheitsupdates bekommt und wann sich die Verträge in `sdk/` ändern dürfen. Beschlossen vom Maintainer am 2026-12-10, gültig nach dem Release 2026.12.4. Alle Zahlen auf dieser Seite sind Entscheidungen des Maintainers: Er kann sie ändern, eine Änderung steht dann hier und in den Release-Notizen. Was heute noch nicht so funktioniert, ist als **noch nicht umgesetzt** gekennzeichnet.
+
+## Für Vereine in Kürze
+
+- VereinOS selbst bekommt zweimal im Jahr neue Funktionen, im April und im Oktober. Dazwischen ändert sich nichts an der Bedienung.
+- Wird eine ernste Sicherheitslücke bekannt, kommt ein Sicherheitsupdate auch zwischendurch. Es behebt nur diese Lücke.
+- Die Module (etwa Beiträge oder Imkerei) können jederzeit neue Versionen bekommen. Die Administration entscheidet, wann sie sie einspielt.
+- Nach einer neuen Version habt ihr 3 Monate Zeit für das Update. So lange gibt es für die vorige Version noch Sicherheitsupdates.
+- Vor jedem Update legt der Server eine Sicherung an. Ein Modul lässt sich eine Woche lang im Browser auf die Version davor zurücksetzen.
+- Von Sicherheitsupdates erfahrt ihr auf der öffentlichen Seite mit den neuen Versionen auf Codeberg, ohne Zugang. Eine Nachricht in VereinOS gibt es dafür noch nicht.
+
+## Versionsschema
+
+Versionen haben die Form `YYYY.M.N` (Jahr, Monat ohne führende Null, laufende Nummer).
+
+- Ein Halbjahres-Release ist `YYYY.M.0`, etwa `2027.4.0`.
+- Sicherheitsupdates zählen `N` hoch und behalten Jahr und Monat des Releases, auf dem sie aufsetzen: Auf `2027.4.0` folgt `2027.4.1`, auch wenn es im Mai erscheint (wie Ubuntu 24.04.1). So sieht man an der Version, zu welchem Halbjahr sie gehört.
+- Die bisherigen Versionen bis 2026.12.4 folgten diesem Schema noch nicht; ihr Monat ist der Monat des Erscheinens. Sicherheitsupdates auf 2026.12.4 heißen nach diesem Schema `2026.12.5`, `2026.12.6` und so weiter.
+
+Die Prüfungen passen dazu: `scripts/release` verlangt `^20[0-9]{2}\.([1-9]|1[0-2])\.(0|[1-9][0-9]*)$`, das automatische Kern-Update (`vos-upgrade`) `^20\d\d\.(1[0-2]|[1-9])\.(0|[1-9]\d{0,2})$`. Beide verbieten führende Nullen und erlauben die Monate 1 bis 12. Die strengere Prüfung von `vos-upgrade` lässt `N` bis 999 zu; mehr Sicherheitsupdates auf einer Linie braucht es nicht.
+
+## Release-Fenster
+
+Ein Vorschlag, den der Maintainer ändern kann:
+
+- **Kern-Releases im April und im Oktober** (`YYYY.4.0`, `YYYY.10.0`), das erste ist **2027.4.0**. Begründung: Diese Monate liegen nicht in der Zeit der Mitgliederversammlungen und Beitragseinzüge (Januar bis März), nicht vor dem Jahresabschluss (Dezember) und nicht in den Sommerferien. Vereine haben dann Zeit und Leute für ein Update.
+- **Funktionsstopp 4 Wochen vorher.** Danach kommen nur noch Fehlerkorrekturen und die [Abnahme](abnahme-debian-vm.md). Begründung: Vier Wochen reichen für Korrekturen und mindestens eine vollständige Abnahme mit Wiederholung, ohne dass Funktionen lange liegen bleiben.
+- **Verschieben ja, ausfallen nein.** Scheitert die Abnahme, verschiebt sich das Release, denn Stabilität geht vor (Leitplanke 1 in der [Architektur](architektur.md#1-leitplanken-in-dieser-reihenfolge)). Es fällt aber nicht aus, sondern erscheint notfalls mit weniger Funktionen: Was nicht fertig ist, wartet auf das nächste Halbjahr.
+
+## Wunschliste und Zyklus
+
+Neue Wünsche für den Kern, auch die des Maintainers, kommen in [`factory/backlog.md`](../factory/backlog.md) und landen im nächsten Halbjahres-Release, das noch keinen Funktionsstopp hat. Zwischen zwei Releases gibt es für den Kern keine neuen Funktionen und keine „kleinen Extras“. Fehler ohne Sicherheitsbezug werden im nächsten Halbjahres-Release behoben. So bleiben Sicherheitsupdates klein und lassen sich ohne weitere Änderungen einspielen (Cyber Resilience Act, siehe [`SECURITY.md`](../SECURITY.md)).
+
+## Stabilität der `sdk/`-Verträge
+
+Gemeint sind die Verträge in `sdk/contracts/*.vN.json`, das Manifest-Schema `sdk/module.schema.json` und die Go-Pakete in `sdk/` (`vosauth`, `vosconform`, `vosdatakey`).
+
+- Innerhalb einer Hauptversion ändern sie sich nur **additiv** (neue optionale Felder, neue Werte, wo der Vertrag sie zulässt), und das nur mit einem Halbjahres-Release.
+- Ein Bruch kommt als neue Vertragsversion `vN+1`. Die alte Version bleibt mindestens **zwei Halbjahres-Releases** gültig, also etwa ein Jahr, und wird in den Release-Notizen spätestens ein Release vorher als „läuft aus“ angekündigt. Begründung: Ein Modulanbieter, der nur einmal im Jahr arbeitet, kommt so mit einer Umstellung je Jahr aus.
+- Vorbild sind `vos-records.v1` und `vos-records.v2`, die heute nebeneinander gelten ([Formen der Antworten](../sdk/pflicht-endpunkte.md#formen-der-antworten)).
+- **Ausnahme Sicherheit:** Lässt sich eine Lücke nur mit einem Bruch schließen, geht die Sicherheit vor (Leitplanke 2), auch in einem Sicherheitsupdate. Die Release-Notizen begründen das.
+
+## Update ohne Datenverlust
+
+**Unterstützter Sprung:** direkt über höchstens **zwei Halbjahres-Releases**, zum Beispiel von 2027.4.x auf 2028.4.0. Begründung: Ein Verein, der nur einmal im Jahr aktualisiert, kommt so immer direkt auf die neueste Version. Wer weiter zurückliegt, geht über eine Zwischenversion.
+
+**Noch nicht umgesetzt:** Der Sprung über zwei Releases ist bisher weder automatisch noch in der Abnahme geprüft. Die [Abnahme](abnahme-debian-vm.md) enthält den Punkt ab jetzt; ein automatischer Test fehlt (siehe [Später](#später)).
+
+Was heute gilt:
+
+- **Nur vorwärts.** Migrationen der Datenbank laufen nur vorwärts. Ein älterer Kern startet nicht mit einer neueren Datenbank (`ErrSchemaTooNew` in `core/internal/store/migrate.go`).
+- **Backup vor jedem Update.** Beim Paket sichert `preinst` Kern und Module, bevor `apt-get` etwas austauscht. Ist noch kein Backup-Schlüssel eingerichtet, läuft das Update mit Warnung ohne Backup weiter ([Installation, Update](installation.md#update)). Bei Modulen legt der Supervisor vor jedem Update ein Backup und einen Schnappschuss an; ohne Schlüssel lehnt er das Update ab ([Supervisor, Update](supervisor.md#update)).
+- **Rückweg beim Kern.** Einen automatischen Rückweg gibt es nur beim Kern-Update über den Transport und nur, wenn der neue Kern nicht gesund wird: Dann installiert `vos-upgrade` das alte Paket und setzt die Kopie der Datenbank wieder ein ([Installation, Automatisch mit Rückweg](installation.md#automatisch-mit-rückweg), [Stand, Kern-Update](stand.md#kern-update)). Ein von Hand mit `apt-get` eingespieltes Update hat diesen Rückweg nicht.
+- **Nach einem gelungenen Kern-Update** geht es nur über das Backup zurück, und das per Befehl: das ältere Paket einspielen und das Backup von vor dem Update wiederherstellen ([Backup, Wiederherstellen](backup.md#kern)). Alles, was seit dem Backup geändert wurde, fehlt dann. **Noch nicht umgesetzt:** ein Rückweg nach einem gelungenen Kern-Update ohne Backup oder im Browser.
+- **Rückweg bei Modulen.** Scheitert ein Modul-Update, setzt der Supervisor sofort selbst zurück. Nach einem gelungenen Update lässt sich ein Modul **7 Tage** lang im Browser zurücksetzen, unter *Verwaltung → Module* auf der Seite des Moduls unter „Vorige Version“ ([Supervisor, Rückbau](supervisor.md#rückbau)).
+
+## Support-Fenster
+
+- Die jeweils **neueste Halbjahres-Linie** bekommt alle Sicherheitsupdates, die erscheinen. Nach den Stufen unten sind das die Lücken der Stufen kritisch und hoch; mittlere und niedrige behebt das nächste Halbjahres-Release.
+- Die **vorige Linie** bekommt nach Erscheinen der neuen noch **3 Monate** Sicherheitsupdates der Stufen kritisch und hoch. Begründung: Ein Verein hat so ein Quartal Zeit für das Update, und ein einzelner, ehrenamtlicher Maintainer muss höchstens zwei Linien pflegen.
+- **Ältere Linien** bekommen nichts mehr.
+- Bis 2027.4.0 ist 2026.12 die neueste Linie (Sicherheitsupdates `2026.12.5` usw.); sie bekommt nach dem Erscheinen von 2027.4.0 noch 3 Monate Sicherheitsupdates.
+
+Die Untergrenze in `packaging/catalog-floor` sagt nur, dass ältere Installationen einen signierten Modul-Katalog weiter annehmen und betrieben werden können. Sie verspricht keine Sicherheitsupdates (wie in [CONTRIBUTING.md](../CONTRIBUTING.md)).
+
+## Sicherheitsupdates – Einstufung und Fristen
+
+Eingestuft wird mit **CVSS 4.0**, ergänzt um eine Regel für VereinOS:
+
+| Stufe | Wann | Behoben |
+| --- | --- | --- |
+| **Kritisch** | CVSS ≥ 9,0 oder aktiv ausgenutzt | Sicherheitsupdate, Ziel höchstens **72 Stunden** |
+| **Hoch** | CVSS 7,0–8,9, oder Unbefugte können personenbezogene Daten von Mitgliedern lesen oder ändern, Rechte ausweiten oder Code auf dem Server ausführen, unabhängig vom Wert | Sicherheitsupdate, Ziel höchstens **7 Tage** |
+| **Mittel**, **niedrig** | alles andere | im nächsten Halbjahres-Release |
+
+- Die Fristen zählen ab der bestätigten Einstufung und sind **Ziele, keine Garantie**: VereinOS betreut ein Maintainer ehrenamtlich. Begründung der Zahlen: 72 Stunden lassen bei einer kritischen Lücke ein Wochenende für Fix, verkürzte Abnahme und Signatur; 7 Tage reichen bei einer hohen für dieselben Schritte neben Beruf und Alltag.
+- Die **Eingangsbestätigung** einer Meldung kommt innerhalb einer Woche, wie bisher.
+- Die eigene Regel für „hoch“ gibt es, weil ein Verein vor allem Daten seiner Mitglieder schützt: Eine Lücke, die an diese Daten heranführt, ist ernst, auch wenn ihr CVSS-Wert niedriger ausfällt.
+- **Abhängigkeiten** (Go, npm, Basis-Images) werden genauso eingestuft, und zwar danach, wie sich die Lücke in VereinOS auswirkt, nicht nach dem Wert beim Hersteller.
+- **Meldeweg** wie in [`SECURITY.md`](../SECURITY.md#lücken-melden).
+
+## Hotfix-Weg
+
+Für den Maintainer: So entsteht ein Sicherheitsupdate `YYYY.M.N` auf einer Linie.
+
+1. Der Branch `release/YYYY.M` entsteht vom Tag `vYYYY.M.0` (falls es ihn noch nicht gibt).
+2. Der Fix kommt zuerst auf `main` und wird per Cherry-Pick auf `release/YYYY.M` übernommen. Ist `main` schon weit voraus, geht es umgekehrt: erst auf den Release-Branch, dann nach `main`.
+3. Der Fix enthält nur die Korrektur: keine Funktionen und keine Migration, außer der Fix braucht sie unbedingt.
+4. `./scripts/check`, dann die verkürzte [Abnahme](abnahme-debian-vm.md): Installation, Update von der vorigen Version der Linie, der betroffene Ablauf.
+5. `./scripts/release YYYY.M.N` auf dem Branch, `scripts/release-sign`, dann das Tag `vYYYY.M.N` und das Codeberg-Release mit dem Hinweis „Sicherheitsupdate“: Stufe und betroffene Versionen, aber keine Einzelheiten zur Ausnutzung vor der Offenlegung. Bau und Signatur wie unter [Release bauen](installation.md#release-bauen-maintainer).
+6. Betrifft der Fix nur ein Modul, gibt es eine neue Modulversion über den signierten Katalog (`scripts/catalog-sign`, siehe [Neue Modul-Versionen ohne neues Paket](installation.md#neue-modul-versionen-ohne-neues-paket)) und kein Kern-Paket.
+
+**Noch nicht umgesetzt:** Signaturen an den Images (cosign), ein apt-Repository und eine automatische Benachrichtigung der Vereine über Sicherheitsupdates. Ein Verein erfährt von einem Sicherheitsupdate über die [Release-Seite auf Codeberg](https://codeberg.org/oerm/vereinos/releases).
+
+## Module
+
+- Module haben eigene Versionen `YYYY.M.N` und erscheinen **jederzeit** über den signierten Katalog, unabhängig vom Kern-Zyklus. Bei ihnen ist `M` der Monat des Erscheinens, nicht das Halbjahr.
+- Neue Manifest-Felder und Verträge kommen nur mit Kern-Releases (siehe [Stabilität der `sdk/`-Verträge](#stabilität-der-sdk-verträge)).
+- **Kompatibilität heute:** Ein signierter Katalog passt zu jeder Kernversion ab der Untergrenze in `packaging/catalog-floor`. Ein Modul, dessen neues Manifest einen neueren Kern braucht, lässt der Maintainer im signierten Katalog weg; auf einem älteren Kern kommt es, auch mit seinen Sicherheitskorrekturen, erst nach dem Kern-Update ([Installation, Neue Modul-Versionen ohne neues Paket](installation.md#neue-modul-versionen-ohne-neues-paket)).
+- **Noch nicht umgesetzt:** Einen ausdrücklichen Bereich wie „passt zu Kern X bis Y“ im Manifest gibt es nicht (siehe [Später](#später)).
+- **Module anderer Anbieter** folgen eigenen Regeln. Worauf sie bei älteren Kernen achten, steht in [Module anbieten, Updates herausgeben](module-anbieten.md#updates).
+
+## Später
+
+- Feld im Manifest für den Kernbereich (etwa `core: {"min": …}`) samt Prüfung im Supervisor.
+- Automatischer Test für den Sprung über zwei Releases (Datenbank von `vYYYY.M.0` migrieren).
+- Hinweis „Sicherheitsupdate verfügbar“ in der Verwaltung, `govulncheck` in `./scripts/check`.
+- Hilfeseite „Updates und Versionen“ mit Link aus *Verwaltung → System*.

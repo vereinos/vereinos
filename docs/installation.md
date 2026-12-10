@@ -313,6 +313,8 @@ docker login codeberg.org                 # einmalig vorab, siehe Modul-Images
 ./scripts/release --no-publish <version> # Probelauf: nichts wird veröffentlicht
 ```
 
+Ein Sicherheitsupdate auf einer älteren Linie entsteht auf dem Branch `release/YYYY.M`, wie unter [Hotfix-Weg](versionen.md#hotfix-weg) beschrieben.
+
 Braucht nur Docker mit buildx (und Git). Das Skript
 
 - verlangt eine Version `YYYY.M.N` und einen sauberen Git-Stand (`git status` leer), sonst bricht es ab. Gibt es schon das Tag `v<version>`, muss es auf den aktuellen Commit zeigen; das Tag selbst setzt der Maintainer, die Paketversion ist `<version>` ohne `v`;
