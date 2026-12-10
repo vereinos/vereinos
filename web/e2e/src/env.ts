@@ -28,6 +28,14 @@ export const env = {
    * reporter blacks it out of everything it writes (src/redact.ts).
    */
   setupCode: process.env.VOS_E2E_SETUP_CODE ?? '',
+  /**
+   * Two throwaway backup identities of --core (vos-core backup keygen in
+   * scripts/browsercheck): the one of the core backup the flow
+   * core/backup-wiederherstellen restores, and another one that does not
+   * open it. Secrets like the setup code (src/redact.ts).
+   */
+  restoreIdentity: process.env.VOS_E2E_RESTORE_IDENTITY ?? '',
+  restoreOther: process.env.VOS_E2E_RESTORE_OTHER ?? '',
   mode: m,
   /** One flow, e.g. "grundablauf" or "imkerei/grundablauf"; empty: all. */
   flow: process.env.VOS_E2E_FLOW ?? '',

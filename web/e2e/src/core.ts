@@ -87,6 +87,13 @@ export const ROLE = { id: 'kassenpruefung', name: 'Prüfrolle Testverein', right
  */
 export const LEAD = `${MEMBERS[2]!.given_name} ${MEMBERS[2]!.family_name}`;
 export const LEAD_SESSION = path.join(CORE_DIR, 'lead-session.json');
+
+/**
+ * Files in the output directory between the set-up and scripts/browsercheck
+ * --core: ask (set-up done, make the core backup now), then done or failed.
+ * The script removes them at the end.
+ */
+export const BACKUP_MARKERS = { ask: '.core-backup-ask', done: '.core-backup-done', failed: '.core-backup-failed' } as const;
 export function leadRole(project: string): { id: string; name: string; rights: string[] } {
   return { id: `leitung-${project}`, name: `Abteilungsleitung ${project}`, rights: ['core.members.read', 'core.members.write'] };
 }
