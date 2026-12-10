@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@vereinos/ui/components/button';
+import { cn } from '@vereinos/ui/lib/utils';
 import { Dialog } from '@/components/dialog';
 import { TextField } from '@/components/text-field';
 import { wrapButtonClass } from '@/components/wrap-button';
@@ -29,7 +30,9 @@ type Source =
  * access, see what is taken over and what is not (with the reason), and
  * "Übernehmen" replaces the roles of step 3 and adds the groups of step 2.
  * Everything about the other person stays in this component's memory;
- * onApply gets ids only, so nothing of them reaches the draft.
+ * onApply gets ids only, so nothing of them reaches the draft. While
+ * onUndo is given, "Zurücksetzen" next to the line of what was taken over
+ * brings back the choice from before.
  */
 export function CopyFromPerson({
   open,
@@ -39,6 +42,7 @@ export function CopyFromPerson({
   groupsRead,
   onClose,
   onApply,
+  onUndo,
 }: {
   open: boolean;
   /** The cards of step 3: what the account may give. */
@@ -50,6 +54,8 @@ export function CopyFromPerson({
   groupsRead: boolean;
   onClose: () => void;
   onApply: (roles: RoleChoice[], groupIds: string[]) => void;
+  /** Restores the choice from before "Übernehmen"; undefined once anything else changed. */
+  onUndo?: () => void;
 }) {
   const { t, i18n } = useTranslation();
   const handleError = useApiError();
@@ -59,12 +65,14 @@ export function CopyFromPerson({
   const [query, setQuery] = useState('');
   const [source, setSource] = useState<Source | null>(null);
   const [applied, setApplied] = useState('');
+  const [undone, setUndone] = useState(false);
 
   useEffect(() => {
     if (!open) return;
     setQuery('');
     setSource(null);
     setApplied('');
+    setUndone(false);
     const controller = new AbortController();
     setAccounts({ state: 'loading' });
     listAccounts(controller.signal).then(
@@ -125,6 +133,7 @@ export function CopyFromPerson({
     const { plan } = source;
     onApply(plan.roles, plan.groups);
     setApplied(t('personCopy.applied', { roles: plan.roles.length, groups: plan.groups.length }));
+    setUndone(false);
     onClose();
   }
 
@@ -166,7 +175,7 @@ export function CopyFromPerson({
                 onChange={(e) => setQuery(e.target.value)}
               />
               <p aria-live="polite" aria-atomic="true" className="text-body-small text-on-surface-variant">
-                {found.length === 0 ? t('personCopy.none') : t('personCopy.count', { count: found.length })}
+                {found.length === 0 ? t(query.trim() ? 'personCopy.none' : 'personCopy.noneAtAll') : t('personCopy.count', { count: found.length })}
               </p>
               {found.length > 0 && (
                 <ul className="flex flex-col" aria-label={t('personCopy.results')}>
@@ -272,9 +281,28 @@ export function CopyFromPerson({
 
   return (
     <>
-      <p role="status" className="text-body-medium empty:hidden" data-copy-applied="">
-        {applied}
-      </p>
+      <div className={cn('flex flex-wrap items-center gap-2', !applied && 'hidden')}>
+        <p role="status" className="text-body-medium empty:hidden" data-copy-applied="">
+          {undone ? '' : applied}
+        </p>
+        {applied && !undone && onUndo && (
+          <Button
+            type="button"
+            variant="outline"
+            className={wrapButtonClass}
+            onClick={() => {
+              onUndo();
+              setUndone(true);
+            }}
+            data-copy-undo=""
+          >
+            {t('personCopy.undo')}
+          </Button>
+        )}
+        <p role="status" className="text-body-medium empty:hidden" data-copy-undone="">
+          {undone ? t('personCopy.undone') : ''}
+        </p>
+      </div>
       {/* In body: the assistant is a form, and a dialog must not sit inside it. */}
       {createPortal(dialog, document.body)}
     </>

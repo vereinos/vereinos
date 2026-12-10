@@ -53,6 +53,7 @@ export function MemberPicker({
   selected,
   onToggle,
   blocked,
+  noneLeft,
 }: {
   members: ActiveMembers;
   onRetry: () => void;
@@ -61,6 +62,8 @@ export function MemberPicker({
   selected?: ReadonlySet<string>;
   onToggle?: (m: Member, on: boolean) => void;
   blocked?: (m: Member) => ReactNode | null;
+  /** The line when no member is left to choose; by default "already in the group". */
+  noneLeft?: string;
 }) {
   const { t, i18n } = useTranslation();
   const [query, setQuery] = useState('');
@@ -105,7 +108,9 @@ export function MemberPicker({
       />
       <p aria-live="polite" aria-atomic="true" className="text-body-small text-on-surface-variant">
         {found.length === 0
-          ? t(candidates.length === 0 ? 'groups.picker.noneLeft' : 'groups.picker.none')
+          ? candidates.length === 0
+            ? (noneLeft ?? t('groups.picker.noneLeft'))
+            : t('groups.picker.none')
           : found.length > shown.length
             ? t('groups.picker.more', { shown: shown.length, total: found.length })
             : t('groups.picker.count', { count: found.length })}

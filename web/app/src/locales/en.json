@@ -545,7 +545,7 @@
       "guest": "Guest",
       "hosts_one": "{{count}} host",
       "hosts_other": "{{count}} hosts",
-      "rolesOnPersonPage": "You give roles on the page of the person.",
+      "rolesOnPersonPage": "You give people their roles on the page of the person.",
       "toPeople": "Go to people",
       "none": "No other accounts.",
       "openInvites_one": "{{count}} invitation is still open.",
@@ -5559,7 +5559,8 @@
       "full": "No more than {{count}} roles at once.",
       "department": "For which department? ({{role}})",
       "departmentMissing": "Choose a department for each role meant for one department.",
-      "phone": "Please give roles on a computer."
+      "phone": "Please give roles on a computer.",
+      "loadFailed": "The roles could not be loaded just now. So some may be missing here."
     },
     "access": {
       "title": "Account?",
@@ -5639,7 +5640,7 @@
       "textNoName": "Continue the started setup",
       "discard": "Discard"
     },
-    "rolesWithoutAccess": "Without an account the person does not get {{roles}} now. Once they have an account, you give the role on their person page with “Give role”."
+    "rolesWithoutAccess": "You give {{roles}} only once the person has an account: on their person page with “Give role”."
   },
   "personChange": {
     "title": "Change role and access",
@@ -5801,10 +5802,12 @@
       "forbidden": "You may not do that: nobody gives or takes more than they may themselves. Nothing has changed.",
       "notFound": "This department or role no longer exists. Reload the page.",
       "memberLeft": "The person has left and gets no new role.",
-      "general": "That did not work. Check the connection and try again."
+      "general": "That did not work. Check the connection and try again.",
+      "roleChanged": "The role “Department head” has just changed. The view has been reloaded, please try again."
     },
     "noAccessDisabled": "The account is disabled, therefore the person cannot lead. Enable the account first, then appoint the person here.",
-    "toPersonDisabled": "Enable the account"
+    "toPersonDisabled": "Enable the account",
+    "noneLeft": "All active members lead this department already."
   },
   "personCopy": {
     "open": "Set up like another person",
@@ -5830,21 +5833,24 @@
     "other": "Choose another person",
     "cancel": "Cancel",
     "apply": "Take over",
-    "applied": "Taken over. Roles: {{roles}}, groups: {{groups}}. If something does not fit, simply deselect it in step 3 or step 2.",
+    "applied": "Taken over. Roles: {{roles}}, groups: {{groups}}.",
     "reason": {
       "admin": "Administration is only given one by one, on the person's page.",
       "notGrantable": "You cannot give this role.",
       "ruleGroup": "Comes through a group that fills itself (for example everyone over 65). If the new person fits, they get the role by themselves. You need not do anything.",
       "viaGroup": "Comes through a group. Whoever is in the group gets the role by itself; add the person to the group in step 2 if they should have it too.",
       "notOffered": "This role cannot be given here. If needed, give it later on the person's page.",
-      "scopeMismatch": "The other person holds this role for one department, here it is only given for the whole club (or the other way round). Give it later on the person's page as fits.",
+      "scopeMismatch": "The role does not fit the scope here (club or department). Give it later on the person's page.",
       "duplicate": "Already taken over. Give a further department later on the person's page.",
       "limit": "More than {{count}} roles are not possible at once."
     },
     "groupReason": {
       "rule": "This group fills itself (for example everyone over 65). You need not do anything.",
       "notOffered": "You cannot add the person to this group here. Whoever may edit groups adds them later on the page of the group."
-    }
+    },
+    "noneAtAll": "No other person has an account yet. Choose the roles in this step yourself.",
+    "undo": "Undo",
+    "undone": "Undone. The previous choice applies again."
   },
   "description": {
     "more": "Show more",

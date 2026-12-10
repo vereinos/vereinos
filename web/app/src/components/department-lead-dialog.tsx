@@ -72,6 +72,9 @@ const ariaDisabledClass = 'aria-disabled:opacity-38';
 
 type Template = { state: 'loading' } | { state: 'error' } | { state: 'ready'; template: RoleTemplate | null };
 
+/** After a 409 of the template the role is still missing: the template changed meanwhile. */
+class RoleChanged extends Error {}
+
 /**
  * "Abteilungsleitung ernennen" at a department: the current leads, each
  * with "Entziehen", and the choice among the active members; a member
@@ -109,6 +112,7 @@ export function DepartmentLeadDialog({
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
+  const [templateAttempt, setTemplateAttempt] = useState(0);
   const currentHeading = useRef<HTMLHeadingElement>(null);
   const open = node !== null;
   const departmentId = node?.department.id ?? '';
@@ -134,8 +138,10 @@ export function DepartmentLeadDialog({
       },
     );
     return () => controller.abort();
-  }, [open, roleExists, handleError]);
+  }, [open, roleExists, handleError, templateAttempt]);
 
+  // Only a template that creates the role is applied; the role may exist meanwhile (a stale page).
+  const creates = !roleExists && template.state === 'ready' && template.template?.state === 'create';
   const byMember = useMemo(() => accountsByMember(accounts), [accounts]);
   const disabled = useMemo(() => disabledMembers(accounts), [accounts]);
   const nameOf = useCallback((principal: string) => accounts.find((a) => a.id === principal)?.displayName || t('departmentLead.unknown'), [accounts, t]);
@@ -147,6 +153,7 @@ export function DepartmentLeadDialog({
 
   const errorText = (err: unknown): string => {
     if (err instanceof ReauthCancelled) return '';
+    if (err instanceof RoleChanged) return t('departmentLead.error.roleChanged');
     if (handleError(err) === 'unauthenticated') return '';
     if (err instanceof ApiError) {
       if (err.status === 403) return t('departmentLead.error.forbidden');
@@ -156,8 +163,11 @@ export function DepartmentLeadDialog({
     return t('departmentLead.error.general');
   };
 
-  /** One confirmation, then the writes; on failure the text, and the page stays as it was. */
-  async function run(confirmText: string, writes: () => Promise<void>, done: string) {
+  /**
+   * One confirmation, then the writes; on failure the text, and the page
+   * stays as it was, unless reloadOnError says the page is stale.
+   */
+  async function run(confirmText: string, writes: () => Promise<void>, done: string, reloadOnError: () => boolean = () => false) {
     if (busy) return;
     setBusy(true);
     setError('');
@@ -169,6 +179,7 @@ export function DepartmentLeadDialog({
       await withReauth(writes);
     } catch (err) {
       setError(errorText(err));
+      if (reloadOnError()) await onChanged();
       setBusy(false);
       return;
     }
@@ -183,21 +194,33 @@ export function DepartmentLeadDialog({
     const account = byMember.get(m.id);
     if (!account || !node) return;
     const name = account.displayName;
-    const tpl = template.state === 'ready' ? template.template : null;
+    // A template that would extend or keep an existing role must not add rights to it unasked: the page is stale, assign only.
+    const tpl = creates ? (template.state === 'ready' ? template.template : null) : null;
+    let conflict = false;
     void run(
       t('departmentLead.confirmAppoint', { name, department: departmentName }),
       async () => {
-        if (!roleExists && tpl) {
+        if (tpl) {
           try {
             await applyRoleTemplate(tpl, t(`roles.templates.${LEAD_ROLE}.name`));
           } catch (err) {
             // Someone created the role meanwhile: the assignment works all the same.
             if (!(err instanceof ApiError && err.status === 409 && err.code === 'changed')) throw err;
+            conflict = true;
           }
         }
-        await assignScoped(LEAD_ROLE, account.id, departmentId);
+        try {
+          await assignScoped(LEAD_ROLE, account.id, departmentId);
+        } catch (err) {
+          if (conflict && err instanceof ApiError && err.status === 404) {
+            setTemplateAttempt((n) => n + 1);
+            throw new RoleChanged();
+          }
+          throw err;
+        }
       },
       t('departmentLead.appointed', { name, department: departmentName }),
+      () => conflict,
     );
   }
 
@@ -215,7 +238,7 @@ export function DepartmentLeadDialog({
   if (!roleExists) {
     if (template.state === 'error') blockedText = t('departmentLead.templateError');
     else if (template.state === 'ready' && !template.template) blockedText = t('departmentLead.noTemplate');
-    else if (template.state === 'ready' && template.template && !template.template.allowed) {
+    else if (template.state === 'ready' && template.template?.state === 'create' && !template.template.allowed) {
       blockedText = t(cardReasonKey(template.template.reason || 'escalation'));
     }
   }
@@ -274,12 +297,15 @@ export function DepartmentLeadDialog({
                   {blockedText}
                 </p>
               ) : (
-                choosing && <LeadPicker
+                choosing && (
+                  <LeadPicker
                     exclude={leading}
                     access={(m) => (byMember.has(m.id) ? 'active' : disabled.has(m.id) ? 'disabled' : 'none')}
-                    onPick={(m) => !busy && appoint(m)} />
+                    onPick={(m) => !busy && appoint(m)}
+                  />
+                )
               )}
-              {!roleExists && choosing && !desk.blocked && <p className="text-body-small text-on-surface-variant">{t('departmentLead.createsRole')}</p>}
+              {creates && choosing && !desk.blocked && <p className="text-body-small text-on-surface-variant">{t('departmentLead.createsRole')}</p>}
             </section>
             <DialogError message={error} />
             <p role="status" aria-live="polite" className="text-body-medium empty:sr-only">
@@ -316,6 +342,7 @@ function LeadPicker({
       onRetry={retry}
       exclude={exclude}
       onPick={onPick}
+      noneLeft={t('departmentLead.noneLeft')}
       blocked={(m) => {
         const state = access(m);
         if (state === 'active') return null;

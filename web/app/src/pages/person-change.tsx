@@ -119,6 +119,8 @@ interface Loaded {
   groupRoleIds: Map<string, string[]>;
   roles: Role[];
   templates: RoleTemplate[];
+  /** The roles or the templates could not be loaded: step 3 may lack cards. */
+  rolesFailed: boolean;
   catalog: RightGroup[] | null;
 }
 
@@ -228,6 +230,7 @@ export function PersonChangePage() {
         groupRoleIds,
         roles: roles ?? [],
         templates: templates ?? [],
+        rolesFailed: (rolesRead && !roles) || (rolesWrite && !templates),
         catalog,
       });
       const stored = readChangeDraft(id, STEP_COUNT);
@@ -720,6 +723,12 @@ export function PersonChangePage() {
               phone={desk.blocked ? (desk.line ?? <></>) : null}
               fixed={fixed}
               via={viaText}
+              loadFailed={loaded.rolesFailed}
+              onRetry={() => {
+                // Loading again starts from the kept draft, so the choices so far stay.
+                keepDraft();
+                setAttempt((n) => n + 1);
+              }}
               onChange={(roles) => {
                 // Fixed roles stay as they are, also with "Keine besondere Funktion".
                 update({ roles: [...roles.filter((r) => !fixed.has(r.role)), ...fixedChoices] });

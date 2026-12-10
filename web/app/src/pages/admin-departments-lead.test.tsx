@@ -49,14 +49,23 @@ interface Options {
   /** The scoped assignments of the role; null when the club has no such role. */
   scoped?: { principal: string; department: string }[] | null;
   fail?: (method: string, path: string, body: Record<string, unknown>) => Answer;
+  members?: ReturnType<typeof apiMember>[];
 }
 
-async function open({ rights, scoped = [{ principal: 'acc-anna', department: deptId(1) }, { principal: 'acc-carl', department: deptId(2) }], fail }: Options = {}) {
+async function open({
+  rights,
+  scoped = [
+    { principal: 'acc-anna', department: deptId(1) },
+    { principal: 'acc-carl', department: deptId(2) },
+  ],
+  fail,
+  members = [anna, bert, carl, dora, eva],
+}: Options = {}) {
   h.confirm.mockClear();
   const db = { scoped: scoped ? [...scoped] : null };
   const stub = stubDepartmentsApi({
     departments: TREE,
-    members: [anna, bert, carl, dora, eva],
+    members,
     rights,
     fail: (method, path, body) => {
       const failed = fail?.(method, path, body);
@@ -256,5 +265,92 @@ describe('the lead of a department', () => {
     expect(dialog().querySelector('[data-desktop-only="roles"]')).not.toBeNull();
     expect(dialog().querySelector('[data-member-picker]')).toBeNull();
     expect(dialog().querySelector('[data-lead="acc-anna"]')?.textContent).toBe('Anna A.');
+  });
+
+  it('says that everyone leads already, not the text of groups', async () => {
+    const { app } = await open({ members: [anna, carl], scoped: [{ principal: 'acc-anna', department: deptId(3) }, { principal: 'acc-carl', department: deptId(3) }] });
+    await openLead(app, 'Turnen');
+    const picker = dialog().querySelector('[data-member-picker]')!;
+    expect(picker.textContent).toContain('Alle aktiven Mitglieder leiten diese Abteilung schon.');
+    expect(picker.textContent).not.toContain('Gruppe');
+  });
+
+  describe('when the role was created meanwhile', () => {
+    const roleRequests = (mock: Parameters<typeof requests>[0]) => requests(mock).filter((r) => r === 'GET /api/v1/roles').length;
+    const putLead = (path: string) => path.startsWith('/api/v1/roles/abteilungsleitung/scoped/');
+
+    it('assigns all the same after the 409 of the template, with one confirmation, and reloads', async () => {
+      const { app, mock } = await open({
+        scoped: null,
+        fail: (method, path) => {
+          if (method === 'POST' && path === '/api/v1/role-templates/abteilungsleitung') return jsonResponse({ error: 'changed' }, 409);
+          if (method === 'PUT' && putLead(path)) return new Response(null, { status: 204 });
+          return undefined;
+        },
+      });
+      await openLead(app, 'Fußball');
+      const before = roleRequests(mock);
+      await click(pick('Abel'));
+      await flush();
+      expect(h.confirm).toHaveBeenCalledTimes(1);
+      expect(writes(mock).map((w) => w.split(' ').slice(0, 2).join(' '))).toEqual([
+        'POST /api/v1/role-templates/abteilungsleitung',
+        `PUT /api/v1/roles/abteilungsleitung/scoped/acc-anna/${deptId(1)}`,
+      ]);
+      expect(dialog().textContent).toContain('Anna A. leitet jetzt Fußball.');
+      expect(roleRequests(mock)).toBe(before + 1);
+    });
+
+    it('says the role changed when the assignment then finds no role, keeps the dialog and reloads', async () => {
+      const { app, mock } = await open({
+        scoped: null,
+        fail: (method, path) => {
+          if (method === 'POST' && path === '/api/v1/role-templates/abteilungsleitung') return jsonResponse({ error: 'changed' }, 409);
+          if (method === 'PUT' && putLead(path)) return jsonResponse({ error: 'not_found' }, 404);
+          return undefined;
+        },
+      });
+      await openLead(app, 'Fußball');
+      const before = roleRequests(mock);
+      const templates = requests(mock).filter((r) => r === 'GET /api/v1/role-templates').length;
+      await click(pick('Abel'));
+      await flush();
+      await flush();
+      expect(h.confirm).toHaveBeenCalledTimes(1);
+      expect(dialog().querySelector('h2')?.textContent).toBe('Abteilungsleitung von Fußball');
+      expect(dialog().textContent).toContain('Die Funktion „Abteilungsleitung“ hat sich gerade geändert. Die Ansicht ist neu geladen, bitte versuche es noch einmal.');
+      expect(dialog().textContent).not.toContain('Diese Abteilung oder Funktion gibt es nicht mehr');
+      expect(roleRequests(mock)).toBe(before + 1);
+      expect(requests(mock).filter((r) => r === 'GET /api/v1/role-templates').length).toBe(templates + 1);
+    });
+
+    it('does not apply a template that would extend the existing role, only assigns', async () => {
+      const { app, mock } = await open({
+        scoped: null,
+        fail: (method, path) => {
+          if (method === 'GET' && path === '/api/v1/role-templates') {
+            return jsonResponse({
+              templates: [
+                apiTemplate('abteilungsleitung', ['core.members.read', 'core.members.write'], {
+                  scoped: true,
+                  state: 'extend',
+                  missing: ['core.members.write'],
+                  role_name: 'Abteilungsleitung',
+                  role_rights: ['core.members.read'],
+                }),
+              ],
+            });
+          }
+          if (method === 'PUT' && putLead(path)) return new Response(null, { status: 204 });
+          return undefined;
+        },
+      });
+      await openLead(app, 'Fußball');
+      expect(dialog().textContent).not.toContain('VereinOS legt sie beim ersten Ernennen von selbst an.');
+      await click(pick('Abel'));
+      await flush();
+      expect(h.confirm).toHaveBeenCalledTimes(1);
+      expect(writes(mock)).toEqual([`PUT /api/v1/roles/abteilungsleitung/scoped/acc-anna/${deptId(1)}`]);
+    });
   });
 });
