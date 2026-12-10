@@ -65,10 +65,10 @@ async function choose(input: HTMLInputElement | undefined) {
 }
 
 describe('"Neues Gespräch"', () => {
-  it('offers "Gruppe für eine Rolle" to a person with a role', async () => {
+  it('offers "Gruppe für eine Funktion" to a person with a role', async () => {
     stub([TRAINER]);
     const r = await renderApp({ path: '/neu' });
-    expect(entry(r.container)?.textContent).toBe('Gruppe für eine Rolle');
+    expect(entry(r.container)?.textContent).toBe('Gruppe für eine Funktion');
     await click(entry(r.container));
     expect(r.path()).toBe('/neu/rolle');
   });
@@ -121,7 +121,7 @@ describe('/neu/rolle', () => {
     await choose(radios(r.container)[0]);
     expect(nameField(r.container)?.value).toBe('Trainer');
     expect(r.container.querySelector('[data-role-hint]')?.textContent).toBe(
-      'Alle mit der Rolle „Trainer“ sind Mitglied, auch künftige. Wer die Rolle verliert, verlässt die Gruppe. Neue Mitglieder sehen den ganzen Verlauf.',
+      'Alle mit der Funktion „Trainer“ sind Mitglied, auch künftige. Wer die Funktion verliert, verlässt die Gruppe. Neue Mitglieder sehen den ganzen Verlauf.',
     );
     await type(nameField(r.container), '  Trainerteam ');
     await type(r.container.querySelector('textarea'), 'Hallenzeiten');
@@ -197,12 +197,12 @@ describe('/neu/rolle', () => {
     await choose(radios(r.container)[0]);
     await click(createButton(r.container));
     expect(r.path()).toBe('/neu/rolle');
-    expect(alert(r.container)).toBe('Für diese Rolle gibt es schon eine Gruppe.');
+    expect(alert(r.container)).toBe('Für diese Funktion gibt es schon eine Gruppe.');
   });
 
   it.each([
-    ['not_in_role', 403, 'Du hast diese Rolle nicht mehr. Die Liste deiner Rollen ist jetzt aktuell.'],
-    ['invalid_role', 400, 'Diese Rolle gibt es nicht mehr. Die Liste deiner Rollen ist jetzt aktuell.'],
+    ['not_in_role', 403, 'Du hast diese Funktion nicht mehr. Die Liste deiner Funktionen ist jetzt aktuell.'],
+    ['invalid_role', 400, 'Diese Funktion gibt es nicht mehr. Die Liste deiner Funktionen ist jetzt aktuell.'],
   ])('%s shows the text and loads the roles anew', async (code, status, text) => {
     const kasse = { ...KASSE, conversation: null };
     let loads = 0;
@@ -221,7 +221,7 @@ describe('/neu/rolle', () => {
   });
 
   it.each([
-    [() => json({ error: 'roles_unavailable' }, 503), 'Die Rollen sind gerade nicht verfügbar. Versuche es später noch einmal.'],
+    [() => json({ error: 'roles_unavailable' }, 503), 'Die Funktionen sind gerade nicht verfügbar. Versuche es später noch einmal.'],
     [() => json({ error: 'rate_limited' }, 429), 'Zu viele Versuche auf einmal. Warte einen Moment und versuche es noch einmal.'],
     [
       () => {
@@ -242,7 +242,7 @@ describe('/neu/rolle', () => {
   it('without the role directory it says so, without an error', async () => {
     stub(() => json({ error: 'roles_unavailable' }, 503));
     const r = await renderApp({ path: '/neu/rolle' });
-    expect(r.text()).toContain('Die Rollen sind gerade nicht verfügbar.');
+    expect(r.text()).toContain('Die Funktionen sind gerade nicht verfügbar.');
     expect(r.container.querySelector('[role="alert"]')).toBeNull();
     expect(radios(r.container)).toHaveLength(0);
   });
@@ -264,7 +264,7 @@ describe('group info', () => {
   it('of a role group: members with lead, "Du", former member and the role note; nothing to change', async () => {
     stub([TRAINER]);
     const r = await renderApp({ path: '/c/7' });
-    expect(r.container.querySelector('[data-role-line]')?.textContent).toBe('Rolle: Trainer');
+    expect(r.container.querySelector('[data-role-line]')?.textContent).toBe('Funktion: Trainer');
     expect(await menuEntries(r)).toEqual(['Gruppeninfo', 'Stummschalten']);
     await click(button(r.container, 'Gruppeninfo'));
     expect(r.path()).toBe('/c/7/info');
@@ -276,7 +276,7 @@ describe('group info', () => {
     const members = [...info.querySelectorAll('[data-member]')].map((e) => e.textContent);
     expect(members).toEqual(['Du', 'Ehemaliges Mitglied', 'MaxLeitung']);
     expect(info.querySelector('[data-role-note]')?.textContent).toBe(
-      'Mitglieder aus der Rolle „Trainer“ – sie kommen und gehen mit der Rolle. Hinzufügen, Entfernen und Verlassen gibt es hier nicht.',
+      'Mitglieder aus der Funktion „Trainer“ – sie kommen und gehen mit der Funktion. Hinzufügen, Entfernen und Verlassen gibt es hier nicht.',
     );
     // Only the way back, no adding, removing or leaving.
     expect([...info.querySelectorAll('button')].map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual([
@@ -293,10 +293,10 @@ describe('group info', () => {
     stub([]);
     const r = await renderApp({ path: '/c/7/info' });
     expect(r.container.querySelector('[data-role-note]')?.textContent).toBe(
-      'Mitglieder aus einer Rolle – sie kommen und gehen mit der Rolle. Hinzufügen, Entfernen und Verlassen gibt es hier nicht.',
+      'Mitglieder aus einer Funktion – sie kommen und gehen mit der Funktion. Hinzufügen, Entfernen und Verlassen gibt es hier nicht.',
     );
     await click(button(r.container, 'Zurück zum Gespräch'));
-    expect(r.container.querySelector('[data-role-line]')?.textContent).toBe('Rollengruppe');
+    expect(r.container.querySelector('[data-role-line]')?.textContent).toBe('Gruppe für eine Funktion');
   });
 
   it('of a plain group has no role note; a direct conversation has no "Gruppeninfo"', async () => {

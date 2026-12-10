@@ -6,7 +6,7 @@ const ROLE = 'Trainer';
 const OTHER_ROLE = 'Kasse';
 const OUTSIDER = 'Clara Wabenfee';
 
-// Role group (part 3d-ii): Anna opens "Gruppe für eine Rolle" from "Neues
+// Role group (part 3d-ii): Anna opens "Gruppe für eine Funktion" from "Neues
 // Gespräch", sees only her role, creates the group of "Trainer" and finds
 // its members in the group info. All four projects are Anna and share the
 // one group of the role: whoever comes first creates it, the others see

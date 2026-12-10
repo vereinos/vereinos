@@ -50,7 +50,7 @@ var toms = []i18n{
 		En: "Every copy carries the SHA-256 of its content and that of the receipt before it in the same year (hash chain); the database refuses any change and a deletion before the end of the period. A missing or changed receipt shows when the chain is checked.",
 	},
 	{
-		De: "Das Modul speichert keine Steuer-ID, keine E-Mail-Adressen, keine Geburtsdaten und keine Namen von Mitgliedern, von Mitgliedern nur das Pseudonym. Das Rollenverzeichnis des Kerns liest es nur, um die Rolle für Benachrichtigungen zu prüfen, und behält nichts davon. Namen und Mitgliedsnummern aus dem Mitgliederregister hält es höchstens 15 Minuten im Arbeitsspeicher.",
+		De: "Das Modul speichert keine Steuer-ID, keine E-Mail-Adressen, keine Geburtsdaten und keine Namen von Mitgliedern, von Mitgliedern nur das Pseudonym. Das Funktionsverzeichnis des Kerns liest es nur, um die Funktion für Benachrichtigungen zu prüfen, und behält nichts davon. Namen und Mitgliedsnummern aus dem Mitgliederregister hält es höchstens 15 Minuten im Arbeitsspeicher.",
 		En: "The module stores no tax ID, no e-mail addresses, no dates of birth and no names of members, of members only the pseudonym. It reads the role directory of the core only to check the role for notifications and keeps nothing of it. It keeps names and member numbers from the member register in memory for at most 15 minutes.",
 	},
 	{
@@ -61,19 +61,19 @@ var toms = []i18n{
 
 var (
 	accounts = i18n{
-		De: "Konten mit dem Recht spenden.einrichten (Kassenwartin, Vorstand)",
+		De: "Zugänge mit dem Recht spenden.einrichten (Kassenwartin, Vorstand)",
 		En: "Accounts with the right spenden.einrichten (treasurer, board)",
 	}
 	managers = i18n{
-		De: "Konten mit dem Recht spenden.verwalten (Kassenwartin)",
+		De: "Zugänge mit dem Recht spenden.verwalten (Kassenwartin)",
 		En: "Accounts with the right spenden.verwalten (treasurer)",
 	}
 	staff = i18n{
-		De: "Konten mit den Rechten spenden.einrichten, spenden.verwalten oder spenden.bestaetigen (Kassenwartin, Vorstand)",
+		De: "Zugänge mit den Rechten spenden.einrichten, spenden.verwalten oder spenden.bestaetigen (Kassenwartin, Vorstand)",
 		En: "Accounts with the rights spenden.einrichten, spenden.verwalten or spenden.bestaetigen (treasurer, board)",
 	}
 	readers = i18n{
-		De: "Konten mit dem Recht spenden.lesen im Verein (Kassenwartin, Vorstand, Kassenprüfung); Auskunft über /vos/export",
+		De: "Zugänge mit dem Recht spenden.lesen im Verein (Kassenwartin, Vorstand, Kassenprüfung); Auskunft über /vos/export",
 		En: "Accounts with the right spenden.lesen in the club (treasurer, board, auditors); access requests through /vos/export",
 	}
 	// noReaders is for data that no route of the module shows: who saved,
@@ -125,12 +125,12 @@ var processing = []record{
 		ID: "settings_updated_by", Storage: "settings", Subjects: accounts, LegalBasis: legitimateInterest, Recipients: noReaders,
 		RecipientCategories: []string{}, ThirdCountryTransfers: []struct{}{},
 		Purpose: i18n{
-			De: "Nachvollziehen, welches Konto die Vereinsdaten zuletzt gespeichert hat",
+			De: "Nachvollziehen, welcher Zugang die Vereinsdaten zuletzt gespeichert hat",
 			En: "Tracing which account saved the club data last",
 		},
-		Categories: i18n{De: "Pseudonyme Kennung des Kontos (sub), Zeitpunkt", En: "Pseudonymous identifier of the account (sub), time"},
+		Categories: i18n{De: "Pseudonyme Kennung des Zugangs (sub), Zeitpunkt", En: "Pseudonymous identifier of the account (sub), time"},
 		Retention: i18n{
-			De: "Bis ein anderes Konto die Vereinsdaten speichert oder der Kern das Konto löscht (/vos/erase, Art. 17 DSGVO)",
+			De: "Bis ein anderer Zugang die Vereinsdaten speichert oder der Kern den Zugang löscht (/vos/erase, Art. 17 DSGVO)",
 			En: "Until another account saves the club data or the core erases the account (/vos/erase, Art. 17 GDPR)",
 		},
 	},
@@ -138,12 +138,12 @@ var processing = []record{
 		ID: "exemptions_created_by", Storage: "exemptions", Subjects: accounts, LegalBasis: legitimateInterest, Recipients: noReaders,
 		RecipientCategories: []string{}, ThirdCountryTransfers: []struct{}{},
 		Purpose: i18n{
-			De: "Nachvollziehen, welches Konto einen Bescheid des Finanzamts (Freistellungsbescheid, Anlage zum Körperschaftsteuerbescheid, Feststellung nach § 60a AO) eingetragen hat",
+			De: "Nachvollziehen, welcher Zugang einen Bescheid des Finanzamts (Freistellungsbescheid, Anlage zum Körperschaftsteuerbescheid, Feststellung nach § 60a AO) eingetragen hat",
 			En: "Tracing which account entered a notice of the tax office (exemption notice, annex to the corporate tax notice, finding under § 60a AO)",
 		},
-		Categories: i18n{De: "Pseudonyme Kennung des Kontos (sub)", En: "Pseudonymous identifier of the account (sub)"},
+		Categories: i18n{De: "Pseudonyme Kennung des Zugangs (sub)", En: "Pseudonymous identifier of the account (sub)"},
 		Retention: i18n{
-			De: "Bis der Bescheid gelöscht wird oder der Kern das Konto löscht (/vos/erase, Art. 17 DSGVO)",
+			De: "Bis der Bescheid gelöscht wird oder der Kern den Zugang löscht (/vos/erase, Art. 17 DSGVO)",
 			En: "Until the notice is deleted or the core erases the account (/vos/erase, Art. 17 GDPR)",
 		},
 	},
@@ -155,24 +155,24 @@ var processing = []record{
 			En: "Audit log: who entered, changed, cancelled or deleted notices, donors and donations, viewed the full address of a donor, read addresses of members from the core, issued, printed or revoked receipts and simplified proofs, confirmed the numbers after a restore and saved the club data, and when (audit of the books), which member viewed the copy of their own receipt, and when, and when the core took the notice \"receipt ready\"",
 		},
 		Categories: i18n{
-			De: "Zeitpunkt, pseudonyme Kennung des Kontos (sub), Aktion, Kennung des Bescheids, Spenders, der Zuwendung, Bestätigung oder des Nachweises, Art der Änderung, bei Abrufen von Anschriften deren Anzahl; keine Inhalte",
+			De: "Zeitpunkt, pseudonyme Kennung des Zugangs (sub), Aktion, Kennung des Bescheids, Spenders, der Zuwendung, Bestätigung oder des Nachweises, Art der Änderung, bei Abrufen von Anschriften deren Anzahl; keine Inhalte",
 			En: "Time, pseudonymous identifier of the account (sub), action, identifier of the notice, donor, donation, receipt or proof, kind of change, for reads of addresses their number; no contents",
 		},
 		Retention: i18n{
-			De: fmt.Sprintf("%d Jahre nach dem Eintrag, taggenau; die Datenbank verhindert jede Änderung und ein früheres Löschen. Löscht der Kern das Konto, bleibt sub bis dahin (Prüfpunkt R13)", retention.AuditYears),
+			De: fmt.Sprintf("%d Jahre nach dem Eintrag, taggenau; die Datenbank verhindert jede Änderung und ein früheres Löschen. Löscht der Kern den Zugang, bleibt sub bis dahin (Prüfpunkt R13)", retention.AuditYears),
 			En: fmt.Sprintf("%d years after the entry, to the day; the database refuses any change and an earlier deletion. If the core erases the account, sub stays until then (Prüfpunkt R13)", retention.AuditYears),
 		},
 	},
 	{
-		ID: "role_directory", Storage: "memory", Subjects: i18n{De: "Inhaber von Rollen im Verein", En: "Holders of roles in the club"},
+		ID: "role_directory", Storage: "memory", Subjects: i18n{De: "Inhaber von Funktionen im Verein", En: "Holders of roles in the club"},
 		LegalBasis: legitimateInterest, Recipients: i18n{De: "Niemand", En: "Nobody"}, RetentionDays: days(0),
 		RecipientCategories: []string{}, ThirdCountryTransfers: []struct{}{},
 		Purpose: i18n{
-			De: "Prüfen, ob die Rolle für Benachrichtigungen im Verein besteht, beim Speichern der Vereinsdaten",
+			De: "Prüfen, ob die Funktion für Benachrichtigungen im Verein besteht, beim Speichern der Vereinsdaten",
 			En: "Checking that the role for notifications exists in the club when the club data are saved",
 		},
 		Categories: i18n{
-			De: "Kennungen der Rollen; Namen und pseudonyme Kennungen der Inhaber kommen mit der Antwort des Kerns und werden sofort verworfen",
+			De: "Kennungen der Funktionen; Namen und pseudonyme Kennungen der Inhaber kommen mit der Antwort des Kerns und werden sofort verworfen",
 			En: "Identifiers of the roles; names and pseudonymous identifiers of the holders come with the answer of the core and are dropped at once",
 		},
 		Retention: i18n{De: "Nur für die Dauer der Anfrage", En: "Only for the duration of the request"},
@@ -229,12 +229,12 @@ var processing = []record{
 		ID: "donors_created_by", Storage: "donors", Subjects: managers, LegalBasis: legitimateInterest, Recipients: noReaders,
 		RecipientCategories: []string{}, ThirdCountryTransfers: []struct{}{},
 		Purpose: i18n{
-			De: "Nachvollziehen, welches Konto einen Spender erfasst hat",
+			De: "Nachvollziehen, welcher Zugang einen Spender erfasst hat",
 			En: "Tracing which account entered a donor",
 		},
-		Categories: i18n{De: "Pseudonyme Kennung des Kontos (sub)", En: "Pseudonymous identifier of the account (sub)"},
+		Categories: i18n{De: "Pseudonyme Kennung des Zugangs (sub)", En: "Pseudonymous identifier of the account (sub)"},
 		Retention: i18n{
-			De: "So lange wie der Spender, oder bis der Kern das Konto löscht (/vos/erase, Art. 17 DSGVO)",
+			De: "So lange wie der Spender, oder bis der Kern den Zugang löscht (/vos/erase, Art. 17 DSGVO)",
 			En: "As long as the donor, or until the core erases the account (/vos/erase, Art. 17 GDPR)",
 		},
 	},
@@ -242,12 +242,12 @@ var processing = []record{
 		ID: "donations_created_by", Storage: "donations", Subjects: managers, LegalBasis: legitimateInterest, Recipients: noReaders,
 		RecipientCategories: []string{}, ThirdCountryTransfers: []struct{}{},
 		Purpose: i18n{
-			De: "Nachvollziehen, welches Konto eine Zuwendung oder ein Storno erfasst hat",
+			De: "Nachvollziehen, welcher Zugang eine Zuwendung oder ein Storno erfasst hat",
 			En: "Tracing which account entered a donation or a cancellation",
 		},
-		Categories: i18n{De: "Pseudonyme Kennung des Kontos (sub)", En: "Pseudonymous identifier of the account (sub)"},
+		Categories: i18n{De: "Pseudonyme Kennung des Zugangs (sub)", En: "Pseudonymous identifier of the account (sub)"},
 		Retention: i18n{
-			De: "So lange wie die Zuwendung, oder bis der Kern das Konto löscht (/vos/erase, Art. 17 DSGVO)",
+			De: "So lange wie die Zuwendung, oder bis der Kern den Zugang löscht (/vos/erase, Art. 17 DSGVO)",
 			En: "As long as the donation, or until the core erases the account (/vos/erase, Art. 17 GDPR)",
 		},
 	},
@@ -255,15 +255,15 @@ var processing = []record{
 		ID: "imports", Storage: "imports", Subjects: managers, LegalBasis: legitimateInterest, Recipients: noReaders,
 		RecipientCategories: []string{}, ThirdCountryTransfers: []struct{}{},
 		Purpose: i18n{
-			De: "Doppelimport verhindern: dieselbe CSV-Datei nicht zweimal übernehmen; nachvollziehen, welches Konto wann Zuwendungen importiert hat",
+			De: "Doppelimport verhindern: dieselbe CSV-Datei nicht zweimal übernehmen; nachvollziehen, welcher Zugang wann Zuwendungen importiert hat",
 			En: "Preventing a double import: not taking the same CSV file twice; tracing which account imported donations and when",
 		},
 		Categories: i18n{
-			De: "Prüfsumme (SHA-256) der Datei, Anzahl der Zeilen, pseudonyme Kennung des Kontos (sub), Zeitpunkt; die Datei selbst wird nicht gespeichert",
+			De: "Prüfsumme (SHA-256) der Datei, Anzahl der Zeilen, pseudonyme Kennung des Zugangs (sub), Zeitpunkt; die Datei selbst wird nicht gespeichert",
 			En: "Checksum (SHA-256) of the file, number of rows, pseudonymous identifier of the account (sub), time; the file itself is not stored",
 		},
 		Retention: i18n{
-			De: "Solange Zuwendungen des Imports bestehen; die Kennung des Kontos bis der Kern das Konto löscht (/vos/erase, Art. 17 DSGVO)",
+			De: "Solange Zuwendungen des Imports bestehen; die Kennung des Zugangs bis der Kern den Zugang löscht (/vos/erase, Art. 17 DSGVO)",
 			En: "As long as donations of the import exist; the identifier of the account until the core erases the account (/vos/erase, Art. 17 GDPR)",
 		},
 	},
@@ -272,11 +272,11 @@ var processing = []record{
 		LegalBasis: legitimateInterest, Recipients: managers, RetentionDays: days(0),
 		RecipientCategories: []string{"internal"}, ThirdCountryTransfers: []struct{}{},
 		Purpose: i18n{
-			De: "Prüfen, ob ein Pseudonym zu einem Mitglied gehört, Namen und Mitgliedsnummer zur Auswahl als Spender anzeigen, das Konto einer Sitzung seinem Mitglied zuordnen (Auskunft an das Mitglied über eigene Zuwendungen, „Meine Spenden“) und prüfen, ob ein Mitglied ein Konto hat (Hinweis per E-Mail)",
+			De: "Prüfen, ob ein Pseudonym zu einem Mitglied gehört, Namen und Mitgliedsnummer zur Auswahl als Spender anzeigen, den Zugang einer Sitzung seinem Mitglied zuordnen (Auskunft an das Mitglied über eigene Zuwendungen, „Meine Spenden“) und prüfen, ob ein Mitglied einen Zugang hat (Hinweis per E-Mail)",
 			En: "Checking that a pseudonym belongs to a member, showing names and member number for choosing a donor, matching the account of a session to its member (information to the member about their own donations, \"My donations\") and checking that a member has an account (notice by mail)",
 		},
 		Categories: i18n{
-			De: "Pseudonym, Vor- und Familienname, Mitgliedsnummer, pseudonyme Kennung des Kontos (sub); Ein- und Austritt werden beim Lesen verworfen",
+			De: "Pseudonym, Vor- und Familienname, Mitgliedsnummer, pseudonyme Kennung des Zugangs (sub); Ein- und Austritt werden beim Lesen verworfen",
 			En: "Pseudonym, given and family name, member number, pseudonymous identifier of the account (sub); joining and leaving are dropped while reading",
 		},
 		Retention: i18n{
@@ -301,15 +301,15 @@ var processing = []record{
 		},
 	},
 	{
-		ID: "receipts_issued_by", Storage: "receipts", Subjects: i18n{De: "Konten mit dem Recht spenden.bestaetigen (Kassenwartin)", En: "Accounts with the right spenden.bestaetigen (treasurer)"},
+		ID: "receipts_issued_by", Storage: "receipts", Subjects: i18n{De: "Zugänge mit dem Recht spenden.bestaetigen (Kassenwartin)", En: "Accounts with the right spenden.bestaetigen (treasurer)"},
 		LegalBasis: legitimateInterest, Recipients: noReaders, RecipientCategories: []string{}, ThirdCountryTransfers: []struct{}{},
 		Purpose: i18n{
-			De: "Nachvollziehen, welches Konto eine Bestätigung ausgestellt und nach einer Wiederherstellung die nächsten Nummern festgelegt hat (number_floors)",
+			De: "Nachvollziehen, welcher Zugang eine Bestätigung ausgestellt und nach einer Wiederherstellung die nächsten Nummern festgelegt hat (number_floors)",
 			En: "Tracing which account issued a receipt and set the next numbers after a restore (number_floors)",
 		},
-		Categories: i18n{De: "Pseudonyme Kennung des Kontos (sub), Zeitpunkt", En: "Pseudonymous identifier of the account (sub), time"},
+		Categories: i18n{De: "Pseudonyme Kennung des Zugangs (sub), Zeitpunkt", En: "Pseudonymous identifier of the account (sub), time"},
 		Retention: i18n{
-			De: "So lange wie die Bestätigung bzw. die Nummern ihres Jahres, oder bis der Kern das Konto löscht (/vos/erase, Art. 17 DSGVO)",
+			De: "So lange wie die Bestätigung bzw. die Nummern ihres Jahres, oder bis der Kern den Zugang löscht (/vos/erase, Art. 17 DSGVO)",
 			En: "As long as the receipt or the numbers of its year, or until the core erases the account (/vos/erase, Art. 17 GDPR)",
 		},
 	},
@@ -321,22 +321,22 @@ var processing = []record{
 			En: "Simplified proof: keeping copies of the receipt of the simplified proof of donation up to 300 € (§ 50 Abs. 4 EStDV)",
 		},
 		Categories: i18n{
-			De: "Doppel: Name des Spenders, Betrag, Tag der Zuwendung und Bescheid (verschlüsselt); Zuwendung, Tag der Ausstellung und Prüfwert im Klartext; pseudonyme Kennung des ausstellenden Kontos (sub)",
+			De: "Doppel: Name des Spenders, Betrag, Tag der Zuwendung und Bescheid (verschlüsselt); Zuwendung, Tag der Ausstellung und Prüfwert im Klartext; pseudonyme Kennung des ausstellenden Zugangs (sub)",
 			En: "Copy: name of the donor, amount, day of the donation and notice (encrypted); donation, day of issue and check value in plain text; pseudonymous identifier of the issuing account (sub)",
 		},
 		Retention: i18n{
-			De: fmt.Sprintf("Bis zum 31.12. des Jahres, das %d Jahre nach der Ausstellung liegt, auch nach Löschung des Spenders (Art. 17 Abs. 3 lit. b DSGVO; Entscheidung E3, Prüfpunkt R13); die Kennung des Kontos bis der Kern das Konto löscht", retention.ReceiptYears),
+			De: fmt.Sprintf("Bis zum 31.12. des Jahres, das %d Jahre nach der Ausstellung liegt, auch nach Löschung des Spenders (Art. 17 Abs. 3 lit. b DSGVO; Entscheidung E3, Prüfpunkt R13); die Kennung des Zugangs bis der Kern den Zugang löscht", retention.ReceiptYears),
 			En: fmt.Sprintf("Until December 31st of the year %d years after issue, also after the erasure of the donor (Art. 17(3)(b) GDPR; decision E3, Prüfpunkt R13); the identifier of the account until the core erases the account", retention.ReceiptYears),
 		},
 	},
 	{
-		ID: "receipt_mails", Storage: "receipt_mails", Subjects: i18n{De: "Mitglieder des Vereins mit Konto, die gespendet haben", En: "Members of the club with an account who donated"},
+		ID: "receipt_mails", Storage: "receipt_mails", Subjects: i18n{De: "Mitglieder des Vereins mit Zugang, die gespendet haben", En: "Members of the club with an account who donated"},
 		LegalBasis: i18n{
 			De: "Art. 6 Abs. 1 lit. b DSGVO (Zuwendungsverhältnis, Bestätigung nach § 50 EStDV); der Verein schaltet den Hinweis ein",
 			En: "Art. 6(1)(b) GDPR (relationship of the donation, receipt under § 50 EStDV); the club switches the notice on",
 		},
 		Recipients: i18n{
-			De: "Der Kern (core.mail.send), der die Mail über das Postfach des Vereins an die Adresse des Kontos schickt; das Modul kennt die Adresse nicht",
+			De: "Der Kern (core.mail.send), der die Mail über das Postfach des Vereins an die Adresse des Zugangs schickt; das Modul kennt die Adresse nicht",
 			En: "The core (core.mail.send), which sends the mail over the club's mailbox to the address of the account; the module does not know the address",
 		},
 		RecipientCategories: []string{"core"}, ThirdCountryTransfers: []struct{}{},
@@ -356,7 +356,7 @@ var processing = []record{
 	{
 		ID: "ledger_feed", Storage: "ledger_feed", Subjects: donors, LegalBasis: bookkeeping,
 		Recipients: i18n{
-			De: "Die Vereinskasse (Modul finanzen) über den Kern (core.ledger.read), dort Konten mit Rechten in finanzen",
+			De: "Die Vereinskasse (Modul finanzen) über den Kern (core.ledger.read), dort Zugänge mit Rechten in finanzen",
 			En: "The club's cash book (module finanzen) through the core (core.ledger.read), there accounts with rights in finanzen",
 		},
 		RecipientCategories: []string{"internal", "core"}, ThirdCountryTransfers: []struct{}{},
@@ -375,7 +375,7 @@ var processing = []record{
 	},
 	{
 		ID: "member_address", Storage: "memory", Subjects: i18n{De: "Mitglieder des Vereins, die gespendet haben", En: "Members of the club who donated"},
-		LegalBasis: legalObligation, Recipients: i18n{De: "Konten mit dem Recht spenden.bestaetigen (Kassenwartin)", En: "Accounts with the right spenden.bestaetigen (treasurer)"},
+		LegalBasis: legalObligation, Recipients: i18n{De: "Zugänge mit dem Recht spenden.bestaetigen (Kassenwartin)", En: "Accounts with the right spenden.bestaetigen (treasurer)"},
 		RetentionDays: days(0), RecipientCategories: []string{"internal"}, ThirdCountryTransfers: []struct{}{},
 		Purpose: i18n{
 			De: "Anschrift eines Mitglieds aus dem Kern (core.register.address) für seine Zuwendungsbestätigung",

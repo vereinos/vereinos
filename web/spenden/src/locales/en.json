@@ -24,7 +24,7 @@
   },
   "noAccess": {
     "title": "No access",
-    "text": "You may not view donations. If you need to, ask the treasurer or the board for the right “View donations, exemption notices and reports”."
+    "text": "You may not view donations. If you need to, ask the treasurer or the administration of your club for the right “View donations, exemption notices and reports”."
   },
   "notFound": {
     "title": "Page not found",
@@ -274,7 +274,7 @@
       "taxNumber": "Tax number",
       "signer": "Who signs the receipts",
       "role": "Role for notes on the notice",
-      "roleHint": "Normally leave it empty – then the reminder before the notice expires goes to the board. Otherwise the ID of a role of the club.",
+      "roleHint": "Normally leave it empty – then the reminder before the notice expires goes to the role with the ID “vorstand”. Otherwise the ID of a role of the club.",
       "required": "Please fill in.",
       "tooLong": "Too long.",
       "saved": "Club data saved.",
@@ -743,7 +743,7 @@
     "later": "Later",
     "notNow": "Not now",
     "finish": "Finish",
-    "noAccess": "Setting up donations needs the right “Set up donations”. If you need it, ask the board.",
+    "noAccess": "Setting up donations needs the right “Set up donations”. If you need it, ask the administration of your club.",
     "club": {
       "title": "Club data",
       "intro": "These details appear on every donation receipt. Every receipt needs name, address, tax office and tax number; you can change them later under “Settings”.",

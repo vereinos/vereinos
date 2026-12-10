@@ -801,7 +801,7 @@ describe('the account of the session', () => {
       [first.id, 'waiting', 0, 0],
       [second.id, 'waiting', 0, 0],
     ]);
-    await until(() => app.text().includes('Diese Einträge gehören zu einem anderen Konto.'));
+    await until(() => app.text().includes('Diese Einträge gehören zu einem anderen Zugang.'));
     expect(app.text()).not.toContain('Die Anmeldung ist abgelaufen.');
     await syncNow({ force: true });
     expect(posts(server)).toHaveLength(1);
@@ -811,7 +811,7 @@ describe('the account of the session', () => {
     await until(async () => (await listCommands()).length === 0);
     expect(queueState()).toMatchObject({ paused: false, wrongAccount: false });
     expect(posts(server)).toEqual(['POST /api/inspections', 'POST /api/inspections', 'POST /api/inspections']);
-    await until(() => !app.text().includes('Diese Einträge gehören zu einem anderen Konto.'));
+    await until(() => !app.text().includes('Diese Einträge gehören zu einem anderen Zugang.'));
   });
 
   it('a tab that bound one account sends nothing once binding the next one failed', async () => {

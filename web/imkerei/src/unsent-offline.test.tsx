@@ -238,7 +238,7 @@ describe('entries of another account', () => {
     await putMeta({ ...(await getMeta())!, account: OTHER.account! });
     await type(field(app.container, 'Notizen'), 'Notiz B');
     await submit(app.container, 'Speichern');
-    await until(() => app.text().includes('Die Einträge auf diesem Gerät gehören zu einem anderen Konto. Deine Änderung wurde nicht gespeichert.'));
+    await until(() => app.text().includes('Die Einträge auf diesem Gerät gehören zu einem anderen Zugang. Deine Änderung wurde nicht gespeichert.'));
     expect(app.container.querySelector('textarea')).toBeNull();
     expect(button(app.container, 'Zur Warteschlange').getAttribute('href')).toBe('/queue');
     // The new one is another account's now: back to its hive, not to it.

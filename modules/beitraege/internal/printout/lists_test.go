@@ -63,7 +63,7 @@ func TestAuditCSV(t *testing.T) {
 		{At: "2027-03-01T11:00:00.000Z", Action: store.AuditCreditorChanged, Detail: &other},
 	}}
 	file, err := AuditCSV("de", r)
-	want := "\uFEFFZeitpunkt (UTC);Konto;Was;Mandat-ID;Mandatsreferenz;Änderung\r\n" +
+	want := "\uFEFFZeitpunkt (UTC);Zugang;Was;Mandat-ID;Mandatsreferenz;Änderung\r\n" +
 		"2027-03-01T10:00:00.000Z;sub-kasse;Mandat;m-1;VFL-1;angelegt\r\n" +
 		"2027-03-01T11:00:00.000Z;;Gläubigerdaten;;;NEW\r\n"
 	if err != nil || string(file) != want {

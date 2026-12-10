@@ -425,7 +425,7 @@ describe('entries of another account', () => {
     await click(headerButton(app.container, 'Löschen'));
     await click(button(dialog(), 'Löschen'));
     await until(() => status(app.container).includes('Die Durchsicht wurde nicht gelöscht.'));
-    expect(status(app.container)).toContain('gehören zu einem anderen Konto');
+    expect(status(app.container)).toContain('gehören zu einem anderen Zugang');
     expect(await listCommands()).toEqual(before);
     expect(writes(server)).toEqual([]);
     expect(app.path()).toBe('/inspections/i1');

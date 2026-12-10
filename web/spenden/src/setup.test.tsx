@@ -195,9 +195,9 @@ describe('setup wizard', () => {
     const server = setupServer();
     const app = await open(1);
     await fillClub(app.container);
-    await type(field(app.container, 'Rolle für Hinweise zum Bescheid'), 'gibtsnicht');
+    await type(field(app.container, 'Funktion für Hinweise zum Bescheid'), 'gibtsnicht');
     await click(button(app.container, 'Weiter'));
-    const role = field(app.container, 'Rolle für Hinweise zum Bescheid');
+    const role = field(app.container, 'Funktion für Hinweise zum Bescheid');
     await eventually(() => expect(errorOf(role)).toBe(de('error.code.unknown_role')));
     expect(server.callsTo('PUT', '/api/settings')[0]!.body).toMatchObject({ notify_role: 'gibtsnicht' });
     expect(app.path()).toBe('/setup?step=1');

@@ -42,15 +42,11 @@ var forbiddenWords = map[string][]word{
 // names as the surface shows them.
 var coreRightID = regexp.MustCompile(`\bcore\.[a-z]+\.[a-z_]+`)
 
-// keptPhrases are labels the modules still show with an old word, quoted
-// word for word in the help, and the administrator of the server: lang → phrase
-// → reason. They are cut out of a page before its check, so the rest of
-// the page is still checked. They go once the modules use the new words
-// (spec, "Später").
+// keptPhrases are phrases with an old word in another meaning, such as the
+// administrator of the server: lang → phrase → reason. They are cut out of
+// a page before its check, so the rest of the page is still checked. Should
+// a module label ever keep an old word, quote it here as well.
 var keptPhrases = map[string]map[string]string{
-	"de": {
-		"Rolle für Hinweise zum Bescheid": "Beschriftung der Spenden",
-	},
 	"en": {
 		"administrator of the server": "root on the server, not a function in the club",
 		"server's administrator":      "root on the server, not a function in the club",
@@ -58,7 +54,7 @@ var keptPhrases = map[string]map[string]string{
 }
 
 // Reasons why a page keeps a word in another meaning: "lang/page" → word
-// → reason, e.g. a bank account or the real board. Labels of modules are
+// → reason, e.g. a bank account or the real board. Whole phrases are
 // keptPhrases instead.
 var keptWords = map[string]map[string]string{
 	"de/backup":                            {"vorstand": "echter Vorstand verwahrt den Schlüssel auf Papier"},

@@ -1,6 +1,6 @@
 {
   "id": "imkerei",
-  "version": "2026.11.21",
+  "version": "2026.11.22",
   "name": { "de": "Imkerei", "en": "Beekeeping" },
   "image": "codeberg.org/oerm/vereinos-imkerei",
   "ingress": { "port": 8080, "path": "/" },

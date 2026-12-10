@@ -64,7 +64,7 @@ function nextSession() {
 }
 
 const writes = (server: FakeServer) => server.calls().filter((c) => !c.startsWith('GET'));
-const gate = 'Einträge eines anderen Kontos';
+const gate = 'Einträge eines anderen Zugangs';
 
 describe('bindAccount with another account', () => {
   it('with entries reports them and changes nothing', async () => {
@@ -124,15 +124,15 @@ describe('the page about entries of another account', () => {
     await syncNow({ force: true });
 
     expect(app.text()).toContain(
-      'Auf diesem Gerät warten 2 nicht übertragene Einträge, die mit einem anderen Konto erfasst wurden. Sie können nur mit diesem Konto übertragen werden.',
+      'Auf diesem Gerät warten 2 nicht übertragene Einträge, die mit einem anderen Zugang erfasst wurden. Sie können nur mit diesem Zugang übertragen werden.',
     );
-    expect(app.text()).toContain('Melde dich in VereinOS ab und mit dem vorigen Konto wieder an.');
-    expect(controls(app.container)).toEqual(['Zum Inhalt springen', 'Mit dem vorigen Konto anmelden', 'Einträge verwerfen und fortfahren']);
+    expect(app.text()).toContain('Melde dich in VereinOS ab und mit dem vorigen Zugang wieder an.');
+    expect(controls(app.container)).toEqual(['Zum Inhalt springen', 'Mit dem vorigen Zugang anmelden', 'Einträge verwerfen und fortfahren']);
     for (const name of [...Object.values(SECRET), 'Notiz Geheim', 'Neuer Stand', 'Neues Volk']) expect(app.text()).not.toContain(name);
     expect(app.container.querySelector('a[href="/queue"]')).toBeNull();
     expect(app.container.querySelector('vos-nav')).toBeNull();
     expect(app.container.querySelector('[role="alert"] h1')?.textContent).toBe(gate);
-    expect(document.activeElement?.textContent).toBe('Mit dem vorigen Konto anmelden');
+    expect(document.activeElement?.textContent).toBe('Mit dem vorigen Zugang anmelden');
     expect(document.title).toContain(gate);
 
     // Only /api/me: no stand list, no round, no inspection went out.
@@ -151,12 +151,12 @@ describe('the page about entries of another account', () => {
     expect(controls(app.container)).toContain('Sign in with the previous account');
   });
 
-  it('"Mit dem vorigen Konto anmelden" ends the session of the module and goes to the core, deleting nothing', async () => {
+  it('"Mit dem vorigen Zugang anmelden" ends the session of the module and goes to the core, deleting nothing', async () => {
     await previousPerson();
     const server = nextSession();
     const app = await renderApp({ path: '/apiaries' });
     await until(() => app.text().includes(gate));
-    await click(button(app.container, 'Mit dem vorigen Konto anmelden'));
+    await click(button(app.container, 'Mit dem vorigen Zugang anmelden'));
     await until(() => vi.mocked(goTo).mock.calls.length === 1);
     expect(writes(server)).toEqual(['POST /logout']);
     expect(server.loggedOut).toBe(true);
@@ -171,7 +171,7 @@ describe('the page about entries of another account', () => {
     server.fail['POST /logout'] = 0;
     const app = await renderApp({ path: '/apiaries' });
     await until(() => app.text().includes(gate));
-    await click(button(app.container, 'Mit dem vorigen Konto anmelden'));
+    await click(button(app.container, 'Mit dem vorigen Zugang anmelden'));
     await until(() => app.text().includes('Das Abmelden im Modul hat nicht geklappt.'));
     expect(goTo).not.toHaveBeenCalled();
     expect(await listCommands()).toHaveLength(2);
@@ -234,7 +234,7 @@ describe('a tab of the previous account', () => {
     expect((await listCommands()).map((e) => e.state)).toEqual(['waiting', 'waiting']);
 
     await until(() => app.text().includes('2 Einträge warten auf diesem Gerät.'));
-    expect(app.text()).toContain('Diese Einträge gehören zu einem anderen Konto.');
+    expect(app.text()).toContain('Diese Einträge gehören zu einem anderen Zugang.');
     for (const name of [...Object.values(SECRET), 'Notiz Geheim']) expect(app.text()).not.toContain(name);
     expect(controls(app.container)).not.toContain('Verwerfen');
     expect(controls(app.container)).not.toContain('Jetzt senden');

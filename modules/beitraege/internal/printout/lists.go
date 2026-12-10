@@ -29,7 +29,7 @@ var listCatalog = map[string]listTexts{
 			"vor dem Einzug mit, etwa per Serienbrief aus der CSV-Datei. Mit dem Erzeugen speichert das Modul je Mandat einen Nachweis der Ankündigung.",
 		CollectionDate: "Ausführungsdatum", Total: "Summe", Count: "Anzahl der Mandate", Holder: "Kontoinhaber", None: "Keine Lastschriften",
 		PrenoticeFile: "vorabankuendigung", AuditFile: "kassenpruefung",
-		AuditAt: "Zeitpunkt (UTC)", AuditSub: "Konto", AuditWhat: "Was", AuditMandateID: "Mandat-ID", AuditDetail: "Änderung",
+		AuditAt: "Zeitpunkt (UTC)", AuditSub: "Zugang", AuditWhat: "Was", AuditMandateID: "Mandat-ID", AuditDetail: "Änderung",
 		actions: map[string]string{store.AuditMandateChanged: "Mandat", store.AuditCreditorChanged: "Gläubigerdaten"},
 		details: map[string]string{"CREATED": "angelegt", "CHANGED": "geändert", "DELETED": "gelöscht", "PAYERS": "Zahler geändert",
 			"ENDED": "beendet", "REVOKED": "widerrufen", "EXPIRED": "verfallen", "NAME": "Kontoinhaber geändert", "IBAN": "IBAN geändert",

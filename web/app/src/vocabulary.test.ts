@@ -1,10 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import de from './locales/de.json';
 import en from './locales/en.json';
-import topbarDe from '../../topbar/src/locales/de.json';
-import topbarEn from '../../topbar/src/locales/en.json';
-import finanzenDe from '../../finanzen/src/locales/de.json';
-import finanzenEn from '../../finanzen/src/locales/en.json';
 
 // The words of the surface for people and what they may do
 // (factory/entwurf-personen/entwurf.md, decisions 1 and 2): "Funktion"
@@ -16,7 +12,7 @@ type Rule = { word: RegExp; hint: string };
 
 const FORBIDDEN: Record<'de' | 'en', Rule[]> = {
   de: [
-    { word: /rolle/i, hint: 'Funktion' },
+    { word: /(?<!kont|sc)rolle/i, hint: 'Funktion' },
     { word: /\bKont(o|os|en)\b/, hint: 'Zugang (oder Person)' },
     { word: /Zugang zur Verwaltung/, hint: 'Zugang' },
     { word: /\bAdmins?\b/, hint: 'Administration / eine Person mit Administration' },
@@ -77,14 +73,18 @@ const EXCEPTIONS: Record<'de' | 'en', Map<string, string>> = {
 };
 
 /**
- * In the club treasury (web/finanzen) "Konto" is a cash box or bank account,
- * so the general rule for it gives way to the phrases that mean a person's
- * access to VereinOS.
+ * Where "Konto" is a cash box, bank or booking account – the club treasury
+ * (web/finanzen), direct debits (web/beitraege) and the DATEV export of the
+ * beekeeping (web/imkerei) – the general rule for it gives way to the phrases
+ * that mean a person's access to VereinOS.
  */
-const TREASURY_RULES: Record<'de' | 'en', Rule[]> = {
+const MONEY_RULES: Record<'de' | 'en', Rule[]> = {
   de: [
     ...FORBIDDEN.de.filter((r) => !r.word.test('Konto')),
-    { word: /(zweites|dein|deinem|beantragende|das eigene) Konto|Konto der Person/, hint: 'Zugang (oder Person)' },
+    {
+      word: /(zweites|dein|deinem|beantragende|das eigene|anderen|vorigen) Kontos?\b|Konto der Person|(mit|ohne) Konto\b|Konto →/,
+      hint: 'Zugang (oder Person)',
+    },
   ],
   en: FORBIDDEN.en,
 };
@@ -110,6 +110,17 @@ const TREASURY_EXCEPTIONS: Record<'de' | 'en', Map<string, string>> = {
     ['approvals.fourEyesOff.othersDecide', 'example of a role: “Board” is the default of the treasury'],
     ['approvals.closeYear.othersDecide', 'example of a role: “Board” is the default of the treasury'],
     ['settingChange.card.othersDecide', 'example of a role: “Board” is the default of the treasury'],
+  ]),
+};
+
+/** Texts of the beekeeping that keep a word in another meaning; see EXCEPTIONS. */
+const BEEKEEPING_EXCEPTIONS: Record<'de' | 'en', Map<string, string>> = {
+  de: new Map(),
+  en: new Map([
+    ['maintenance.component.BOTTOM_BOARD', 'bottom board of a hive, not a body of the club'],
+    ['varroa.intro', 'the board under the screened bottom for the mite fall'],
+    ['varroa.methodNames.NATURAL_FALL', 'the board under the screened bottom for the mite fall'],
+    ['varroa.days', 'the board under the screened bottom for the mite fall'],
   ]),
 };
 
@@ -152,17 +163,49 @@ function staleExceptions(texts: [string, string][], rules: Rule[], exceptions: R
   );
 }
 
-/** The top bar of core and modules (web/topbar) keeps no old word. */
 const NONE = new Map<string, string>();
 
-describe.each([
-  ['web/app', 'de', de, FORBIDDEN.de, EXCEPTIONS.de, 1000],
-  ['web/app', 'en', en, FORBIDDEN.en, EXCEPTIONS.en, 1000],
-  ['web/topbar', 'de', topbarDe, FORBIDDEN.de, NONE, 20],
-  ['web/topbar', 'en', topbarEn, FORBIDDEN.en, NONE, 20],
-  ['web/finanzen', 'de', finanzenDe, TREASURY_RULES.de, TREASURY_EXCEPTIONS.de, 1000],
-  ['web/finanzen', 'en', finanzenEn, TREASURY_RULES.en, TREASURY_EXCEPTIONS.en, 1000],
-] as const)('words of %s in %s', (_surface, _lang, locale, rules, exceptions, min) => {
+type Lang = 'de' | 'en';
+type Surface = { rules: Record<Lang, Rule[]>; exceptions: Record<Lang, ReadonlyMap<string, string>>; min: number };
+
+/**
+ * How each surface is checked. A surface not listed here (the top bar, the
+ * donations, the chat, a new module) gets the general rules without
+ * exceptions and needs more than 20 texts.
+ */
+const SURFACES: Record<string, Surface> = {
+  'web/app': { rules: FORBIDDEN, exceptions: EXCEPTIONS, min: 1000 },
+  'web/finanzen': { rules: MONEY_RULES, exceptions: TREASURY_EXCEPTIONS, min: 1000 },
+  'web/beitraege': { rules: MONEY_RULES, exceptions: { de: NONE, en: NONE }, min: 500 },
+  'web/imkerei': { rules: MONEY_RULES, exceptions: BEEKEEPING_EXCEPTIONS, min: 1000 },
+};
+const GENERAL: Surface = { rules: FORBIDDEN, exceptions: { de: NONE, en: NONE }, min: 20 };
+
+// Every locale of every surface under web/ (web/app/src/locales included).
+const locales = import.meta.glob<Record<string, unknown>>('../../*/src/locales/{de,en}.json', { eager: true, import: 'default' });
+const checked = Object.entries(locales).map(([path, locale]) => {
+  const [, name, lang] = /\/web\/([^/]+)\/src\/locales\/(de|en)\.json$/.exec(new URL(path, import.meta.url).pathname) ?? [];
+  if (!name || (lang !== 'de' && lang !== 'en')) throw new Error(`unexpected locale ${path}`);
+  const surface = SURFACES[`web/${name}`] ?? GENERAL;
+  return [`web/${name}`, lang, locale, surface.rules[lang], surface.exceptions[lang], surface.min] as const;
+});
+
+describe('the locales checked', () => {
+  it('are those of every surface, in de and en', () => {
+    const names = checked.map(([name, lang]) => `${name} ${lang}`);
+    for (const name of ['web/app', 'web/topbar', 'web/finanzen', 'web/spenden', 'web/chat', 'web/beitraege', 'web/imkerei']) {
+      expect(names).toContain(`${name} de`);
+      expect(names).toContain(`${name} en`);
+    }
+  });
+
+  it('cover every surface with its own rules', () => {
+    const names = new Set<string>(checked.map(([name]) => name));
+    expect(Object.keys(SURFACES).filter((name) => !names.has(name))).toEqual([]);
+  });
+});
+
+describe.each(checked)('words of %s in %s', (_surface, _lang, locale, rules, exceptions, min) => {
   const texts = flatten(locale);
 
   it('use the words of the surface', () => {
@@ -211,7 +254,7 @@ describe('the vocabulary check', () => {
 
   it('finds forbidden words outside the exceptions', () => {
     expect(violations(texts, rules, exceptions)).toEqual([
-      'a.other: die Rolle admin (/rolle/i → Funktion)',
+      'a.other: die Rolle admin (/(?<!kont|sc)rolle/i → Funktion)',
       'a.other: die Rolle admin (/Rolle admin/ → die Funktion Administration)',
     ]);
   });
@@ -220,13 +263,23 @@ describe('the vocabulary check', () => {
     expect(staleExceptions(texts, rules, exceptions)).toEqual(['c.gone']);
   });
 
-  it('lets the treasury keep its cash and bank accounts, not a person\'s', () => {
-    const treasury: [string, string][] = [
+  it('lets money surfaces keep their cash, bank and booking accounts, not a person\'s', () => {
+    const money: [string, string][] = [
       ['a', 'Konto K1 anlegen'],
       ['b', 'Zu den Konten'],
       ['c', 'So bekommt ein zweites Konto das Recht'],
       ['d', 'unter Verwaltung → Konten vergeben'],
+      ['e', 'Konto erloschen'],
+      ['f', 'Die Einträge gehören zu einem anderen Konto.'],
+      ['g', 'Einträge eines anderen Kontos'],
+      ['h', 'Unter Konto → Meine Helfer'],
+      ['i', 'Mitglieder ohne Konto'],
+      ['j', 'Die Konten sind geprüft.'],
     ];
-    expect(violations(treasury, TREASURY_RULES.de, NONE).map((v) => v.split(':')[0])).toEqual(['c', 'd']);
+    expect(violations(money, MONEY_RULES.de, NONE).map((v) => v.split(':')[0])).toEqual(['c', 'd', 'f', 'g', 'h', 'i']);
+  });
+
+  it('lets a check of a beehive and scrolling pass', () => {
+    expect(violations([['a', 'Schnellkontrolle'], ['b', 'Rollen verwalten'], ['c', 'waagerecht scrollen']], FORBIDDEN.de, NONE).map((v) => v.split(':')[0])).toEqual(['b']);
   });
 });

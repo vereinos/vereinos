@@ -90,7 +90,7 @@ describe('the section "Helfer"', () => {
     const { container, text } = await renderApp({ path: '/apiaries/a1' });
     expect(text()).toContain('Garten am Bach');
     expect(queryButton(container, S.add)).toBeUndefined();
-    expect(container.querySelector('select[aria-label^="Rolle von"]')).toBeNull();
+    expect(container.querySelector('select[aria-label^="Freigabe von"]')).toBeNull();
     expect(server.calls().filter((c) => c.includes('/members'))).toEqual([]);
     expect(!!queryButton(container, S.leave)).toBe(isShared);
     if (isShared) expect(text()).toContain(S.shared.replace('{{role}}', S.role[role as 'VIEWER' | 'EDITOR']));
@@ -240,7 +240,7 @@ describe('role and removing', () => {
     expect(server.lastBody('PATCH', '/api/apiaries/a1/members/m1')).toEqual({ role: 'EDITOR' });
     expect(roleSelect(container, 'Bernd Bienenfreund').value).toBe('EDITOR');
     expect(server.members.a1?.[0]?.role).toBe('EDITOR');
-    expect(section(container).querySelector('[role="status"]')?.textContent).toBe('Rolle von Bernd Bienenfreund geändert: Bearbeiten.');
+    expect(section(container).querySelector('[role="status"]')?.textContent).toBe('Freigabe von Bernd Bienenfreund geändert: Bearbeiten.');
   });
 
   it('a failed role change shows the old role again and says why', async () => {
