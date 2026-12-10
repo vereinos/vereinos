@@ -5331,7 +5331,7 @@
         "documents_one": "{{count}} Dokument im Postfach",
         "documents_other": "{{count}} Dokumente im Postfach",
         "replace": "Alles seit {{date}} wird ersetzt.",
-        "replaceText": "Mitglieder, Zugänge, Funktionen, Einladungen, Einstellungen und Postfach kehren auf den Stand des Backups zurück.",
+        "replaceText": "Mitglieder, Zugänge, Funktionen, Einladungen, Einstellungen und Postfach kehren auf den Stand des Backups zurück. Auch was seitdem gesperrt oder widerrufen wurde, gilt wieder: Zugänge, Einladungen und Links für Gäste.",
         "preBackupOk": "Vorher legt der Server ein verschlüsseltes Backup des jetzigen Stands an.",
         "preBackupOff": "Für Backups fehlt der Schlüssel: Vom jetzigen Stand entsteht vorher kein Backup. Den automatischen Rückweg bei einem Fehler gibt es trotzdem.",
         "rollback": "Startet VereinOS danach nicht richtig, kehrt es von selbst zum jetzigen Stand zurück.",

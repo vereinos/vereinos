@@ -290,6 +290,12 @@ func writePrivateJSON(path string, v any) error {
 // core for its check. It returns exitConfig after a message on w, so
 // systemd does not restart the core in a loop.
 func checkRestorePhase(stateDir string, w io.Writer) int {
+	if _, err := os.Lstat(filepath.Join(stateDir, restoreproto.BlockedFile)); err == nil {
+		fmt.Fprintf(w, "vos-core: a restore of a core backup failed and so did its rollback; the data may be half exchanged.\n"+
+			"Finish the rollback by hand as its log says (%s/log/), then remove %s. See docs/backup.md.\n",
+			stateDir, filepath.Join(stateDir, restoreproto.BlockedFile))
+		return exitConfig
+	}
 	if _, err := os.Lstat(filepath.Join(stateDir, updateproto.InflightFile)); err != nil {
 		return 0
 	}

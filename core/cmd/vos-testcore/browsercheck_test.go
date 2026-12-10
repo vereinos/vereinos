@@ -189,7 +189,9 @@ func TestBrowsercheckBuildRetry(t *testing.T) {
 
 // stubDockerCore plays Docker for scripts/browsercheck --core: builds,
 // network, volume, stop and exec work, as do the commands of an operator
-// (run of oidc-client or ingress); "logs" prints $STUB_CORE_LOG, "ps"
+// (run of oidc-client, ingress or backup keygen, which prints a fake
+// identity, and the helper that makes the backup directory); "logs"
+// prints $STUB_CORE_LOG, "ps"
 // finds the running core while $STUB_CORE_UP is 1 ("ps -a" finds a
 // stopped one never), the runner (run without -d) fails. A run with the
 // data key or the restore marker of the fees notes the size of the key,
@@ -205,7 +207,12 @@ run)
 		*:/run/secrets/restored_at:ro) f=${a%%:/run/secrets/*}; echo "$f" >>"$STUB_LOG.paths"; cat "$f" >>"$STUB_LOG.restored" ;;
 		esac
 	done
-	case " $* " in *" -d "*) echo 0123abcd; exit 0 ;; *" oidc-client set "* | *" ingress set "*) exit 0 ;; esac; exit 1 ;;
+	case " $* " in
+	*" -d "*) echo 0123abcd; exit 0 ;;
+	*" oidc-client set "* | *" ingress set "* | *" --entrypoint install "*) exit 0 ;;
+	*" backup keygen "*) echo "AGE-SECRET-KEY-PQ-1STUBIDENTITY"; exit 0 ;;
+	esac
+	exit 1 ;;
 logs) cat "$STUB_CORE_LOG"; exit 0 ;;
 ps) case " $* " in *" -aq "*) exit 0 ;; esac; [ "$STUB_CORE_UP" = 1 ] && echo 0123abcd; exit 0 ;;
 *) exit 1 ;;
@@ -348,6 +355,18 @@ func TestBrowsercheckCore(t *testing.T) {
 		}
 		if tc.runner && !regexp.MustCompile(` -e VOS_E2E_SETUP_CODE( |$)`).MatchString(runnerCall) {
 			t.Errorf("%s: runner gets no VOS_E2E_SETUP_CODE from the environment: %q", tc.name, runnerCall)
+		}
+		// The backup identities of the restore flow: from the environment too, never on a command line.
+		if tc.runner && !regexp.MustCompile(` -e VOS_E2E_RESTORE_IDENTITY -e VOS_E2E_RESTORE_OTHER( |$)`).MatchString(runnerCall) {
+			t.Errorf("%s: runner gets no backup identities from the environment: %q", tc.name, runnerCall)
+		}
+		for _, c := range r.calls {
+			if strings.Contains(c, "STUBIDENTITY") {
+				t.Errorf("%s: a backup identity is on a command line: %q", tc.name, c)
+			}
+			if f := strings.Fields(c); len(f) > 1 && f[0] == "run" && f[1] == "-d" && strings.Contains(c, "-core ") && !strings.Contains(c, " -e VOS_BACKUP_DIR=/data/backups ") {
+				t.Errorf("%s: the core starts without the backup directory of the restore: %q", tc.name, c)
+			}
 		}
 		if !removed || !netRemoved || !volRemoved {
 			t.Errorf("%s: cleanup removed containers %v, network %v, volume %v; calls %q", tc.name, removed, netRemoved, volRemoved, r.calls)

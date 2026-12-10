@@ -97,7 +97,7 @@ export function RestoreProgress({ status, down, lost, onRetry }: { status: Resto
         </p>
         {lost && (
           <>
-            <HelpLink href={helpHref('backup')}>{t('backup.restore.progress.lostHelp')}</HelpLink>
+            <HelpLink href={helpHref('backup-wiederherstellen', 'probleme')}>{t('backup.restore.progress.lostHelp')}</HelpLink>
             <div className="flex max-w-full flex-wrap gap-2">
               <Button type="button" variant="outline" className={wrapButtonClass} onClick={onRetry}>
                 <RefreshCw aria-hidden="true" />
@@ -214,7 +214,7 @@ export function RestoreResultCard({ result, onAck }: { result: RestoreResult; on
       ) : (
         o !== 'restored' && <p className="text-body-medium">{t('backup.restore.log.none')}</p>
       )}
-      <HelpLink href={helpHref('backup')} className={tone.text || undefined}>
+      <HelpLink href={helpHref('backup-wiederherstellen', 'probleme')} className={tone.text || undefined}>
         {t('backup.restore.help')}
       </HelpLink>
       <div className="flex max-w-full flex-wrap gap-2">

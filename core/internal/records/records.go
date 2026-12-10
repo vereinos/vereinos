@@ -985,6 +985,40 @@ var Core = &Doc{
 			RecipientCategories:   []string{CategoryInternal},
 			ThirdCountryTransfers: []Transfer{},
 		},
+		{
+			// Not part of the access report: the plain text of a backup
+			// while the administration restores it in the browser, like a
+			// backup (docs/datenschutz/backup.md).
+			ID:      "core_restore",
+			Storage: "restore_staging",
+			Purpose: Text{
+				De: "Wiederherstellung eines Kern-Backups im Browser: Der Kern prüft das Backup und zeigt eine Vorschau, bevor die Administration bestätigt; schlägt das Einsetzen fehl, holt der Server den vorigen Stand zurück (Art. 32 Abs. 1 lit. b und c DSGVO). Die Daten werden zu keinem anderen Zweck gelesen.",
+				En: "Restoring a core backup in the browser: the core checks the backup and shows a preview before the administration confirms; if putting it in place fails, the server brings back the state from before (Art. 32(1)(b) and (c) GDPR). The data are read for no other purpose.",
+			},
+			DataCategories: Text{
+				De: "Das entschlüsselte, geprüfte Backup (vollständige Kern-Datenbank, Schlüssel des Kerns, PDFs des Postfachs) und, bis es entpackt ist, die hochgeladene verschlüsselte Datei; nach dem Einsetzen der ersetzte Stand (before-restore-<Zeit>). Dazu je Wiederherstellung Zustand, Ergebnis und Protokoll des Servers mit Kennung, Schritten, Codes, Zeiten und der Kennung des auslösenden Zugangs, ohne Namen. Die Identität (geheimer Schlüssel) nur im Arbeitsspeicher während der Prüfung, nie auf der Platte.",
+				En: "The decrypted, checked backup (full core database, key of the core, PDFs of the inbox) and, until it is unpacked, the uploaded encrypted file; after putting it in place, the replaced state (before-restore-<time>). Per restore also state, result and log of the server with ID, steps, codes, times and the ID of the account that started it, without names. The identity (secret key) only in memory during the check, never on disk.",
+			},
+			DataSubjects: Text{
+				De: "Alle, deren Daten im Kern liegen.",
+				En: "Everyone whose data lies in the core.",
+			},
+			LegalBasis: Text{
+				De: "Art. 6 Abs. 1 lit. c DSGVO (Art. 32) und lit. f (die Unterlagen des Vereins nach einem Fehler zurückholen); für die Daten selbst die Rechtsgrundlage ihrer ursprünglichen Verarbeitung.",
+				En: "Art. 6(1)(c) GDPR (Art. 32) and (f) (getting the club's records back after a failure); for the data themselves the legal basis of their original processing.",
+			},
+			Retention: Text{
+				De: "Das geprüfte Backup höchstens 60 Minuten ohne Aktion, beim Abbrechen sofort; nach dem Einsetzen ist es die Datenbank. Der ersetzte Stand 7 Tage, dann löscht der Kern ihn. result.json bis zur nächsten Wiederherstellung, von den Protokollen die 10 neuesten; das Prüfprotokoll nennt Auftrag und Ergebnis bis zum Ende seiner eigenen Frist.",
+				En: "The checked backup at most 60 minutes without action, at once when cancelled; once put in place it is the database. The replaced state 7 days, then the core deletes it. result.json until the next restore, of the logs the 10 newest; the audit log names the order and the result until the end of its own period.",
+			},
+			RetentionDays: days(7),
+			Recipients: Text{
+				De: "Keine. Alles liegt im Datenverzeichnis des Kerns bzw. im Zustandsordner des Wiederherstellungsdiensts, den nur Kern und Dienst lesen können.",
+				En: "None. Everything lies in the data directory of the core or the state directory of the restore service, which only the core and the service can read.",
+			},
+			RecipientCategories:   []string{},
+			ThirdCountryTransfers: []Transfer{},
+		},
 	},
 }
 

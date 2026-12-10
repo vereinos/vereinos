@@ -219,6 +219,7 @@ cleanup() {
 	docker network rm "$net" >/dev/null 2>&1 || true
 	[ -z "$vol" ] || docker volume rm "$vol" >/dev/null 2>&1 || true
 	[ -z "$secrets" ] || rm -rf "$secrets"
+	rm -f "$out/.core-backup-ask" "$out/.core-backup-done" "$out/.core-backup-failed"
 }
 
 # core_log writes core.log: the log of vos-core with the one-time setup
@@ -341,7 +342,7 @@ if [ "$core_mode" = 1 ]; then
 	start_core() {
 		docker run -d --rm --name "$core" --network "$net" --read-only --cap-drop ALL --security-opt no-new-privileges \
 			--pids-limit 256 --memory 512m --memory-swap 512m --cpus 2 -v "$vol:/data" \
-			-e VOS_ADDR=127.0.0.1:8300 -e VOS_PUBLIC_URL=http://localhost:8300 \
+			-e VOS_ADDR=127.0.0.1:8300 -e VOS_PUBLIC_URL=http://localhost:8300 -e VOS_BACKUP_DIR=/data/backups \
 			"$image_core" >/dev/null 2>>"$out/build.log" ||
 			setup_failed "vos-core ließ sich nicht starten (siehe build.log)."
 		# Both starts go to the raw log; the first code is void after the second.
@@ -389,6 +390,27 @@ if [ "$core_mode" = 1 ]; then
 	operator ingress set "$route_module" --upstream http://127.0.0.1:9 >>"$out/build.log" 2>&1 ||
 		setup_failed "Die Route für $route_module ließ sich im Kern nicht anlegen (vos-core ingress set, siehe build.log)."
 
+	# The core backup of flow core/backup-wiederherstellen: a backup
+	# directory in the volume and two throwaway key pairs (the second
+	# identity does not open the backup). The identities stay in the temp
+	# directory and reach the runner through its environment only; the
+	# reporter blacks them out. The scratch image of the core has no shell:
+	# the runner image makes the directory and later tidies it.
+	helper() {
+		entry=$1
+		shift
+		docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --user 65532:65532 \
+			-v "$vol:/data" --entrypoint "$entry" "$image_runner" "$@"
+	}
+	helper install -d -m 0700 /data/backups >>"$out/build.log" 2>&1 ||
+		setup_failed "Der Backup-Ordner für die Wiederherstellung ließ sich nicht anlegen (siehe build.log)."
+	for key in identity other; do
+		file=restore-recipients.txt
+		[ "$key" = identity ] || file=restore-other.txt
+		operator backup keygen --recipients "/data/$file" >"$secrets/restore-$key" 2>>"$out/build.log" ||
+			setup_failed "Die Schlüssel für die Wiederherstellung ließen sich nicht anlegen (vos-core backup keygen, siehe build.log)."
+	done
+
 	echo "→ vos-core starten"
 	start_core
 	echo "→ warten auf vos-core (höchstens 60 s)"
@@ -399,9 +421,35 @@ if [ "$core_mode" = 1 ]; then
 	started_log=""
 	[ -n "$setup_code" ] || setup_failed "Der Einmal-Code steht nicht im Log von vos-core (Zeile mit code=, siehe core.log)."
 
-	# The runner takes the code from the environment, not from the command line.
+	# Once the set-up has its data (marker .core-backup-ask in the output
+	# folder), a core backup of that state with the command of an operator,
+	# as the nightly timer makes it. Its run marker and .sha256 go again:
+	# the page Backup shows "no backup yet", as the flows of core/backup
+	# expect (the restore then skips the checksum, as for a backup without
+	# one). The set-up waits for .core-backup-done or -failed.
+	backup_for_restore() {
+		i=0
+		while [ ! -f "$out/.core-backup-ask" ]; do
+			[ $i -lt 1500 ] && [ -n "$(docker ps -q --filter "name=^$core\$")" ] || return 0
+			i=$((i + 1))
+			sleep 1
+		done
+		if docker exec "$core" /vos-core backup create --out-dir /data/backups --recipients /data/restore-recipients.txt >>"$out/build.log" 2>&1 &&
+			helper sh -c 'rm -rf /data/backups/.status /data/backups/*.sha256' >>"$out/build.log" 2>&1; then
+			: >"$out/.core-backup-done"
+		else
+			: >"$out/.core-backup-failed"
+		fi
+	}
+	backup_for_restore &
+	logpids="$logpids $!"
+
+	# The runner takes the code and the identities from the environment, not from the command line.
 	export VOS_E2E_SETUP_CODE="$setup_code"
-	set -- -e VOS_E2E_CORE_URL=http://localhost:8300 -e VOS_E2E_SETUP_CODE
+	VOS_E2E_RESTORE_IDENTITY=$(cat "$secrets/restore-identity")
+	VOS_E2E_RESTORE_OTHER=$(cat "$secrets/restore-other")
+	export VOS_E2E_RESTORE_IDENTITY VOS_E2E_RESTORE_OTHER
+	set -- -e VOS_E2E_CORE_URL=http://localhost:8300 -e VOS_E2E_SETUP_CODE -e VOS_E2E_RESTORE_IDENTITY -e VOS_E2E_RESTORE_OTHER
 else
 	build "modules/$module/Dockerfile" "$image_module"
 	build core/cmd/vos-testcore/Dockerfile "$image_core"

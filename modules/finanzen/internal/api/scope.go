@@ -203,7 +203,7 @@ func (s *server) notifyScope(r *http.Request, acct store.Account) {
 		Role: st.NotifyRole, Kind: ScopeKind, Importance: "normal",
 		Title: notify.Text{"de": "Teilkasse geändert", "en": "Sub cash box changed"},
 		Text: notify.Text{
-			"de": "Die Rollen, die die Kasse „" + acct.Name + "“ führen dürfen, wurden geändert.",
+			"de": "Die Funktionen, die die Kasse „" + acct.Name + "“ führen dürfen, wurden geändert.",
 			"en": "The roles that may keep the cash box “" + acct.Name + "” were changed.",
 		},
 		// A new key per change: an account changed twice in 7 days is

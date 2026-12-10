@@ -57,4 +57,4 @@ Die erste Zeile zeigt, wann das nächste Backup läuft und wann das letzte lief.
 
 ## Wiederherstellen {#wiederherstellen}
 
-Wie du ein Backup prüfst und wiederherstellst, steht in der Anleitung [Backup und Wiederherstellung](https://codeberg.org/oerm/vereinos/src/branch/main/docs/backup.md). Prüfe am besten einmal im Monat ein Backup mit der Identität: Nur ein geprüftes Backup ist ein Backup.
+Ein Backup des Kerns stellst du am Computer unter **Verwaltung → Backup** mit **Backup wiederherstellen** wieder her, siehe [Backup wiederherstellen](/hilfe/backup-wiederherstellen). Der Assistent prüft das Backup mit der Identität, bevor sich etwas ändert. Prüfe so am besten einmal im Monat ein Backup und brich vor dem Bestätigen ab: Nur ein geprüftes Backup ist ein Backup.

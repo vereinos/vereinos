@@ -1,5 +1,7 @@
+import { existsSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
 import { expect, test } from '@playwright/test';
-import { ADMIN, ADMIN_MEMBER, DEPARTMENTS, GROUPS, LEAD, LEAD_SESSION, MEMBER_DETAILS, MEMBER_FIELDS, MEMBERS, ROLE, SESSION, VIEWS, acceptInvite, api, authenticator, leadRole, pace, request, savePasskey } from '../../src/core.ts';
+import { ADMIN, ADMIN_MEMBER, BACKUP_MARKERS, DEPARTMENTS, GROUPS, LEAD, LEAD_SESSION, MEMBER_DETAILS, MEMBER_FIELDS, MEMBERS, ROLE, SESSION, VIEWS, acceptInvite, api, authenticator, leadRole, pace, request, savePasskey } from '../../src/core.ts';
 import { env } from '../../src/env.ts';
 import { texts } from '../../src/i18n.ts';
 
@@ -99,4 +101,14 @@ test('Kern einrichten', async ({ page, browser }) => {
   await savePasskey(admin, 'admin');
 
   await page.context().storageState({ path: SESSION });
+
+  // The core backup of this state for the flow backup-wiederherstellen:
+  // scripts/browsercheck makes it with the command of an operator once the
+  // marker is there (docs/browserpruefung.md, "Kern-Seiten").
+  if (env.restoreIdentity) {
+    writeFileSync(path.join(env.out, BACKUP_MARKERS.ask), '');
+    await expect
+      .poll(() => existsSync(path.join(env.out, BACKUP_MARKERS.done)) || existsSync(path.join(env.out, BACKUP_MARKERS.failed)), { timeout: 60_000 })
+      .toBe(true);
+  }
 });

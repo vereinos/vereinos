@@ -326,6 +326,11 @@ func (j *restoreJob) rollback(code, step string) {
 		return
 	}
 	if !j.vosCore(restoreproto.StepRollback, "--rollback").ok() {
+		// data_dir may be half exchanged: without inflight only this
+		// marker keeps vos-core from starting on it after a reboot.
+		if err := j.s.writeShared(j.s.statePath(restoreproto.BlockedFile), nil, j.gid); err != nil {
+			j.log.linef(restoreproto.StepRollback, "writing %s failed: %v; vos-core may start on the half exchanged data after a reboot", restoreproto.BlockedFile, err)
+		}
 		failed("restore")
 		return
 	}
@@ -355,10 +360,11 @@ func rollbackByHand(dataDir, id string) string {
 The data from before the restore is in %s/%s<time>/ (see %s/%s/<id>/%s).
 By hand, as root:
   runuser -u vereinos -- vos-core backup restore-staged --rollback --id %s
+  rm -f %s/%s
   systemctl start vos-core
 What the core logged: journalctl -u vos-core
 See docs/backup.md.
-`, dataDir, restoreproto.BeforeRestorePrefix, dataDir, restoreproto.RequestDir, restoreproto.BeforeFile, id)
+`, dataDir, restoreproto.BeforeRestorePrefix, dataDir, restoreproto.RequestDir, restoreproto.BeforeFile, id, restoreproto.StateDir, restoreproto.BlockedFile)
 }
 
 // restorePhaseStep is the step a phase of state.json belongs to.
