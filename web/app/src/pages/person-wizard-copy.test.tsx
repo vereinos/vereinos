@@ -159,7 +159,7 @@ describe('"Wie bei einer anderen Person einrichten"', () => {
     expect(field<HTMLSelectElement>(app, '[data-role-department="abteilungsleitung"] select').value).toBe(FB);
     expect(field(app, '[data-role-card="admin"] input').checked).toBe(false);
     expect(main(app).querySelector('[data-copy-applied]')?.textContent).toContain('Funktionen: 2, Gruppen: 1');
-    expect(main(app).querySelector('[data-copy-applied]')?.textContent).toContain('wähle es in Schritt 3 oder Schritt 2 einfach wieder ab');
+    expect(main(app).querySelector('[data-copy-applied]')?.textContent).toBe('Übernommen. Funktionen: 2, Gruppen: 1.');
     // Opened again, the old line goes: it would describe a choice no longer made.
     await click(copyLink(app));
     await flush();
@@ -183,6 +183,69 @@ describe('"Wie bei einer anderen Person einrichten"', () => {
     const raw = window.sessionStorage.getItem(DRAFT_KEY)!;
     expect(raw).toContain('zeugwart');
     for (const word of ['acc-vera', 'Vera', 'Vorbild', source.id]) expect(raw).not.toContain(word);
+  });
+
+  it('"Übernahme rückgängig" brings back exactly the choice from before and says so', async () => {
+    const { app } = await open();
+    await type(field(app, 'input[name="given_name"]'), 'Carl');
+    await type(field(app, 'input[name="family_name"]'), 'Neu');
+    await next(app);
+    await next(app);
+    await click(field(app, '[data-role-card="kassenwart"] input'));
+    await copyFromVera(app);
+    await click(byText(dialog(), 'button', 'Übernehmen'));
+    await flush();
+    expect(field(app, '[data-role-card="kassenwart"] input').checked).toBe(false);
+    expect(field(app, '[data-role-card="zeugwart"] input').checked).toBe(true);
+
+    await click(byText(main(app), 'button[data-copy-undo]', 'Übernahme rückgängig'));
+    await flush();
+    expect(field(app, '[data-role-card="kassenwart"] input').checked).toBe(true);
+    expect(field(app, '[data-role-card="zeugwart"] input').checked).toBe(false);
+    expect(field(app, '[data-role-card="abteilungsleitung"] input').checked).toBe(false);
+    expect(main(app).querySelector('[data-copy-applied]')?.textContent).toBe('');
+    const undone = main(app).querySelector('[data-copy-undone]')!;
+    expect(undone.getAttribute('role')).toBe('status');
+    expect(undone.textContent).toBe('Zurückgesetzt. Es gilt wieder die Auswahl von vorher.');
+    expect(main(app).querySelector('[data-copy-undo]')).toBeNull();
+    // The button is gone: the focus is on the line that says what happened, not on the page.
+    expect(document.activeElement).toBe(undone);
+    // The next change by hand makes the line stale: it goes.
+    await click(field(app, '[data-role-card="zeugwart"] input'));
+    expect(undone.textContent).toBe('');
+
+    await click(byText(main(app), 'button', 'Zurück'));
+    await flush();
+    expect(field(app, `[data-group-card="${TRAINERS}"] input`).checked).toBe(false);
+  });
+
+  it('drops "Übernahme rückgängig" with the next change in step 3', async () => {
+    const { app } = await open();
+    await toRoles(app);
+    await copyFromVera(app);
+    await click(byText(dialog(), 'button', 'Übernehmen'));
+    await flush();
+    expect(main(app).querySelector('[data-copy-undo]')).not.toBeNull();
+    await click(field(app, '[data-role-card="kassenwart"] input'));
+    expect(main(app).querySelector('[data-copy-undo]')).toBeNull();
+  });
+
+  it('says when no other person has access, and "none found" only for a search', async () => {
+    const { app } = await open({ fail: (method, p) => (method === 'GET' && p === '/api/v1/accounts' ? jsonResponse({ accounts: [] }) : undefined) });
+    await toRoles(app);
+    await click(copyLink(app));
+    await flush();
+    expect(dialog().textContent).toContain('Noch hat keine andere Person einen Zugang. Wähle die Funktionen in diesem Schritt selbst.');
+    await click(byText(dialog(), 'button', 'Abbrechen'));
+    await flush();
+
+    const other = await open();
+    await toRoles(other.app);
+    await click(copyLink(other.app));
+    await flush();
+    await type(dialog().querySelector<HTMLInputElement>('input[name="copy_search"]')!, 'Xaver');
+    expect(dialog().textContent).toContain('Keine Person mit Zugang gefunden.');
+    expect(dialog().textContent).not.toContain('Noch hat keine andere Person');
   });
 
   it('"Abbrechen" changes nothing', async () => {

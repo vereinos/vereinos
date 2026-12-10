@@ -190,6 +190,30 @@ describe('opening', () => {
   });
 });
 
+describe('step 3 when roles fail to load', () => {
+  it('says that roles may be missing and loads again on "Erneut versuchen", keeping the choice of step 2', async () => {
+    let failures = 1;
+    const { app } = await open({
+      fail: (method, url) => (method === 'GET' && url === '/api/v1/roles' && failures-- > 0 ? jsonResponse({ error: 'internal' }, 500) : undefined),
+    });
+    await click(input(app, '[data-group-card="g2"] input'));
+    await next(app);
+    expect(heading(app)).toBe('Welche Funktion?');
+    const note = main(app).querySelector('[data-roles-load-failed]')!;
+    expect(note.textContent).toContain('Die Funktionen ließen sich gerade nicht laden. Deshalb fehlen hier vielleicht welche.');
+    expect(main(app).querySelector('[data-role-card="pruefer"]')).toBeNull();
+
+    await click(byText(note as HTMLElement, 'button', 'Erneut versuchen'));
+    for (let i = 0; i < 4; i++) await flush();
+    expect(heading(app)).toBe('Welche Funktion?');
+    expect(main(app).querySelector('[data-roles-load-failed]')).toBeNull();
+    expect(main(app).querySelector('[data-role-card="pruefer"]')).not.toBeNull();
+    await click(byText(main(app), 'button', 'Zurück'));
+    await flush();
+    expect(input(app, '[data-group-card="g2"] input').checked).toBe(true);
+  });
+});
+
 describe('on a phone', () => {
   it('"Trotzdem in der Desktop-Ansicht öffnen" in step 3 asks and stays on step 3, not "Weiter" of the form', async () => {
     setDevice(PHONE);
@@ -356,7 +380,7 @@ describe('a retry after someone else changed the person', () => {
     await next(app);
     await next(app);
     expect(h.confirm).toHaveBeenCalledTimes(1);
-    expect(main(app).querySelector('[data-task="invite"]')?.getAttribute('data-task-state')).toBe('failed');
+    expect(main(app).querySelector('[data-task^="invite:"]')?.getAttribute('data-task-state')).toBe('failed');
 
     await next(app);
     // Nothing beyond the confirmed plan: the new state is shown for a new confirmation.

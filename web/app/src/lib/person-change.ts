@@ -79,7 +79,8 @@ export type ChangeTask =
   | { kind: 'groupRemove'; id: string }
   | { kind: 'assign'; role: RoleChoice }
   | { kind: 'unassign'; role: RoleChoice }
-  | { kind: 'invite' };
+  /** from and prior name the state it replaces: a retry on another state needs a new confirmation. */
+  | { kind: 'invite'; from: 'none' | 'invited'; prior: string[] };
 
 export function changeTaskKey(t: ChangeTask): string {
   switch (t.kind) {
@@ -91,7 +92,7 @@ export function changeTaskKey(t: ChangeTask): string {
     case 'unassign':
       return `${t.kind}:${roleKey(t.role)}`;
     case 'invite':
-      return t.kind;
+      return `${t.kind}:${t.from}:${t.prior.join(',')}`;
   }
 }
 
@@ -154,7 +155,10 @@ export function planChange(current: Current, want: Wanted, toCreate: ReadonlySet
     const take: ChangeTask[] = roles.removed.map((role) => ({ kind: 'unassign', role: plain(role) }));
     out.push(...(own ? [...give, ...take] : [...take, ...give]));
   }
-  if (invite) out.push({ kind: 'invite' });
+  if (invite) {
+    const from = current.state === 'invited' ? 'invited' : 'none';
+    out.push({ kind: 'invite', from, prior: from === 'invited' ? current.roles.map(roleKey).sort() : [] });
+  }
   return out;
 }
 

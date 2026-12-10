@@ -76,6 +76,8 @@ interface Loaded {
   groupRoleIds: Map<string, string[]>;
   roles: Role[];
   templates: RoleTemplate[];
+  /** The roles or the templates could not be loaded: step 3 may lack cards. */
+  rolesFailed: boolean;
   catalog: RightGroup[] | null;
   numberField: boolean;
   /** The club keeps email addresses of members: needed for an invitation by mail. */
@@ -133,6 +135,9 @@ export function PersonWizardPage() {
   // "Wie bei einer anderen Person einrichten": names come from the accounts, the roles of the other person need roles.read.
   const copyAllowed = rolesAllowed && rolesRead && grantsHave(grantsState, RIGHT_ACCOUNTS_READ);
   const [copying, setCopying] = useState(false);
+  // The choice before "Übernehmen", only in memory; any other change in step 2 or 3 drops it.
+  const [beforeCopy, setBeforeCopy] = useState<Pick<PersonDraft, 'roles' | 'groupIds'> | null>(null);
+  const [handChanges, setHandChanges] = useState(0);
 
   const [draft, setDraft] = useState<PersonDraft>(() => startDraft(location.state, params));
   const draftRef = useRef(draft);
@@ -203,6 +208,7 @@ export function PersonWizardPage() {
         groupRoleIds,
         roles: roles ?? [],
         templates: templates ?? [],
+        rolesFailed: (rolesRead && !roles) || (rolesWrite && !templates),
         catalog,
         numberField,
         emailField: shown.includes('email'),
@@ -314,6 +320,7 @@ export function PersonWizardPage() {
   }
 
   function goTo(next: number) {
+    setBeforeCopy(null);
     setStepError('');
     setFailure(null);
     update({ step: next });
@@ -689,6 +696,8 @@ export function PersonWizardPage() {
           }
           onChange={(patch) => {
             update(patch);
+            setBeforeCopy(null);
+            setHandChanges((n) => n + 1);
             setDepartmentError(undefined);
             setFeeError(undefined);
           }}
@@ -702,8 +711,12 @@ export function PersonWizardPage() {
           defaultDepartment={draft.departmentId}
           sentences={sentences}
           phone={desk.blocked ? (desk.line ?? <></>) : null}
+          loadFailed={loaded.rolesFailed}
+          onRetry={() => setAttempt((n) => n + 1)}
           onChange={(roles) => {
             update({ roles });
+            setBeforeCopy(null);
+            setHandChanges((n) => n + 1);
             setStepError('');
           }}
           onCopy={copyAllowed ? () => setCopying(true) : undefined}
@@ -718,9 +731,21 @@ export function PersonWizardPage() {
           groupsRead={grantsHave(grantsState, RIGHT_GROUPS_READ)}
           onClose={() => setCopying(false)}
           onApply={(roles, groupIds) => {
-            update({ roles, groupIds: [...new Set([...draftRef.current.groupIds, ...groupIds])] });
+            const { roles: before, groupIds: beforeGroups } = draftRef.current;
+            setBeforeCopy({ roles: before, groupIds: beforeGroups });
+            update({ roles, groupIds: [...new Set([...beforeGroups, ...groupIds])] });
             setStepError('');
           }}
+          onUndo={
+            beforeCopy
+              ? () => {
+                  update(beforeCopy);
+                  setBeforeCopy(null);
+                  setStepError('');
+                }
+              : undefined
+          }
+          changes={handChanges}
         />
       )}
       {loaded && key === 'access' && (

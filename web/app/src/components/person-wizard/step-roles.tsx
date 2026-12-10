@@ -1,9 +1,11 @@
 import { useId, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Button } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
 import { SelectField } from '@/components/member-departments';
 import { RightSentenceList } from '@/components/right-sentence-list';
 import { textLinkClass } from '@/components/text-link';
+import { wrapButtonClass } from '@/components/wrap-button';
 import { pathText, type TreeNode } from '@/lib/departments';
 import type { CardReason, RoleCard, RoleChoice } from '@/lib/person-wizard';
 import type { makeRightSentences } from '@/lib/right-sentences';
@@ -44,6 +46,8 @@ export function StepRoles({
   phone,
   fixed,
   via,
+  loadFailed = false,
+  onRetry,
   onChange,
   onCopy,
 }: {
@@ -59,6 +63,10 @@ export function StepRoles({
   fixed?: ReadonlyMap<string, string>;
   /** Changing a person: cards held through a group, with "über Gruppe X"; checked and not to be unchecked. */
   via?: ReadonlyMap<string, string>;
+  /** The roles or the templates could not be loaded: some cards may be missing. */
+  loadFailed?: boolean;
+  /** Loads the roles and the templates again. */
+  onRetry?: () => void;
   onChange: (roles: RoleChoice[]) => void;
   /** Opens "Wie bei einer anderen Person einrichten"; without it there is no such link. */
   onCopy?: () => void;
@@ -91,6 +99,16 @@ export function StepRoles({
   return (
     <fieldset className="flex flex-col gap-3" data-wizard-roles="">
       <legend className="sr-only">{t('personWizard.roles.title')}</legend>
+      {loadFailed && (
+        <div role="note" className={`flex flex-col items-start gap-2 ${noteClass}`} data-roles-load-failed="">
+          <p>{t('personWizard.roles.loadFailed')}</p>
+          {onRetry && (
+            <Button type="button" variant="outline" className={wrapButtonClass} onClick={onRetry}>
+              {t('members.list.retry')}
+            </Button>
+          )}
+        </div>
+      )}
       {onCopy && (
         <button type="button" onClick={onCopy} className={cn(textLinkClass, 'self-start text-start text-label-large')} data-copy-open="">
           {t('personCopy.open')}

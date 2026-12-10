@@ -545,7 +545,7 @@
       "guest": "Gast",
       "hosts_one": "{{count}} Gastgeber",
       "hosts_other": "{{count}} Gastgeber",
-      "rolesOnPersonPage": "Funktionen vergibst du auf der Seite der Person.",
+      "rolesOnPersonPage": "Funktionen von Personen vergibst du auf der Seite der Person.",
       "toPeople": "Zu den Personen",
       "none": "Keine weiteren Zugänge.",
       "openInvites_one": "{{count}} Einladung ist noch offen.",
@@ -5802,7 +5802,8 @@
       "full": "Mehr als {{count}} Funktionen gehen nicht auf einmal.",
       "department": "Für welche Abteilung? ({{role}})",
       "departmentMissing": "Wähle für jede Funktion mit Abteilung eine Abteilung.",
-      "phone": "Funktionen bitte am Computer vergeben."
+      "phone": "Funktionen bitte am Computer vergeben.",
+      "loadFailed": "Die Funktionen ließen sich gerade nicht laden. Deshalb fehlen hier vielleicht welche."
     },
     "access": {
       "title": "Zugang?",
@@ -5882,7 +5883,7 @@
       "textNoName": "Angefangene Einrichtung fortsetzen",
       "discard": "Verwerfen"
     },
-    "rolesWithoutAccess": "Ohne Zugang bekommt die Person {{roles}} jetzt nicht. Sobald sie einen Zugang hat, vergibst du die Funktion auf ihrer Personenseite mit „Funktion vergeben“."
+    "rolesWithoutAccess": "{{roles}} vergibst du erst, wenn die Person einen Zugang hat: auf ihrer Personenseite mit „Funktion vergeben“."
   },
   "personChange": {
     "title": "Funktion und Zugang ändern",
@@ -6044,10 +6045,12 @@
       "forbidden": "Das darfst du nicht: Niemand vergibt oder entzieht mehr, als er selbst darf. Es hat sich nichts geändert.",
       "notFound": "Diese Abteilung oder Funktion gibt es nicht mehr. Lade die Seite neu.",
       "memberLeft": "Die Person ist ausgetreten und bekommt keine neue Funktion.",
-      "general": "Das hat nicht geklappt. Prüfe die Verbindung und versuche es noch einmal."
+      "general": "Das hat nicht geklappt. Prüfe die Verbindung und versuche es noch einmal.",
+      "roleChanged": "Die Funktion „Abteilungsleitung“ hat sich gerade geändert. Die Ansicht ist neu geladen, bitte versuche es noch einmal."
     },
     "noAccessDisabled": "Der Zugang ist gesperrt, deshalb kann die Person nicht leiten. Gib den Zugang zuerst wieder frei, dann ernennst du die Person hier.",
-    "toPersonDisabled": "Zugang freigeben"
+    "toPersonDisabled": "Zugang freigeben",
+    "noneLeft": "Alle aktiven Mitglieder leiten diese Abteilung schon."
   },
   "personCopy": {
     "open": "Wie bei einer anderen Person einrichten",
@@ -6073,21 +6076,24 @@
     "other": "Andere Person wählen",
     "cancel": "Abbrechen",
     "apply": "Übernehmen",
-    "applied": "Übernommen. Funktionen: {{roles}}, Gruppen: {{groups}}. Passt etwas nicht, wähle es in Schritt 3 oder Schritt 2 einfach wieder ab.",
+    "applied": "Übernommen. Funktionen: {{roles}}, Gruppen: {{groups}}.",
     "reason": {
       "admin": "Die Administration wird nur einzeln vergeben, auf der Seite der Person.",
       "notGrantable": "Diese Funktion kannst du nicht vergeben.",
       "ruleGroup": "Kommt über eine Gruppe, die sich von selbst füllt (etwa alle über 65). Passt die neue Person dazu, bekommt sie die Funktion von allein. Du musst nichts tun.",
       "viaGroup": "Kommt über eine Gruppe. Wer in der Gruppe ist, bekommt die Funktion von selbst; nimm die Person in Schritt 2 in die Gruppe auf, wenn sie sie auch haben soll.",
       "notOffered": "Diese Funktion lässt sich hier nicht vergeben. Wenn nötig, vergib sie später auf der Personenseite.",
-      "scopeMismatch": "Die andere Person hat diese Funktion für eine Abteilung, hier gibt es sie nur für den ganzen Verein (oder umgekehrt). Vergib sie später auf der Personenseite so, wie sie passt.",
+      "scopeMismatch": "Die Funktion gilt hier für eine andere Ebene (Verein oder Abteilung) als bei der anderen Person. Vergib sie später auf der Personenseite.",
       "duplicate": "Schon übernommen. Eine weitere Abteilung vergibst du später auf der Personenseite.",
       "limit": "Mehr als {{count}} Funktionen gehen nicht auf einmal."
     },
     "groupReason": {
       "rule": "Diese Gruppe füllt sich von selbst (etwa alle über 65). Du musst nichts tun.",
       "notOffered": "Diese Gruppe kannst du hier nicht zuordnen. Wer Gruppen bearbeiten darf, nimmt die Person später auf der Seite der Gruppe auf."
-    }
+    },
+    "noneAtAll": "Noch hat keine andere Person einen Zugang. Wähle die Funktionen in diesem Schritt selbst.",
+    "undo": "Übernahme rückgängig",
+    "undone": "Zurückgesetzt. Es gilt wieder die Auswahl von vorher."
   },
   "description": {
     "more": "Mehr anzeigen",

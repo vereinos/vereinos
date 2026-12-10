@@ -414,6 +414,34 @@ describe('step 2 and 3', () => {
   });
 });
 
+describe('step 3 when roles fail to load', () => {
+  it('says that roles may be missing, keeps the cards and loads again on "Erneut versuchen"', async () => {
+    let failures = 1;
+    const { app } = await open(undefined, {
+      fail: (method, p) => (method === 'GET' && p === '/api/v1/role-templates' && failures-- > 0 ? jsonResponse({ error: 'internal' }, 500) : undefined),
+    });
+    await fillWho(app);
+    await next(app);
+    await next(app);
+    expect(heading(app)).toBe('Welche Funktion?');
+    const note = main(app).querySelector('[data-roles-load-failed]')!;
+    expect(note.getAttribute('role')).toBe('note');
+    expect(note.textContent).toContain('Die Funktionen ließen sich gerade nicht laden. Deshalb fehlen hier vielleicht welche.');
+    expect(main(app).querySelector('[data-role-card="kassenwart"]')).toBeNull();
+    // What did load stays to choose.
+    await click(field(app, '[data-role-card="zeugwart"] input'));
+    expect(field(app, '[data-role-card="zeugwart"] input').checked).toBe(true);
+
+    await click(byText(note as HTMLElement, 'button', 'Erneut versuchen'));
+    await flush();
+    await flush();
+    expect(heading(app)).toBe('Welche Funktion?');
+    expect(main(app).querySelector('[data-roles-load-failed]')).toBeNull();
+    expect(main(app).querySelector('[data-role-card="kassenwart"]')).not.toBeNull();
+    expect(field(app, '[data-role-card="zeugwart"] input').checked).toBe(true);
+  });
+});
+
 describe('step 5 and saving', () => {
   it('shows what the person may then do, the money notice, and writes in order with one confirmation', async () => {
     const { app, mock } = await open();
@@ -475,7 +503,7 @@ describe('step 5 and saving', () => {
     await next(app);
     await click(field(app, 'input[name="access"][value="none"]'));
     // Step 4 says it already, step 5 again with a way back.
-    expect(main(app).querySelector('[data-access-roles-dropped]')?.textContent).toContain('Ohne Zugang bekommt die Person Kassenwart jetzt nicht.');
+    expect(main(app).querySelector('[data-access-roles-dropped]')?.textContent).toContain('Kassenwart vergibst du erst, wenn die Person einen Zugang hat');
     await next(app);
     const dropped = field(app, '[data-roles-dropped]');
     expect(dropped.textContent).toContain('auf ihrer Personenseite mit „Funktion vergeben“');
