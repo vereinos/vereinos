@@ -6,11 +6,14 @@ import { allow } from '../allow.ts';
 import { baseURL, env } from './env.ts';
 import { flowOf } from './flow.ts';
 import { clean, runSecrets } from './redact.ts';
-import { FINDINGS, FINDINGS_ERROR, KNOWN_FIXED, allowance, type Finding, type Kind, type RunData } from './findings.ts';
+import { FINDINGS, FINDINGS_ERROR, KNOWN_FIXED, allowance, axeReason, type Finding, type Kind, type RunData } from './findings.ts';
 import { SHOT_FOLDERS, Shots, folderFor, isBelow } from './shots.ts';
 
 /** WCAG 2.2 AA as in the manual checks of the module jobs. */
 export const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
+
+/** At most this long a check waits for animations before its screenshot and axe. */
+export const ANIMATION_WAIT_MS = 1_000;
 
 /** Minimum size of a control in px (UI criteria of the factory), checked on the mobile projects. */
 export const MIN_TARGET = 48;
@@ -332,10 +335,17 @@ export class Vos {
       const serious = v.impact === 'serious' || v.impact === 'critical';
       this.add(serious ? this.data.findings : this.data.hints, { ...f, step: name, screenshot: shot });
     }
+    // One hint per reason, so report.md can count them by it.
     for (const v of axe.incomplete) {
-      const nodes = v.nodes.map((n) => n.target.join(' ')).slice(0, 3).join(', ');
-      const detail = `${v.id} (ungeprüft): ${v.help} – ${nodes}`;
-      this.add(this.data.hints, { kind: 'axe', page: where, detail, step: name, screenshot: shot });
+      const byReason = new Map<string, string[]>();
+      for (const n of v.nodes) {
+        const reason = axeReason(n);
+        byReason.set(reason, [...(byReason.get(reason) ?? []), n.target.join(' ')]);
+      }
+      for (const [reason, targets] of byReason) {
+        const detail = `${v.id} (ungeprüft, ${reason}): ${v.help} – ${targets.slice(0, 3).join(', ')}`;
+        this.add(this.data.hints, { kind: 'axe', page: where, detail, step: name, screenshot: shot });
+      }
     }
   }
 
@@ -371,6 +381,28 @@ export class Vos {
     }
   }
 
+  /**
+   * Waits up to max ms for the animations and transitions of the page to
+   * end and returns how long it waited (added to animation_ms). A colour
+   * transition still running (the hover of the button just clicked) or a
+   * dialog half faded in gives axe a colour in between: a contrast finding
+   * only now and then, or "ungeprüft". Endless animations (a spinner) are
+   * left out.
+   */
+  private async animations(max: number): Promise<number> {
+    const ms = await this.page
+      .evaluate(async (limit) => {
+        const start = performance.now();
+        const running = document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity);
+        if (running.length === 0) return 0;
+        await Promise.race([Promise.all(running.map((a) => a.finished.catch(() => null))), new Promise((r) => setTimeout(r, limit))]);
+        return performance.now() - start;
+      }, max)
+      .catch(() => 0);
+    this.data.animation_ms = (this.data.animation_ms ?? 0) + Math.round(ms);
+    return ms;
+  }
+
   /** Checks the page as it is now; name names the step in the report. */
   async check(name: string): Promise<void> {
     this.lastStep = name;
@@ -378,28 +410,15 @@ export class Vos {
     // Let a click settle: pending fetches, then a frame.
     await this.settle(name, shot);
     await this.page.evaluate(() => new Promise((r) => requestAnimationFrame(() => r(null))));
-    // A colour transition still running (the hover of the button just
-    // clicked, say) gives axe a colour in between and a contrast finding
-    // only now and then. Endless animations (a spinner) are left out.
-    await this.page
-      .evaluate(() =>
-        Promise.race([
-          Promise.all(
-            document
-              .getAnimations()
-              .filter((a) => a.effect?.getComputedTiming().iterations !== Infinity)
-              .map((a) => a.finished.catch(() => null)),
-          ),
-          new Promise((r) => setTimeout(r, 2_000)),
-        ]),
-      )
-      .catch(() => {});
+    const budget = ANIMATION_WAIT_MS - (await this.animations(ANIMATION_WAIT_MS));
     const where = pathOf(this.page.url());
 
     await this.shoot(shot);
     this.data.screenshots.push(shot);
     this.lastShot = shot;
 
+    // The screenshot may have started a transition (a tooltip, say): the rest of the budget.
+    if (budget > 0) await this.animations(budget);
     await this.axe(this.page, where, name, shot);
     // Controls under 48 px, on the touch projects only.
     if (this.info.project.use.hasTouch) {

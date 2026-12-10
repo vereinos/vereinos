@@ -1,8 +1,9 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { expect, test } from '../../src/check.ts';
 import { api, GROUPS } from '../../src/core.ts';
 import { onPhone } from '../../src/desktop.ts';
 import { texts } from '../../src/i18n.ts';
+import { pdfPages } from '../../src/pdf.ts';
 import { expectPaper } from './print.ts';
 
 // "Wer darf was?" (spec personen-uebersichten, part 3a): the administrator
@@ -28,6 +29,15 @@ const account = (a: { id: string; name: string }) => ({
   locked_roles: [],
   kind: 'regular',
 });
+
+/** Not wider than the viewport and fully inside it from left to right. */
+async function expectWithinWidth(page: Page, what: Locator): Promise<void> {
+  const box = await what.boundingBox();
+  const width = page.viewportSize()!.width;
+  expect(box, 'not rendered').not.toBeNull();
+  expect(box!.x).toBeGreaterThanOrEqual(0);
+  expect(box!.x + box!.width).toBeLessThanOrEqual(width);
+}
 
 async function play(page: Page): Promise<void> {
   const { groups } = (await api(page, 'GET', '/api/v1/groups')) as { groups: { id: string; name: string }[] };
@@ -73,7 +83,13 @@ test('Wer darf was?', async ({ page, vos }) => {
     await expect(list.locator(`[data-overview-list-role="${SCHRIFT.id}"]`)).toContainText(viaGroup);
     // A tap on a function opens what it can do, on the phone too.
     await list.getByRole('button', { name: KASSE.name }).first().click();
-    await expect(page.locator(`[data-overview-panel="${KASSE.id}"] h2`)).toBeFocused();
+    const panel = page.locator(`[data-overview-panel="${KASSE.id}"]`);
+    await expect(panel.locator('h2')).toBeFocused();
+    // 360 px: no sideways scrolling; list, open panel and "Print" lie inside, the button at least 48 px high.
+    const printButton = page.getByRole('button', { name: t('whoMayWhat.print') });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+    for (const what of [list, panel, printButton]) await expectWithinWidth(page, what);
+    expect((await printButton.boundingBox())!.height).toBeGreaterThanOrEqual(48);
     await vos.check('Wer darf was? auf dem Handy');
   } else {
     const table = page.locator('[data-overview-table] table');
@@ -100,5 +116,12 @@ test('Wer darf was?', async ({ page, vos }) => {
     await vos.check('Wer darf was? auf Papier');
   });
   await expect(print).toBeVisible();
+  if (!onPhone()) {
+    // Really printed: one landscape page (@page wide), no empty first page.
+    // page.pdf ignores the viewport, so the phone projects leave it out; the PDF stays in memory.
+    const pages = pdfPages(await page.pdf({ preferCSSPageSize: true }));
+    expect(pages, 'pages of the PDF').toHaveLength(1);
+    expect(pages[0]!.width, 'landscape').toBeGreaterThan(pages[0]!.height);
+  }
   await expect(page).not.toHaveTitle(new RegExp(`${ANNA.name}|${BERT.name}`));
 });
