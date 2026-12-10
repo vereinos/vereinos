@@ -124,7 +124,7 @@ test('Anschriften beim Einrichten', async ({ page, vos }) => {
   await expect(box.getByText(t('modules.permissions.core_register_address'))).toBeVisible();
   const setUp = card.locator('[data-set-up]');
   await expect(setUp).toHaveAttribute('aria-disabled', 'true');
-  await expect(card.getByText(t('modules.addDialog.addressConsentNeeded'))).toBeVisible();
+  await expect(card.locator('[data-address-consent-waiting]')).toHaveText(t('modules.addDialog.addressConsentNeeded'));
   // The card at the top: half under the fixed app bar, the buttons of the
   // page head would count as too small targets (axe), an artefact of scrolling.
   await card.evaluate((e) => e.scrollIntoView({ block: 'start' }));
