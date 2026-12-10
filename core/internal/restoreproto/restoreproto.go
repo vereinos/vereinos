@@ -18,6 +18,11 @@ const (
 	Recipients = "/etc/vereinos/backup-recipients.txt"
 	// BackupUnit backs up the core before the restore.
 	BackupUnit = "vos-core-backup.service"
+	// BlockedFile in StateDir keeps vos-core from starting after a
+	// rollback failed while it moved the data back: data_dir may be half
+	// exchanged. It is no trigger of the path unit; whoever finishes the
+	// rollback by hand removes it.
+	BlockedFile = "blocked"
 )
 
 // Names below the data directory of the core.

@@ -189,6 +189,15 @@ func TestRestoreFlows(t *testing.T) {
 					t.Errorf("log lacks %q:\n%s", want, log)
 				}
 			}
+			// Only a rollback that failed while moving the data back blocks
+			// the next start of vos-core.
+			blocked := exists(filepath.Join(h.s.stateDir, restoreproto.BlockedFile))
+			if want := tc.want.Code == restoreproto.CodeRollbackPrefix+"restore"; blocked != want {
+				t.Errorf("blocked %v, want %v", blocked, want)
+			}
+			if blocked && !strings.Contains(log, "rm -f "+restoreproto.StateDir+"/"+restoreproto.BlockedFile) {
+				t.Errorf("log does not name the marker:\n%s", log)
+			}
 			// vos-core refuses to start in these phases.
 			for _, p := range h.startPhases {
 				if p == restoreproto.PhaseRestoring || p == restoreproto.PhaseRollingBack {

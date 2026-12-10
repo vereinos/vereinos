@@ -57,4 +57,4 @@ The first line shows when the next backup runs and when the last one ran. The lo
 
 ## Restore {#wiederherstellen}
 
-How to check and restore a backup is in the guide [Backup and restore](https://codeberg.org/oerm/vereinos/src/branch/main/docs/backup.md) (German). Best check one backup a month with the identity: only a checked backup is a backup.
+You restore a backup of the core on a computer under **Administration → Backup** with **Restore a backup**, see [Restore a backup](/hilfe/backup-wiederherstellen). The assistant checks the backup with the identity before anything changes. Best check one backup like this every month and stop before confirming: only a checked backup is a backup.

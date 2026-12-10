@@ -121,6 +121,28 @@ describe('Tooltip', () => {
     expect(outer).toHaveBeenCalledWith('Escape');
   });
 
+  it('lets an Escape right after the blur through, before the next render', () => {
+    const outer = vi.fn();
+    render(
+      <div onKeyDown={(e) => outer(e.key)}>
+        <Tooltip text="Beendet die Sitzung.">
+          <button type="button">Beenden</button>
+        </Tooltip>
+        <textarea />
+      </div>,
+    );
+    keyboardFocus(button('Beenden'));
+    expect(tip().hidden).toBe(false);
+    const field = container.querySelector('textarea')!;
+    // One act: the blur closes the tooltip, the render comes only after the Escape.
+    act(() => {
+      field.focus();
+      field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
+    expect(outer).toHaveBeenCalledWith('Escape');
+    expect(tip().hidden).toBe(true);
+  });
+
   it('closes on Escape when the pointer opened it and the focus is elsewhere, before a dialog gets it', () => {
     const outer = vi.fn();
     render(

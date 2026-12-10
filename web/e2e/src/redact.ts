@@ -55,11 +55,20 @@ export function passkeySecrets(dir: string): string[] {
 
 /**
  * The secrets of this run, blacked out of everything the reporter writes:
- * the one-time code of the core and the private keys of the passkeys the
- * set-up left in /tmp of the runner.
+ * the one-time code of the core, the backup identities of the restore
+ * and the private keys of the passkeys the set-up left in /tmp of the
+ * runner.
  */
 export function runSecrets(): string[] {
-  return [env.setupCode, ...passkeySecrets(CORE_DIR)].filter(Boolean);
+  return [env.setupCode, ...identityKeys(env.restoreIdentity), ...identityKeys(env.restoreOther), ...passkeySecrets(CORE_DIR)].filter(Boolean);
+}
+
+/** The secret keys (AGE-SECRET-KEY-…) in the output of vos-core backup keygen, without its comments. */
+export function identityKeys(text: string): string[] {
+  return text
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => /^AGE-SECRET-KEY-/i.test(l));
 }
 
 /** A message for the report: stripped, blacked out and only then cut to max. */

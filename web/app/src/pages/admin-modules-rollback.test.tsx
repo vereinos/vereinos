@@ -72,6 +72,9 @@ const norm = (s: string | null | undefined) => (s ?? '').replace(/\s+/g, ' ').tr
 const openDialog = () => [...document.querySelectorAll('dialog')].filter((d) => d.open).at(-1);
 const section = () => main().querySelector<HTMLElement>('[data-section="previous"]');
 const rollbackButton = () => main().querySelector<HTMLButtonElement>('[data-rollback]');
+/** The texts the button points to with aria-describedby, the tooltip among them. */
+const described = (b: Element | null | undefined) =>
+  (b?.getAttribute('aria-describedby') ?? '').split(' ').filter(Boolean).map((id) => document.getElementById(id)?.textContent);
 
 async function open({ language = 'de', i18nOptions }: { language?: 'de' | 'en'; i18nOptions?: InitOptions } = {}) {
   const app = await renderApp({ path: `${PATH}/imkerei`, settings: { scheme: 'system', language }, i18nOptions });
@@ -109,6 +112,8 @@ describe('the section "Previous version"', () => {
     expect(s.querySelector('[data-rollback-until]')?.textContent).toBe(`möglich bis ${dateTime('de', UNTIL, true)}`);
     expect(s.querySelector('a[href="/hilfe/module#vorige-version"]')).not.toBeNull();
     expect(s.textContent).not.toMatch(/schnappschuss|digest/i);
+    // The tooltip names the loss before the dialog does.
+    expect(described(rollbackButton())).toEqual(['Die vorige Version läuft wieder. Änderungen seit dem Update gehen verloren.']);
 
     const dialog = await openRollback();
     expect(dialog.querySelector('h2')?.textContent).toBe('Imkerei auf Version 2026.10.0 zurücksetzen?');
@@ -124,6 +129,9 @@ describe('the section "Previous version"', () => {
   it('says that nothing is lost for a module without a database of its own', async () => {
     setup({ [OVERVIEW]: [() => jsonResponse({ supervisor: 'ok', modules: [imkerei({ rollback: { ...COMPLETED, with_data: false } })] })] });
     await open();
+    expect(described(await eventually(() => need(rollbackButton(), 'rollback button')))).toEqual([
+      'Die vorige Version läuft wieder. Das Modul hat keine Daten zu verlieren.',
+    ]);
     const dialog = await openRollback();
     expect(dialog.querySelector('[data-rollback-loss]')).toBeNull();
     expect(dialog.querySelector('[data-rollback-no-data]')).not.toBeNull();
@@ -134,6 +142,7 @@ describe('the section "Previous version"', () => {
     await open();
     await until(() => !!rollbackButton());
     expect(norm(rollbackButton()?.textContent)).toBe('Update zurücknehmen');
+    expect(described(rollbackButton())).toEqual(['Die vorige Version läuft wieder, wie vor dem Update.']);
     expect(section()?.querySelector('[data-rollback-until]')).toBeNull();
     expect(section()?.querySelector('[data-maybe-running]')).not.toBeNull();
     const dialog = await openRollback();
@@ -194,6 +203,11 @@ describe('the section "Previous version"', () => {
     await until(() => rollbackButton()?.getAttribute('aria-disabled') === 'true');
     const reason = section()?.querySelector('[data-locked="job"]');
     expect(rollbackButton()?.getAttribute('aria-describedby')).toBe(reason?.id);
+    // The tooltip shows the same reason, hidden from screen readers.
+    const tip = rollbackButton()?.nextElementSibling;
+    expect(tip?.getAttribute('role')).toBe('tooltip');
+    expect(tip?.textContent).toBe(reason?.textContent);
+    expect(tip?.getAttribute('aria-hidden')).toBe('true');
     await click(rollbackButton());
     expect(openDialog()).toBeUndefined();
   });

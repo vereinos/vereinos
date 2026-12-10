@@ -5,6 +5,7 @@ import { Download, Info, RefreshCw, TriangleAlert } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
 import { HelpLink } from '@/components/help-link';
+import { Hint } from '@/components/hint';
 import { wrapButtonClass } from '@/components/wrap-button';
 import {
   CORE_STEPS,
@@ -100,10 +101,12 @@ export function CoreUpdateSection({
       <HelpLink href={helpHref('kern-update', 'ablauf')}>{t('transport.core.help')}</HelpLink>
       {available && onUpdate && (
         <div className="flex max-w-full flex-wrap gap-2">
-          <Button type="button" className={wrapButtonClass} aria-disabled={busy || undefined} onClick={onUpdate}>
-            <RefreshCw aria-hidden="true" />
-            {t('transport.core.start')}
-          </Button>
+          <Hint name="transport.coreUpdate">
+            <Button type="button" className={wrapButtonClass} aria-disabled={busy || undefined} onClick={onUpdate}>
+              <RefreshCw aria-hidden="true" />
+              {t('transport.core.start')}
+            </Button>
+          </Hint>
         </div>
       )}
     </section>

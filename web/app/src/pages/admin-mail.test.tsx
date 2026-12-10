@@ -348,6 +348,8 @@ describe('admin mail page', () => {
   it('removes the setup after asking', async () => {
     const { mock } = setup({ settings: CONFIGURED });
     await open();
+    const removeTip = document.getElementById(button(main(), 'Einrichtung entfernen')!.getAttribute('aria-describedby')!);
+    expect(removeTip?.textContent).toBe('VereinOS sendet keine E-Mails mehr, bis du das Postfach neu einrichtest.');
     await click(button(main(), 'Einrichtung entfernen'));
     const dialog = openDialog();
     expect(dialog.textContent).toContain('auch das Passwort');

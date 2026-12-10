@@ -174,8 +174,11 @@ test('Transport', async ({ page, vos }) => {
 
   await page.getByRole('button', { name: t('transport.next'), exact: true }).click();
   await expect(page.getByRole('heading', { level: 1, name: t('transport.release.title') })).toBeVisible();
-  await expect(page.getByRole('button', { name: t('transport.release.start') })).toHaveAttribute('aria-disabled', 'true');
-  await expect(page.getByText(t('transport.structure.confirmFirst'))).toBeVisible();
+  const start = page.getByRole('button', { name: t('transport.release.start') });
+  await expect(start).toHaveAttribute('aria-disabled', 'true');
+  // The reason below the buttons, not the hidden tooltip that repeats it.
+  await expect(page.locator('[data-transport-confirm-first]')).toHaveText(t('transport.structure.confirmFirst'));
+  await expect(start).toHaveAccessibleDescription(t('transport.structure.confirmFirst'));
   await page.getByRole('checkbox', { name: t('transport.structure.reachNone') }).check();
   await page.getByRole('checkbox', { name: t('transport.structure.reach_other', { count: 3 }) }).check();
   await expect(page.getByRole('button', { name: t('transport.release.start') })).not.toHaveAttribute('aria-disabled', 'true');

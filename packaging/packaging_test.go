@@ -804,6 +804,22 @@ func TestRestoreUnits(t *testing.T) {
 	}
 }
 
+// Every line check-units looks for in the installed tmpfiles.conf is
+// there: the file aligns its columns with several spaces, so a pattern
+// with single spaces would stop scripts/release.
+func TestCheckUnitsFindsTmpfiles(t *testing.T) {
+	tmpfiles := read(t, "tmpfiles.conf")
+	patterns := regexp.MustCompile(`grep -E?q '([^']+)' /usr/lib/tmpfiles\.d/vereinos\.conf`).FindAllStringSubmatch(read(t, "check-units"), -1)
+	if len(patterns) < 2 {
+		t.Fatalf("check-units looks for %d lines of tmpfiles.conf, want at least 2", len(patterns))
+	}
+	for _, p := range patterns {
+		if !regexp.MustCompile("(?m)" + p[1]).MatchString(tmpfiles) {
+			t.Errorf("check-units looks for %q, which tmpfiles.conf lacks", p[1])
+		}
+	}
+}
+
 // build-deb installs vos-upgrade outside PATH with mode 0755.
 func TestUpgradeProgramInPackage(t *testing.T) {
 	line := regexp.MustCompile(`(?m)^install -D -m 0755 "\$bindir/vos-upgrade" "\$pkg/usr/lib/vereinos/vos-upgrade"$`)

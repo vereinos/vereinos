@@ -4,7 +4,7 @@ import { ADMIN, api } from '../../src/core.ts';
 import { desktopView } from '../../src/desktop.ts';
 import { texts } from '../../src/i18n.ts';
 
-// Tooltips on buttons (spec knoepfe-kurzhilfe, stages a and b): hover over an icon
+// Tooltips on buttons (spec knoepfe-kurzhilfe, stages a to c): hover over an icon
 // button, keyboard focus on a button with consequences, Escape in a dialog
 // and the tooltip inside the viewport at 360 px. Reads only: no button is
 // pressed that changes anything.
@@ -123,4 +123,53 @@ test('Kurzhilfe', async ({ page, vos }) => {
   await expect(dialog).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
+
+  // Stage c, the page of a module. The core of --core runs without
+  // vos-supervisor, so page.route plays the overview as in
+  // module-aktionen.spec.ts: a stopped module whose backup waits to be
+  // restored. Start is locked and says why; "Remove" says what follows.
+  await page.route('**/api/v1/modules', (route) =>
+    route.fulfill({
+      json: {
+        supervisor: 'ok',
+        modules: [
+          {
+            id: 'kasse',
+            name: { de: 'Vereinskasse', en: 'Till' },
+            version: '2026.10.1',
+            managed: true,
+            installed_at: '2026-10-26T09:01:00Z',
+            state: 'stopped',
+            sign_in: true,
+            disturbed: false,
+            resources: { memory_limit_mb: 256, cpu_limit: 0.5, memory_used_bytes: 0, cpu_percent: 0 },
+            update: 'restore_pending',
+          },
+        ],
+      },
+    }),
+  );
+  await page.route('**/api/v1/modules/catalog', (route) => route.fulfill({ json: { modules: [] } }));
+  await page.route('**/api/v1/modules/jobs', (route) => route.fulfill({ json: { jobs: [] } }));
+  await page.route('**/api/v1/modules/publishers/refresh', (route) => route.fulfill({ json: { results: {} } }));
+  await page.goto('/verwaltung/module/kasse');
+  await desktopView(page, 'modules', { played: true });
+  const care = page.getByRole('group', { name: t('modules.actions.label', { name: 'Vereinskasse' }) });
+  const start = care.locator('[data-action="start"]');
+  await expect(start).toHaveAttribute('aria-disabled', 'true');
+  await start.hover();
+  await expect(tooltipOf(start)).toBeVisible();
+  await expect(tooltipOf(start)).toHaveText(t('modules.locked.restorePending'));
+  await expectInViewport(page, tooltipOf(start));
+  await page.mouse.move(0, 0);
+  await expect(tooltipOf(start)).toBeHidden();
+  const remove = care.locator('[data-action="remove"]');
+  await start.focus();
+  await tabTo(page, remove);
+  await expect(tooltipOf(remove)).toBeVisible();
+  await expect(remove).toHaveAccessibleDescription(t('hint.modules.remove'));
+  await expectInViewport(page, tooltipOf(remove));
+  await page.keyboard.press('Escape');
+  await expect(tooltipOf(remove)).toBeHidden();
+  await expect(remove).toBeFocused();
 });

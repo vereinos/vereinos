@@ -6,6 +6,7 @@ import { Button } from '@vereinos/ui/components/button';
 import { Select } from '@vereinos/ui/components/select';
 import { Dialog } from '@/components/dialog';
 import { HelpLink } from '@/components/help-link';
+import { Hint } from '@/components/hint';
 import { PageHeading } from '@/components/page-heading';
 import { ReauthCancelled, useReauth } from '@/components/reauth-dialog';
 import { TextField } from '@/components/text-field';
@@ -493,9 +494,11 @@ export function AdminMailPage() {
             {t('mail.save')}
           </Button>
           {settings && (
-            <Button type="button" variant="outline" onClick={() => setConfirmRemove(true)} aria-disabled={saving || undefined}>
-              {t('mail.remove')}
-            </Button>
+            <Hint name="mail.remove">
+              <Button type="button" variant="outline" onClick={() => setConfirmRemove(true)} aria-disabled={saving || undefined}>
+                {t('mail.remove')}
+              </Button>
+            </Hint>
           )}
         </div>
       </form>
