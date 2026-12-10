@@ -55,4 +55,4 @@ Klappt das Abholen nicht, nennt die Karte die Ursache, seit wann sie besteht und
 - **Problem beim Speichern auf diesem Server:** Die Kasse selbst konnte die Vorschläge nicht speichern. Das ist kein Fehler der Quelle. Hole später erneut ab; hält es an, sag der Administration Bescheid.
 - **System gerade nicht erreichbar:** Das betrifft nicht die Quelle. Die Karte zeigt den zuletzt gespeicherten Stand. Probier es in ein paar Minuten noch einmal.
 
-Bis die Störung behoben ist, kommen keine neuen Vorschläge; die bisherigen bleiben. Ab dem dritten Fehlschlag in Folge bekommt die Rolle für Benachrichtigungen eine Nachricht, ohne Beträge. Der tägliche Lauf versucht es einmal am Tag weiter, **Jetzt abholen** geht jederzeit. Klappt ein Abholen wieder, verschwindet der Hinweis.
+Bis die Störung behoben ist, kommen keine neuen Vorschläge; die bisherigen bleiben. Ab dem dritten Fehlschlag in Folge bekommt die Funktion für Benachrichtigungen eine Nachricht, ohne Beträge. Der tägliche Lauf versucht es einmal am Tag weiter, **Jetzt abholen** geht jederzeit. Klappt ein Abholen wieder, verschwindet der Hinweis.

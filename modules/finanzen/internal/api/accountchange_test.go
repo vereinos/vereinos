@@ -386,7 +386,7 @@ func TestAccountChangeSubjects(t *testing.T) {
 	}
 	w = b.vosCall("GET", "/vos/records")
 	mustStatus(t, w, http.StatusOK)
-	if body := w.Body.String(); !strings.Contains(body, "bei einer Kontoänderung") || !strings.Contains(body, "Name der Rollen im Kern") ||
+	if body := w.Body.String(); !strings.Contains(body, "bei einer Kontoänderung") || !strings.Contains(body, "Name der Funktionen im Kern") ||
 		!strings.Contains(body, "Kontoänderung finanzen.bestaetigen oder finanzen.einrichten") {
 		t.Fatalf("%s", body)
 	}

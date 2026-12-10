@@ -139,7 +139,7 @@ describe('without finanzen.lesen', () => {
     const text = plain(app.text());
     expect(text).toContain('Freigaben warten auf dich');
     expect(text).toContain('2 Stornos, 1 Jahresabschluss');
-    expect(text).toContain('Um sie zu prüfen, brauchst du zusätzlich das Recht „Kassenbuch, Konten und Auswertungen ansehen“. Das vergibt, wer im Verein Rollen verwalten darf.');
+    expect(text).toContain('Um sie zu prüfen, brauchst du zusätzlich das Recht „Kassenbuch, Konten und Auswertungen ansehen“. Das vergibt, wer im Verein Funktionen verwalten darf.');
     for (const name of [de.approvals.confirm, de.approvals.decline, de.approvals.withdraw]) expect(queryButton(app.container, name)).toBeUndefined();
     expect(button(app.container, de.missingRead.toDesk).getAttribute('href')).toBe('https://verein.example');
     expect(app.container.querySelector('a[href$="/hilfe/finanzen-vier-augen#wer-entscheidet"]')?.textContent).toBe(de.missingRead.help);

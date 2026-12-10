@@ -93,7 +93,7 @@ describe('restore', () => {
     server.lock();
     const app = await renderApp();
     await until(() => app.text().includes('Daten aus einer Sicherung zurückgespielt'));
-    expect(app.text()).toContain('Bestätigen darf, wer das Recht „Geschäftsjahr abschließen“ hat – meist die Rolle „Kassenwart“.');
+    expect(app.text()).toContain('Bestätigen darf, wer das Recht „Geschäftsjahr abschließen“ hat – meist die Funktion „Kassenwart“.');
     expect(queryButton(app.container, 'Nächste Belegnummern bestätigen')).toBeUndefined();
     expect(button(app.container, 'Was heißt das?').getAttribute('href')).toBe('https://verein.example/hilfe/finanzen#wiederherstellung');
   });

@@ -134,7 +134,7 @@ func Message(a store.Approval, role, moduleURL string) notify.Notification {
 		}
 	case a.Action == store.ActionSettingChange && a.ObjectID == store.FieldNotifyRole:
 		text = notify.Text{
-			"de": "Eine Änderung der Einstellungen (Rolle für Benachrichtigungen) wartet auf die Bestätigung durch eine zweite Person." + de,
+			"de": "Eine Änderung der Einstellungen (Funktion für Benachrichtigungen) wartet auf die Bestätigung durch eine zweite Person." + de,
 			"en": "A change of the settings (role for notifications) is waiting for confirmation by a second person." + en,
 		}
 	case a.Action == store.ActionCountDifference && code.MatchString(a.CashBox):

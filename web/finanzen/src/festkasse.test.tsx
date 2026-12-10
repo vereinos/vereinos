@@ -54,7 +54,7 @@ describe('Festkasse öffnen', () => {
     await until(() => plain(app.text()).includes('Festkasse F2 geöffnet, 150,00 € Wechselgeld umgebucht (Beleg F2-2026-0001).'));
     expect(app.text()).toContain(de.festkasse.whoKeeps);
     await click(button(app.container, de.festkasse.assign));
-    await until(() => openDialog().textContent?.includes('Teilkasse F2: Rollen zuordnen') ?? false);
+    await until(() => openDialog().textContent?.includes('Teilkasse F2: Funktionen zuordnen') ?? false);
   });
 
   it('says what the server refused and stays open', async () => {

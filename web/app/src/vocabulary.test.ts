@@ -3,6 +3,8 @@ import de from './locales/de.json';
 import en from './locales/en.json';
 import topbarDe from '../../topbar/src/locales/de.json';
 import topbarEn from '../../topbar/src/locales/en.json';
+import finanzenDe from '../../finanzen/src/locales/de.json';
+import finanzenEn from '../../finanzen/src/locales/en.json';
 
 // The words of the surface for people and what they may do
 // (factory/entwurf-personen/entwurf.md, decisions 1 and 2): "Funktion"
@@ -22,6 +24,7 @@ const FORBIDDEN: Record<'de' | 'en', Rule[]> = {
     { word: /Vorstand/, hint: 'Administration (wer Funktionen vergibt) oder Vorsitz' },
     { word: /Funktionen für euren/, hint: 'Module für euren' },
     { word: /Sidebar|\bRail\b|Navigationsschiene/i, hint: 'Seitenleiste' },
+    { word: /Verwaltung → (Rollen|Konten)/, hint: 'Verwaltung → Funktionen bzw. Verwaltung → Personen' },
   ],
   en: [
     { word: /access to the administration/i, hint: 'account' },
@@ -73,6 +76,43 @@ const EXCEPTIONS: Record<'de' | 'en', Map<string, string>> = {
   ]),
 };
 
+/**
+ * In the club treasury (web/finanzen) "Konto" is a cash box or bank account,
+ * so the general rule for it gives way to the phrases that mean a person's
+ * access to VereinOS.
+ */
+const TREASURY_RULES: Record<'de' | 'en', Rule[]> = {
+  de: [
+    ...FORBIDDEN.de.filter((r) => !r.word.test('Konto')),
+    { word: /(zweites|dein|deinem|beantragende|das eigene) Konto|Konto der Person/, hint: 'Zugang (oder Person)' },
+  ],
+  en: FORBIDDEN.en,
+};
+
+/** Texts of the club treasury that keep a word on purpose; see EXCEPTIONS. */
+const TREASURY_EXCEPTIONS: Record<'de' | 'en', Map<string, string>> = {
+  de: new Map([
+    ['overview.chainBrokenAction', 'echter Vorstand: wird bei einer gebrochenen Kette informiert'],
+    ['overview.printHint', 'echter Vorstand liest die Übersicht'],
+    ['budget.body.BOARD', 'echter Vorstand als Gremium, das den Haushalt beschließt'],
+    ['audit.discharge', 'Entlastung des echten Vorstands'],
+    ['audit.dischargeName.*', 'Entlastung des echten Vorstands'],
+    ['approvals.fourEyesOff.othersDecide', 'Beispiel einer Funktion: „Vorstand“ ist die Vorgabe der Kasse'],
+    ['approvals.closeYear.othersDecide', 'Beispiel einer Funktion: „Vorstand“ ist die Vorgabe der Kasse'],
+    ['settingChange.card.othersDecide', 'Beispiel einer Funktion: „Vorstand“ ist die Vorgabe der Kasse'],
+  ]),
+  en: new Map([
+    ['overview.chainBrokenAction', 'the real board: told about a broken chain'],
+    ['overview.printHint', 'the real board reads the overview'],
+    ['budget.body.BOARD', 'the real board as the body that adopts the budget'],
+    ['audit.discharge', 'discharge of the real board'],
+    ['audit.dischargeName.*', 'discharge of the real board'],
+    ['approvals.fourEyesOff.othersDecide', 'example of a role: “Board” is the default of the treasury'],
+    ['approvals.closeYear.othersDecide', 'example of a role: “Board” is the default of the treasury'],
+    ['settingChange.card.othersDecide', 'example of a role: “Board” is the default of the treasury'],
+  ]),
+};
+
 /** A core right such as core.members.read; it belongs under "Details", never in a text. */
 const CORE_ID = /\bcore\.[a-z]+\.[a-z_]+/;
 
@@ -116,21 +156,23 @@ function staleExceptions(texts: [string, string][], rules: Rule[], exceptions: R
 const NONE = new Map<string, string>();
 
 describe.each([
-  ['web/app', 'de', de, EXCEPTIONS.de, 1000],
-  ['web/app', 'en', en, EXCEPTIONS.en, 1000],
-  ['web/topbar', 'de', topbarDe, NONE, 20],
-  ['web/topbar', 'en', topbarEn, NONE, 20],
-] as const)('words of %s in %s', (_surface, lang, locale, exceptions, min) => {
+  ['web/app', 'de', de, FORBIDDEN.de, EXCEPTIONS.de, 1000],
+  ['web/app', 'en', en, FORBIDDEN.en, EXCEPTIONS.en, 1000],
+  ['web/topbar', 'de', topbarDe, FORBIDDEN.de, NONE, 20],
+  ['web/topbar', 'en', topbarEn, FORBIDDEN.en, NONE, 20],
+  ['web/finanzen', 'de', finanzenDe, TREASURY_RULES.de, TREASURY_EXCEPTIONS.de, 1000],
+  ['web/finanzen', 'en', finanzenEn, TREASURY_RULES.en, TREASURY_EXCEPTIONS.en, 1000],
+] as const)('words of %s in %s', (_surface, _lang, locale, rules, exceptions, min) => {
   const texts = flatten(locale);
 
   it('use the words of the surface', () => {
     expect(texts.length).toBeGreaterThan(min);
-    expect(violations(texts, FORBIDDEN[lang], exceptions)).toEqual([]);
+    expect(violations(texts, rules, exceptions)).toEqual([]);
   });
 
   it('have a reason for every exception, and none that is stale', () => {
     for (const [key, reason] of exceptions) expect(reason, key).not.toBe('');
-    expect(staleExceptions(texts, FORBIDDEN[lang], exceptions)).toEqual([]);
+    expect(staleExceptions(texts, rules, exceptions)).toEqual([]);
   });
 
   it('name no ID of a right', () => {
@@ -176,5 +218,15 @@ describe('the vocabulary check', () => {
 
   it('finds exceptions that no longer hold a forbidden word', () => {
     expect(staleExceptions(texts, rules, exceptions)).toEqual(['c.gone']);
+  });
+
+  it('lets the treasury keep its cash and bank accounts, not a person\'s', () => {
+    const treasury: [string, string][] = [
+      ['a', 'Konto K1 anlegen'],
+      ['b', 'Zu den Konten'],
+      ['c', 'So bekommt ein zweites Konto das Recht'],
+      ['d', 'unter Verwaltung → Konten vergeben'],
+    ];
+    expect(violations(treasury, TREASURY_RULES.de, NONE).map((v) => v.split(':')[0])).toEqual(['c', 'd']);
   });
 });

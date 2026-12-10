@@ -125,12 +125,12 @@ describe('cash book', () => {
       expect(app.text()).not.toMatch(/folgt/);
       if (may) {
         expect(link?.getAttribute('href')).toBe('/setup');
-        expect(app.text()).not.toContain('Frag den Vorstand oder die Kasse.');
+        expect(app.text()).not.toContain('Frag die Administration deines Vereins oder die Kasse.');
         await click(link);
         await until(() => app.path() === '/setup');
       } else {
         expect(link).toBeUndefined();
-        expect(app.text()).toContain('Frag den Vorstand oder die Kasse.');
+        expect(app.text()).toContain('Frag die Administration deines Vereins oder die Kasse.');
       }
     });
   }

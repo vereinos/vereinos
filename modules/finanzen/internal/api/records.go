@@ -140,26 +140,26 @@ var toms = []i18n{
 		En: "At the start the module checks that the data key of the core (from core.key) is the one of its first start. Once it collects fields of bank statements (from F7a), it encrypts them with a key derived from it that lies neither in the volume nor in the backup of the module. It does not protect against a server taken over.",
 	},
 	{
-		De: "Einmal im Monat schickt das Modul der Benachrichtigungsrolle je Geschäftsjahr die Anzahl der Buchungen und den Kopf der Hash-Kette (Monatsanker, ohne Personen). So liegt ein Stand der Kette außerhalb der Datenbank; der Kern bewahrt die Benachrichtigung 90 Tage auf.",
+		De: "Einmal im Monat schickt das Modul der Funktion für Benachrichtigungen je Geschäftsjahr die Anzahl der Buchungen und den Kopf der Hash-Kette (Monatsanker, ohne Personen). So liegt ein Stand der Kette außerhalb der Datenbank; der Kern bewahrt die Benachrichtigung 90 Tage auf.",
 		En: "Once a month the module sends the notification role, per fiscal year, the number of entries and the head of the hash chain (monthly anchor, without persons). So a state of the chain lies outside the database; the core keeps the notification for 90 days.",
 	},
 	{
-		De: "Nach dem Zurückspielen eines Backups sperrt das Modul das Buchen, bis ein Konto mit finanzen.abschliessen die nächsten Belegnummern bestätigt; ein täglicher Fristlauf löscht Daten erst nach ihrer Frist.",
+		De: "Nach dem Zurückspielen eines Backups sperrt das Modul das Buchen, bis ein Zugang mit finanzen.abschliessen die nächsten Belegnummern bestätigt; ein täglicher Fristlauf löscht Daten erst nach ihrer Frist.",
 		En: "After a backup was restored the module locks booking until an account with finanzen.abschliessen confirms the next document numbers; a daily run deletes data only after their period.",
 	},
 	{
-		De: "Das Modul speichert keine Namen, keine vollständige IBAN und keine Mitgliedsdaten. Das Rollenverzeichnis des Kerns liest es, um Rollen für Benachrichtigungen und Teilkassen zu prüfen und die Teilkassen einer Sitzung zu bestimmen (Inhaber höchstens 60 Sekunden im Arbeitsspeicher), die Abteilungen nur, um die Abteilung einer Kostenstelle zu prüfen und zur Auswahl anzubieten; es behält davon nur die Kennungen der gewählten Abteilung und der zugeordneten Rollen.",
+		De: "Das Modul speichert keine Namen, keine vollständige IBAN und keine Mitgliedsdaten. Das Funktionsverzeichnis des Kerns liest es, um Funktionen für Benachrichtigungen und Teilkassen zu prüfen und die Teilkassen einer Sitzung zu bestimmen (Inhaber höchstens 60 Sekunden im Arbeitsspeicher), die Abteilungen nur, um die Abteilung einer Kostenstelle zu prüfen und zur Auswahl anzubieten; es behält davon nur die Kennungen der gewählten Abteilung und der zugeordneten Funktionen.",
 		En: "The module stores no names, no full IBAN and no member data. It reads the role directory of the core to check roles for notifications and sub cash boxes and to find the sub cash boxes of a session (holders at most 60 seconds in memory), the departments only to check and offer the department of a cost centre; of them it keeps only the identifiers of the chosen department and of the assigned roles.",
 	},
 }
 
 var (
 	setupAccounts = i18n{
-		De: "Konten mit dem Recht finanzen.einrichten (Kassenwart)",
+		De: "Zugänge mit dem Recht finanzen.einrichten (Kassenwart)",
 		En: "Accounts with the right finanzen.einrichten (treasurer)",
 	}
 	bookkeepers = i18n{
-		De: "Konten mit den Rechten finanzen.buchen, finanzen.bestaetigen, finanzen.abschliessen oder finanzen.pruefen (Kassenwart, Vorstand, Kassenprüfung)",
+		De: "Zugänge mit den Rechten finanzen.buchen, finanzen.bestaetigen, finanzen.abschliessen oder finanzen.pruefen (Kassenwart, Vorstand, Kassenprüfung)",
 		En: "Accounts with the rights finanzen.buchen, finanzen.bestaetigen, finanzen.abschliessen or finanzen.pruefen (treasurer, board, auditors)",
 	}
 	people = i18n{
@@ -167,7 +167,7 @@ var (
 		En: "People named in booking texts or bank statements (members, suppliers, donors)",
 	}
 	readers = i18n{
-		De: "Konten mit dem Recht finanzen.lesen im Verein (Kassenwart, Vorstand, Kassenprüfung); Auskunft über /vos/export",
+		De: "Zugänge mit dem Recht finanzen.lesen im Verein (Kassenwart, Vorstand, Kassenprüfung); Auskunft über /vos/export",
 		En: "Accounts with the right finanzen.lesen in the club (treasurer, board, auditors); access requests through /vos/export",
 	}
 	readersAndOffice = i18n{
@@ -183,11 +183,11 @@ var (
 		En: "Art. 6(1)(f) GDPR (legitimate interest of the club in traceable bookkeeping)",
 	}
 	closers = i18n{
-		De: "Konten mit dem Recht finanzen.abschliessen (Kassenwart)",
+		De: "Zugänge mit dem Recht finanzen.abschliessen (Kassenwart)",
 		En: "Accounts with the right finanzen.abschliessen (treasurer)",
 	}
 	reopeners = i18n{
-		De: "Konten mit den Rechten finanzen.abschliessen oder finanzen.bestaetigen (Kassenwart, Vorstand)",
+		De: "Zugänge mit den Rechten finanzen.abschliessen oder finanzen.bestaetigen (Kassenwart, Vorstand)",
 		En: "Accounts with the rights finanzen.abschliessen or finanzen.bestaetigen (treasurer, board)",
 	}
 	reopenBasis = i18n{
@@ -195,30 +195,30 @@ var (
 		En: "Art. 6(1)(c) GDPR (proof of changes to the records, § 146(4), § 147 AO) and (f) GDPR (legitimate interest in traceable bookkeeping)",
 	}
 	approvers = i18n{
-		De: "Konten mit den Rechten finanzen.buchen, finanzen.bestaetigen, finanzen.abschliessen, finanzen.einrichten oder finanzen.teilkasse, die eine Freigabe beantragen oder (mit finanzen.lesen) entscheiden (Kassenwart, Vorstand, Teilkassen)",
+		De: "Zugänge mit den Rechten finanzen.buchen, finanzen.bestaetigen, finanzen.abschliessen, finanzen.einrichten oder finanzen.teilkasse, die eine Freigabe beantragen oder (mit finanzen.lesen) entscheiden (Kassenwart, Vorstand, Teilkassen)",
 		En: "Accounts with the rights finanzen.buchen, finanzen.bestaetigen, finanzen.abschliessen, finanzen.einrichten or finanzen.teilkasse that request or (with finanzen.lesen) decide an approval (treasurer, board, sub cash boxes)",
 	}
 	approvalReaders = i18n{
-		De: "Konten, die eine Freigabe entscheiden dürfen, jeweils mit finanzen.lesen: Storno finanzen.buchen oder finanzen.bestaetigen, Ausschalten des Vier-Augen-Prinzips finanzen.bestaetigen oder finanzen.einrichten, Jahresabschluss finanzen.abschliessen oder finanzen.bestaetigen, Öffnen und Schließen einer Kasse finanzen.bestaetigen oder finanzen.einrichten zusammen mit finanzen.buchen, Kontoänderung finanzen.bestaetigen oder finanzen.einrichten, Zählung mit Differenz finanzen.buchen oder finanzen.bestaetigen, Rolle für Benachrichtigungen finanzen.bestaetigen oder finanzen.einrichten; das beantragende Konto (auch ohne finanzen.lesen, nur die eigenen Anträge); Teilkassen nur Freigaben auf ihren eigenen Konten; Auskunft über /vos/export",
+		De: "Zugänge, die eine Freigabe entscheiden dürfen, jeweils mit finanzen.lesen: Storno finanzen.buchen oder finanzen.bestaetigen, Ausschalten des Vier-Augen-Prinzips finanzen.bestaetigen oder finanzen.einrichten, Jahresabschluss finanzen.abschliessen oder finanzen.bestaetigen, Öffnen und Schließen einer Kasse finanzen.bestaetigen oder finanzen.einrichten zusammen mit finanzen.buchen, Kontoänderung finanzen.bestaetigen oder finanzen.einrichten, Zählung mit Differenz finanzen.buchen oder finanzen.bestaetigen, Funktion für Benachrichtigungen finanzen.bestaetigen oder finanzen.einrichten; der beantragende Zugang (auch ohne finanzen.lesen, nur die eigenen Anträge); Teilkassen nur Freigaben auf ihren eigenen Konten; Auskunft über /vos/export",
 		En: "Accounts that may decide an approval, each with finanzen.lesen: reversal finanzen.buchen or finanzen.bestaetigen, switching four eyes off finanzen.bestaetigen or finanzen.einrichten, closing a year finanzen.abschliessen or finanzen.bestaetigen, opening and closing a cash box finanzen.bestaetigen or finanzen.einrichten together with finanzen.buchen, a change of an account finanzen.bestaetigen or finanzen.einrichten, a count with a difference finanzen.buchen or finanzen.bestaetigen, the role for notifications finanzen.bestaetigen or finanzen.einrichten; the requesting account (also without finanzen.lesen, its own requests only); sub cash boxes only approvals on their own accounts; access requests through /vos/export",
 	}
 	auditors = i18n{
-		De: "Konten mit dem Recht finanzen.pruefen (Kassenprüfung)",
+		De: "Zugänge mit dem Recht finanzen.pruefen (Kassenprüfung)",
 		En: "Accounts with the right finanzen.pruefen (auditors)",
 	}
 	auditorsOnly = i18n{
-		De: "Konten mit dem Recht finanzen.pruefen (Kassenprüfung); Auskunft über /vos/export",
+		De: "Zugänge mit dem Recht finanzen.pruefen (Kassenprüfung); Auskunft über /vos/export",
 		En: "Accounts with the right finanzen.pruefen (auditors); access requests through /vos/export",
 	}
 	bookers = i18n{
-		De: "Konten mit dem Recht finanzen.buchen (Kassenwart)",
+		De: "Zugänge mit dem Recht finanzen.buchen (Kassenwart)",
 		En: "Accounts with the right finanzen.buchen (treasurer)",
 	}
 	draftBasis = i18n{
 		De: "Art. 6 Abs. 1 lit. c DSGVO (zeitgerechte Aufzeichnung, § 146 Abs. 1 AO) und lit. f DSGVO (berechtigtes Interesse an vollständiger Erfassung)",
 		En: "Art. 6(1)(c) GDPR (timely records, § 146(1) AO) and (f) GDPR (legitimate interest in complete records)",
 	}
-	pseudonym = i18n{De: "Pseudonyme Kennung des Kontos (sub), Zeitpunkt", En: "Pseudonymous identifier of the account (sub), time"}
+	pseudonym = i18n{De: "Pseudonyme Kennung des Zugangs (sub), Zeitpunkt", En: "Pseudonymous identifier of the account (sub), time"}
 	// later marks a record of data the module does not hold yet.
 	later = i18n{
 		De: " (noch nicht erhoben; kommt mit einer späteren Version des Moduls)",
@@ -241,7 +241,7 @@ func announced(purpose i18n) i18n {
 // erased is the period of a *_by_sub column.
 func erased(until i18n) i18n {
 	return i18n{
-		De: until.De + " oder der Kern das Konto löscht (/vos/erase, Art. 17 DSGVO; das Feld wird geleert)",
+		De: until.De + " oder der Kern den Zugang löscht (/vos/erase, Art. 17 DSGVO; das Feld wird geleert)",
 		En: until.En + " or the core erases the account (/vos/erase, Art. 17 GDPR; the field is cleared)",
 	}
 }
@@ -250,37 +250,37 @@ var processing = []record{
 	{
 		ID: "settings_updated_by", Storage: "settings", Subjects: setupAccounts, LegalBasis: legitimateInterest, Recipients: readers,
 		RecipientCategories: []string{"internal"}, ThirdCountryTransfers: none, Categories: pseudonym,
-		Purpose:   i18n{De: "Nachvollziehen, welches Konto die Einstellungen zuletzt gespeichert hat", En: "Tracing which account saved the settings last"},
-		Retention: erased(i18n{De: "Bis ein anderes Konto die Einstellungen speichert", En: "Until another account saves the settings"}),
+		Purpose:   i18n{De: "Nachvollziehen, welcher Zugang die Einstellungen zuletzt gespeichert hat", En: "Tracing which account saved the settings last"},
+		Retention: erased(i18n{De: "Bis ein anderer Zugang die Einstellungen speichert", En: "Until another account saves the settings"}),
 	},
 	{
 		ID: "fiscal_years_opened_by", Storage: "fiscal_years", Subjects: setupAccounts, LegalBasis: legitimateInterest, Recipients: readers,
 		RecipientCategories: []string{"internal"}, ThirdCountryTransfers: none, Categories: pseudonym,
-		Purpose:   i18n{De: "Nachvollziehen, welches Konto ein Geschäftsjahr eröffnet hat", En: "Tracing which account opened a fiscal year"},
+		Purpose:   i18n{De: "Nachvollziehen, welcher Zugang ein Geschäftsjahr eröffnet hat", En: "Tracing which account opened a fiscal year"},
 		Retention: erased(i18n{De: "So lange wie das Geschäftsjahr", En: "As long as the fiscal year"}),
 	},
 	{
 		ID: "accounts_created_by", Storage: "accounts", Subjects: setupAccounts, LegalBasis: legitimateInterest, Recipients: readers,
 		RecipientCategories: []string{"internal"}, ThirdCountryTransfers: none, Categories: pseudonym,
-		Purpose:   i18n{De: "Nachvollziehen, welches Konto ein Kassen- oder Bankkonto angelegt hat", En: "Tracing which account created a cash box or bank account"},
+		Purpose:   i18n{De: "Nachvollziehen, welcher Zugang ein Kassen- oder Bankkonto angelegt hat", En: "Tracing which account created a cash box or bank account"},
 		Retention: erased(i18n{De: "So lange wie das Kassen- oder Bankkonto", En: "As long as the cash box or bank account"}),
 	},
 	{
 		ID: "opening_balances_set_by", Storage: "opening_balances", Subjects: setupAccounts, LegalBasis: legitimateInterest, Recipients: readers,
 		RecipientCategories: []string{"internal"}, ThirdCountryTransfers: none, Categories: pseudonym,
-		Purpose:   i18n{De: "Nachvollziehen, welches Konto einen Anfangsbestand gesetzt hat", En: "Tracing which account set an opening balance"},
-		Retention: erased(i18n{De: "Bis ein anderes Konto den Anfangsbestand setzt", En: "Until another account sets the opening balance"}),
+		Purpose:   i18n{De: "Nachvollziehen, welcher Zugang einen Anfangsbestand gesetzt hat", En: "Tracing which account set an opening balance"},
+		Retention: erased(i18n{De: "Bis ein anderer Zugang den Anfangsbestand setzt", En: "Until another account sets the opening balance"}),
 	},
 	{
 		ID: "categories_created_by", Storage: "categories", Subjects: setupAccounts, LegalBasis: legitimateInterest, Recipients: readers,
 		RecipientCategories: []string{"internal"}, ThirdCountryTransfers: none, Categories: pseudonym,
-		Purpose:   i18n{De: "Nachvollziehen, welches Konto eine Kategorie angelegt hat (auch über eine Vorlage)", En: "Tracing which account created a category (also through a template)"},
+		Purpose:   i18n{De: "Nachvollziehen, welcher Zugang eine Kategorie angelegt hat (auch über eine Vorlage)", En: "Tracing which account created a category (also through a template)"},
 		Retention: erased(i18n{De: "So lange wie die Kategorie", En: "As long as the category"}),
 	},
 	{
 		ID: "cost_centers_created_by", Storage: "cost_centers", Subjects: setupAccounts, LegalBasis: legitimateInterest, Recipients: readers,
 		RecipientCategories: []string{"internal"}, ThirdCountryTransfers: none, Categories: pseudonym,
-		Purpose:   i18n{De: "Nachvollziehen, welches Konto eine Kostenstelle angelegt hat", En: "Tracing which account created a cost centre"},
+		Purpose:   i18n{De: "Nachvollziehen, welcher Zugang eine Kostenstelle angelegt hat", En: "Tracing which account created a cost centre"},
 		Retention: erased(i18n{De: "So lange wie die Kostenstelle", En: "As long as the cost centre"}),
 	},
 	{
@@ -291,24 +291,24 @@ var processing = []record{
 			En: "Audit log: who changed settings, fiscal years, accounts, opening balances, categories, cost centres and sub cash boxes, who booked or reversed entries or counted a cash box who confirmed a restore and who opened, discarded or signed a draft of the audit note and who recorded the state of the reconciliation with the sources (without verdict and figures), who requested, confirmed, declined or withdrew reopening a year (without the reason) and who drew up, changed, adopted or discarded a budget (without amounts and reference), who created or deleted a reserve or recorded an allocation, a release or a reversal (without amounts, names, purpose, reference and reason), and when; also the purge run and the monthly anchor (audit of the books, part of the process documentation)",
 		},
 		Categories: i18n{
-			De: "Zeitpunkt, pseudonyme Kennung des Kontos (sub), Aktion, Kennung des Objekts, Art der Änderung; keine Texte, Beträge oder Namen",
+			De: "Zeitpunkt, pseudonyme Kennung des Zugangs (sub), Aktion, Kennung des Objekts, Art der Änderung; keine Texte, Beträge oder Namen",
 			En: "Time, pseudonymous identifier of the account (sub), action, identifier of the object, kind of change; no texts, amounts or names",
 		},
 		Retention: i18n{
-			De: fmt.Sprintf("%d Jahre nach dem Eintrag, taggenau; die Datenbank verhindert jede Änderung und ein früheres Löschen. Löscht der Kern das Konto, bleibt sub bis dahin (Prüfpunkt R1-f)", retention.AuditYears),
+			De: fmt.Sprintf("%d Jahre nach dem Eintrag, taggenau; die Datenbank verhindert jede Änderung und ein früheres Löschen. Löscht der Kern den Zugang, bleibt sub bis dahin (Prüfpunkt R1-f)", retention.AuditYears),
 			En: fmt.Sprintf("%d years after the entry, to the day; the database refuses any change and an earlier deletion. If the core erases the account, sub stays until then (Prüfpunkt R1-f)", retention.AuditYears),
 		},
 	},
 	{
-		ID: "role_directory", Storage: "memory", Subjects: i18n{De: "Inhaber von Rollen im Verein", En: "Holders of roles in the club"},
+		ID: "role_directory", Storage: "memory", Subjects: i18n{De: "Inhaber von Funktionen im Verein", En: "Holders of roles in the club"},
 		LegalBasis: legitimateInterest, Recipients: i18n{De: "Niemand", En: "Nobody"}, RetentionDays: days(0),
 		RecipientCategories: []string{}, ThirdCountryTransfers: none,
 		Purpose: i18n{
-			De: "Prüfen, ob die Rolle für Benachrichtigungen oder eine Rolle einer Teilkasse im Verein besteht, beim Speichern; bestimmen, welche Teilkassen eine Sitzung mit finanzen.teilkasse führen darf",
+			De: "Prüfen, ob die Funktion für Benachrichtigungen oder eine Funktion einer Teilkasse im Verein besteht, beim Speichern; bestimmen, welche Teilkassen eine Sitzung mit finanzen.teilkasse führen darf",
 			En: "Checking that the role for notifications or a role of a sub cash box exists in the club when it is saved; finding the sub cash boxes a session with finanzen.teilkasse may keep",
 		},
 		Categories: i18n{
-			De: "Kennungen der Rollen und pseudonyme Kennungen ihrer Inhaber (sub); die Namen der Rollen werden sofort verworfen",
+			De: "Kennungen der Funktionen und pseudonyme Kennungen ihrer Inhaber (sub); die Namen der Funktionen werden sofort verworfen",
 			En: "Identifiers of the roles and pseudonymous identifiers of their holders (sub); the names of the roles are dropped at once",
 		},
 		Retention: i18n{
@@ -318,15 +318,15 @@ var processing = []record{
 	},
 	{
 		ID: recordSubCash, Storage: "sub_cash_roles",
-		Subjects:   i18n{De: "Keine Personen: Konten und Rollen des Vereins", En: "No persons: accounts and roles of the club"},
+		Subjects:   i18n{De: "Keine Personen: Konten und Funktionen des Vereins", En: "No persons: accounts and roles of the club"},
 		LegalBasis: legitimateInterest, Recipients: setupAccounts,
 		RecipientCategories: []string{"internal"}, ThirdCountryTransfers: none,
 		Purpose: i18n{
-			De: "Teilkassen-Zuordnung: welche Rollen des Kerns ein Konto mit finanzen.teilkasse führen dürfen (Rechteprüfung)",
+			De: "Teilkassen-Zuordnung: welche Funktionen des Kerns ein Konto mit finanzen.teilkasse führen dürfen (Rechteprüfung)",
 			En: "Sub cash assignment: which roles of the core may keep an account with finanzen.teilkasse (access control)",
 		},
 		Categories: i18n{
-			De: "Kennung des Kontos und Kennung der Rolle; keine Person, kein Inhaber",
+			De: "Kennung des Kontos und Kennung der Funktion; keine Person, kein Inhaber",
 			En: "Identifier of the account and identifier of the role; no person, no holder",
 		},
 		Retention: i18n{De: "Bis die Zuordnung aufgehoben wird", En: "Until the assignment is removed"},
@@ -334,7 +334,7 @@ var processing = []record{
 	{
 		ID: recordCountReminders, Storage: "count_reminders",
 		Subjects:   i18n{De: "Keine Personen: Konten des Vereins", En: "No persons: accounts of the club"},
-		LegalBasis: legitimateInterest, Recipients: i18n{De: "Niemand; die Erinnerung selbst geht an die Benachrichtigungsrolle und die Rollen der Teilkasse", En: "Nobody; the reminder itself goes to the notification role and the roles of the sub cash box"},
+		LegalBasis: legitimateInterest, Recipients: i18n{De: "Niemand; die Erinnerung selbst geht an die Funktion für Benachrichtigungen und die Funktionen der Teilkasse", En: "Nobody; the reminder itself goes to the notification role and the roles of the sub cash box"},
 		RecipientCategories: []string{}, ThirdCountryTransfers: none,
 		Purpose: i18n{
 			De: "Kassenführung: sich merken, an welche Zählung der Kern schon erinnert hat, damit keine Erinnerung verloren geht oder doppelt kommt",
@@ -369,7 +369,7 @@ var processing = []record{
 			En: "Cash book: records of income and expenses per tax area as a cash-basis accounting, with lines (entry_lines), document number, reversals and hash chain",
 		},
 		Categories: i18n{
-			De: "Betrag, Tag, Buchungstext (kann Namen enthalten), Positionen mit Bereich, Kategorie und Kostenstelle, Belegnummer, buchendes Konto (sub); löscht der Kern das Konto, bleibt sub als Teil der Aufzeichnung",
+			De: "Betrag, Tag, Buchungstext (kann Namen enthalten), Positionen mit Bereich, Kategorie und Kostenstelle, Belegnummer, buchender Zugang (sub); löscht der Kern den Zugang, bleibt sub als Teil der Aufzeichnung",
 			En: "Amount, day, booking text (may contain names), lines with tax area, category and cost centre, document number, booking account (sub); if the core erases the account, sub stays as part of the record",
 		},
 		Retention: recordPeriod,
@@ -378,11 +378,11 @@ var processing = []record{
 		ID: recordImports, Storage: "imports", Subjects: bookers, LegalBasis: legalObligation, Recipients: readersAndOffice,
 		RecipientCategories: []string{"internal", "authority"}, ThirdCountryTransfers: none,
 		Purpose: i18n{
-			De: "Import des Altbestands aus einer CSV-Datei: nachweisen, welches Konto wann welche Datei in welches Jahr übernommen hat, und dieselbe Datei im selben Jahr kein zweites Mal buchen (lit. c und f)",
+			De: "Import des Altbestands aus einer CSV-Datei: nachweisen, welcher Zugang wann welche Datei in welches Jahr übernommen hat, und dieselbe Datei im selben Jahr kein zweites Mal buchen (lit. c und f)",
 			En: "Import of old records from a CSV file: proving which account took which file over into which year and when, and not booking the same file twice in the same year (lit. c and f)",
 		},
 		Categories: i18n{
-			De: "SHA-256 der Datei, Jahr, Anzahl der Zeilen, Buchungen und übersprungenen Zeilen, Zeitpunkt, importierendes Konto (sub); keine Datei, keine Texte, keine Beträge; löscht der Kern das Konto, bleibt sub wie an den Buchungen",
+			De: "SHA-256 der Datei, Jahr, Anzahl der Zeilen, Buchungen und übersprungenen Zeilen, Zeitpunkt, importierender Zugang (sub); keine Datei, keine Texte, keine Beträge; löscht der Kern den Zugang, bleibt sub wie an den Buchungen",
 			En: "SHA-256 of the file, year, number of rows, entries and skipped rows, time, importing account (sub); no file, no texts, no amounts; if the core erases the account, sub stays as on the entries",
 		},
 		Retention: i18n{
@@ -411,7 +411,7 @@ var processing = []record{
 			En: "Cash count with its count record: working out and proving the takings of an open till or the difference of a cash box with single records (§ 146(1) AO)",
 		},
 		Categories: i18n{
-			De: "Tag, Stückelung, gezählter Betrag, Soll und Differenz, Begründung (Freitext, ohne Namen), Verweis auf die Buchung, zählendes Konto (sub); löscht der Kern das Konto, bleibt sub als Teil der Aufzeichnung",
+			De: "Tag, Stückelung, gezählter Betrag, Soll und Differenz, Begründung (Freitext, ohne Namen), Verweis auf die Buchung, zählender Zugang (sub); löscht der Kern den Zugang, bleibt sub als Teil der Aufzeichnung",
 			En: "Day, denominations, counted amount, book balance and difference, reason (free text, without names), link to the entry, counting account (sub); if the core erases the account, sub stays as part of the record",
 		},
 		Retention: recordPeriod,
@@ -420,11 +420,11 @@ var processing = []record{
 		ID: recordYearClosings, Storage: "year_closings", Subjects: closers, LegalBasis: legalObligation, Recipients: readersAndOffice,
 		RecipientCategories: []string{"internal", "authority"}, ThirdCountryTransfers: none,
 		Purpose: i18n{
-			De: "Jahresabschluss: Nachweis der Kassenführung, welches Konto ein Geschäftsjahr wann abgeschlossen hat, mit Kettenkopf, Anzahl der Buchungen und Zählungen, Endbeständen und Bankbestätigungen",
+			De: "Jahresabschluss: Nachweis der Kassenführung, welcher Zugang ein Geschäftsjahr wann abgeschlossen hat, mit Kettenkopf, Anzahl der Buchungen und Zählungen, Endbeständen und Bankbestätigungen",
 			En: "Closing of the year: proof of the bookkeeping, which account closed a fiscal year when, with the head of the chain, the number of entries and counts, closing balances and bank confirmations",
 		},
 		Categories: i18n{
-			De: "Pseudonyme Kennung des abschließenden Kontos (sub), Zeitpunkt; Beträge des Vereins ohne Personen; löscht der Kern das Konto, bleibt sub als Teil der Aufzeichnung",
+			De: "Pseudonyme Kennung des abschließenden Zugangs (sub), Zeitpunkt; Beträge des Vereins ohne Personen; löscht der Kern den Zugang, bleibt sub als Teil der Aufzeichnung",
 			En: "Pseudonymous identifier of the closing account (sub), time; amounts of the club without persons; if the core erases the account, sub stays as part of the record",
 		},
 		Retention: recordPeriod,
@@ -437,7 +437,7 @@ var processing = []record{
 			En: "Carry correction at the closing of a year: proof of why and by whom the opening balance of a cash box in the next year was aligned with the closing balance by a marked entry on January 1st",
 		},
 		Categories: i18n{
-			De: "Abgeschlossenes Jahr, Konto, Buchung, bisheriger Anfangsbestand und Übertrag, Grund (Freitext, kann Namen enthalten; die Oberfläche bittet, keine zu nennen), abschließendes Konto (sub), Zeitpunkt; löscht der Kern das Konto, bleibt sub als Teil der Aufzeichnung",
+			De: "Abgeschlossenes Jahr, Konto, Buchung, bisheriger Anfangsbestand und Übertrag, Grund (Freitext, kann Namen enthalten; die Oberfläche bittet, keine zu nennen), abschließender Zugang (sub), Zeitpunkt; löscht der Kern den Zugang, bleibt sub als Teil der Aufzeichnung",
 			En: "Closed year, account, entry, former opening balance and carried balance, reason (free text, may contain names; the UI asks not to name any), closing account (sub), time; if the core erases the account, sub stays as part of the record",
 		},
 		Retention: i18n{
@@ -453,7 +453,7 @@ var processing = []record{
 			En: "Reopening a closed fiscal year: proof of who requested it with which reason and who confirmed, declined or withdrew it as the second person",
 		},
 		Categories: i18n{
-			De: "Pseudonyme Kennungen des beantragenden und des entscheidenden Kontos (sub), Zeitpunkte, Zustand, Grund (Freitext, kann Namen enthalten); löscht der Kern das Konto, bleibt sub nur bei bestätigten Anträgen",
+			De: "Pseudonyme Kennungen des beantragenden und des entscheidenden Zugangs (sub), Zeitpunkte, Zustand, Grund (Freitext, kann Namen enthalten); löscht der Kern den Zugang, bleibt sub nur bei bestätigten Anträgen",
 			En: "Pseudonymous identifiers of the requesting and the deciding account (sub), times, state, reason (free text, may contain names); if the core erases the account, sub stays only on confirmed requests",
 		},
 		Retention: i18n{
@@ -469,7 +469,7 @@ var processing = []record{
 			En: "Audit note: proof of the audit of the books to the general meeting, with closing, chain head, result, findings and recommendation on discharge",
 		},
 		Categories: i18n{
-			De: "Namen der Prüfer, wie sie sie beim Unterschreiben eingegeben haben, Zeitpunkte, besessene Rechte im Modul; Feststellungen (Freitext, kann Namen enthalten); keine Kennung eines Kontos",
+			De: "Namen der Prüfer, wie sie sie beim Unterschreiben eingegeben haben, Zeitpunkte, besessene Rechte im Modul; Feststellungen (Freitext, kann Namen enthalten); keine Kennung eines Zugangs",
 			En: "Names of the auditors as they typed them when signing, times, rights held in the module; findings (free text, may contain names); no identifier of an account",
 		},
 		Retention: recordPeriod,
@@ -482,7 +482,7 @@ var processing = []record{
 			En: "Audit note: the signature of every auditor on the draft, so that each signs in person and nobody twice",
 		},
 		Categories: i18n{
-			De: "Pseudonyme Kennung des Kontos (sub), eingegebener Name, Zeitpunkt, besessene Rechte im Modul; löscht der Kern das Konto, bleiben sub und Name als Teil des Nachweises",
+			De: "Pseudonyme Kennung des Zugangs (sub), eingegebener Name, Zeitpunkt, besessene Rechte im Modul; löscht der Kern den Zugang, bleiben sub und Name als Teil des Nachweises",
 			En: "Pseudonymous identifier of the account (sub), typed name, time, rights held in the module; if the core erases the account, sub and name stay as part of the proof",
 		},
 		Retention: recordPeriod,
@@ -495,7 +495,7 @@ var processing = []record{
 			En: "Budget: proof of the budget decision to the general meeting and the auditors, with planned amounts per category, tax area and direction, versions and decision (club records, no records under § 147 AO)",
 		},
 		Categories: i18n{
-			De: "Pseudonyme Kennungen des anlegenden und des beschließenden Kontos (sub), Zeitpunkte, Tag und Gremium des Beschlusses, Fundstelle (Freitext, kann Namen enthalten; die Dokumentation bittet, keine zu nennen); Planwerte des Vereins ohne Personen; löscht der Kern das Konto, wird sub in Entwürfen geleert und bleibt in beschlossenen Versionen als Teil des Nachweises",
+			De: "Pseudonyme Kennungen des anlegenden und des beschließenden Zugangs (sub), Zeitpunkte, Tag und Gremium des Beschlusses, Fundstelle (Freitext, kann Namen enthalten; die Dokumentation bittet, keine zu nennen); Planwerte des Vereins ohne Personen; löscht der Kern den Zugang, wird sub in Entwürfen geleert und bleibt in beschlossenen Versionen als Teil des Nachweises",
 			En: "Pseudonymous identifiers of the creating and the adopting account (sub), times, day and body of the decision, reference (free text, may contain names; the docs ask not to name any); planned amounts of the club without persons; if the core erases the account, sub is cleared in drafts and stays in adopted versions as part of the proof",
 		},
 		Retention: i18n{
@@ -511,7 +511,7 @@ var processing = []record{
 			En: "Reserves under § 62 AO: proof of the reserves the club formed, with kind and purpose, to the general meeting, the auditors and the tax office (club records, no records under § 147 AO)",
 		},
 		Categories: i18n{
-			De: "Pseudonyme Kennung des anlegenden Kontos (sub), Zeitpunkt; Art, Name und Zweck der Rücklage (Freitext, kann Namen enthalten; die Dokumentation bittet, keine zu nennen), geplantes Jahr; löscht der Kern das Konto, wird sub geleert",
+			De: "Pseudonyme Kennung des anlegenden Zugangs (sub), Zeitpunkt; Art, Name und Zweck der Rücklage (Freitext, kann Namen enthalten; die Dokumentation bittet, keine zu nennen), geplantes Jahr; löscht der Kern den Zugang, wird sub geleert",
 			En: "Pseudonymous identifier of the creating account (sub), time; kind, name and purpose of the reserve (free text, may contain names; the docs ask not to name any), planned year; if the core erases the account, sub is cleared",
 		},
 		Retention: i18n{
@@ -527,7 +527,7 @@ var processing = []record{
 			En: "Allocations to and releases from reserves with their decision and reversals: proof of the reserves to the general meeting, the auditors and the tax office (club records)",
 		},
 		Categories: i18n{
-			De: "Pseudonyme Kennung des eintragenden Kontos (sub), Zeitpunkt; Jahr, Art und Betrag (Zahlen des Vereins), Tag und Gremium des Beschlusses, Fundstelle und Grund eines Gegeneintrags (Freitexte, können Namen enthalten; die Dokumentation bittet, keine zu nennen); löscht der Kern das Konto, bleibt sub als Teil des Nachweises; nach Ablauf der Frist der Bewegung leert der Fristlauf sub, solange die Rücklage noch besteht",
+			De: "Pseudonyme Kennung des eintragenden Zugangs (sub), Zeitpunkt; Jahr, Art und Betrag (Zahlen des Vereins), Tag und Gremium des Beschlusses, Fundstelle und Grund eines Gegeneintrags (Freitexte, können Namen enthalten; die Dokumentation bittet, keine zu nennen); löscht der Kern den Zugang, bleibt sub als Teil des Nachweises; nach Ablauf der Frist der Bewegung leert der Fristlauf sub, solange die Rücklage noch besteht",
 			En: "Pseudonymous identifier of the recording account (sub), time; year, kind and amount (figures of the club), day and body of the decision, reference and reason of a reversal (free texts, may contain names; the docs ask not to name any); if the core erases the account, sub stays as part of the proof; once the period of the move has passed, the purge run clears sub while the reserve is still held",
 		},
 		Retention: i18n{
@@ -544,7 +544,7 @@ var processing = []record{
 			En: "Audit of the books: proof of how the cash book and the sources of the ledger inbox matched at the time of the audit (section of the audit report)",
 		},
 		Categories: i18n{
-			De: "Jahr, Abschluss, Zeitpunkte der Abstimmung und des Festhaltens, Urteil; je Quelle Modul, Name, Stichtag, Zustand und Anzahl und Summen je Gruppe; keine Kennungen von Einträgen, keine Personendaten, kein Konto (wer festgehalten hat, steht nur im Prüfprotokoll)",
+			De: "Jahr, Abschluss, Zeitpunkte der Abstimmung und des Festhaltens, Urteil; je Quelle Modul, Name, Stichtag, Zustand und Anzahl und Summen je Gruppe; keine Kennungen von Einträgen, keine Personendaten, kein Zugang (wer festgehalten hat, steht nur im Prüfprotokoll)",
 			En: "Year, closing, times of the reconciliation and of recording it, verdict; per source module, name, cutoff, state and count and sums per group; no IDs of entries, no personal data, no account (who recorded it stands in the audit log only)",
 		},
 		Retention: recordPeriod,
@@ -557,7 +557,7 @@ var processing = []record{
 			En: "Draft of the audit note: state of the audit page, sample and result, until every auditor has signed",
 		},
 		Categories: i18n{
-			De: "Pseudonyme Kennung des anlegenden Kontos (sub), Zeitpunkt; Feststellungen (Freitext, kann Namen enthalten); Stand der Prüfseite mit Begründungen von Stornos und Kassendifferenzen",
+			De: "Pseudonyme Kennung des anlegenden Zugangs (sub), Zeitpunkt; Feststellungen (Freitext, kann Namen enthalten); Stand der Prüfseite mit Begründungen von Stornos und Kassendifferenzen",
 			En: "Pseudonymous identifier of the creating account (sub), time; findings (free text, may contain names); state of the audit page with the reasons of reversals and cash differences",
 		},
 		Retention: erased(recordPeriod),
@@ -570,7 +570,7 @@ var processing = []record{
 			En: "Proposal and proof of origin of an entry: booking suggestions of the subsidiary ledgers (fees, donations, volunteering), fetched over the core, to check and book",
 		},
 		Categories: i18n{
-			De: "Einzelposten ohne Namen (pseudonym, nur mit dem Nebenbuch einer Person zuzuordnen): Kennung und Revision der Quelle, Art, Tag, Richtung, Betrag, Hinweise zu Konto, Bereich und Kategorie, Vorlagentext, Anzahl, SEPA-Kennungen der Sammelbuchung und Schlüssel der Bankzeile, Belegbezug der Quelle; Zustand mit Grund, gebuchte oder verknüpfte Buchung, Zeitpunkt der Entscheidung, abweichende Fassung bei einem Konflikt und Zeitpunkt seiner Entscheidung (das entscheidende Konto unter ledger_inbox_decided_by)",
+			De: "Einzelposten ohne Namen (pseudonym, nur mit dem Nebenbuch einer Person zuzuordnen): Kennung und Revision der Quelle, Art, Tag, Richtung, Betrag, Hinweise zu Konto, Bereich und Kategorie, Vorlagentext, Anzahl, SEPA-Kennungen der Sammelbuchung und Schlüssel der Bankzeile, Belegbezug der Quelle; Zustand mit Grund, gebuchte oder verknüpfte Buchung, Zeitpunkt der Entscheidung, abweichende Fassung bei einem Konflikt und Zeitpunkt seiner Entscheidung (der entscheidende Zugang unter ledger_inbox_decided_by)",
 			En: "Items without names (pseudonymous, linkable to a person only with the subsidiary ledger): identifier and revision of the source, kind, day, direction, amount, hints for account, area and category, template text, count, SEPA identifiers of the batch and key of the bank line, document reference of the source; state with reason, entry booked or matched, time of the decision, differing version in a conflict and time of its decision (the deciding account under ledger_inbox_decided_by)",
 		},
 		Retention: i18n{
@@ -582,11 +582,11 @@ var processing = []record{
 		ID: recordLedgerInboxDecidedBy, Storage: "ledger_inbox", Subjects: bookers, LegalBasis: reopenBasis, Recipients: readers,
 		RecipientCategories: []string{"internal"}, ThirdCountryTransfers: none, Categories: pseudonym,
 		Purpose: i18n{
-			De: "Nachweis, welches Konto einen Vorschlag des Eingangskorbs gebucht, verknüpft oder ignoriert und welches einen Konflikt entschieden hat (decided_by_sub, conflict_decided_by_sub)",
+			De: "Nachweis, welcher Zugang einen Vorschlag des Eingangskorbs gebucht, verknüpft oder ignoriert und welcher einen Konflikt entschieden hat (decided_by_sub, conflict_decided_by_sub)",
 			En: "Proof of which account booked, matched or ignored a proposal of the ledger inbox and which decided a conflict (decided_by_sub, conflict_decided_by_sub)",
 		},
 		Retention: i18n{
-			De: fmt.Sprintf("Wie der Vorschlag: gebucht oder verknüpft bis zum 31.12. des Jahres, das %d Jahre nach dem Jahr des Eintrags liegt, ignoriert %d Jahr nach der Entscheidung, taggenau; löscht der Kern das Konto (/vos/erase), wird das Feld geleert, außer bei gebuchten und verknüpften Vorschlägen (Nachweis zur Buchung wie bei der Buchung selbst); beim Zurücknehmen eines Ignorierens und beim Lösen einer Verknüpfung wird das Feld sofort geleert, weil der Vorschlag wieder offen ist (wer zurückgenommen oder gelöst hat, steht nur im Prüfprotokoll)", retention.RecordYears, retention.IgnoredYears),
+			De: fmt.Sprintf("Wie der Vorschlag: gebucht oder verknüpft bis zum 31.12. des Jahres, das %d Jahre nach dem Jahr des Eintrags liegt, ignoriert %d Jahr nach der Entscheidung, taggenau; löscht der Kern den Zugang (/vos/erase), wird das Feld geleert, außer bei gebuchten und verknüpften Vorschlägen (Nachweis zur Buchung wie bei der Buchung selbst); beim Zurücknehmen eines Ignorierens und beim Lösen einer Verknüpfung wird das Feld sofort geleert, weil der Vorschlag wieder offen ist (wer zurückgenommen oder gelöst hat, steht nur im Prüfprotokoll)", retention.RecordYears, retention.IgnoredYears),
 			En: fmt.Sprintf("As the proposal: booked or matched until December 31st of the year %d years after the year of the item, ignored %d year after the decision, to the day; if the core erases the account (/vos/erase), the field is cleared, except on booked and matched proposals (proof of the entry as with the entry itself); taking back an ignore or a link clears the field at once, as the proposal is open again (who took it back is in the audit log only)", retention.RecordYears, retention.IgnoredYears),
 		},
 	},
@@ -594,17 +594,17 @@ var processing = []record{
 		ID: recordLedgerSources, Storage: "ledger_sources", Subjects: bookers, LegalBasis: legitimateInterest, Recipients: readers,
 		RecipientCategories: []string{"internal"}, ThirdCountryTransfers: none, Categories: pseudonym,
 		Purpose: i18n{
-			De: "Nachvollziehen, welches Konto eine Quelle des Eingangskorbs angeschlossen hat; wer ihren Stichtag später geändert hat, steht nur im Prüfprotokoll",
+			De: "Nachvollziehen, welcher Zugang eine Quelle des Eingangskorbs angeschlossen hat; wer ihren Stichtag später geändert hat, steht nur im Prüfprotokoll",
 			En: "Tracing which account connected a source of the ledger inbox; who changed its cutoff later is in the audit log only",
 		},
-		Retention: erased(i18n{De: "So lange wie die Quelle angeschlossen ist; schließt sie jemand wieder an, steht dort das neue Konto",
+		Retention: erased(i18n{De: "So lange wie die Quelle angeschlossen ist; schließt sie jemand wieder an, steht dort der neue Zugang",
 			En: "As long as the source is connected; whoever connects it again replaces the account"}),
 	},
 	{
 		ID: recordLedgerSourcesDisconnected, Storage: "ledger_sources", Subjects: bookers, LegalBasis: legitimateInterest, Recipients: readers,
 		RecipientCategories: []string{"internal"}, ThirdCountryTransfers: none, Categories: pseudonym,
 		Purpose: i18n{
-			De: "Nachvollziehen, welches Konto eine Quelle des Eingangskorbs getrennt hat (disconnected_by_sub, mit Zeitpunkt); die Oberfläche zeigt das Konto nicht",
+			De: "Nachvollziehen, welcher Zugang eine Quelle des Eingangskorbs getrennt hat (disconnected_by_sub, mit Zeitpunkt); die Oberfläche zeigt den Zugang nicht",
 			En: "Tracing which account disconnected a source of the ledger inbox (disconnected_by_sub, with the time); the pages do not show the account",
 		},
 		Retention: erased(i18n{
@@ -629,11 +629,11 @@ var processing = []record{
 		ID: recordApprovals, Storage: "approvals", Subjects: approvers, LegalBasis: legitimateInterest, Recipients: approvalReaders,
 		RecipientCategories: []string{"internal"}, ThirdCountryTransfers: none,
 		Purpose: i18n{
-			De: "Vier-Augen-Kontrolle: Ist sie eingeschaltet, wirken ein Storno, das Ausschalten der Kontrolle, ein Jahresabschluss, das Öffnen und Schließen einer Kasse sowie das Anlegen, Deaktivieren, Reaktivieren, die Kassenart, die Teilkasse und der Anfangsbestand eines Kontos sowie eine Zählung einer Kasse mit Einzelaufzeichnung mit Differenz und eine Änderung der Rolle für Benachrichtigungen erst, wenn ein zweites Konto genau den beantragten Inhalt bestätigt; Nachweis, wer beantragt und wer bestätigt, abgelehnt oder zurückgezogen hat",
+			De: "Vier-Augen-Kontrolle: Ist sie eingeschaltet, wirken ein Storno, das Ausschalten der Kontrolle, ein Jahresabschluss, das Öffnen und Schließen einer Kasse sowie das Anlegen, Deaktivieren, Reaktivieren, die Kassenart, die Teilkasse und der Anfangsbestand eines Kontos sowie eine Zählung einer Kasse mit Einzelaufzeichnung mit Differenz und eine Änderung der Funktion für Benachrichtigungen erst, wenn ein zweiter Zugang genau den beantragten Inhalt bestätigt; Nachweis, wer beantragt und wer bestätigt, abgelehnt oder zurückgezogen hat",
 			En: "Four-eyes control: when it is on, a reversal, switching the control off, closing a year, opening or closing a cash box and creating, deactivating, reactivating, the cash mode, the sub cash box and the opening balance of an account and a count of a cash box with single entries with a difference and a change of the role for notifications take effect only when a second account confirms exactly the content requested; proof of who requested and who confirmed, declined or withdrew it",
 		},
 		Categories: i18n{
-			De: "Pseudonyme Kennungen des beantragenden und des entscheidenden Kontos (sub), Zeitpunkte, Zustand, Aktion, Kennung der Buchung, das Geschäftsjahr, das Kürzel oder die Kennung der Kasse, Inhalt mit SHA-256: beim Storno Tag und Grund, beim Jahresabschluss Prüfsumme der Prüfliste, Kontoauszugsbeträge der Bankkonten des Vereins und je Übertragskorrektur Konto, Bereich und Grund (Gründe sind Freitext und können Namen enthalten), beim Öffnen einer Kasse Kürzel, Name, Bereich, Quellkonto, Betrag und Tag, beim Schließen Kasse, Zielkonto, Tag, Kennung der letzten Zählung und Betrag, bei einer Kontoänderung Kürzel und Kennung des Kontos, Feld, Wert vorher und nachher (Kontoangaben, Kassenart, Anfangsbestand mit Jahr, beim Deaktivieren und Reaktivieren die Bestände, bei der Teilkasse Kennung und Name der Rollen im Kern; Rollennamen sehen damit auch Konten mit finanzen.lesen und finanzen.bestaetigen), bei einer Zählung mit Differenz Kasse, Zähltag, Kassenart, Stückelung, gezählter Betrag, Stand laut Kassenbuch, Differenz, Kennung der letzten Zählung, Begründung (Freitext) und je Zeile Bereich, Kategorie, Kostenstelle und Betrag, bei der Rolle für Benachrichtigungen Kennung der Rolle vorher und nachher (Daten des Vereins ohne Personenbezug); löscht der Kern das Konto, bleibt sub nur bei bestätigten Freigaben",
+			De: "Pseudonyme Kennungen des beantragenden und des entscheidenden Zugangs (sub), Zeitpunkte, Zustand, Aktion, Kennung der Buchung, das Geschäftsjahr, das Kürzel oder die Kennung der Kasse, Inhalt mit SHA-256: beim Storno Tag und Grund, beim Jahresabschluss Prüfsumme der Prüfliste, Kontoauszugsbeträge der Bankkonten des Vereins und je Übertragskorrektur Konto, Bereich und Grund (Gründe sind Freitext und können Namen enthalten), beim Öffnen einer Kasse Kürzel, Name, Bereich, Quellkonto, Betrag und Tag, beim Schließen Kasse, Zielkonto, Tag, Kennung der letzten Zählung und Betrag, bei einer Kontoänderung Kürzel und Kennung des Kontos, Feld, Wert vorher und nachher (Kontoangaben, Kassenart, Anfangsbestand mit Jahr, beim Deaktivieren und Reaktivieren die Bestände, bei der Teilkasse Kennung und Name der Funktionen im Kern; Funktionsnamen sehen damit auch Zugänge mit finanzen.lesen und finanzen.bestaetigen), bei einer Zählung mit Differenz Kasse, Zähltag, Kassenart, Stückelung, gezählter Betrag, Stand laut Kassenbuch, Differenz, Kennung der letzten Zählung, Begründung (Freitext) und je Zeile Bereich, Kategorie, Kostenstelle und Betrag, bei der Funktion für Benachrichtigungen Kennung der Funktion vorher und nachher (Daten des Vereins ohne Personenbezug); löscht der Kern den Zugang, bleibt sub nur bei bestätigten Freigaben",
 			En: "Pseudonymous identifiers of the requesting and the deciding account (sub), times, state, action, identifier of the entry, the fiscal year, the code or identifier of the cash box, content with SHA-256: for a reversal day and reason, for a closing the checksum of the checklist, the statement balances of the club's bank accounts and per carry correction account, area and reason (reasons are free text and may contain names), for opening a cash box code, name, area, source account, amount and day, for closing it cash box, target account, day, identifier of the last count and amount, for a change of an account its code and identifier, field, value before and after (account details, cash mode, opening balance with year, the balances when deactivating or reactivating, for the sub cash box identifier and name of the roles at the core; so accounts with finanzen.lesen and finanzen.bestaetigen see role names too), for a count with a difference cash box, day of the count, cash mode, denominations, counted amount, balance by the cash book, difference, identifier of the last count, reason (free text) and per line area, category, cost centre and amount, for the role for notifications the identifier of the role before and after (data of the club, not about a person); if the core erases the account, sub stays only on confirmed approvals",
 		},
 		Retention: i18n{
@@ -649,11 +649,11 @@ var processing = []record{
 			En: "Drafts: entering before booking, so that entries are made in time and complete",
 		},
 		Categories: i18n{
-			De: "Wie Buchungen (Buchungstext kann Namen enthalten, Beträge), erstellendes Konto (sub), Zeitpunkte",
+			De: "Wie Buchungen (Buchungstext kann Namen enthalten, Beträge), erstellender Zugang (sub), Zeitpunkte",
 			En: "As entries (the booking text may contain names, amounts), creating account (sub), times",
 		},
 		Retention: i18n{
-			De: fmt.Sprintf("Barkasse bis zum Ende des Tages, sonst %d Tage nach dem Speichern; gelöscht beim Buchen, von Hand, im täglichen Fristlauf oder wenn der Kern das Konto löscht (/vos/erase)", retention.DraftDays),
+			De: fmt.Sprintf("Barkasse bis zum Ende des Tages, sonst %d Tage nach dem Speichern; gelöscht beim Buchen, von Hand, im täglichen Fristlauf oder wenn der Kern den Zugang löscht (/vos/erase)", retention.DraftDays),
 			En: fmt.Sprintf("Cash box until the end of the day, otherwise %d days after saving; deleted on booking, by hand, by the daily purge run or when the core erases the account (/vos/erase)", retention.DraftDays),
 		},
 	},
@@ -661,7 +661,7 @@ var processing = []record{
 		ID: "number_floors", Storage: "number_floors", Subjects: closers, LegalBasis: legitimateInterest, Recipients: readersAndOffice,
 		RecipientCategories: []string{"internal", "authority"}, ThirdCountryTransfers: none, Categories: pseudonym,
 		Purpose: i18n{
-			De: "Untergrenzen der Belegnummern nach einer Wiederherstellung: nachvollziehen, welches Konto die nächsten Nummern bestätigt hat, und Lücken erklären",
+			De: "Untergrenzen der Belegnummern nach einer Wiederherstellung: nachvollziehen, welcher Zugang die nächsten Nummern bestätigt hat, und Lücken erklären",
 			En: "Lower bounds of the document numbers after a restore: tracing which account confirmed the next numbers, and explaining gaps",
 		},
 		Retention: erased(recordPeriod),

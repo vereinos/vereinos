@@ -105,7 +105,7 @@ describe('settings', () => {
     const s = server();
     s.settings.notify_role = 'kassenwart';
     const app = await openSettings();
-    const role = field(app.container, 'Rolle für Benachrichtigungen');
+    const role = field(app.container, 'Funktion für Benachrichtigungen');
     expect(role.value).toBe('kassenwart');
     expect(role.placeholder).toBe('vorstand');
     await answer(app.container, 'Ist der Verein Kleinunternehmer?', false);
@@ -125,7 +125,7 @@ describe('settings', () => {
   it('a role of the wrong form stays at the field; unknown_role stands at the field with the focus', async () => {
     const s = server();
     const app = await openSettings();
-    const role = field(app.container, 'Rolle für Benachrichtigungen');
+    const role = field(app.container, 'Funktion für Benachrichtigungen');
     await type(role, 'Vorstand!');
     await submit(app.container, 'Speichern');
     await settle();
@@ -134,7 +134,7 @@ describe('settings', () => {
     expect(s.callsTo('PUT', '/api/settings')).toEqual([]);
     await type(role, 'jugendwart');
     await submit(app.container, 'Speichern');
-    await until(() => errorOf(role).includes('Diese Rolle gibt es im Verein nicht.'));
+    await until(() => errorOf(role).includes('Diese Funktion gibt es im Verein nicht.'));
     await settle();
     expect(document.activeElement).toBe(role);
     expect(app.container.querySelector('[role="alert"]')).toBeNull();
@@ -144,7 +144,7 @@ describe('settings', () => {
     const s = server();
     s.coreDown = true;
     const app = await openSettings();
-    const role = field(app.container, 'Rolle für Benachrichtigungen');
+    const role = field(app.container, 'Funktion für Benachrichtigungen');
     await type(role, 'kassenwart');
     await submit(app.container, 'Speichern');
     await until(() => !!app.container.querySelector('[role="alert"]'));
@@ -179,7 +179,7 @@ describe('settings', () => {
     expect(years.textContent).toBe('1. Geschäftsjahr');
     expect(years.compareDocumentPosition(accounts!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(text.indexOf('2. Konten und')).toBeLessThan(text.indexOf('3. Kategorien und'));
-    expect(text.indexOf('3. Kategorien und')).toBeLessThan(text.indexOf('Rolle für Benachrichtigungen'));
+    expect(text.indexOf('3. Kategorien und')).toBeLessThan(text.indexOf('Funktion für Benachrichtigungen'));
     expect(button(app.container, 'Hilfe').getAttribute('href')).toBe('https://verein.example/hilfe/finanzen-einrichten');
     await click(accounts);
     await until(() => app.path() === '/accounts');
