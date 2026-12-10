@@ -301,7 +301,7 @@ describe('page of a module', () => {
     const page = main().querySelector('[data-module-detail="imkerei"]')!;
     // Named by its h1 alone; the refresh button stands in the head beside it.
     expect(page.getAttribute('aria-labelledby')).toBe(main().querySelector('h1')?.id);
-    expect(page.querySelector('header button[data-refresh]')?.getAttribute('aria-label')).toMatch(/^Aktualisieren, Stand: /);
+    expect(page.querySelector('header button[data-refresh]')?.getAttribute('aria-label')).toBe('Aktualisieren');
     expect(page.querySelector('[data-state]')?.textContent).toBe('läuft');
     expect(page.querySelector('[data-summary]')).not.toBeNull();
     expect(norm(page.querySelector('[data-section="may"] [data-permissions]')?.textContent)).toBe('Mitglieder lesen');

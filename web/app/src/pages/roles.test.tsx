@@ -532,7 +532,7 @@ describe('tooltips on the roles page', () => {
     await flush();
     const del = button(card('Kassenwart'), 'Löschen: Kassenwart');
     const ids = del.getAttribute('aria-describedby')!.split(' ');
-    expect(ids.map((id) => document.getElementById(id)?.textContent)).toEqual(['Nimmt die Funktion allen Personen. Vorher siehst du, wie viele es trifft.']);
+    expect(ids.map((id) => document.getElementById(id)?.textContent)).toEqual(['Nimmt die Funktion allen Personen, nicht rückgängig. Vorher siehst du, wie viele.']);
     expect(tooltipOf(del).getAttribute('aria-hidden')).toBeNull();
   });
 });

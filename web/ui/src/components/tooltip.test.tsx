@@ -121,6 +121,56 @@ describe('Tooltip', () => {
     expect(outer).toHaveBeenCalledWith('Escape');
   });
 
+  it('closes on Escape when the pointer opened it and the focus is elsewhere, before a dialog gets it', () => {
+    const outer = vi.fn();
+    render(
+      <div onKeyDown={(e) => outer(e.key)}>
+        <input aria-label="Feld" />
+        <Tooltip text="Beendet alle Anmeldungen.">
+          <button type="button">Sperren</button>
+        </Tooltip>
+      </div>,
+    );
+    const field = container.querySelector('input')!;
+    act(() => field.focus());
+    enter(button());
+    wait(TOOLTIP_HOVER_DELAY);
+    expect(tip().hidden).toBe(false);
+    act(() => {
+      field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
+    expect(tip().hidden).toBe(true);
+    expect(document.activeElement).toBe(field);
+    expect(outer).not.toHaveBeenCalled();
+    act(() => {
+      field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    });
+    expect(outer).toHaveBeenCalledWith('Escape');
+  });
+
+  it('stays open while the button has the keyboard focus, whatever the pointer does', () => {
+    render(
+      <Tooltip text="Beendet alle Anmeldungen.">
+        <button type="button">Sperren</button>
+      </Tooltip>,
+    );
+    keyboardFocus(button());
+    enter(button());
+    leave(button());
+    wait(TOOLTIP_LEAVE_DELAY * 3);
+    expect(tip().hidden).toBe(false);
+  });
+
+  it('shows nothing in label mode when the button has no name', () => {
+    render(
+      <Tooltip mode="label">
+        <button type="button">⋮</button>
+      </Tooltip>,
+    );
+    expect(tips()).toHaveLength(0);
+    expect(container.querySelector('button')).not.toBeNull();
+  });
+
   it('adds its id to an aria-describedby the button has', () => {
     render(
       <>

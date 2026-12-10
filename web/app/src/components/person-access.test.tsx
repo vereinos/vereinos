@@ -237,7 +237,7 @@ describe('the person page', () => {
     await open({ held: { admin: [ME] } });
     const lock = button(access(), 'Zugang von Klaus sperren');
     const described = lock.getAttribute('aria-describedby')!.split(' ').map((id) => document.getElementById(id)?.textContent);
-    expect(described).toEqual(['Beendet alle Anmeldungen und nimmt die Funktionen. Beim Entsperren kannst du sie zurückgeben.']);
+    expect(described).toEqual(['Beendet alle Anmeldungen, entzieht die Funktionen. Beim Entsperren wählst du sie neu.']);
     const tip = lock.nextElementSibling as HTMLElement;
     expect(tip.getAttribute('role')).toBe('tooltip');
     expect(tip.hidden).toBe(true);

@@ -2566,7 +2566,6 @@
       "offered": "{{name}} has a wizard for its settings. Right after adding it, it may take a few seconds until the wizard is ready.",
       "button": "Settings"
     },
-    "refreshAt": "Refresh, as of {{time}}",
     "pageMenu": "More actions",
     "backupAllLink": "Back up all modules …",
     "tabs": {
@@ -2859,7 +2858,8 @@
         "named": "You started adding the publisher “{{publisher}}”.",
         "button": "Continue"
       }
-    }
+    },
+    "refreshButton": "Refresh"
   },
   "dataExport": {
     "menu": "My data",
@@ -5858,30 +5858,30 @@
       "dismiss": "Only hides this message; the module stays as it is."
     },
     "accounts": {
-      "invite": "With the link, the person sets up an account with a passkey.",
-      "newLink": "The previous invitation link stops working.",
+      "invite": "Through the link, the person sets up an account. Valid for 7 days.",
+      "newLink": "Creates a new invitation link; the previous one stops working.",
       "revoke": "The invitation link stops working. You can invite again any time.",
-      "lock": "Ends all sign-ins and takes the roles. Unlocking can give them back.",
+      "lock": "Ends all sign-ins, removes the roles. You pick them again when unlocking.",
       "unlock": "The person can sign in again. You choose the roles next.",
-      "delete": "Final, cannot be undone. The member stays and can be invited again."
+      "delete": "Deletes the account for good. The person stays a member; you can reinvite."
     },
     "roles": {
-      "unassign": "Takes the directly given role. You can give it again any time.",
-      "delete": "Takes the role from everyone. You see how many are affected first.",
-      "unbindGroup": "Anyone who has the role only through this group loses it at once."
+      "unassign": "Removes only the individually given role. You can give it again.",
+      "delete": "Takes the role from everyone, for good. You see how many first.",
+      "unbindGroup": "Anyone holding the role only via this group loses it. You can relink."
     },
     "groups": {
-      "releaseRole": "The group no longer gives this role to its members."
+      "releaseRole": "Anyone holding the role only via this group loses it. You can relink."
     },
     "departments": {
-      "revokeLead": "The person no longer leads the department. You can appoint again any time."
+      "revokeLead": "The person no longer leads the department. You can appoint them again."
     },
     "helpers": {
       "invite": "The person then sees only what you share with them in modules.",
       "revokeInvite": "The invitation link stops working. You can invite again any time.",
-      "newLink": "Creates a sign-in link for 24 hours that you send to the person.",
-      "reset": "Signs out everywhere and deletes the passkeys. A new link is needed then.",
-      "remove": "The person stops helping you and no longer sees what you shared."
+      "newLink": "Creates a 24-hour sign-in link; an open old one stops working.",
+      "reset": "Signs out everywhere and deletes the passkeys. You send a new link.",
+      "remove": "The person loses access to what you shared. You can invite again."
     }
   }
 }

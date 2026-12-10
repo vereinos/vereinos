@@ -20,7 +20,6 @@ type AnchorProps = {
   onPointerLeave?: (e: React.PointerEvent<HTMLElement>) => void;
   onFocus?: (e: React.FocusEvent<HTMLElement>) => void;
   onBlur?: (e: React.FocusEvent<HTMLElement>) => void;
-  onKeyDown?: (e: React.KeyboardEvent<HTMLElement>) => void;
   onClick?: (e: React.MouseEvent<HTMLElement>) => void;
 };
 
@@ -98,17 +97,16 @@ export function Tooltip({ text, mode = 'description', side = 'bottom', children 
   const tip = React.useRef<HTMLSpanElement>(null);
   const timer = React.useRef<number | undefined>(undefined);
 
-  const clear = () => {
+  const clear = React.useCallback(() => {
     window.clearTimeout(timer.current);
     timer.current = undefined;
-  };
+  }, []);
   const hide = React.useCallback(() => {
-    window.clearTimeout(timer.current);
-    timer.current = undefined;
+    clear();
     isOpen.current = false;
     setOpen(false);
     if (closeOpen === hide) closeOpen = null;
-  }, []);
+  }, [clear]);
   const show = () => {
     clear();
     if (closeOpen && closeOpen !== hide) closeOpen();
@@ -120,8 +118,13 @@ export function Tooltip({ text, mode = 'description', side = 'bottom', children 
     clear();
     timer.current = window.setTimeout(fn, ms);
   };
+  // Opened by the keyboard, it stays while the button has the focus, whatever the pointer does.
+  const focused = () => {
+    const a = anchor.current;
+    return a !== null && document.activeElement === a && focusVisible(a);
+  };
   const enter = () => (isOpen.current ? clear() : after(TOOLTIP_HOVER_DELAY, show));
-  const leave = () => (isOpen.current ? after(TOOLTIP_LEAVE_DELAY, hide) : clear());
+  const leave = () => (isOpen.current && !focused() ? after(TOOLTIP_LEAVE_DELAY, hide) : clear());
 
   React.useEffect(() => hide, [hide]);
 
@@ -134,16 +137,28 @@ export function Tooltip({ text, mode = 'description', side = 'bottom', children 
       return;
     }
     if (hasPopover(el) && !el.matches(':popover-open')) el.showPopover();
-    if (!a) return;
-    const update = () => place(el, a, side);
+    // Escape closes it wherever the focus is, also when the pointer opened it
+    // (WCAG 1.4.13). Caught first, on the way down: the first Escape in a
+    // dialog or menu closes only the tooltip.
+    const escape = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.stopPropagation();
+      e.preventDefault();
+      hide();
+    };
+    document.addEventListener('keydown', escape, true);
+    const update = () => {
+      if (a) place(el, a, side);
+    };
     update();
     window.addEventListener('scroll', update, true);
     window.addEventListener('resize', update);
     return () => {
+      document.removeEventListener('keydown', escape, true);
       window.removeEventListener('scroll', update, true);
       window.removeEventListener('resize', update);
     };
-  }, [open, side, text]);
+  }, [open, side, text, hide]);
 
   const props = children.props;
   const shown = text ?? (mode === 'label' ? props['aria-label'] : undefined) ?? '';
@@ -174,21 +189,13 @@ export function Tooltip({ text, mode = 'description', side = 'bottom', children 
       props.onBlur?.(e);
       hide();
     },
-    onKeyDown: (e) => {
-      // Only an open tooltip takes Escape; the next one reaches a dialog or menu.
-      if (e.key === 'Escape' && isOpen.current) {
-        e.stopPropagation();
-        e.preventDefault();
-        hide();
-        return;
-      }
-      props.onKeyDown?.(e);
-    },
     onClick: (e) => {
       props.onClick?.(e);
       hide();
     },
   };
+  // Nothing to show (a label tooltip on a button without a name): the button alone.
+  if (!shown) return children;
   if (mode === 'description') {
     anchorProps['aria-describedby'] = [props['aria-describedby'], id].filter(Boolean).join(' ');
   }
@@ -209,7 +216,7 @@ export function Tooltip({ text, mode = 'description', side = 'bottom', children 
           if (e.pointerType !== 'touch') clear();
         }}
         onPointerLeave={(e) => {
-          if (e.pointerType !== 'touch') after(TOOLTIP_LEAVE_DELAY, hide);
+          if (e.pointerType !== 'touch') leave();
         }}
       >
         {shown}

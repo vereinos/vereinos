@@ -938,7 +938,7 @@ export function AdminModulesPage() {
           size="icon"
           onClick={refresh}
           aria-disabled={busy || undefined}
-          aria-label={busy ? t('modules.refreshing') : t('modules.refreshAt', { time: time(load.at) })}
+          aria-label={busy ? t('modules.refreshing') : t('modules.refreshButton')}
           data-refresh=""
         >
           <RefreshCw aria-hidden="true" className={cn(busy && 'motion-safe:animate-spin')} />

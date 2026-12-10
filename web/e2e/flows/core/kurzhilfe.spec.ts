@@ -88,6 +88,13 @@ test('Kurzhilfe', async ({ page, vos }) => {
   await expect(arrowTip).toBeHidden();
   await expect(dialog).toBeVisible();
   await expect(arrow).toBeFocused();
+  // Opened by the pointer, with the focus elsewhere: Escape still closes only the tooltip.
+  const down = dialog.locator('[data-move="down"]').first();
+  await down.hover();
+  await expect(tooltipOf(down)).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(tooltipOf(down)).toBeHidden();
+  await expect(dialog).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
 });
