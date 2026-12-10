@@ -175,6 +175,7 @@ Für eine neue Version: Version in `module.json` erhöhen, Image bauen und verö
 - `issued` muss bei jedem Katalog **später** sein als beim vorigen: Einen gleichen oder älteren nimmt der Verein nicht an (Schutz gegen Zurückspielen). Es darf höchstens **24 Stunden** in der Zukunft liegen, gemessen an der Uhr des Vereinsservers; achtet also auf eine richtig gehende Uhr beim Signieren.
 - Vereine aktualisieren ihren Kern nicht alle gleichzeitig. Ein Manifest-Feld oder Recht, das eine **ältere Kernversion** nicht kennt, macht dort den ganzen Katalog ungültig (siehe Absatz „Untergrenze“ unter [Signierter Katalog](supervisor-schnittstelle.md#signierter-katalog)). Neue Felder also erst nutzen, wenn die Vereine, die ihr beliefert, eine Kernversion haben, die sie kennt; prüft das Manifest dafür auch mit `vos module validate` aus dem Tag dieser älteren Version.
 - Ein Katalog nennt je ID nur eine Version. Ältere Versionen bleiben trotzdem nötig, siehe [Rückbau](#rueckbau).
+- Neue Manifest-Felder und Verträge kommen nur mit den halbjährlichen Kern-Releases, eure Module erscheinen davon unabhängig ([Versionen, Module](versionen.md#module)).
 
 ## Rückbau {#rueckbau}
 

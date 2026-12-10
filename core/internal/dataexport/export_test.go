@@ -428,7 +428,7 @@ func TestMemberWithoutAccount(t *testing.T) {
 	if !st.NoAccount || len(st.Parts) != 1 || st.Total != 1 {
 		t.Fatalf("status = %+v", st)
 	}
-	if !strings.Contains(string(entries["bericht.html"]), "Kein Konto – nur Module, die Mitglieder auch ohne Konto kennen") || !strings.Contains(string(entries["report.html"]), "No account") {
+	if !strings.Contains(string(entries["bericht.html"]), "Kein Zugang – nur Module, die Mitglieder auch ohne Zugang kennen") || !strings.Contains(string(entries["report.html"]), "No account") {
 		t.Fatal("report misses the note")
 	}
 	var person struct {
