@@ -36,7 +36,8 @@ test('Seitenleiste', async ({ page, vos }) => {
   }
 
   const width = () => nav.evaluate((n) => Math.round(n.getBoundingClientRect().width));
-  const label = nav.getByText(t('nav.calendar'), { exact: true });
+  // Inside the link: its label tooltip, a sibling, says the same.
+  const label = nav.getByRole('link', { name: t('nav.calendar') }).getByText(t('nav.calendar'), { exact: true });
   await expect(toggle).toHaveAttribute('aria-expanded', 'true');
   await expect(tooltipOf(toggle)).toHaveText(t('nav.rail.collapse'));
   await expect(tooltipOf(toggle)).toHaveAttribute('aria-hidden', 'true');
