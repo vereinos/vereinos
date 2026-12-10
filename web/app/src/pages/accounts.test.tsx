@@ -61,7 +61,7 @@ describe('other accounts', () => {
     expect(app.text()).not.toContain('Kassenwart');
     expect(app.text()).not.toContain('Offene Einladungen');
     const toPeople = app.container.querySelector('[data-to-people] a');
-    expect(app.container.querySelector('[data-to-people]')?.textContent).toContain('Funktionen vergibst du auf der Seite der Person.');
+    expect(app.container.querySelector('[data-to-people]')?.textContent).toContain('Funktionen von Personen vergibst du auf der Seite der Person.');
     // No open invitations: no line about them.
     expect(app.container.querySelector('[data-open-invites]')).toBeNull();
     expect(toPeople?.getAttribute('href')).toBe('/verwaltung/personen');

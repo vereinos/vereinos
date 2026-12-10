@@ -287,7 +287,7 @@ describe('more', () => {
     const panel = $(nav, '.panel')!;
     expect(panel.hidden).toBe(false);
     expect($(nav, '.more')!.getAttribute('aria-expanded')).toBe('true');
-    expect($(nav, '.more')!.getAttribute('aria-controls')).toBe(panel.id);
+    expect($(nav, '.more')!.hasAttribute('aria-controls')).toBe(false);
     expect(panel.getAttribute('role')).toBe('dialog');
     expect(panel.getAttribute('aria-labelledby')).toBe($(nav, '.panel-title')!.id);
     const rows = $$(nav, '.row');

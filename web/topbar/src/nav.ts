@@ -382,7 +382,7 @@ export class VosNav extends HTMLElement {
         class: 'item more',
         'aria-haspopup': 'dialog',
         'aria-expanded': String(this.moreOpen),
-        'aria-controls': this.moreOpen ? MORE_ID : undefined,
+        // No aria-controls next to aria-haspopup, as in the top bar.
         'data-active': active ? 'true' : undefined,
         'data-focus': 'more',
       },

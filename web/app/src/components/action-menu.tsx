@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { EllipsisVertical } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
 import { Tooltip } from '@vereinos/ui/components/tooltip';
@@ -38,7 +38,6 @@ export function ActionMenu({
   const [open, setOpen] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
-  const menuId = useId();
 
   useEffect(() => {
     if (!open) return;
@@ -85,7 +84,6 @@ export function ActionMenu({
           aria-label={label}
           aria-haspopup="menu"
           aria-expanded={open}
-          aria-controls={open ? menuId : undefined}
           onClick={() => setOpen((o) => !o)}
           data-menu={data}
         >
@@ -94,7 +92,6 @@ export function ActionMenu({
       </Tooltip>
       {open && (
         <div
-          id={menuId}
           role="menu"
           aria-label={label}
           className="absolute end-0 top-full z-10 mt-1 w-max max-w-[calc(100vw-2rem)] min-w-48 rounded-extra-small bg-surface-container py-2 text-on-surface shadow-md shadow-shadow/30"

@@ -53,7 +53,8 @@ describe('top bar', () => {
     expect(nav.textContent).not.toContain('Einstellungen');
     // Its only button shows or hides the labels of the rail.
     expect([...nav.querySelectorAll('button')].map((b) => b.getAttribute('aria-label'))).toEqual(['Beschriftung der Seitenleiste']);
-    expect(settingsButton(container)?.getAttribute('aria-label')).toBe('E – Profil und Einstellungen');
+    // With initials the name is hidden text in the button, not aria-label (topbar.ts).
+    expect(settingsButton(container)?.querySelector('.vh')?.textContent).toBe('E – Profil und Einstellungen');
   });
 
   it('has a button found by the name "Einstellungen", with a tooltip, that opens the settings', async () => {

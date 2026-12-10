@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { FINDINGS_ERROR, SELFTEST_FAILING, plain, strip, type Finding, type Kind, type RunData } from './findings.ts';
+import { FINDINGS_ERROR, SELFTEST_FAILING, axeReason, plain, strip, undecided, type Finding, type Kind, type RunData } from './findings.ts';
 import { BLACKED_OUT, clean, passkeySecrets, redact } from './redact.ts';
 import {
   EXIT,
@@ -144,6 +144,46 @@ test('report.md counts hints and known findings, but they do not fail the run', 
   const md = markdown(r);
   assert.match(md, /Hinweise, kein Fehler: axe moderate\/minor 1, axe ungeprüft 1;/);
   assert.match(md, /Ausgenommen: 1 bekannter Befund nach web\/e2e\/allow\.ts/);
+});
+
+test('axeReason names the messageKey of a check, else its id, never the message', () => {
+  assert.equal(axeReason({ any: [{ id: 'color-contrast', data: { fgColor: '#000', messageKey: 'bgOverlap' } }] }), 'bgOverlap');
+  assert.equal(axeReason({ all: [{ id: 'aria-valid-attr-value', data: { messageKey: 'controlsWithinPopup', needsReview: 'aria-controls="x"' } }] }), 'controlsWithinPopup');
+  assert.equal(axeReason({ any: [{ id: 'label-content-name-mismatch', data: null }] }), 'label-content-name-mismatch');
+  assert.equal(axeReason({ any: [{ id: 'x', data: { messageKey: 'Anna Kasse <b>' } }] }), 'x');
+  assert.equal(axeReason({}), 'unbekannt');
+});
+
+test('report.md counts undecided axe hints by reason', () => {
+  const a = run('core/a', 'mobile-hell');
+  a.hints = [
+    finding('axe', 'color-contrast (ungeprüft, bgOverlap): Kontrast – .a'),
+    finding('axe', 'color-contrast (ungeprüft, bgOverlap): Kontrast – .b'),
+    finding('axe', 'color-contrast (ungeprüft, pseudoContent): Kontrast – .c'),
+    finding('axe', 'region (moderate): x'),
+  ];
+  a.animation_ms = 1500;
+  const b = run('core/b', 'desktop-hell');
+  b.hints = [finding('axe', 'color-contrast (ungeprüft, bgOverlap): Kontrast – .a')];
+  b.animation_ms = 250;
+  assert.equal(undecided(a.hints[0]!), 'color-contrast/bgOverlap');
+  assert.equal(undecided(finding('axe', 'color-contrast (ungeprüft): y')), 'color-contrast');
+  assert.equal(undecided(a.hints[3]!), undefined);
+  const md = markdown(summarize([a, b], selftestOK, 'flows', 1));
+  assert.match(md, /Hinweise, kein Fehler: axe moderate\/minor 1, axe ungeprüft 3;/);
+  assert.match(md, /axe ungeprüft je Grund: color-contrast\/bgOverlap 2, color-contrast\/pseudoContent 1 \(/);
+  assert.match(md, /Warten auf Animationen vor axe: 1\.8 s in allen Läufen\./);
+});
+
+test('mergeRuns adds up the animation wait of the tests of a run', () => {
+  const t = (title: string, ms: number): TestRun => ({
+    flow: 'core/a',
+    project: 'desktop-hell',
+    title,
+    status: 'passed',
+    data: { findings: [], hints: [], allowed: [], screenshots: [], selftest: false, animation_ms: ms },
+  });
+  assert.equal(mergeRuns([t('x', 300), t('y', 200)])[0]?.animation_ms, 500);
 });
 
 test('an idle hint names flow, project and step in report.md, but does not fail the run', () => {

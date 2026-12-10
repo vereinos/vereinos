@@ -58,10 +58,15 @@ function key(target: EventTarget, k: string, type: 'keydown' | 'keyup' = 'keydow
 }
 
 /** Text of the bar people see or hear: outside hidden elements, styles and aria-hidden parts. */
+/** The accessible name of a control: aria-label, else its hidden text (.vh). */
+function nameOf(n: Element): string | null {
+  return n.getAttribute('aria-label') ?? n.querySelector('.vh')?.textContent ?? null;
+}
+
 function visibleTexts(bar: VosTopbar): string[] {
   const out: string[] = [];
   const walk = (n: Node) => {
-    if (n instanceof Element && ((n as HTMLElement).hidden || n.tagName === 'STYLE' || n.getAttribute('aria-hidden') === 'true')) return;
+    if (n instanceof Element && ((n as HTMLElement).hidden || n.tagName === 'STYLE' || n.classList.contains('vh') || n.getAttribute('aria-hidden') === 'true')) return;
     if (n.nodeType === Node.TEXT_NODE && n.textContent?.trim()) out.push(n.textContent.trim());
     n.childNodes.forEach(walk);
   };
@@ -102,7 +107,7 @@ describe('data', () => {
     stubFetch(() => json(DATA));
     const bar = await mount();
     expect($(bar, '.app-name')?.textContent).toBe('Imkerei');
-    expect($(bar, '.profile-btn')?.getAttribute('aria-label')).toBe('EM – Profil von Erika Mustermann');
+    expect(nameOf($(bar, '.profile-btn')!)).toBe('EM – Profil von Erika Mustermann');
     expect($(bar, '.avatar')?.textContent).toBe('EM');
   });
 
@@ -113,7 +118,9 @@ describe('data', () => {
     stubFetch(() => json(DATA));
     const bar = await mount({ core: CORE, current: 'imkerei', lang });
     const button = $(bar, '.profile-btn')!;
-    const label = button.getAttribute('aria-label')!;
+    // No aria-label beside one visible letter, so axe can decide (label-content-name-mismatch).
+    expect(button.hasAttribute('aria-label')).toBe(false);
+    const label = nameOf(button)!;
     const shown = $(bar, '.avatar')!.textContent!;
     expect(shown).toBe('EM');
     expect(label.startsWith(shown)).toBe(true);
@@ -182,7 +189,7 @@ describe('app grid', () => {
     const panel = $(bar, '[role="dialog"].apps')!;
     expect(button.getAttribute('aria-label')).toBe('Apps');
     expect(button.getAttribute('aria-expanded')).toBe('false');
-    // Closed, the button points nowhere: the panel is hidden.
+    // aria-haspopup alone: axe cannot check aria-controls beside it.
     expect(button.hasAttribute('aria-controls')).toBe(false);
     expect(panel.hidden).toBe(true);
     const title = bar.shadowRoot!.getElementById(panel.getAttribute('aria-labelledby')!);
@@ -199,9 +206,7 @@ describe('app grid', () => {
 
     expect($(bar, '.grid-btn')!.getAttribute('aria-expanded')).toBe('true');
     expect($(bar, '.apps')!.hidden).toBe(false);
-    const controls = $(bar, '.grid-btn')!.getAttribute('aria-controls');
-    expect(controls).toBeTruthy();
-    expect(bar.shadowRoot!.getElementById(controls!)).toBe($(bar, '.apps'));
+    expect($(bar, '.grid-btn')!.hasAttribute('aria-controls')).toBe(false);
     const tiles = $$(bar, '.tile');
     expect(tiles.map((t) => t.textContent)).toEqual(['VVerein', 'IImkerei', 'KKasse']);
     expect(active(bar)).toBe(tiles[0]);
@@ -629,8 +634,7 @@ describe('profile', () => {
     const menu = $(bar, '.profile')!;
     expect(menu.hidden).toBe(false);
     expect(button.getAttribute('aria-expanded')).toBe('true');
-    expect(button.getAttribute('aria-controls')).toBe(menu.id);
-    expect(bar.shadowRoot!.getElementById(menu.id)).toBe(menu);
+    expect(button.hasAttribute('aria-controls')).toBe(false);
     expect(menu.getAttribute('role')).toBe('dialog');
     expect(menu.textContent).toContain('Erika Mustermann');
     const links = [...menu.querySelectorAll('a')].map((a) => [a.textContent, a.getAttribute('href')]);
@@ -780,7 +784,7 @@ describe('without session or on errors', () => {
   it('keeps the profile of the core (display-name) when the request fails', async () => {
     stubFetch(() => Promise.reject(new TypeError('offline')));
     const bar = await mount({ 'display-name': 'Erika' });
-    expect($(bar, '.profile-btn')?.getAttribute('aria-label')).toBe('E – Profil von Erika');
+    expect(nameOf($(bar, '.profile-btn')!)).toBe('E – Profil von Erika');
     expect($(bar, '.sign-in')).toBeNull();
     expect($(bar, '.reload')).not.toBeNull();
   });
@@ -822,7 +826,7 @@ describe('loading and titles', () => {
     const bar = await mount();
     for (const sel of ['.grid-btn', '.counter', '.profile-btn']) {
       const n = $(bar, sel)!;
-      expect(n.getAttribute('title'), sel).toBe(n.getAttribute('aria-label'));
+      expect(n.getAttribute('title'), sel).toBe(nameOf(n));
     }
     expect($(bar, '.grid-btn')?.getAttribute('title')).toBe('Apps');
   });
@@ -834,9 +838,9 @@ describe('loading and titles', () => {
     stubFetch(() => json(DATA));
     const bar = await mount({ lang, 'display-name': 'Erika', 'profile-settings': '' });
     const button = $(bar, '.profile-btn')!;
-    expect(button.getAttribute('aria-label')).toBe(`EM – ${label}`);
-    expect(button.getAttribute('aria-label')!.startsWith($(bar, '.avatar')!.textContent!)).toBe(true);
-    expect(button.getAttribute('title')).toBe(button.getAttribute('aria-label'));
+    expect(nameOf(button)).toBe(`EM – ${label}`);
+    expect(nameOf(button)!.startsWith($(bar, '.avatar')!.textContent!)).toBe(true);
+    expect(button.getAttribute('title')).toBe(nameOf(button));
   });
 
   it('keeps the plain name without initials (person icon, no text)', async () => {

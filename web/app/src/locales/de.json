@@ -545,7 +545,7 @@
       "guest": "Gast",
       "hosts_one": "{{count}} Gastgeber",
       "hosts_other": "{{count}} Gastgeber",
-      "rolesOnPersonPage": "Funktionen vergibst du auf der Seite der Person.",
+      "rolesOnPersonPage": "Funktionen von Personen vergibst du auf der Seite der Person.",
       "toPeople": "Zu den Personen",
       "none": "Keine weiteren Zugänge.",
       "openInvites_one": "{{count}} Einladung ist noch offen.",
@@ -5225,6 +5225,249 @@
         "job": "Gerade läuft ein Vorgang der Modulverwaltung. Sobald er fertig ist, geht es hier weiter.",
         "off": "Die Modulverwaltung ist gerade nicht erreichbar."
       }
+    },
+    "restore": {
+      "title": {
+        "section": "Wiederherstellen",
+        "intro": "Backup wiederherstellen",
+        "source": "Backup wählen",
+        "upload": "Backup wird hochgeladen",
+        "identity": "Identität eingeben",
+        "checking": "Backup wird geprüft",
+        "preview": "Was passiert",
+        "progress": "Wiederherstellung läuft",
+        "result": "Ergebnis der Wiederherstellung",
+        "signIn": "Bitte neu anmelden"
+      },
+      "sectionText": "Ein Backup der Vereinsdaten in VereinOS (Mitglieder, Zugänge, Funktionen, Einstellungen, Postfach) ersetzt den jetzigen Stand. Module behalten ihre Daten. Erst die Bestätigung mit Passkey ändert etwas.",
+      "start": "Backup wiederherstellen",
+      "loadError": "Der Stand der Wiederherstellung ließ sich nicht laden.",
+      "help": "So geht die Wiederherstellung",
+      "notNow": "Jetzt nicht",
+      "later": "Später",
+      "next": "Weiter",
+      "back": "Zurück",
+      "cancel": "Abbrechen",
+      "close": "Schließen",
+      "prepared": {
+        "title": "Wiederherstellung vorbereitet",
+        "ready": "Ein geprüftes Backup wartet auf deine Bestätigung. Ohne Aktion verwirft der Server es nach 60 Minuten.",
+        "uploaded": "Ein hochgeladenes Backup wartet auf die Identität. Ohne Aktion verwirft der Server es nach 60 Minuten.",
+        "working": "Der Server lädt oder prüft gerade ein Backup.",
+        "continue": "Fortsetzen",
+        "discard": "Verwerfen"
+      },
+      "running": {
+        "text": "Der Server stellt gerade ein Kern-Backup wieder her.",
+        "show": "Fortschritt ansehen"
+      },
+      "intro": {
+        "text": "Damit setzt du die Vereinsdaten in VereinOS auf den Stand eines Backups zurück, etwa nach einem Fehler oder auf einem neuen Server.",
+        "point": {
+          "replace": "Alles, was seit dem Backup geändert wurde, geht verloren: neue Mitglieder, Zugänge, Funktionen und Einladungen.",
+          "signIn": "Alle angemeldeten Personen müssen sich danach neu anmelden. Passkeys und Authenticator-Apps bleiben.",
+          "modules": "Module behalten ihre Daten; sie werden nicht zurückgesetzt.",
+          "rollback": "Schlägt etwas fehl, kehrt VereinOS von selbst zum jetzigen Stand zurück."
+        },
+        "import": "Nur Mitglieder aus einer Tabelle ergänzen? Das geht mit „Daten importieren“, das ersetzt nichts.",
+        "importLink": "Zu „Daten importieren“"
+      },
+      "source": {
+        "text": "Wähle ein Backup auf diesem Server oder lade eine Datei hoch.",
+        "local": "Backups auf diesem Server",
+        "none": "Auf diesem Server liegt kein Kern-Backup.",
+        "upload": "Datei hochladen",
+        "file": "Backup-Datei (.tar.age)",
+        "fileHint": "Höchstens {{size}}. Die Datei bleibt verschlüsselt, bis der Server sie mit der Identität prüft; ihr Name wird nicht gespeichert.",
+        "send": "Hochladen",
+        "offsite": "Ein Backup von der Kopie außer Haus lädst du zuerst auf deinen Computer und dann hier hoch.",
+        "noChoice": "Wähle ein Backup oder „Datei hochladen“.",
+        "noFile": "Wähle zuerst eine Datei.",
+        "newest": "neuestes"
+      },
+      "upload": {
+        "progress": "{{done}} von {{total}} hochgeladen",
+        "label": "Fortschritt des Uploads",
+        "keepOpen": "Lass dieses Fenster offen, bis der Upload fertig ist.",
+        "elsewhere": "Der Upload läuft in einem anderen Fenster.",
+        "percent": "{{percent}} % hochgeladen",
+        "closeNote": "Der Upload läuft noch. Warte, bis er fertig ist, oder brich ihn ab."
+      },
+      "identity": {
+        "text": "Du findest sie im Passwortmanager des Vereins, auf dem Ausdruck oder in der damals gespeicherten Datei. Füge sie hier ein oder lies sie aus der Datei. VereinOS nutzt sie nur zum Prüfen und speichert sie nicht.",
+        "label": "Identität",
+        "hint": "Beginnt mit AGE-SECRET-KEY-",
+        "file": "Identität aus Datei lesen",
+        "empty": "Füge zuerst die Identität ein.",
+        "notIdentity": "Das sieht nicht nach einer Identität aus. Sie beginnt mit AGE-SECRET-KEY-.",
+        "fileTooLarge": "Diese Datei ist zu groß für eine Identität.",
+        "check": "Prüfen",
+        "what": "Die Identität ist der geheime Schlüssel, der beim Einrichten der Backups angezeigt wurde. Ohne sie lässt sich kein Backup öffnen.",
+        "lost": "Identität verloren? Dann lässt sich das Backup nicht mehr öffnen, von niemandem. Die Hilfe erklärt, wie du danach einen neuen Schlüssel einrichtest.",
+        "help": "Hilfe zur Identität"
+      },
+      "checking": {
+        "text": "Der Server entschlüsselt und prüft das Backup. Je nach Größe dauert das einige Minuten.",
+        "progress": "{{done}} von {{total}} geprüft",
+        "label": "Fortschritt der Prüfung",
+        "later": "Mit „Später“ schließt du das Fenster, die Prüfung läuft weiter.",
+        "percent": "{{percent}} % geprüft"
+      },
+      "preview": {
+        "created": "Stand des Backups",
+        "createdValue": "{{date}} ({{ago}})",
+        "today": "heute",
+        "daysAgo_one": "vor {{count}} Tag",
+        "daysAgo_other": "vor {{count}} Tagen",
+        "versions": "Version",
+        "versionsValue": "im Backup {{backup}} (Datenstand {{schema}}), jetzt {{current}} (Datenstand {{currentSchema}})",
+        "club": "Verein",
+        "contents": "Inhalt",
+        "members_one": "{{count}} Mitglied",
+        "members_other": "{{count}} Mitglieder",
+        "accounts_one": "{{count}} Zugang",
+        "accounts_other": "{{count}} Zugänge",
+        "documents_one": "{{count}} Dokument im Postfach",
+        "documents_other": "{{count}} Dokumente im Postfach",
+        "replace": "Alles seit {{date}} wird ersetzt.",
+        "replaceText": "Mitglieder, Zugänge, Funktionen, Einladungen, Einstellungen und Postfach kehren auf den Stand des Backups zurück.",
+        "preBackupOk": "Vorher legt der Server ein verschlüsseltes Backup des jetzigen Stands an.",
+        "preBackupOff": "Für Backups fehlt der Schlüssel: Vom jetzigen Stand entsteht vorher kein Backup. Den automatischen Rückweg bei einem Fehler gibt es trotzdem.",
+        "rollback": "Startet VereinOS danach nicht richtig, kehrt es von selbst zum jetzigen Stand zurück.",
+        "youExist": "Dein Zugang steht mit Administration im Backup: Du meldest dich danach wie gewohnt an.",
+        "youMissing": "Dein Zugang hat im Backup keine Administration: Danach kannst du hier nichts mehr verwalten. Kläre vorher, wer im Backup Administration hat.",
+        "unavailable": "Auf diesem Server fehlt der Dienst, der die Wiederherstellung ausführt (etwa in einer Entwicklungsumgebung). Der Auftrag würde nicht übernommen.",
+        "clubName": {
+          "label": "Name des Vereins zur Bestätigung",
+          "hint": "Tippe den Namen aus dem Backup ab: {{name}}",
+          "empty": "Tippe zuerst den Namen des Vereins ab.",
+          "wrong": "Der Name stimmt nicht mit dem im Backup überein."
+        },
+        "apply": "Wiederherstellen",
+        "confirmDetail": "Backup vom {{date}} wiederherstellen. Alles seit diesem Stand wird ersetzt.",
+        "version": {
+          "same": "Gleiche Version wie jetzt.",
+          "compatible": "Andere Version mit gleichem Datenformat. Das ist in Ordnung.",
+          "older": "Das Backup stammt von einer älteren Version. Das ist in Ordnung: VereinOS bringt die Daten beim Start auf den neuesten Stand."
+        },
+        "versionDetails": "Einzelheiten zur Version",
+        "other": {
+          "title": "Backup von einem anderen Server",
+          "text": "Dieses Backup stammt nicht von dieser Installation. Das ist nur auf einem frisch eingerichteten Server erlaubt, etwa nach einem Totalausfall. Prüfe, ob es wirklich das Backup eures Vereins ist."
+        },
+        "passkeys": "Alle melden sich danach neu an. Passkeys und Authenticator-Apps bleiben gültig.",
+        "erasures": "Mitglieder und Zugänge, die seit dem Backup gelöscht wurden, löscht VereinOS danach noch einmal."
+      },
+      "progress": {
+        "waiting": "Der Server übernimmt den Auftrag …",
+        "running": "Die Wiederherstellung läuft …",
+        "restarting": "VereinOS startet neu … Die Seite fragt weiter nach.",
+        "rollingBack": "Etwas ist schiefgegangen. Der Server kehrt zum vorigen Stand zurück …",
+        "lost": "VereinOS antwortet seit 10 Minuten nicht. Die Seite fragt weiter nach. Bitte sag der Person Bescheid, die den Server betreut.",
+        "retry": "Erneut prüfen",
+        "keepsRunning": "Du kannst das Fenster schließen: Die Wiederherstellung läuft auf dem Server weiter.",
+        "listTitle": "Schritte",
+        "signIn": "VereinOS ist wieder da. Alle Anmeldungen wurden beendet; du wirst zur Anmeldung weitergeleitet …",
+        "toSignIn": "Zur Anmeldung",
+        "lostHelp": "Was sie dann tun kann",
+        "step": "Schritt {{n}} von {{total}}: {{step}}."
+      },
+      "steps": {
+        "pre_backup": "Vorher-Backup",
+        "stop": "Anhalten",
+        "restore": "Daten ersetzen",
+        "start": "Starten",
+        "health": "Prüfen"
+      },
+      "stepState": {
+        "done": "erledigt",
+        "current": "läuft …",
+        "pending": "wartet",
+        "skipped": "entfällt"
+      },
+      "outcome": {
+        "restored": {
+          "title": "Backup wiederhergestellt",
+          "text": "VereinOS läuft mit dem Stand des Backups."
+        },
+        "refused": {
+          "title": "Wiederherstellung abgelehnt, nichts geändert",
+          "text": "Der Server hat die Wiederherstellung abgelehnt. Es hat sich nichts geändert."
+        },
+        "rolled_back": {
+          "title": "Wiederherstellung zurückgenommen",
+          "text": "Die Wiederherstellung ist gescheitert. VereinOS ist von selbst zum vorigen Stand zurückgekehrt; es hat sich nichts geändert."
+        },
+        "rollback_failed": {
+          "title": "Wiederherstellung gescheitert – VereinOS braucht Hilfe",
+          "text": "Die Wiederherstellung ist gescheitert, und VereinOS konnte nicht von selbst zum vorigen Stand zurückkehren. VereinOS ist deshalb vielleicht nicht erreichbar. So geht es weiter:",
+          "next": {
+            "download": "Lade das Protokoll herunter.",
+            "tell": "Gib es der Person, die den Server betreut. Die Hilfe sagt ihr, was zu tun ist.",
+            "kept": "Der vorige Stand liegt 7 Tage lang gesichert auf dem Server; er ist nicht verloren."
+          }
+        }
+      },
+      "reason": "Grund: {{reason}}",
+      "atStep": "(bei: {{step}})",
+      "replays_one": "{{count}} Löschung seit dem Backup wird noch einmal ausgeführt.",
+      "replays_other": "{{count}} Löschungen seit dem Backup werden noch einmal ausgeführt.",
+      "noReplays": "Seit dem Backup wurde niemand gelöscht.",
+      "toErasures": "Zu den Löschungen",
+      "log": {
+        "show": "Protokoll anzeigen",
+        "label": "Protokoll der Wiederherstellung",
+        "download": "Protokoll herunterladen",
+        "none": "Es gibt kein Protokoll dazu."
+      },
+      "ack": "Verstanden",
+      "code": {
+        "busy": "Gerade läuft schon etwas anderes: eine Wiederherstellung, ein Kern-Update, ein Transport oder ein Auftrag für die Module. Versuche es danach noch einmal.",
+        "no_space": "Auf dem Server ist zu wenig Platz. Er braucht etwa das Doppelte der Backup-Größe frei.",
+        "too_large": "Die Datei ist größer, als der Server annimmt.",
+        "length_required": "Der Browser hat die Größe der Datei nicht mitgeschickt. Versuche es mit einem anderen Browser.",
+        "incomplete": "Die Datei kam nicht vollständig an. Lade sie noch einmal hoch.",
+        "invalid_name": "Dieses Backup gibt es auf dem Server nicht (mehr).",
+        "invalid_identity": "Die Identität ist ungültig. Prüfe, ob sie vollständig eingefügt ist.",
+        "invalid_request": "Die Anfrage war ungültig. Lade die Seite neu und versuche es noch einmal.",
+        "no_identity_match": "Diese Identität passt nicht zu diesem Backup. Gibt es mehrere (etwa eine neue nach einem Wechsel), versuche die andere.",
+        "corrupt": "Das Backup ist beschädigt oder unvollständig. Nimm ein anderes Backup.",
+        "not_core": "Das ist ein Backup eines Moduls, nicht des Kerns.",
+        "schema_too_new": "Das Backup stammt von einer neueren Version von VereinOS. Aktualisiere VereinOS zuerst, dann geht es.",
+        "other_installation": "Dieses Backup stammt von einem anderen Server, und dieser Server ist schon in Benutzung. Im Browser geht das deshalb nicht.",
+        "nobody_can_sign_in": "In diesem Backup hat niemand Administration mit Passkey oder Authenticator-App. Danach könnte sich niemand anmelden, deshalb ist die Wiederherstellung gesperrt.",
+        "club_name_mismatch": "Der Name stimmt nicht mit dem im Backup überein.",
+        "not_ready": "Das Backup ist noch nicht fertig geprüft.",
+        "not_found": "Die vorbereitete Wiederherstellung gibt es nicht mehr, etwa weil 60 Minuten ohne Aktion vergangen sind. Beginne neu.",
+        "not_in_terminal": "Aus dem Web-Terminal geht das nicht. Nutze die normale Seite.",
+        "not_taken": "Der Server hat den Auftrag nicht übernommen; auf ihm fehlt der Dienst dafür. Es hat sich nichts geändert.",
+        "network": "Der Server war nicht erreichbar. Prüfe die Verbindung und versuche es noch einmal.",
+        "other": "Das hat nicht geklappt. Versuche es noch einmal.",
+        "schemaHelp": "So wird VereinOS aktualisiert",
+        "otherHelp": "Was die Person tun kann, die den Server betreut"
+      },
+      "resultCode": {
+        "bad_request": "Der Auftrag an den Server war ungültig.",
+        "backup_failed": "Das Backup des jetzigen Stands vorher ist gescheitert.",
+        "core_failed": "VereinOS ließ sich nicht anhalten oder starten.",
+        "restore_failed": "Das Einsetzen der Daten ist gescheitert.",
+        "health_timeout": "VereinOS lief nach dem Start nicht richtig.",
+        "interrupted": "Die Wiederherstellung wurde unterbrochen, etwa durch einen Neustart des Servers.",
+        "busy": "Gleichzeitig lief ein Update von VereinOS.",
+        "not_taken": "Der Server hat den Auftrag nicht übernommen; auf ihm fehlt der Dienst dafür.",
+        "request_failed": "Der Auftrag ließ sich nicht an den Server übergeben.",
+        "rollback": "Das Zurückkehren zum vorigen Stand scheiterte beim Schritt „{{step}}“.",
+        "rollbackOther": "Das Zurückkehren zum vorigen Stand ist gescheitert.",
+        "unknown": "Unbekannter Fehler; Einzelheiten stehen im Protokoll."
+      },
+      "rollbackSteps": {
+        "stop": "Anhalten",
+        "restore": "alten Stand zurücklegen",
+        "start": "Starten"
+      },
+      "desktopOnly": "Die Wiederherstellung geht nur am Computer. Öffne VereinOS dort.",
+      "rightsNote": "Ein Backup wiederherstellen kann nur, wer Module und Zugänge verwalten darf.",
+      "sending": "Wird gesendet …"
     }
   },
   "memberFields": {
@@ -5559,7 +5802,8 @@
       "full": "Mehr als {{count}} Funktionen gehen nicht auf einmal.",
       "department": "Für welche Abteilung? ({{role}})",
       "departmentMissing": "Wähle für jede Funktion mit Abteilung eine Abteilung.",
-      "phone": "Funktionen bitte am Computer vergeben."
+      "phone": "Funktionen bitte am Computer vergeben.",
+      "loadFailed": "Die Funktionen ließen sich gerade nicht laden. Deshalb fehlen hier vielleicht welche."
     },
     "access": {
       "title": "Zugang?",
@@ -5639,7 +5883,7 @@
       "textNoName": "Angefangene Einrichtung fortsetzen",
       "discard": "Verwerfen"
     },
-    "rolesWithoutAccess": "Ohne Zugang bekommt die Person {{roles}} jetzt nicht. Sobald sie einen Zugang hat, vergibst du die Funktion auf ihrer Personenseite mit „Funktion vergeben“."
+    "rolesWithoutAccess": "{{roles}} vergibst du erst, wenn die Person einen Zugang hat: auf ihrer Personenseite mit „Funktion vergeben“."
   },
   "personChange": {
     "title": "Funktion und Zugang ändern",
@@ -5801,10 +6045,12 @@
       "forbidden": "Das darfst du nicht: Niemand vergibt oder entzieht mehr, als er selbst darf. Es hat sich nichts geändert.",
       "notFound": "Diese Abteilung oder Funktion gibt es nicht mehr. Lade die Seite neu.",
       "memberLeft": "Die Person ist ausgetreten und bekommt keine neue Funktion.",
-      "general": "Das hat nicht geklappt. Prüfe die Verbindung und versuche es noch einmal."
+      "general": "Das hat nicht geklappt. Prüfe die Verbindung und versuche es noch einmal.",
+      "roleChanged": "Die Funktion „Abteilungsleitung“ hat sich gerade geändert. Die Ansicht ist neu geladen, bitte versuche es noch einmal."
     },
     "noAccessDisabled": "Der Zugang ist gesperrt, deshalb kann die Person nicht leiten. Gib den Zugang zuerst wieder frei, dann ernennst du die Person hier.",
-    "toPersonDisabled": "Zugang freigeben"
+    "toPersonDisabled": "Zugang freigeben",
+    "noneLeft": "Alle aktiven Mitglieder leiten diese Abteilung schon."
   },
   "personCopy": {
     "open": "Wie bei einer anderen Person einrichten",
@@ -5830,21 +6076,24 @@
     "other": "Andere Person wählen",
     "cancel": "Abbrechen",
     "apply": "Übernehmen",
-    "applied": "Übernommen. Funktionen: {{roles}}, Gruppen: {{groups}}. Passt etwas nicht, wähle es in Schritt 3 oder Schritt 2 einfach wieder ab.",
+    "applied": "Übernommen. Funktionen: {{roles}}, Gruppen: {{groups}}.",
     "reason": {
       "admin": "Die Administration wird nur einzeln vergeben, auf der Seite der Person.",
       "notGrantable": "Diese Funktion kannst du nicht vergeben.",
       "ruleGroup": "Kommt über eine Gruppe, die sich von selbst füllt (etwa alle über 65). Passt die neue Person dazu, bekommt sie die Funktion von allein. Du musst nichts tun.",
       "viaGroup": "Kommt über eine Gruppe. Wer in der Gruppe ist, bekommt die Funktion von selbst; nimm die Person in Schritt 2 in die Gruppe auf, wenn sie sie auch haben soll.",
       "notOffered": "Diese Funktion lässt sich hier nicht vergeben. Wenn nötig, vergib sie später auf der Personenseite.",
-      "scopeMismatch": "Die andere Person hat diese Funktion für eine Abteilung, hier gibt es sie nur für den ganzen Verein (oder umgekehrt). Vergib sie später auf der Personenseite so, wie sie passt.",
+      "scopeMismatch": "Die Funktion gilt hier für eine andere Ebene (Verein oder Abteilung) als bei der anderen Person. Vergib sie später auf der Personenseite.",
       "duplicate": "Schon übernommen. Eine weitere Abteilung vergibst du später auf der Personenseite.",
       "limit": "Mehr als {{count}} Funktionen gehen nicht auf einmal."
     },
     "groupReason": {
       "rule": "Diese Gruppe füllt sich von selbst (etwa alle über 65). Du musst nichts tun.",
       "notOffered": "Diese Gruppe kannst du hier nicht zuordnen. Wer Gruppen bearbeiten darf, nimmt die Person später auf der Seite der Gruppe auf."
-    }
+    },
+    "noneAtAll": "Noch hat keine andere Person einen Zugang. Wähle die Funktionen in diesem Schritt selbst.",
+    "undo": "Übernahme rückgängig",
+    "undone": "Zurückgesetzt. Es gilt wieder die Auswahl von vorher."
   },
   "description": {
     "more": "Mehr anzeigen",
@@ -5916,6 +6165,10 @@
     },
     "broadcast": {
       "send": "Nach einer Rückfrage geht die Rundmail raus. Unverschicktes lässt sich noch abbrechen."
+    },
+    "backup": {
+      "restore": "Setzt die Vereinsdaten auf den Stand eines Backups zurück.",
+      "discardRestore": "Löscht das vorbereitete Backup vom Server; sonst ändert sich nichts."
     }
   }
 }

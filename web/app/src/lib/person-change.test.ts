@@ -18,7 +18,7 @@ import {
   type Current,
   type Wanted,
 } from './person-change';
-import { runTasks } from './person-wizard';
+import { runTasks, type RoleChoice } from './person-wizard';
 
 const FB = 'dep-fb';
 const TENNIS = 'dep-tennis';
@@ -53,8 +53,8 @@ describe('planChange', () => {
     ['a locked account keeps its roles', current({ state: 'locked' }), want({ roles: [] }), []],
     ['without the right to change roles only groups', current(), want({ roles: [], groupIds: [], rolesAllowed: false }), ['groupRemove:g1']],
     ['invited, same roles: the invitation stays', current({ state: 'invited', accountId: null }), want({ access: 'link' }), []],
-    ['invited, other roles: a new invitation', current({ state: 'invited', accountId: null }), want({ roles: [{ role: 'kassenwart' }], access: 'link' }), ['invite']],
-    ['no access, link chosen', current({ state: 'none', accountId: null, roles: [] }), want({ roles: [{ role: 'kassenwart' }], access: 'link' }), ['invite']],
+    ['invited, other roles: a new invitation', current({ state: 'invited', accountId: null }), want({ roles: [{ role: 'kassenwart' }], access: 'link' }), [`invite:invited:kassenwart,leitung@${FB}`]],
+    ['no access, link chosen', current({ state: 'none', accountId: null, roles: [] }), want({ roles: [{ role: 'kassenwart' }], access: 'link' }), ['invite:none:']],
     ['no access, none chosen: roles are not written', current({ state: 'none', accountId: null, roles: [] }), want({ roles: [{ role: 'kassenwart' }], access: 'none' }), []],
   ])('%s', (_name, c, w, expected) => {
     expect(keys(c, w)).toEqual(expected);
@@ -125,6 +125,29 @@ describe('retryPlan', () => {
     const invited = current({ state: 'invited', accountId: null, roles: [{ role: 'kassenwart' }] });
     const w = want({ roles: [{ role: 'pruefer' }], access: 'link' });
     expect(retryPlan(planChange(current({ roles: [{ role: 'kassenwart' }] }), w, new Set()), planChange(invited, w, new Set()))).toBeNull();
+  });
+
+  describe('a new invitation', () => {
+    const w = want({ roles: [{ role: 'pruefer' }], access: 'link' });
+    const none = current({ state: 'none', accountId: null, roles: [] });
+    const invited = (roles: RoleChoice[]) => current({ state: 'invited', accountId: null, roles });
+
+    it('is written again on the same state', () => {
+      expect(retryPlan(planChange(none, w, new Set()), planChange(none, w, new Set()))?.map(changeTaskKey)).toEqual(['invite:none:']);
+      const open = invited([{ role: 'kassenwart' }, { role: 'leitung', department: FB }]);
+      // The order of the roles of the open invitation does not matter.
+      const reordered = invited([{ role: 'leitung', department: FB }, { role: 'kassenwart' }]);
+      expect(retryPlan(planChange(reordered, w, new Set()), planChange(open, w, new Set()))?.map(changeTaskKey)).toEqual([`invite:invited:kassenwart,leitung@${FB}`]);
+    });
+
+    it('needs a new confirmation when someone invited the person meanwhile', () => {
+      // Shown: no access, a link. Meanwhile another invitation was issued: the new one would replace it.
+      expect(retryPlan(planChange(invited([{ role: 'kassenwart' }]), w, new Set()), planChange(none, w, new Set()))).toBeNull();
+    });
+
+    it('needs a new confirmation when the roles of the open invitation changed meanwhile', () => {
+      expect(retryPlan(planChange(invited([{ role: 'leser' }]), w, new Set()), planChange(invited([{ role: 'kassenwart' }]), w, new Set()))).toBeNull();
+    });
   });
 });
 

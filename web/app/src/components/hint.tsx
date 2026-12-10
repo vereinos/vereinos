@@ -57,7 +57,9 @@ export type HintName =
   | 'calendar.renewFeed'
   | 'calendar.stopFeed'
   | 'calendar.deleteEvent'
-  | 'broadcast.send';
+  | 'broadcast.send'
+  | 'backup.restore'
+  | 'backup.discardRestore';
 
 /**
  * The tooltip of a button with consequences: one sentence from hint.<name>.
