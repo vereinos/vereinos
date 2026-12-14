@@ -1,0 +1,17 @@
+# Code-Review Runde 3
+Prüfungen: ./scripts/check – nicht ausgeführt (laut Auftrag). Laut build.md Runde 3 grün (`.cache/check-r3.log`); `derogation` ist bereits ein gültiger Enum-Wert in `sdk/contracts/vos-records.v2.json` und hat Labels in `core/internal/ropa/markdown.go`, `core/internal/dataexport/report.go` und `web/app/src/lib/records.ts`/`locales/*.json` (aus früheren Runden), sodass dieser Commit dort nichts nachziehen musste.
+
+## Befunde
+1. [niedrig] `web/app/src/locales/de.json:1041` (`notifications.push.dialog.service`) und `web/app/src/components/push.tsx:131-135` – Der Hinweistext endet mit „Mit „Erlauben“ willigst du in diese Übermittlung ein.“ und bleibt wortgleich, wenn der Dialog nach einer Ablehnung/einem Fehler den Knopf „Noch einmal versuchen“ zeigt (per `aria-describedby` an denselben Absatz gebunden, von `push.test.tsx` auch so getestet). Der Text nennt also einen Knopfnamen, der an dieser Stelle nicht auf der Taste steht. Funktional ist es dieselbe Einwilligungshandlung (derselbe Klick löst wieder `requestPermission` aus), daher kein Rechtsproblem, aber für eine Person, die erst den Fehlerzustand sieht, ist der Verweis auf „Erlauben“ im Text leicht verwirrend. → z. B. „Mit diesem Knopf willigst du …“ oder zwei Textvarianten je Zustand.
+
+## Ohne Befund geprüft
+- `core/internal/records/records.go`: `pushTransferSCC`/`SafeguardSCC` konsequent zu `pushTransferConsent`/`SafeguardDerogation` umbenannt, `Details` in de/en nennen fehlenden Angemessenheitsbeschluss, fehlende Standardvertragsklauseln mit dem Verein und die ausdrückliche Einwilligung mit Verweis auf Art. 49 Abs. 1 lit. a – deckt review-security-2 #1 genau wie dort vorgeschlagen; `SafeguardSCC` ist entfernt, kein toter Code.
+- `records_test.go`, `markdown_test.go`: Erwartungen auf `SafeguardDerogation`/„Ausnahme für bestimmte Fälle“ bzw. „Derogation …“ sowie Kernsätze der neuen Details umgestellt; Tests prüfen Verhalten (gerenderter Text), nicht Implementierungsdetails.
+- `web/app/src/components/push.tsx`: `useId` einmal pro Dialog-Instanz, der Absatz zum Dienst bekommt die ID, beide Zustände des Knopfs (`allow`/`retry`) erhalten `aria-describedby` darauf – kein zusätzlicher Klick, Barrierefreiheit über native Attribute statt eigener Logik.
+- `web/app/src/locales/{de,en}.json`: Hinweistext nennt alle vier Dienste (die App kennt den tatsächlich genutzten Browser-Dienst nicht), das fehlende Schutzniveau für Apple/Mozilla, die Ende-zu-Ende-Verschlüsselung und dass „Erlauben“ die Einwilligung ist; de/en inhaltlich deckungsgleich.
+- `web/app/src/pages/push.test.tsx`: neuer Test prüft Reihenfolge (Hinweis vor dem Knopf per `compareDocumentPosition`), Zuordnung über `aria-describedby` und alle Pflichtaussagen, auch nach Ablehnung für „Noch einmal versuchen“ – testet Verhalten/DOM, nicht Interna. Bestehender Test passend auf „teils in den USA“ umgestellt.
+- `docs/datenschutz/push.md`, `docs/datenschutz/verzeichnis.md`, `docs/benachrichtigungen.md`: Rechtsgrundlage und Beschreibung des Dialogs konsistent zu Art. 49 Abs. 1 lit. a nachgezogen; kein Widerspruch zwischen den drei Dokumenten.
+- Stabilität/Ressourcen: reine Text- und Konstantenänderung plus eine zusätzliche `useId`-ID; keine neue Abhängigkeit, kein Polling, keine Schleifen, keine Nebenläufigkeit betroffen.
+- Konventionen: Konstanten-Umbenennung bleibt bei der Struktur aus Runde 1/2 (gofmt-Ausrichtung im Diff konsistent), Kommentare auf Englisch, Dokumentation auf Deutsch, Commit-Nachricht auf Englisch mit Begründung.
+
+Urteil: OK

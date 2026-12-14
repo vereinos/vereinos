@@ -1,0 +1,18 @@
+# Security-Review Runde 1
+## Befunde
+Keine.
+
+## Ohne Befund geprüft
+- **Rechte:** `GET /api/places` hängt an `s.api` (server.go:265), also Sitzung (401), Kontowechsel-Prüfung (412) und `RightRead` (403) auf dem Server; liefert nur öffentliche Ortsdaten, kein Bezug zu Vereins- oder Standdaten, also keine IDOR-Fläche. Keine neue Modul-Berechtigung, `egress` bleibt `false`.
+- **Suchbegriff nie im Log:** `logged` (server.go:304–326) schreibt nur Methode, `r.Pattern`, Status und Dauer, keine Query. `searchPlaces` loggt im Fehlerfall nur den Ladefehler des Index. Der kann Zeilennummern und Werte aus der eingebetteten Datei enthalten, aber nie `q`. Ein Test mit Test-Handler prüft das, auch für 500. Die 400-Antwort gibt `q` nicht zurück.
+- **Eingabegrenzen/DoS:** `q` wird getrimmt und muss 2–64 Runen lang und gültiges UTF-8 sein. Zu kurze Anfragen laden den Index nicht. Die Präfixsuche läuft per Binärsuche, danach linear nur über die Schlüssel mit diesem Präfix. Der schlechteste Fall mit 2 Zeichen liegt nach dem Datenbestand bei rund 4 000 bis 9 000 Schlüsseln (z. B. „sc“), also bei kleinen Maps und Sortierungen je Anfrage, nur für angemeldete Nutzer. Die Antwort hat höchstens 10 Treffer. Geladen wird einmal über `sync.Once`, gemessen +5,78 MB Heap; der Spitzenwert im Container liegt bei 28,8 MiB von 64 MiB. Die Abfrage-URL ist vom Client mit `encodeURIComponent` kodiert.
+- **Injection/XSS:** keine SQL-, Shell- oder Pfadnutzung von `q`. Trefferdaten rendert React nur als Text in Knöpfen, sie gehen nicht als HTML an Leaflet. `focus` nimmt nur Zahlen an. Die eingebettete Datei hat durchgehend 8 Spalten und enthält keine `<`, `>` oder `"`.
+- **Lieferkette/CRA:** keine neue Abhängigkeit, Generator und Paket nutzen nur die Standardbibliothek. Der Generator macht keinen Netzzugriff (kein `net/http`), liest einen lokalen Ordner und wird nicht ins Image gebaut (Dockerfile baut nur `cmd/imkerei`). `testdata` und `_test.go` sind per `.dockerignore` ausgeschlossen.
+- **Eingebettete Daten:** `places.tsv.gz` hat 1 846 478 B (Budget 3 MB, mit Test). Die Herkunft ist in `data/SOURCE` reproduzierbar dokumentiert (URLs, SHA-256 der drei ZIPs, Abrufdatum, Anzahl 116 438). Die Ausgabe ist deterministisch (Test).
+- **Lizenz CC BY 4.0:** Die Namensnennung „Ortsdaten: GeoNames (CC BY 4.0)“ mit Link steht in der UI und im Feld `attribution` der Antwort. `NOTICE` nennt Quelle, Lizenz-URL und Veränderungen (gefiltert, umformatiert, gerundet, Namen ersetzt) und wird ins Image kopiert (`/NOTICE`); `SOURCE` nennt die Veränderungen ebenfalls. CC BY 4.0 ist mit der EUPL vereinbar, weil die Daten getrennt lizenziert und genannt sind und kein Share-Alike gilt.
+- **Härtung `?ansicht=karte`:** `showMap` verlangt Parameter **und** `location.state.map === true` (strikt boolesch, `{ map: 'true' }` wird abgelehnt). History-State kann nur Skript desselben Origins setzen; fremde Links, Lesezeichen und neue Tabs laden also weder Leaflet noch Kacheln (Vitest und E2E prüfen das ohne Kachel-Anfrage). Der State wird nur im Klick-Handler gesetzt, sonst nirgends im Code.
+- **DSGVO:** Suchbegriffe werden nicht gespeichert und nicht weitergegeben. Im Browser setzt `gcTime: 0`, und es gibt keinen Offline-Snapshot oder Service-Worker-Cache. Antwort mit `Cache-Control: no-store` (Middleware). Keine neue Datenart, daher kein Eintrag in `/vos/records` nötig; die README begründet das. Export und Erase sind nicht betroffen.
+- **Härtung allgemein:** Der 500er-Text ist generisch, `nosniff` bleibt gesetzt, das Image ist weiter `scratch` mit `USER 65532`, CSP unverändert (Anfrage an `'self'`).
+- Go-Tests `internal/places`, `internal/api`, `cmd/imkerei-places` laufen grün.
+
+Urteil: OK

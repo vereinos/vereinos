@@ -1,0 +1,11 @@
+# UX-Review Runde 1
+
+## Befunde
+1. [niedrig] `modules/imkerei/internal/ui/medicinerecord.go` (Druck/CSV) – Das Ablaufdatum bleibt bewusst UTC-formatiert, während Eintragsdatum, Wartezeit-Ende und „Erstellt am“ jetzt in der Vereinszone stehen. Für die Imkerin sind das zwei Daten derselben Spalte/Seite mit unterschiedlicher Zeitzonen-Logik, ohne dass das im Ausdruck selbst sichtbar wird (nur in Code-Kommentar und README erklärt). Das ist laut Spec so gewollt (Kalendertag, in jeder Zone gleich), praktisch aber nur in seltenen Randfällen (z. B. IANA-Zonen mit Offset nicht auf Stundenbasis) überhaupt spürbar → keine Änderung nötig, höchstens als Fußnote im Ausdruck erwähnen, falls Rückfragen von Vereinen kommen. Nicht blockierend.
+2. [niedrig] `web/imkerei/src/pages/medicine-records.tsx` – Die Jahresauswahl nutzt jetzt `getFullYear()` des Geräts mit der Annahme „entspricht der Vereinszone“. Reist eine Kassiererin z. B. mit dem Handy in eine andere Zeitzone, kann die vorbelegte Jahreszahl um Mitternacht lokal vom Server-Jahr abweichen. Die Spec benennt das ausdrücklich als Annahme und verweist für die generische Lösung auf „Später“ (Zone vom Kern beziehen). Für die Zielgruppe (Verein an einem Ort) vertretbar, kein Grund zur Beanstandung in dieser Runde.
+
+Keine Befunde zu Texten, i18n, Fehlermeldungen oder Zuständen: Es werden keine neuen UI-Texte eingeführt (nur Code-/Doc-Kommentare und README geändert), keine neuen Endpunkte, Rechte oder Formulare. Assistent-Verhalten („Später“/„Jetzt nicht“) ist von dieser Änderung nicht betroffen – es gibt keinen neuen Assistentenschritt. Die bestehenden Leer-/Lade-/Fehler-/Rechte-Zustände der Bestandsbuch- und Rundenseiten werden durch die Zeitzonenkorrektur nicht verändert; der Browserbericht (`.cache/browsercheck/zeitzone/report.md`) zeigt 80/80 grün über alle Abläufe, hell/dunkel, Desktop/Mobil, keine neuen axe- oder Konsolenfehler.
+
+Die README-Anpassungen (Tagesgrenze, Runde, `due-today`, Status, Bestandsbuch-Formate, `VOS_TIMEZONE`, Jahr-Auswahl) sind klar, konsistent mit der Spec und nennen nirgends mehr UTC als Tagesgrenze für Durchsichten, Runde oder Bestandsbuch-Jahr; Ausnahmen (Ablaufdatum, ISO-Ausgabe, Sperre) sind als solche benannt.
+
+Urteil: OK

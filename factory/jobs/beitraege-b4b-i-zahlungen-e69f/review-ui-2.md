@@ -1,0 +1,6 @@
+# UI-Review Runde 2
+## Befunde
+1. [niedrig] web/e2e/flows/beitraege/guthaben.spec.ts:39 – Der axe-Treffer `target-size` am Breadcrumb ist ein Prüfartefakt, kein Layoutfehler. Die Kopfleiste ist fixiert (h-16), Inhalt läuft beim Scrollen darunter durch. Axe zählt dann einen halb verdeckten Link als zu kleine Fläche. Oben gescrollt hat der Link 48 px. `web/app/src/index.css:15` setzt `scroll-padding-top: 4rem`, ein per Tastatur fokussierter Link wird also nicht unter der Leiste verdeckt (WCAG 2.4.11). → Das Scrollen nach oben im Ablauf ist vertretbar. Der Kommentar dort erklärt es. Kein Eingriff nötig.
+2. [niedrig] web/beitraege/src/pages/item.tsx – Die Dialoge halten Ziel-ID und Beträge beim Öffnen fest. Das ist reiner Zustand, die Oberfläche ändert sich nicht. Die neue Zeile „Nichts offen“ (`item.settled`) nutzt Token-Klassen (`text-body-medium text-on-surface-variant`), keine festen Farben, keine Inline-Styles. Der Hinweis ist Text, nicht nur Farbe.
+3. [niedrig] web/beitraege/src/locales/de.json – Die Texte sind länger geworden (Satz zu Verrechnen/Erstatten, Guthaben nach Storno). Sie stehen in umbrechenden Absätzen im Dialog, die Browserprüfung bei 360 px war grün (28/28). Finnisch/Griechisch/Chinesisch sind nicht neu betroffen.
+Urteil: OK

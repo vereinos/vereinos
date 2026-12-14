@@ -1,0 +1,18 @@
+# UX-Review Runde 1
+
+## Befunde
+1. [niedrig] `my-helpers.tsx` – „Gäste zulassen“-Link öffnet `Verwaltung → Verein` nicht in einer neuen Ansicht, sondern verlässt „Meine Helfer“ ohne Rückweg-Hinweis (kein „Zurück zu Helfern“ dort). Für die Zielgruppe (selten im System) wäre ein kurzer Hinweis auf der Zielseite hilfreich, ist aber nicht zwingend, da die normale Navigation bleibt. Kein Änderungsbedarf für diese Runde.
+2. [niedrig] `role-edit.tsx` – Beschriftung „Alle zuklappen“/„Alle aufklappen“ wechselt abhängig davon, ob *mindestens eine* Gruppe offen ist; bei teilweise geöffneten Gruppen klappt der erste Klick dann alles zu statt alles auf. Das ist nachvollziehbar (Spec-Abweichung ist im Bericht dokumentiert) und folgt gängigem Muster, nur anders als wörtlich in Spec 8 skizziert. Kein Änderungsbedarf.
+
+## Würdigung
+- Der eigentliche Auslöser des Reviews – die Sackgasse in „Meine Helfer“ bei ausgeschalteten Gästen – ist behoben: Konten mit `core.club.write` sehen jetzt `helpers.guestsOffAdmin` und einen sichtbaren, barrierearmen Link „Gäste zulassen“ (≥48 px, Icon + Text, Outline-Button) direkt zur Gäste-Karte (`#gaeste`) in Verwaltung → Verein. Konten ohne dieses Recht bekommen stattdessen den klaren Hinweistext, der sagt, wo es weitergeht, und verweist auf den Vorstand – keine Sackgasse mehr, keine falsche Erwartung (kein Link, wenn man selbst nichts einschalten könnte).
+- `admin-club.tsx` erhält die stabile Anker-ID `#gaeste`, die auch im gesperrten Zustand (Sperrhinweis „nur am Computer“) existiert, und scrollt die Karte am Handy ins Bild – wichtig, weil sie sonst unterhalb der Kacheln läge.
+- Die Passkey-Erinnerungskarte ist jetzt als gemeinsame Komponente (`GuestPasskeyReminder`) auf „Mein Gastzugang“ sichtbar, nicht mehr nur auf der Warteseite; sie behält das geforderte Muster „Passkey einrichten“ / „Jetzt nicht“ (keine echte „Später“-Option nötig, da die Wahl „Später“ bereits im vorgeschalteten Assistenten getrofen wurde und hier nur die Erinnerung weiterlebt oder endgültig verschwindet).
+- Die Passkey-Erklärung nennt jetzt den Grund („ohne neuen Link“) vor dem Knopf „Passkey hinzufügen“ – verständlicher für Leute, die nicht wissen, warum ein Passkey nützlich ist.
+- Der Sperrhinweis „nur am Computer“ sagt jetzt ausdrücklich, dass Ansehen weiterhin möglich ist – nimmt die Sorge, man habe keinen Zugriff mehr. Die Terminal-Variante erklärt zusätzlich, warum gerade dort ein Fehltipp kritisch ist, ohne Fachjargon. Die Doppelanzeige von Sperrhinweis und Handy-Hinweis auf der Terminal-Seite ist behoben (nie mehr beides zugleich).
+- Teilen-Texte enthalten jetzt Gastgebername und Vereinsnamen, was für Empfänger ohne Systemkenntnis einordnet, von wem und wofür die Nachricht kommt; Rückfallvariante ohne Vereinsnamen ist vorhanden und sinnvoll, falls kein Name vorliegt.
+- Rollen-Seite: Das Umbenennen-Icon unterscheidet sich jetzt optisch klar von „Bearbeiten“ (`PencilLine` vs. `Pencil`), das vorher verwendete Icon (`Type`) war für „Umbenennen“ missverständlich. Der neue „Alle zuklappen/aufklappen“-Knopf ab vier Rechte-Gruppen reduziert Scrollen bei Modul-reichen Installationen erheblich – wichtig für ehrenamtliche Vorstände, die selten im System sind und schnell den Überblick behalten wollen.
+- Alle neuen/geänderten Texte sind in de und en über i18n gepflegt, Hilfe-Seiten entsprechend angepasst. Keine Texte hartcodiert gefunden.
+- Zustände: leer/aus (Gäste aus mit/ohne Recht), gesperrt (nur am Computer, mit/ohne Ausnahme), ohne Rechte (`helpers.noRight` bleibt unverändert) sind alle bedacht; „ohne KI“ ist für diesen Job nicht einschlägig.
+
+Urteil: OK

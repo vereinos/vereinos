@@ -1,0 +1,55 @@
+## Runde 1
+Status: FERTIG
+Commits: 084666dd finanzen: four eyes for switching off and closing a year (vorher `git merge main` als Fast-Forward auf 637668d7 mit F4d-iii)
+Geändert:
+- `modules/finanzen/internal/store/migrations/0018_approvals_actions.sql` – Umbau `approvals` nach Muster 0015: Aktionen REVERSE/FOUR_EYES_OFF/CLOSE_YEAR, `object_id` und Payload je Aktion per CHECK (FOUR_EYES_OFF genau `{"action":"FOUR_EYES_OFF"}`, CLOSE_YEAR `$.year` als Integer = `object_id`), Payload ≤ 16384 Byte, Indizes/Trigger wörtlich wie 0017.
+- `store/approvals.go` – Konstanten der Aktionen, `MaxApprovalPayload`, gemeinsamer `insertApproval` (Pending-Prüfung, Größe, Audit), `ConfirmApproval` mit Zweigen FOUR_EYES_OFF und CLOSE_YEAR (Wirkung als anfragende Person, nur aus gespeicherter Payload); `withAccounts` nur für REVERSE.
+- `store/settings.go` – `PutSettings` liefert `(Settings, *Approval, error)`: mit Schalter an wird `four_eyes=false` zur Freigabe in derselben Transaktion, übrige Felder gespeichert, offene Freigabe → `ErrApprovalPending` ohne Änderung; `fourEyesOff` (keine zweite Protokollzeile, wenn schon 0).
+- `store/closing.go` – `CloseYear` geteilt in `checkClose`/`closeYear`, liest den Schalter in der eigenen Transaktion (`ErrFourEyes`), neu `RequestClose` mit kanonischer Payload (nach `account_id` sortiert, Grund gekürzt).
+- `api/approvals.go` – `mayDecide(action, session)` (einzige Stelle der Regel), `approvalVisible`, `mayAct` (403 forbidden vor dem Store); Routen öffnen `approvalRights` (buchen, bestaetigen, abschliessen, einrichten).
+- `api/handlers.go`, `api/closing.go`, `api/server.go` – `202 {"settings","approval"}` bzw. `202 {"approval"}`; Store-Interface.
+- `api/records.go` – Zweck, Inhalte (Kontoauszugsbeträge, Korrekturgrund), Empfänger je Aktion; Frist 1 Jahr unverändert.
+- Tests: `store/approvalactions_test.go` (Migration mit Bestandsdaten, CHECKs, `foreign_key_check`; CLOSE_YEAR-Ablauf; geänderte Lage; Ablauf/Rückzug/Ablehnung/approval_closed beider Aktionen), `api/approvalactions_test.go` (Tabellentest `mayDecide`, Sichtbarkeit/403/404 je Recht, Teilkasse, same_person, payload_mismatch, checklist_changed hält die Freigabe offen, Export/Erase/Records, Logs ohne Payload/Hash); angepasst: Helfer `setFourEyes`/`fourEyes`/`closeYear` (Ausschalten jetzt über Antrag + Bestätigung), `TestFourEyesSettings` neu, `TestFourEyesOff` zählt nur REVERSE, Aufrufer von `PutSettings`.
+- Oberfläche `web/finanzen/src`: `pages/approvals.tsx` (Karte je Aktion, Ersatzanzeige „Unbekannte Freigabe“, `useEntry` nur bei REVERSE, Texte/Fehlerkontext je Aktion, Dialog zeigt jeden Kontoauszug und Grund), `components/four-eyes-card.tsx` (202 → „Ausschalten beantragt“, Hinweis statt Knopf bei offener FOUR_EYES_OFF, neuer Warnsatz mit Notausgang), `pages/closing.tsx` (Dialog nennt zweite Person, „Abschluss … beantragen“, 202 → Meldung mit Link), `lib/rights.ts` (`mayDecide(action)` wie Server, ersetzt `decide`), `lib/errors.ts` (Kontexte `approvalOff`/`approvalClose` mit Rückfall auf `approval`, `fourEyes`/`closeYear` für `approval_pending`, Code `forbidden`), `pages/ledger.tsx` (Wartekennzeichen nur aus REVERSE – sonst hätte es `GET /api/entries/settings` geladen), `types.ts`, `lib/api.ts`, Fake-Server, Texte de+en, Tests (`approvals.test.tsx`, `closing.test.tsx`, `lib/rights.test.ts`).
+- E2E `web/e2e/flows/finanzen-vorjahr/freigaben.spec.ts` – Ausschalten per Antrag (Anna) und Zustimmung (Ole) über die Oberfläche; `fourEyesOff` (API, `pageFetch`) am Anfang und im `finally`: zieht eigene offene Anträge zurück, beantragt Ausschalten, Ole bestätigt – so bleibt die Kasse auch nach einem abgebrochenen früheren Lauf nicht eingeschaltet; neuer Ablauf „Abschluss mit Freigabe“ unter `finanzen-vorjahr-y1` → `FOUR_EYES` (gleiche Reihenfolge wie `uebertrag`): Antrag auf /closing, Ole sieht die Karte und lehnt ab. Zeitlimits unverändert, kein `route.fetch`.
+- Doku: `docs/finanzen-verfahren.md` (Abschnitt 12 Satz ersetzt, Abschnitt 16 Aktionen/Rechte/Notausgang/Oberfläche, Routentabelle, Änderungsverzeichnis 2026.11.50), `docs/datenschutz/finanzen.md`, Hilfe de/en `finanzen-freigaben.md` (41 Zeilen, neuer Abschnitt `#eine-person`), `finanzen-einrichten.md#vier-augen` (54), `finanzen-abschluss.md` (ein Satz, 60), `modules/finanzen/README.md`, `module.json` 2026.11.50.
+Prüfungen: ./scripts/check – grün („✓ all checks passed“, „# skipped 0“). `./scripts/browsercheck --module finanzen` – Exit 0, 92/92 grün + Vorjahr grün, 187 Tests, keine `networkidle`-Hinweise; Ordner `.cache/browsercheck/20261130T134934Z` (im WT).
+Review-Punkte: – (Runde 1)
+Hinweise für Reviewer:
+- Notausgang nach Empfehlung (a): keine Ausnahme im Modul; Karte (vor dem Einschalten sichtbar), Hilfe und Abschnitt 16 nennen die Administration.
+- Der Schalter wird nur noch in `PutSettings` (nie auf 0) und `fourEyesOff` (nur aus `ConfirmApproval`) geschrieben. Teil-Updates ohne `four_eyes` lassen ihn; Wettlauf Antrag/Bestätigung: alles in IMMEDIATE-Transaktionen, Doppelbestätigung → `approval_closed`.
+- Sichtbarkeit: mit vollem Recht nur Freigaben, die man entscheiden darf oder selbst beantragt hat; Teilkassen-Verhalten bei REVERSE unverändert (gefiltert nach Konten), neue Aktionen haben keine Konten und sind für Teilkassen unsichtbar.
+- `forbidden` ist neu in `ERROR_CODES` (README nennt `403 forbidden`).
+- Payload > 16 KiB (theoretisch bei vielen Korrekturen mit langen Gründen) → `400 invalid` vor dem Insert.
+- Im E2E wird CLOSE_YEAR abgelehnt statt bestätigt, damit der Durchgang seine Jahre behält (`pastYears` anderer Abläufe); die Bestätigung deckt der Go-/vitest-Teil ab.
+- Fotos (je mobile-hell/mobile-dunkel/desktop-hell/desktop-dunkel) unter `vorjahr/screenshots/finanzen-vorjahr/freigaben/<projekt>/`: `freigaben-mit-zweiter-person/09-einrichten-ausschalten-beantragt.png`, `freigaben-mit-zweiter-person/10-freigaben-vier-augen-ausschalten.png`, `abschluss-mit-freigabe/02-freigaben-jahresabschluss.png`, `abschluss-mit-freigabe/01-jahr-2025-abschluss-beantragt.png`.
+
+## Runde 2
+Status: FERTIG
+Commits: db5ed9f3 Merge branch 'main' into factory/finanzen-f4d-ii-vier-augen-rest-3952 (Feeds Spenden/Beiträge, keine Finanzen-Änderungen) · 36121e00 finanzen: say before switching four eyes on that it locks
+Geändert:
+- `web/finanzen/src/components/four-eyes-card.tsx` – Reihenfolge: Zustand, Wartemeldung (Sanduhr, `items-start`) oben, kurze Warnung mit Weg (Verwaltung → Rollen / Verwaltung → Konten) und Link „Hilfe: Rollen“, Liste „Wer bestätigt was“, kurzer Text, Knopf. Einschalten-Dialog nennt die Folge selbst, mit Hilfe-Link und Häkchen „Ich habe verstanden …“; Knopf „Vier-Augen-Prinzip einschalten“ erst danach aktiv, Häkchen bei jeder neuen Frage leer.
+- `components/confirm-dialog.tsx` – Prop `ready` (Bestätigen-Knopf aus, bis z. B. ein Häkchen gesetzt ist).
+- `components/message.tsx`, `pages/closing.tsx`, `pages/settings.tsx` – Meldung mit `waiting` zeigt Sanduhr statt Häkchen („Abschluss … beantragt“, „Ausschalten beantragt“).
+- `pages/approvals.tsx` – Abschlusskarte „Bestätigt wird: …“; Zeile „Läuft ab“ bricht in der Wertspalte um; Raster `items-start` (UI niedrig 2).
+- `locales/de.json`, `en.json` – Texte oben; `closing.close.fourEyes`/`requested` und `closeYear.mineText` mit „ziehe den Antrag zurück und stelle ihn neu“; `checklist_changed_approval` rät der zweiten Person zum Ablehnen und Bescheid-Sagen; „Läuft ab: …, noch N Tage“; „Buchungen und Kontoänderungen sind davon noch nicht betroffen.“
+- `docs/hilfe/{de,en}/finanzen-einrichten.md#vier-augen`, `finanzen-freigaben.md` (`#eine-person`, Einleitung, Entscheiden) – Menüpfad, Rechtename aus der Rollenverwaltung, Link `/hilfe/rollen`, „im Kern“/„Modul“ entfernt, „Das ist Absicht …“. Zeilen: 54/41 (de und en).
+- `modules/finanzen/internal/api/testdata/may_decide.json` (neu) + `approvalactions_test.go` `TestMayDecide` und `web/finanzen/src/lib/rights.test.ts` lesen dieselbe Fallliste (Code-Befund 1).
+- Tests: `approvals.test.tsx` (Häkchen sperrt/entsperrt, frisch bei neuer Frage, Folge und Weg im Dialog, Liste, Wartemeldung vor der Warnung, Sanduhr, neuer Fehlertext, „Bestätigt wird“), `closing.test.tsx` (Sanduhr statt Häkchen, Satz zum Neu-Stellen).
+- E2E `freigaben.spec.ts` – Einschalten über Häkchen (Knopf vorher aus), Fotos der Dialoge mit Prüfung, dass der Knopf im Dialog erreichbar ist; Bestätigen-Dialog „Jahresabschluss“ geöffnet, fotografiert, abgebrochen, dann wie bisher abgelehnt; neuer Ablauf „Unbekannte Freigabe“ mit `page.route` + `route.fulfill` (kein `route.fetch`, kein Serverzustand, keine Sperre).
+Prüfungen: ./scripts/check – grün („✓ all checks passed“, „# skipped 0“, finanzen vitest 1030/1030). Ein erster Lauf zeigte einmal `TestGuestAccountReport` (core/cmd/vos-core, TempDir-Aufräumen „directory not empty“) – Kern unberührt, Wiederholung grün. `./scripts/browsercheck --module finanzen` auf 36121e00 – Exit 0, 92/92 grün, Vorjahr grün, 191 Tests, keine `networkidle`-Hinweise; Ordner `.cache/browsercheck/20261130T141445Z` (im WT).
+Review-Punkte:
+- UX 1 (hoch, Dialog nennt Folge, Häkchen, eindeutiger Knopf) – behoben.
+- UX 2 (hoch, Weg konkret, kein Jargon, Link Rollen) – behoben in Karte, Dialog, Hilfe; Begriff „Verwaltung“ wie im Kern-Menü (`nav.admin`), Rechtename „Freigaben als zweite Person bestätigen“ wie in `module.json`.
+- UX 3 (mittel, Karte am Handy) – behoben (Wartemeldung oben, Warnung 3 Sätze, Liste).
+- UX 4 (mittel, wer bestätigt was) – behoben, Liste exakt nach `mayDecide`, Empfehlung „Bestätigen“.
+- UX 5 (mittel, Sanduhr beim beantragten Abschluss) – behoben, auch für „Ausschalten beantragt“ oben auf Einrichten.
+- UX 6 (mittel) – behoben: Satz in `closing.close.fourEyes`, `closing.close.requested`, `closeYear.mineText`; Karte „Bestätigt wird: …“.
+- UX 7, 8, 9 (niedrig) – behoben.
+- UI 1 (Sanduhr `items-start`), UI 2 (Raster `items-start`), UI 3 (Wartemeldung nach oben), UI 4 (Dialoge fotografiert, Knopf erreichbar geprüft) – behoben.
+- Code 1 – behoben (gemeinsame JSON-Fallliste). Code 2, 3 – laut Review kein Handlungsbedarf.
+- Security – keine Befunde.
+Hinweise für Reviewer:
+- Server, Rechte, Migration 0018 und Version 2026.11.50 unverändert; nur Oberfläche, Texte, Hilfe, Tests.
+- Neue Fotos (je mobile-hell/mobile-dunkel/desktop-hell/desktop-dunkel) unter `vorjahr/screenshots/finanzen-vorjahr/freigaben/<projekt>/`: `freigaben-mit-zweiter-person/01-einrichten-einschalten-mit-hakchen.png`, `…/10-einrichten-ausschalten-beantragt.png`, `…/11-freigaben-vier-augen-ausschalten.png`, `…/12-freigaben-ausschalten-bestatigen.png`, `abschluss-mit-freigabe/01-jahr-2025-abschluss-beantragt.png`, `…/02-freigaben-jahresabschluss.png`, `…/03-freigaben-jahresabschluss-bestatigen.png`, `unbekannte-freigabe/01-freigaben-unbekannte-freigabe.png` (Nummern der Fotos in „freigaben-mit-zweiter-person“ haben sich durch das neue Foto 01 um eins verschoben).
+- Im Bestätigen-Dialog bricht „Läuft ab“ bei 360 px nach „noch 7“ um (in der Wertspalte, Beschriftung bleibt oben links) – lesbar, nicht mehr unter die Beschriftung.

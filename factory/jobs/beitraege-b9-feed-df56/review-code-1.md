@@ -1,0 +1,22 @@
+# Code-Review Runde 1
+Prüfungen: ./scripts/check – grün (selbst gelaufen: gofmt, vet, Go-Tests, Manifeste, Oberfläche 80/80).
+
+## Befunde
+1. [niedrig] modules/beitraege/internal/store/restore.go:118 und modules/beitraege/cmd/beitraege/main.go:119-122 – Beim Einfügen des Zusatzes sind die Kommentarzeilen unsauber umbrochen (eine Zeile deutlich über 100 Zeichen, im Purger-Kommentar steht "ends mandates … (*store.Store)" erst nach dem eingeschobenen Satz) → Kommentare neu umbrechen.
+2. [niedrig] modules/beitraege/internal/store/ledger.go (`ensureLedger`/`updateLedger`) – Die Ersteinrichtung stellt je Schlüssel 2–3 Abfragen (Fakten, letzter Eintrag), also O(Schlüssel) in einer Transaktion. Einmalig und durch `TestLedgerStartLarge` (3000 Zahlungen) belegt, daher kein Mangel → nur im Hinterkopf behalten, falls Bestände sehr groß werden.
+3. [niedrig] ledger.go `ensureLedger` – Reihenfolge am selben Tag: `fees.payment` vor `fees.fee-recovery` (laufend umgekehrt je nach Ereignis). Für Kasse und `conformtest.Ledger` ohne Belang: Einträge sind nach `id`/`rev` eindeutig, die Kasse liest über `seq` und gleicht je `id` ab, keine Abhängigkeit zwischen den Arten. Die Abweichung ist im Baubericht benannt; ein Satz im Kommentar von `ensureLedger` würde sie festhalten.
+
+## Geprüft ohne Befund
+- Vertrag: `kind GLOB 'fees.*'`, `rev` 1–1000, `reverses <> id`, `UNIQUE(id, rev)`, UPDATE-Trigger, DELETE erst nach `retain_until`; `Ledger` liest `epoch`, `head` und Seite in einer Anweisung; Ids-Seite analog; `LedgerKinds()` ist die eine Quelle, `TestManifestLedger` vergleicht gegen `module.json` (sechs Arten, de/en, `personal: true`).
+- Fortschreiben in derselben Transaktion: `SetCollectionState` ruft `updateLedger` nach `book` und `UPDATE`, nur bei `to == BOOKED`; `BOOKED` ist Endzustand (nur CREATED→SUBMITTED/DISCARDED, SUBMITTED→BOOKED/REJECTED). Zurückweisen/Zurücksetzen eines gebuchten Laufs ist daher nicht möglich, ein Stornopfad dafür nicht nötig. Ein Wiedereinzug ist ein neuer Lauf mit eigener Id und eigenem Eintrag. Schlägt `book` oder der Feed fehl, rollt alles zurück (Idempotenz: ein erneutes BOOKED gibt den Lauf unverändert zurück, kein zweiter Eintrag; zusätzlich schützt `!ok` bei festen Arten).
+- `ReturnItem`: Rücklastschrift mit `date = returned_on`; Gebühr nur bei `FeeCents != nil` (MD01 ohne Gebühr schreibt keinen `fees.return-fee`, wie in der Spec). Die Gebührenfakten lesen `revision = 1`, `cancels_charge_id IS NULL`, `due_on = returned_on` (der Posten wird mit `DueOn = ReturnedOn` angelegt, returns.go:312 – passt). Storno/Korrektur ändern den Feed nicht, belegt durch `TestLedgerReturn`.
+- Tagessummen: `paymentKey` schließt OFFSET/DEBIT/RETURN aus; REFUND getrennt, Gebührenersatz über `rf:`-Präfix; Vergleich nur Summe und Anzahl; höchstens eine Revision je Schlüssel (Schlüssel werden sortiert und dedupliziert); `reverses` bei Summe 0 und nach `rev` 1000 mit neuer `id`; Richtungsumkehr per `opposite`. Die Fehlerpfade geben Fehler mit `%w` zurück, kein Panic.
+- Eigenschaftstest: Die vom Builder behobene "zufallsabhängige Lücke" betrifft nur den Test (`someCharge` wählte über die von zufälligen IDs abhängige Reihenfolge von `Charges` nicht in jedem Lauf einen Gebührenposten; jetzt gezielt gewählt). Produktivcode war nicht betroffen, sauber behoben.
+- Migration 0009: `payments_paid_on (paid_on, method)` bedient die Tagessummen und `charges_fee_type (fee_type_id)` die Gebührensuche `rf:<Posten>` – beide für Abfragen in jeder Zahlung bzw. Rücklastschrift nötig und richtig; Schreibkosten gering.
+- Ersteinrichtung: eine Transaktion, `epoch` zuerst, Idempotenz über `count(*) FROM ledger_state`; Fehler → `Open` scheitert, nichts bleibt zurück. Gelöschte Einzugsposten (> 8 Jahre) entfallen, deren Schlüssel sind ohnehin abgelaufen (`updateLedger` überspringt `retain_until < today`).
+- `PurgeLedger`: löscht nur nach Frist (frühere der Uhren, passend zum Trigger), schreibt keine Revision; `PurgeCharges`, `PurgeCollections`, `/vos/erase` berühren den Feed nicht (getestet).
+- `AckRestore` setzt in seiner Transaktion neue `epoch`; 503 über `checkRestore`/`Restore().Locked`.
+- Bestandsdateien: Änderungen sind additiv (Fortschreiben am Transaktionsende, Rückgabe von `c` in `CreatePayment`); einzige geänderte Bestandstests: `TestSchema` (Tabellenzahl 17→19) und `main_test.go` (Purger-Mock). Bestehendes Verhalten unverändert, alle Tests grün.
+- Keine neue Abhängigkeit (`crypto/rand.Text`, Standardbibliothek), keine personenbezogenen Daten in Logs (nur Anzahl).
+
+Urteil: OK

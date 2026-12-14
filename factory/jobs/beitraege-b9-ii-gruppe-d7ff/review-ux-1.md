@@ -1,0 +1,13 @@
+# UX-Review Runde 1
+## Befunde
+Fotos gesehen (mobile-hell/menugruppe): 02 zeigt die Leiste Kassenbuch, Kassenbe…, Beiträge (aktiv), Gruppentest, Mehr. 03 zeigt „Mehr“ mit Einzug, Mandate, Zahler, Sätze, Ermäßigungen, Einrichtung. 04 zeigt das Raster mit den Kacheln Verein, Finanzen (aktiv) und Mein Bereich.
+
+1. [niedrig] Leiste/Überschrift (de.json nav.group vs. pages.charges.title) – In der Leiste heißt der Eintrag „Beiträge“, die Seite darunter heißt „Sollliste“ (en: „Fees“ vs. „Charges“). Der Kassenwart findet ihn trotzdem: Der aktive Eintrag liegt an der Stelle, die er kennt, und die Hilfe nennt „Beiträge (die Sollliste)“. Es bleibt aber ein Bruch zwischen Beschriftung und Überschrift. → Bei Gelegenheit die Seitenüberschrift auf „Beiträge“ bzw. „Fees“ angleichen oder „Sollliste“ als Untertitel zeigen.
+2. [niedrig] Leiste, Foto 02 – „Kassenbe…“ ist abgeschnitten, und „Gruppentest“ ist ein Testmodul der Prüfumgebung. Beides liegt nicht an dieser Änderung (Kürzung der gemeinsamen Leiste, Testdaten). → Nur zur Kenntnis; ein kürzerer Name wie „Bericht“ wäre am Handy besser.
+3. [niedrig] Wegweiser nach „Mehr“ – Einzug, Mandate, Sätze und Zahler sind unter „Mehr“ gut aufgeräumt (Foto 03, klare Namen mit Symbolen). Nur die Hilfe sagt, dass sie dort liegen („am Handy ab dem fünften Ziel unter Mehr“). Wer das Menü gar nicht öffnet, bekommt keinen Hinweis. → Einmaliger Hinweis ist nicht nötig; die Hilfe reicht.
+4. [niedrig] Hilfe „Rollen und Menü Finanzen“ (de/en) – Inhaltlich gut: Es steht klar da, dass es Vorschläge sind, bis die Verwaltung sie unter Verwaltung → Rollen übernimmt, was Kassenprüfer und Vorstand sehen (und dass die volle IBAN, Druckseiten und Änderungen fehlen), und wie man auf Namen für Kassenprüfer verzichtet. Als ein Absatz mit etwa 250 Wörtern und einer langen Aufzählung (Vorabankündigungen, verdeckte IBAN) ist er für einen ehrenamtlichen Vorstand am Handy aber schwer zu überblicken, und der Menühinweis ist am Ende angehängt. → Zwei Absätze: Rollen und Rechte, dann das Menü Finanzen. Die Aufzählung kürzen, etwa „alles, was die Seiten zeigen, außer der vollen IBAN“.
+5. [niedrig] Hilfe „Storno und Korrektur“ – Die drei Absätze sind zu einem Block zusammengezogen. Die fetten Stichwörter „Stornieren“ und „Korrigieren“ helfen beim Überfliegen, die Sätze zu Parallelbearbeitung und gelöschten Mitgliedern gehen im Block aber unter. → Wenn die Zeilengrenze es erlaubt, zwei Absätze (Stornieren/Korrigieren, dann Sonderfälle).
+
+Keine Befunde „hoch“ oder „mittel“. Zustände (leer, Fehler, ohne Rechte) sind nicht berührt; die Texte laufen über i18n (de und en vorhanden).
+
+Urteil: OK

@@ -1,0 +1,14 @@
+# UX-Review Runde 1
+## Befunde
+1. [niedrig] Knopf „Bewegungen als CSV“ (Verlaufsseite) – Der Knopf sagt nicht, dass es alle Jahre der Rücklage sind. Die Überschrift „Alle Bewegungen“ direkt darüber trägt das aber (Foto 08), und der Knopf steht unter der Liste. Verständlich genug → optional „Alle Bewegungen als CSV“.
+2. [niedrig] Meldung nach dem Speichern – „Heruntergeladen als ruecklage-bb03069f.csv.“ ist klar und nennt den Dateinamen (Foto 08). Sie steht aber unter dem Hilfe-Link, weit unter dem Knopf. Am Handy kann sie knapp außerhalb des Blickfelds liegen → Meldung näher an die Knöpfe setzen oder in den sichtbaren Bereich scrollen.
+3. [niedrig] Hilfe-Link unter den Knöpfen – Er heißt weiter „Drucken in der Hilfe“, obwohl dort jetzt auch die CSV erklärt wird (Foto 08). Wer zur CSV Hilfe sucht, übersieht ihn → Beschriftung neutral wählen, z. B. „Drucken und CSV in der Hilfe“.
+4. [niedrig] Spaltenkopf „Nach Prüfvermerk eingetragen“ gegen Chip „nach Prüfung eingetragen“ – Die Abweichung stört kaum. Die Hilfe nennt beide Begriffe und verbindet sie ausdrücklich (de und en). Ein Kassenprüfer kennt „Prüfvermerk“ aus der Tabelle. Der Chip ist für Laien gekürzt. Kein Handlungsbedarf.
+5. [niedrig] CSV-Inhalt – Für Kassenprüfer in der Tabellenkalkulation verständlich: Betrag immer positiv, Richtung über „Art“. „Gegeneintrag Zuführung/Auflösung“ ist eindeutig, der leere Beschlusstag nachvollziehbar. Die Zeile „Stand“ ist am Ende erkennbar. Der Bildschirm zeigt den Gegeneintrag mit −100,00 €, die CSV mit +100,00 €. Das kann bei einem Quervergleich irritieren. Die Hilfe sagt es nicht ausdrücklich → in einem Satz erwähnen („Beträge stehen immer positiv, die Richtung steht in der Spalte Art“).
+6. [niedrig] Hilfe-Satz de/en – Er sagt, was drin ist (Jahr, Art, Betrag, Beschlusstag, Gremium, „ja“-Spalte, Stand) und was fehlt (Name, Zweck, Fundstelle, Grund, mit Begründung „weil die Datei weitergegeben wird“). In en bleiben die Spaltennamen deutsch, das wird mit „always in German“ erklärt. Gut.
+7. [niedrig] Dateiname `ruecklage-<8 Zeichen>.csv` – Mehrere Rücklagen sind in einem Ordner schwer zu unterscheiden. Das ist aber Absicht, weil kein Freitext in den Namen soll, und die Hilfe erklärt es. Die Meldung zeigt den Namen. Kein Handlungsbedarf.
+8. [niedrig] Fotos – Foto 08: Knopf und Meldung sind gut lesbar, Abstände und Zielgrößen am Handy sind in Ordnung. Foto 09 (`09-rucklage-verlauf-kennzeichen.png`, nicht „…-csv-gespeichert“) zeigt den Chip „nach Prüfung eingetragen“ mit Hilfe-Symbol. Er bricht in zwei Zeilen um und wirkt etwas wuchtig, bleibt aber lesbar.
+
+Zustände: Bei Fehlern, fehlenden Rechten und Teilkasse gelten die bestehenden Seitenmeldungen und Sperren. Ohne Bewegung gibt es keinen Knopf. Das ist in der Hilfe beschrieben. Die KI ist nicht betroffen. Kein Assistent beteiligt.
+
+Urteil: OK

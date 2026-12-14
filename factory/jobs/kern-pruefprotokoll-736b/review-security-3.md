@@ -1,0 +1,21 @@
+# Security-Review Runde 3
+## Befunde
+Keine.
+
+## Ohne Befund geprüft
+- Befund 1 aus Runde 2 (Blockade durch seq = -1) ist wirksam behoben. Nachgestellt in einer Kopie von HEAD mit modernc (SQLite 3.54.1, eigener Test im Paket `audit`) und mit SQLite 3.45.1 (Python): `-1`, `'-1'`, `0` und `-9223372036854775808` scheitern alle mit „CHECK constraint failed: seq > 0“. Es bleibt keine Zeile stehen, und das folgende `Append` gelingt mit der nächsten Nummer. Die `EXISTS`-Klausel, die die Blockade ausgelöst hat, ist entfallen. Damit gibt es keinen Weg mehr, über eine gespeicherte Nummer normale Inserts zu sperren.
+- Befund 2 aus Runde 2 (Sprung auf MaxInt64) ist wirksam behoben. `9223372036854775807` per `INSERT` und per `INSERT OR REPLACE`, über die Spalte `oid` sowie `? + 2` werden mit „audit_log is append-only“ abgewiesen. Danach gelingt `Append` mit Nummer 4, `sqlite_sequence` bleibt unverändert (beide Engines). Nach dem neuen Trigger steigt die Folge nur noch um genau 1 pro Zeile, die Erschöpfung ist also praktisch ausgeschlossen.
+- Neuer Trigger `audit_log_seq_in_order`: Ich habe nach Wegen gesucht, mit ihm zu manipulieren oder das Protokoll stillzulegen. Alle Fälle in modernc und 3.45 nachgestellt, mit `Append` danach:
+  - REPLACE auf bestehende Nummern ist weiter gesperrt. Geprüft habe ich `seq` als Text (`' 1'`, `'+1'`, `'1e0'`) und als Real (`1.0`), die Spalte `rowid`, die doppelte Spaltenliste `(seq, rowid)` mit (4, 1), mehrzeilig (4, 1) und mehrzeilig (NULL, 4), wo die zweite Zeile die eben automatisch vergebene Nummer trifft. Die Ursache ist im SQLite-Quelltext belegt: Im BEFORE-Trigger durchläuft die ausdrückliche seq `OP_MustBeInt`, NULL oder fehlende seq ergibt -1. Damit sieht der Trigger stets die echte Ganzzahl. Bei `(seq, rowid)` gewinnt für Trigger und Speicherung dieselbe, nämlich die letzte Angabe. Nicht ganzzahlige Werte (`4.5`, `x'31'`, `'abc'`) scheitern mit „datatype mismatch“.
+  - Erlaubt sind nur echte Anhänge: die nächste Nummer (auch als Text `'4'`, per `REPLACE`, per Upsert oder per `INSERT … SELECT max(seq)+1`), lückenlose Mehrzeilen-Inserts (4, 5 bzw. `SELECT seq+3` ergibt 4, 5, 6) und NULL. Die Nummer überschreibt nie eine Zeile, weil sie über `max(seq)` und `sqlite_sequence` liegt. `Append` läuft danach weiter.
+  - Wiederverwendung der höchsten Nummer nach dem Löschen (Zeile 2 rückdatiert, gelöscht, erneut mit seq 2 eingefügt) wird abgewiesen. Danach vergibt `Append` die Nummer 3.
+  - Die Formel des Triggers stimmt mit AUTOINCREMENT überein (`max(sqlite_sequence, max(rowid)) + 1`). Ein veraltetes `sqlite_sequence` innerhalb einer Anweisung ist unschädlich, weil `max(seq)` die schon eingefügten Zeilen sieht. In SQLite kann keine Anweisung zugleich einfügen und löschen.
+  - Abhängigkeit vom undokumentierten `NEW.seq`: Gemessen sind -1 in modernc 3.54.1 und in 3.45.1, für fehlende und für NULL-seq. Wäre der Wert NULL oder ≤ 0, wäre der Trigger fail-open nur für implizite Inserts, also unkritisch. Bei einem anderen positiven Wert würden sofort alle Append-Tests rot. Das ist im Migrationskommentar vermerkt.
+  - Kosten: Die Unterabfragen laufen nur bei `NEW.seq > 0` (das AND wertet verkürzt aus) und dann über den Rowid-Baum. Damit gibt es keinen neuen Weg zur Lastverstärkung.
+- Bekannte Grenzen bleiben außerhalb des Schutzziels und sind in Spec und `doc.go` begründet: Fälschung per Roh-SQL mit der nächsten Nummer und beliebigem `at`, auch in der Zukunft (solche Zeilen sind dann nie löschbar), sowie DDL und `sqlite_sequence`. Gegenüber Runde 2 ist das Fenster enger geworden, weil nur noch genau die nächste Nummer erlaubt ist. Die spätere HMAC-Kette ist unter „Später“ vorgesehen.
+- `TestTriggers` prüft jetzt nach jedem Fall, dass `Append` weiter gelingt. Die Fälle -1, 0, Sprung, MaxInt64 und REPLACE mit MaxInt64 sind enthalten. Die Gegenproben in `build.md` sind plausibel.
+- Runde 3 ändert nur Migration, Tests und `doc.go`. `audit.go`, `go.mod`/`go.sum` und das Verarbeitungsverzeichnis sind unverändert, es gibt keine neuen Abhängigkeiten. Logs und Fehlermeldungen enthalten weiter keine IDs oder Werte.
+- `./scripts/check` ist auf einer Kopie von HEAD grün (gofmt, vet, Tests, Manifeste). Der Worktree ist unberührt (`git status` leer).
+- Migration 0002 statt 0003 ist laut Auftrag bewusst so (kein Befund).
+
+Urteil: OK

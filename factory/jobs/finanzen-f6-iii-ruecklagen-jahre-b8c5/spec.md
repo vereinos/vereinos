@@ -1,0 +1,49 @@
+# Finanzen F6-iii: Rücklagen über alle Jahre
+
+## Ziel
+Seit F6-ii sehen Vorstand und Kassenprüfer eine Rücklage nur Jahr für Jahr. Wie sie über die Jahre gebildet und verwendet wurde, sieht niemand auf einen Blick. Eine Bewegung, die nach dem Prüfvermerk ihres Jahres eingetragen wurde, sieht aus wie geprüft. Danach gibt es je Rücklage eine Seite mit allen Bewegungen und dem Stand nach jedem Jahr. Solche späten Bewegungen tragen überall einen Vermerk. Jahresübersicht-Druck und eine eigene CSV nennen die Rücklagen.
+
+## Umfang
+- **Vermerk (Backend, keine Migration):** `store.ReserveMove` bekommt `after_audit bool`: wahr, wenn für `m.year` ein Prüfvermerk besteht und `m.recorded_at > audits.created_at`. Das rechnet ein `EXISTS` in `moveColumns` (`store/reserves.go`) und gilt so für die Jahresliste, `GET /api/reserves/{id}` und die Antworten der schreibenden Routen. Der Vergleich folgt dem Muster „nach der Kassenprüfung beschlossen“ aus `printout/budget.go`. Der neue Wert ist ein zusätzliches Feld, kein Hinweis-Code, weil er nichts mit Steuern zu tun hat.
+- **Verlauf (Backend):** `store.ReserveDetail` bekommt `years []ReserveYearFigures` mit `year`, Stand 1.1., Zuführungen, Auflösungen und Stand 31.12. (Gegeneinträge abgezogen, mit Überlaufprüfung). Die Liste läuft vom ersten Jahr mit Bewegung bis zum letzten. Jahre ohne Bewegung dazwischen stehen mit gleichem Stand in der Liste. `balance_cents` bleibt.
+- **Kassenbericht** (`printout/reserves.go`): Hat das Jahr eine Bewegung mit `after_audit`, kommt nach dem Satz „nicht Gegenstand der Kassenprüfung“ ein Satz: „Nach dem Prüfvermerk vom {TT.MM.JJJJ} wurden Bewegungen eingetragen.“ Ohne solche Bewegung bleibt der Bericht byte-gleich.
+- **Jahresübersicht-Druck** (`printout/overview.go`, `GET /api/years/{year}/overview.html`): Der Abschnitt „Rücklagen (§ 62 AO)“ steht nach „Soll und Ist“. Er nutzt dieselbe Tabelle und dieselben Sätze wie der Kassenbericht (`reservesOf`, `reportReservesHTML`), samt Satz zu späten Bewegungen. Gibt es im Jahr keine Rücklage mit Bewegung, fehlt der Abschnitt und die Seite bleibt byte-gleich.
+- **CSV** – neue Route `GET /api/years/{year}/reserves.csv` mit Recht `finanzen.lesen` und ohne `partial` (wie `soll-ist.csv`). Neue Datei `printout/reservescsv.go`, Dateiname `ruecklagen-{year}.csv`. Format wie `OverviewCSV` (BOM, `;`, CRLF, Dezimalkomma, `csvText`). Spalten: Art, Name, Geplantes Jahr, Stand 1.1., Zuführungen, Auflösungen, Stand 31.12., Bewegungen nach Prüfvermerk (ja/leer). Eine Zeile je Rücklage mit Bewegung, am Ende eine Zeile „Summe“. Zweck, Fundstelle und Grund stehen nicht in der Datei. Ohne Rücklage mit Bewegung kommt eine Datei, die nur die Kopfzeile hat.
+- **Oberfläche:** neue Route `/reserves/:id` (`pages/reserve.tsx`, hinter `NotForSubCash`). Aufruf über `api.reserve(id)` und den Hook `useReserve` mit `gcTime: 0`. Die Seite zeigt Kopf (Art, Name, Zweck, geplantes Jahr, Gesamtstand), die Tabelle „Verlauf“ je Jahr und alle Bewegungen, nach Jahr gruppiert. Am Handy sind es Karten, ab `xl` Tabellen. Jedes Jahr verlinkt auf `/reserves?year=…`. Es gibt einen Knopf „Drucken“ mit `print-head`. Die Seite hat keine Schreibknöpfe, Gegeneinträge bleiben in der Jahresliste. In `reserves.tsx` führt der Name jeder Rücklage (Karte und Tabelle) als Link auf `/reserves/{id}`. Eine Bewegung mit `after_audit` zeigt auf beiden Seiten das Kennzeichen „nach dem Prüfvermerk eingetragen“ (Chip mit Text, nicht nur Farbe). In `reserves.tsx` und `overview.tsx` gibt es einen Knopf „Rücklagen als CSV“, der nur erscheint, wenn eine Rücklage des Jahres eine Bewegung hat.
+- **Typen/i18n/Hilfe/Doku:** `types.ts` (`after_audit`, `ReserveDetail`, `ReserveYearFigures`), alle Texte de + en. Die Hilfe `finanzen-ruecklagen.md` (de/en, ≤ 60 Zeilen) bekommt die neuen Anker `verlauf` und `nach-pruefung` und den Eintrag in `docs/hilfe/hilfe_test.go`. `docs/finanzen-verfahren.md` Abschnitt 15: Routentabelle (`reserves.csv`), Verlauf, Vermerk, Jahresübersicht; dazu eine Zeile im Änderungsverzeichnis. `modules/finanzen/module.json` und README auf **2026.11.54**.
+
+## Nicht im Umfang
+Migration, neues Recht, neue Sichtbarkeit (die Teilkasse sieht weiter nichts), Änderung an Prüfwerten, Kette, `facts_sha256` oder Prüfvermerk. Schreiben auf der Verlaufsseite. Bewegungen und Freitexte in CSV oder Jahresübersicht. Leeren von `recorded_by_sub` (gibt es schon seit F6-i). Alles am Eingangskorb (F8-ii).
+
+## Akzeptanzkriterien
+1. `after_audit` (Tabellentest): ohne Prüfvermerk `false`, mit Bewegung vor dem Vermerk `false`, mit Bewegung danach `true`, mit Gegeneintrag danach zur Bewegung davor nur am Gegeneintrag `true`. Eine Bewegung für Jahr X nach dem Vermerk von Jahr Y ≠ X bleibt `false`. Das gilt gleich in Jahresliste, Detail und Schreibantwort.
+2. `GET /api/reserves/{id}` liefert `years` lückenlos vom ersten bis zum letzten Bewegungsjahr. Die Stände stimmen mit `GET /api/years/{y}/reserves` jedes dieser Jahre überein (Test über drei Jahre mit Lücke, Auflösung und Gegeneintrag). Der Stand 31.12. des letzten Jahres ist `balance_cents`. Eine Rücklage ohne Bewegung hat `years: []`.
+3. Kassenbericht: Mit einer späten Bewegung erscheint der Satz mit dem Tag des Prüfvermerks. Ohne späte Bewegung ist die Ausgabe byte-gleich zu 2026.11.53 (Golden-Test).
+4. Jahresübersicht-Druck zeigt den Abschnitt Rücklagen mit Tabelle, Summe, beiden festen Sätzen und gegebenenfalls `exceeds_funds`. Ohne Rücklage mit Bewegung ist er byte-gleich zu vorher (Golden-Tests in `printout/overview_test.go`, auch bei 360 px ohne Überlauf, `narrow_test.go`).
+5. `reserves.csv`: Spalten und Format wie in „Umfang“. Formel-Schutz für Namen (`=`/`+`/`-`/`@`). Zweck, Fundstelle und Grund kommen nicht vor (Test sucht die Beispieltexte). Summe mit Überlaufprüfung. Rechte-Tabelle: `lesen` 200, Teilkasse 403, ohne Recht 403, unbekanntes Jahr 404 `year_not_found`.
+6. Logs und Prüfprotokoll enthalten für die neuen Routen keine Namen, Zwecke oder Beträge (bestehenden `TestReserveAuditAndLogs` erweitern). Lesen schreibt kein Prüfprotokoll.
+7. Oberfläche Verlauf (Vitest): Der Name in der Jahresliste führt zu `/reserves/{id}`. Die Seite zeigt Kopf, Verlauf je Jahr mit `format.ts`-Beträgen und Bewegungen mit Gremium, Fundstelle, Gegeneintrag/„berichtigt“. Die Jahreslinks führen zur Jahresliste. `404` zeigt „Rücklage nicht gefunden“ mit Link zurück. Für keinen Nutzer gibt es Schreibknöpfe.
+8. Das Kennzeichen „nach dem Prüfvermerk eingetragen“ erscheint an Bewegungen mit `after_audit` in Jahresliste, Verlaufsseite und Druck der Seite, an anderen nicht (Vitest). Der Knopf „Rücklagen als CSV“ lädt `ruecklagen-{year}.csv` und fehlt ohne Rücklage mit Bewegung.
+9. Rechte: Eine reine Teilkasse erreicht `/reserves/:id` nicht und sieht keinen CSV-Knopf (Vitest wie `rights.test.tsx`, E2E-Schritt in `teilkasse-lesen.spec.ts`). Der Ablauf `web/e2e/flows/finanzen/ruecklagen.spec.ts` geht weiter: Verlauf öffnen, Jahr wechseln, CSV laden.
+10. Hilfe de/en ≤ 60 Zeilen mit den neuen Ankern, `go test ./docs/hilfe/...` grün. `./scripts/browsercheck` für `/reserves/:id` und `/reserves` (360 px/Desktop, hell/dunkel, CSP, Konsole, axe) mit Fotos. `./scripts/check` grün, Version 2026.11.54 in `module.json`, README und Änderungsverzeichnis.
+
+## Sicherheit & Datenschutz
+Es kommt kein Recht hinzu: Die neuen Routen lesen mit `finanzen.lesen` ohne `partial`. Die Teilkasse sieht nichts, wie in F6-ii. `after_audit` und `years` sind aus vorhandenen Daten abgeleitet, keine neue Datenart, keine neue Frist. `recorded_by_sub` bleibt draußen. Name, Zweck, Fundstelle und Grund sind Freitexte: kein `localStorage`, `gcTime: 0`, nie in Logs oder `console`. Die CSV lässt Zweck, Fundstelle und Grund bewusst weg (Datensparsamkeit), weil Dateien weitergegeben werden. Der Druck der Verlaufsseite zeigt sie wie der Druck der Jahresliste. Nur `/api` des eigenen Moduls, keine fremden Module.
+
+## Bedienung
+Kein Assistent, daher kein „Später“/„Jetzt nicht“. Handy 360 px zuerst: Verlauf als Karten mit Stand 31.12. groß, Bewegungen darunter, ab `xl` Tabellen. Material-3-Tokens aus `web/ui`, keine festen Farben. Das Kennzeichen ist ein Chip mit Text und Hilfe-Link `#nach-pruefung`. Zurück zur Jahresliste geht über einen Link „Rücklagen {Jahr}“ (das zuletzt gewählte Jahr aus `?year=`, sonst das letzte Bewegungsjahr). Alle Texte über i18n.
+
+## Vorbild
+OpenJVerein: Kontoauszug je Rücklage über alle Jahre. Wir übernehmen den Verlauf mit Jahresständen. Eigenes Muster: „Version %d wurde nach der Kassenprüfung beschlossen“ (`printout/budget.go`) für den Vermerk, `soll-ist.csv` als eigene CSV neben der Jahresübersicht.
+
+## Entscheidungen (nachträglich prüfen)
+- Die CSV ist eine eigene Datei `reserves.csv` und erweitert `overview.csv` nicht: Rücklagen sind keine Einnahmen oder Ausgaben, und deren Spalten würden sonst fehlgedeutet. Die Jahresübersicht-CSV bleibt byte-gleich.
+- Der Vermerk richtet sich nach dem Zeitpunkt des Eintrags (`recorded_at`), nicht nach dem Beschlusstag. Geprüft wurde der Stand der Kasse zum Zeitpunkt des Vermerks.
+- Der Vermerk ist das Feld `after_audit` und kein Hinweis-Code. Hinweis-Codes bleiben Steuerhinweisen vorbehalten.
+- Kassenbericht und Jahresübersicht nennen nur, dass späte Bewegungen existieren, und listen sie nicht einzeln auf (keine Freitexte im Bericht, wie F6-i).
+- Die Verlaufsseite ist nur zum Lesen da. Schreiben bleibt in der Jahresliste, damit Jahr und Prüfung eindeutig sind.
+- Wortlaut Kennzeichen: de „nach dem Prüfvermerk eingetragen“, en „recorded after the audit note“.
+
+## Später
+- Finanzen F6-iv: Bewegungen-CSV einer Rücklage – `GET /api/reserves/{id}/moves.csv` mit Jahr, Art, Betrag, Tag, Gremium, ohne Fundstelle/Grund; Knopf auf der Verlaufsseite – nach F6-iii (≤ 5 AK).
+- Finanzen F6-v: Orientierungswert ⅓ des Überschusses der Vermögensverwaltung an `free_cap` (R8-b Option 2, braucht Freigabe des Maintainers) – nach F6-iii (≤ 6 AK).

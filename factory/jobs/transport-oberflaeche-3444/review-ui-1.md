@@ -1,0 +1,18 @@
+# UI-Review Runde 1
+
+## Befunde
+
+1. [niedrig] `web/app/src/pages/admin-transport.tsx:667` – `StepItem` zeigt den Zustand „failed“ zusätzlich in `text-error`, der Unterschied steht aber immer auch als Text (`transport.progress.state.*`), Farbe ist also nicht die einzige Information. Kein Handlungsbedarf, nur zur Nachvollziehbarkeit vermerkt.
+2. [niedrig] Browsercheck-Bericht (`.cache/browsercheck/20261111T123745Z/report.json`) meldet zwei Ziele < 48 px mobil auf `/verwaltung/transport`: den Sprunglink „Zum Inhalt springen“ (`a.sr-only.z-50`) und den `HelpLink`-Textlink „Hilfe zum Transport“. Beide stammen aus geteilten Komponenten (Sprunglink des App-Gerüsts, `HelpLink`), werden also nicht durch diese Änderung verursacht und sind laut `exit-code` (0) nur Hinweise, kein Fehler. Falls gewünscht, gehört eine Korrektur in die gemeinsame Komponente, nicht in diesen Job.
+3. [niedrig] `web/app/src/components/page-heading.tsx` (nicht Teil dieses Diffs) setzt `focus:outline-hidden` auf das `<h1>`; da `admin-transport.tsx` bei jedem Schrittwechsel per `key={key}` einen neuen `PageHeading` montiert und dieser sich per `useEffect` fokussiert, ist der Fokuswechsel selbst korrekt (Lupentest über Browsercheck grün), nur der sichtbare Fokusring fehlt dort – wie bei den bestehenden Assistenten (`admin-import.tsx`). Kein neuer Befund dieses Jobs.
+
+Alle Pflichtpunkte sind erfüllt:
+- **Material 3 / Tokens:** Keine festen Farben oder Inline-Styles gefunden; durchgehend Klassen aus `web/ui` (`bg-surface-container-low`, `text-on-surface-variant`, `text-error`, `rounded-large` usw.), `Button`/`buttonVariants`/`wrapButtonClass` wiederverwendet, `HelpLink`, `PageHeading`, `Forbidden`, `ReauthCancelled`/`useReauth` aus bestehenden Komponenten übernommen statt neu gebaut.
+- **Responsiv/360 px/Zielflächen:** `browsercheck --core --flow core/transport` lief grün für alle vier Darstellungen (Desktop/Mobil × hell/dunkel), `max-w-3xl`/`flex-wrap`/`wrap-anywhere` verhindern waagerechtes Scrollen; eigene Knöpfe nutzen `wrapButtonClass` (≥ 48 px), die beiden <48 px-Hinweise betreffen geteilte Komponenten (siehe Befund 2).
+- **Hell/Dunkel:** über Design-Tokens automatisch, im Browsercheck für beide Themen grün geprüft.
+- **Barrierefreiheit:** Schritt-Fortschritt als `aria-live="polite"` Text „Schritt n von 4“, neue Überschrift je Schritt holt den Fokus (`PageHeading` mit `key={key}`), Schrittliste als `<ol aria-labelledby>`, Live-Region für Zustandswechsel beim Fortschritt getrennt von der (statischen) Liste und von Fehlermeldungen (`aria-live="assertive"`), Datei-Feld mit Label, `aria-describedby`, `aria-invalid`, Fehlermeldung am Feld verknüpft, Link-Texte mit eigenem Fokusring (`linkClass`), Rollen-/Modulnamen werden nur als Text gerendert (kein `dangerouslySetInnerHTML`), keine Information nur über Farbe (siehe Befund 1).
+- **PWA/keine CDNs:** Alle Icons aus `lucide-react` (bereits Abhängigkeit), keine externen Schriften/Skripte; CSP im Browsercheck unverändert (`default-src 'self'; frame-ancestors 'none'`).
+- **i18n/Sprachen:** Alle Texte über `t()`/`locales/{de,en}.json`, keine festen Strings im JSX gefunden; `wrap-anywhere` an allen Stellen mit variablen/langen Inhalten (Modulnamen, Dateinamen, Pfaden, Blocker-/Hinweistexten) sorgt dafür, dass lange Übersetzungen oder andere Schriften (z. B. chinesische Modulnamen) das Layout nicht sprengen.
+- **Konsistenz mit Export/Import:** Gleicher Aufbau wie `admin-import.tsx` (Schritt-Kopf, Zurück/Weiter, „Später“/„Jetzt nicht“, `useReauth`), Auftragsabfrage-Stil wie `admin-modules.tsx` übernommen, `JOB_POLL_MS` wiederverwendet statt neu definiert.
+
+Urteil: OK

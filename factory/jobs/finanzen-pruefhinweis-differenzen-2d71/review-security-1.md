@@ -1,0 +1,26 @@
+# Security-Review Runde 1
+## Befunde
+1. [niedrig] docs/hilfe/de/finanzen-pruefhinweise.md:27 (en ebenso) – Die Liste „Was nicht erkannt wird“ nennt die zwei billigsten Umgehungen von Regel (b) nicht ausdrücklich: (i) die Umbuchung auf die Theke 4 oder mehr Tage vor der Zählung, sowohl gebucht als auch erfasst (der Kassenwart bestimmt den Zähltag selbst), und (ii) der Umweg Kasse → Girokonto → Theke am selben Tag. Dabei entstehen zwei Bankbuchungen ohne Zeile im Kontoauszug. Beides folgt aus dem Regeltext („höchstens 3 Tage“, „nicht auf ein Girokonto“, „Kontoauszug belegt sie“), außerdem gibt es den Satz „Eine leere Liste heißt also nicht, dass alles stimmt“. Die Regel ist damit ehrlich beschrieben, deshalb nur niedrig. → In `#grenzen` zwei Punkte ergänzen: „Umbuchungen früher als 3 Tage vor der Zählung“ und „Umweg über ein Girokonto: gleicht das Girokonto mit dem Kontoauszug ab, eine Buchung ohne Auszugszeile fällt dort auf“. Kein Code nötig.
+
+## Ohne Befund geprüft
+- **Zugriff:** Die Route `GET /api/years/{year}/audit` ist unverändert und verlangt `RightAudit` (server.go:403). `hints` hängt an `AuditPage`. Es gibt kein neues Recht und keine neue Route. Die Abfragen sind parametrisiert (`?`), auch `dayOffset` wird als Parameter gebunden. Injection ist damit ausgeschlossen.
+- **Sichtbarkeit:** `AuditHint` liefert nur rule, doc_no, account_id, booked_on, amount_cents, to_account_id und counted_on. Kein `sub`, kein Text, kein Kontoname. Der API-Test prüft das mit einer Allowlist der Felder. Belegnummern, Konten, Tage und Beträge zeigte die Prüfseite schon vorher (Stornos, Differenzen, Nachbuchungen). Eine Kategorie wird nicht ausgegeben, nur die Regel. Der Link ins Kassenbuch erscheint nur mit `finanzen.lesen`. Die Stichprobe ist enger als vorher, das ist unschädlich: Der Server prüft das Leserecht im Kassenbuch ohnehin, und `/audit` verlangt in der App beide Rechte.
+- **Unveränderlichkeit:** `digest()` läuft nur über `AuditFacts`, `Hints` steht daneben. Entwurf, Unterschrift und Bericht rufen `AuditPage`/`auditHints` nicht auf (einziger Aufrufer: `getAudit`). Eine Liste kann also keine Unterschrift blockieren oder ändern. `printout/` ist unverändert. `TestHintsOutsideFacts` ist grün.
+- **Regel (a):** Ausgenommen sind nur `source = COUNT`, `cash_counts.entry_id`, `carry_corrections.entry_id` und `reverses_id`. `source = COUNT` entsteht nur beim Zählen, Buchungen aus Import und Eingangskorb mit `cash_difference` sind Treffer. Dass eine andere Kategorie (z. B. „Büromaterial“ oder eine eigene „Fehlbetrag“) nicht erkannt wird, sagen Hilfe (`#grenzen`), Vier-Augen-Hilfe und Verfahrensdoku F4d-vii ausdrücklich.
+- **Regel (b), Angreiferwege:**
+  - *Rückdatiert vor der Zählung erfasst:* Treffer über den Erfassungstag.
+  - *Nach der Zählung erfasst:* Kein Treffer. Das verdeckt aber nichts. Ohne Vier-Augen ist die Differenz schon gebucht. Mit Vier-Augen macht die Buchung den Antrag ungültig, die neue Zählung ist später erfasst, also Treffer (auch mit rückdatiertem `counted_on`, weil der Erfassungstag ≥ Zähltag − 3 ist).
+  - *Storno und Neubuchung:* Das Original bleibt Treffer, die Neubuchung wird eigens geprüft.
+  - *Kasse ohne Einzelaufzeichnung:* Dokumentiert. Die Kassenart zu wechseln steht unter Vier-Augen, maßgeblich ist `cash_counts.mode`.
+  - *Andere Kasse zählen:* Ohne Zählung von A zeigt auch das System keine Differenz von A. Ist B eine LEDGER-Kasse, zeigt deren Zählung die Differenz.
+  - *Paarung:* Die Gegenhälfte ist über `UNIQUE (transfer_pair_id, kind)` eindeutig. Eine Stornobuchung hat ein eigenes Paar und kann sich nicht falsch paaren.
+  - *Weitere Kontoarten:* Es gibt nur `BANK` und `CASH`, eine Kontoart ohne Auszug als Zwischenstation gibt es nicht.
+- **Berlin-Tag:** Der SQL-Vorfilter (−4 Tage UTC) ist eine Obermenge, die Feinprüfung macht Go mit `retention.Today`. Die Deduplizierung über `last` übernimmt erst nach einem Treffer, die früheste passende Zählung gewinnt. Die String-Vergleiche von `created_at` (einheitliches `timeLayout`) gegen `date()` sind korrekt.
+- **Aufwand/DoS:** Nur für Konten mit `finanzen.pruefen`. Die Abfragen laufen über Indizes: `UNIQUE (year, chain_seq)`, PK `entry_lines (entry_id, line_no)`, `UNIQUE (transfer_pair_id, kind)`, `cash_counts (account_id, counted_on)`. Die Verbundmenge ist durch das 3-Tage-Fenster begrenzt. Es läuft eine Lese-Transaktion (deferred). Bei 4000 Buchungen dauert die ganze Seite etwa 0,8 s. Ausgegeben werden höchstens 1000 Einträge, `count` und `truncated` sind korrekt (API-Test mit 1002). Kein neues Risiko.
+- **Logs/DSGVO:** Es gibt keine neuen Logzeilen. Der Test prüft, dass keine Belegnummer im Log steht. Nichts wird gespeichert, daher gibt es keine neue Löschfrist und keinen neuen Export- oder Löscheintrag.
+- **Fehlerpfad:** Fehler laufen über das bestehende `s.fail`, interne Details werden nicht ausgegeben.
+- **Lieferkette:** Keine neue Abhängigkeit (Go-Standardbibliothek und das eigene Paket `retention`).
+- **Doku:** §13, F4d-vii, die Hilfe zu Vier-Augen und die neue Hilfeseite versprechen nicht mehr, als der Code hält. Dass ein storniertes Original Treffer bleibt, ist benannt. Als Hinweis und nicht als Befund benannt.
+- **Tests:** `go test ./modules/finanzen/internal/store -run Hint` und `./modules/finanzen/internal/api -run TestAuditHints` sind grün.
+
+Urteil: OK

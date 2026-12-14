@@ -1,0 +1,22 @@
+# Security-Review Runde 1
+## Befunde
+1. [niedrig] core/internal/clubimport/ods_test.go:373 – `FuzzReadODS` fuzzt nur Blatt 0. Der Pfad „anderes Blatt gewählt“ (`r.skip()` über die vorderen Tabellen, `readTable` erst danach, `SheetError` bei Index ≥ Blattzahl) läuft nie durch den Fuzzer. Einen konkreten Fehler habe ich dort nicht gefunden. → Den Index aus den Fuzz-Daten ableiten (z. B. `f.Fuzz(func(t *testing.T, data []byte, sheet uint8)` mit `int(sheet % (MaxSheets+2))`) und dieselben Invarianten prüfen. Für `FuzzReadXLSX` gilt dasselbe.
+
+## Ohne Befund geprüft
+- Zugriff: Vorschau, Import und KI-Vorschlag behalten `core.members.write`. Der Import verlangt weiter eine frische Bestätigung und den Digest. Neu ist nur das Formularfeld `sheet` in den bestehenden Allowlisten (`tableFields`, `suggestFields`). Jedes Feld ist höchstens einmal erlaubt (`CodeRepeated`), sonst `errInvalidBody`.
+- Feld `sheet` (http.go `parseSheet`): nur 1–3 Dezimalziffern, also kein Vorzeichen, kein Leerraum, kein Exponent und kein Überlauf. Bei CSV ist jeder Wert ≠ 0 `unknown`, ein Index ≥ Blattzahl ebenfalls (XLSX vor dem Lesen von Styles und Blatt, ODS nach dem Durchlauf). Negative Werte fängt zusätzlich `ReadFile` bzw. `read` ab. Die Antwort ist `422 invalid_sheet` mit `fields.sheet`, ohne Interna.
+- Zip-Bomben: Der gemeinsame Teil `archive` begrenzt auf 64 Einträge und verbietet doppelte Namen. `limitedReader` zählt die tatsächlich entpackten Bytes je Teil (16 MiB) und insgesamt (32 MiB). Das gilt für `mimetype` (`LimitReader` auf 48 Byte), `manifest.xml` und `content.xml`. Nichts landet auf der Platte. `isODS` liest nur das Zip-Verzeichnis und höchstens 48 Byte.
+- Wiederholungen: `number-rows-repeated` und `number-columns-repeated` liegen zwischen 1 und 2^24 (`Atoi` ohne Überlauf). Leere Zellen und Zeilen verschieben nur Zähler (`col`/`line` ≤ 2^24) und kosten weder Speicher noch Schleifen. Nicht leere Kopien zählen voll gegen `MaxColumns` (50), `MaxRows` (5000) und 2 MiB Zellbytes. Ein `append` kommt erst bei `col < MaxColumns`, deshalb höchstens 5000×50 Slots. Es gibt keinen Verstärkungsweg über leere Zellen vor einer nicht leeren: `too_many_columns` kommt vor dem `append`.
+- `text:s text:c`: Nach `Atoi` wird `n > MaxXLSXCell` vor `strings.Repeat` abgelehnt. Absätze, Tabs und Zeilenumbrüche laufen über `odsText` mit einer Grenze von 32 KiB je Zelle. `office:string-value` wird nach `readCell` gegen die Zell- und Gesamtgrenze geprüft.
+- XML: `Strict`, Tiefe ≤ 32 (`errTooDeep` → `invalid_ods`), `xml.Directive` (DOCTYPE/ENTITY) wird abgelehnt. Es gibt keine eigene `Entity`-Map, also keine Entitätsauflösung und keine externen Verweise.
+- Zeitverhalten: Jeder Token wird einmal gelesen, die Teilgröße begrenzt den Aufwand. Nicht gewählte Blätter werden nur übersprungen (`skip`). Der Test „leeres Blattende < 1 s“ ist vorhanden.
+- Verschlüsselung: `encryption-data` im Manifest ergibt `invalid_ods`. Ohne Manifest scheitert verschlüsselter Inhalt am XML-Parser, ebenfalls `invalid_ods`. Ein falscher `mimetype` führt zum XLSX-Weg.
+- XLSX-Blattauswahl: höchstens 64 `<sheet>`, jedes `r:id` muss eine Beziehung haben. Nur der Typ `worksheet` zählt, Diagramm- und Dialogblätter fallen weg. Das Ziel läuft durch das unveränderte `resolveTarget`. Gelesen wird nur `parts[index]`, und zwar erst nach der Indexprüfung.
+- Digest V3 bindet Format und Blattindex zusätzlich zu Zuordnung und Werten. Ein Import mit anderem Blatt oder Format scheitert (Test in sheet_test.go). Zwei inhaltsgleiche Blätter ergeben denselben Digest, und es wird dann genau dieser Inhalt importiert. Das ist unkritisch.
+- Prüfprotokoll und Logs nennen nur `format` und den Blattindex, nie Blattnamen. Der Wizard-Zustand speichert nur den Index (0…63, `DisallowUnknownFields`). Die CLI dekodiert die Blattnamen nicht (`[]json.RawMessage`) und gibt nur Nummern aus. Records/DSGVO-Text ist angepasst.
+- KI-Vorschlag: `SuggestMapping` bekommt die `Table` des gewählten Blatts. `Sheets` wird in suggest.go nicht verwendet, Blattnamen gehen also nicht an das Gateway. Kopfzeilen-Bestätigung und Pseudonymisierung bleiben unverändert.
+- Ausgabe der Blattnamen: Steuer- und Formatzeichen (Cf) werden entfernt, die Länge auf `MaxHeader` gekürzt. Die Darstellung in React erfolgt als Text, ohne `dangerouslySetInnerHTML`.
+- Lieferkette: keine neue Abhängigkeit, nur `archive/zip` und `encoding/xml` aus der Standardbibliothek. Der ODS-Generator in e2e kommt ohne Bibliothek aus.
+- Tests des Pakets `clubimport` grün (`go test`, im Cache).
+
+Urteil: OK

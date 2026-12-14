@@ -1,0 +1,13 @@
+# UX-Review Runde 1
+
+Geänderte Dateien laut Diff: `core/internal/store/migrations/0007_role_accounts.sql`, `core/internal/roles/{roles.go,roles_test.go,http_test.go,authorizer_test.go}`, `core/internal/store/migrate_test.go`, `core/cmd/vos-core/{recover_test.go,wiring_test.go}`, `docs/rollen.md`, `docs/konfiguration.md`. Keine Änderung unter `web/`; es gibt laut Spec noch keine Rollen-Oberfläche, und auch `core/cmd/vos` (CLI) ist nicht betroffen. Damit berührt dieser Job keine Oberflächentexte, keine CLI-Hilfetexte und keinen Assistenten-Flow – es ändert sich nur die Rollen-API (ein neuer Fehlercode `unknown_account`) und die dazugehörige API-/Datenschutz-Doku.
+
+## Befunde
+
+1. [niedrig] `core/internal/roles/http.go` (unverändert) / künftige Rollen-Oberfläche – `fail` bildet `unknown_account` generisch auf `400 invalid` mit `fields.principal = "unknown_account"` ab, wie die übrigen Feld-Fehler (z. B. `unknown_right`). Das ist für eine künftige Rollen-UI gut anschlussfähig (gleiches Muster wie bestehende Codes), aber es gibt noch keinen i18n-Text dafür. Wenn die Rollen-Oberfläche kommt, sollte die Fehlermeldung nicht nur „unbekanntes Konto“ sagen, sondern eine Handlungsanweisung geben (z. B. „Diese Person hat sich noch nicht angemeldet und hat deshalb kein Konto. Bitte zuerst anmelden lassen, dann die Rolle zuweisen.“), statt den rohen Code zu zeigen → beim späteren UI-Job (keine Oberfläche in diesem Umfang) als Hinweis mitnehmen, kein Blocker hier.
+2. [niedrig] `docs/rollen.md` Zeile 109/115 – Die Fehlertabelle und die Ausnahme „Zuweisen“ sind klar und konsistent mit dem bestehenden Muster (`unknown_right`) formuliert; die Reihenfolge Format → Rolle → Rechteausweitung → Konto ist nachvollziehbar begründet (niemand ohne Zuweisungsrecht erfährt, welche Konten existieren). Keine Änderung nötig, nur als Bestätigung der Verständlichkeit vermerkt.
+3. [niedrig] `docs/rollen.md` „Letzte Administration“ und „Altbestand“ – Die Umformulierung von „Person“ auf „Konto“ macht den Unterschied zu verwaisten Zuweisungen deutlich (wichtig für Vorstände, die nach einem Fehlbedienungsfall `vos-core recover` nutzen müssen); Sprache ist klar, ohne unnötigen Fachjargon, Fachbegriffe (Trigger, REPLACE) bleiben im technischen „Schutz“-Abschnitt, wo sie hingehören.
+
+Keine Befunde mit „hoch“ oder „mittel“: Der Job ist rein serverseitig, fügt keine neuen für Menschen sichtbaren Texte außerhalb der (für Entwickler/Betreiber bestimmten) Doku ein, und die bestehende generische Fehlerabbildung auf `400/invalid/fields` deckt den neuen Code sauber ab, ohne dass Core oder Oberfläche heute etwas Verständliches schuldig blieben – es gibt dafür schlicht noch keine Oberfläche.
+
+Urteil: OK

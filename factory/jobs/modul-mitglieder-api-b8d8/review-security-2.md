@@ -1,0 +1,14 @@
+# Security-Review Runde 2
+## Befunde
+Keine.
+
+## Ohne Befund geprüft
+- Befund 1 aus Runde 1 ist behoben. `SetClientTx` (core/internal/oidc/clients.go:192) schreibt über `clientSetDetails` (clients.go:202–218) das Detail `permissions`, sortiert, ohne Wiederholung und mit Komma verbunden. Ohne Berechtigungen steht es leer im Eintrag, so ist auch ein Entzug sichtbar. `TestClientSetPermissions` prüft die Fälle keine, `core.members.read`, Sortierung mit Doppelten und alle.
+- Lückenloser Nachweis: `SetClientTx` ist die einzige Stelle, die in `oidc_clients` schreibt (`INSERT … ON CONFLICT DO UPDATE`, clients.go:181). Sie wird über `SetClient` (CLI) und über modules_wiring.go:151 (Installation in der Oberfläche) aufgerufen. Manifest und Prüfprotokolleintrag landen in derselben Transaktion. Eine Änderung der Berechtigungen ohne `oidc.client_set` ist also nicht möglich, und schlägt der Eintrag fehl, wird auch das Manifest nicht gespeichert.
+- Grenzen des Prüfprotokolls: `m.Validate()` läuft vor dem Eintrag und lässt nur Kennungen aus `manifest.CorePermissions` zu (manifest.go:233–237). Das sind 11 feste ASCII-Werte, zusammen 201 Zeichen, also zwei Werte (`permissions`, `permissions_2`). Mit `redirect_uris` und `rights` sind es höchstens 4 von 16 Schlüsseln und weit unter 1024 Byte JSON. `permissions_N` passt auf `detailKeyPattern`. Ein Modul kann über sein Manifest weder die Grenzen sprengen und damit die Registrierung blockieren noch freien Text oder Personendaten ins Protokoll bringen. Die Aufteilung ist korrekt: ein Wert wird nur fortgesetzt, solange er höchstens `MaxDetailValue` lang bleibt, und keine einzelne Kennung ist länger als 128 Zeichen.
+- Hash-Kette: `audit.go` ist nur umbenannt (`maxDetailValue` heißt jetzt `MaxDetailValue`, gleicher Wert 128, gleiche Prüfung). Validierung, Serialisierung und Verkettung sind unverändert. Es gibt keine übrigen Verweise auf den alten Namen.
+- Doku: Die Aussagen in `docs/datenschutz/mitgliederverzeichnis.md`, `sdk/kern-erreichen.md`, `docs/datenschutz/pruefprotokoll.md`, `docs/module-anmeldung.md:90` und `docs/datenschutz/anmeldung.md:80` stimmen jetzt mit dem Code überein. Ende einer Berechtigung (späteres `oidc.client_set` ohne sie oder `oidc.client_remove`) und Frist sind beschrieben. Ältere Einträge ohne `permissions` betreffen nur Stände vor dem Merge, es gibt noch keine Installationen in Betrieb. Daran hängt kein konkreter Fehlerfall.
+- Keine Geheimnisse im Eintrag: Das Client-Secret geht nur als SHA-256 in die Tabelle, nicht in die Details.
+- Lieferkette: keine neue Abhängigkeit, nur `unicode/utf8`, `maps` und `strconv` aus der Standardbibliothek.
+- Tests: `go test ./core/internal/oidc/ ./core/internal/audit/ ./core/internal/memberdir/ ./core/internal/manifest/` und `go test -count=1 -run 'MemberDir|Back|Module' ./core/cmd/vos-core/` sind grün.
+Urteil: OK

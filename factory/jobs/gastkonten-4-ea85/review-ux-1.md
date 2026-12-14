@@ -1,0 +1,15 @@
+# UX-Review Runde 1
+
+## Befunde
+1. [niedrig] `module-guest-rights.tsx` / `module-dialogs.tsx` – Der Abschnitt „Gäste“ steht direkt unter der Berechtigungsliste, die bereits `core.helpers.read` nennt; für Leser, die den Zusammenhang zwischen Berechtigung und Abschnitt nicht selbst herstellen, wäre ein kurzer Verweis („siehe oben: Helfer der Nutzer sehen“) hilfreich. Kein Muss, da Reihenfolge und Nähe den Zusammenhang schon nahelegen.
+2. [niedrig] Update-Dialog – „Neue Gast-Rechte:“ erscheint eingerückt unter dem bestehenden Satz „Ändert, was es VereinOS anbietet …“. Für Vorstände am Handy ist die visuelle Schachtelung (Satz → Überschrift → Liste) etwas dicht; eine Leerzeile oder dezente Rahmenlinie würde die Lesbarkeit beim Scannen zusätzlich erleichtern. Kein Muss, Struktur ist nachvollziehbar.
+
+## Prüfung im Einzelnen
+- **Assistent:** Laut Spec „Kein Assistent“ – zutreffend, hier geht es nur um Ergänzungen am bestehenden Installations-/Update-Dialog. „Später“/„Jetzt nicht“ sind unverändert vorhanden und nicht betroffen.
+- **Ablauf:** Keine zusätzlichen Schritte oder Eingaben; der neue Abschnitt „Gäste“ erscheint nur, wenn `guestRights` nicht leer ist (`GuestRightsSection` gibt sonst `null` zurück), und die „Neue Gast-Rechte“-Zeile im Update-Dialog nur, wenn sich die Menge gegenüber der installierten Version tatsächlich erweitert hat (`newGuestRights`). Keine Doppeleingabe, keine neue Rückfrage.
+- **Texte:** „Helfer der Nutzer sehen: wer mit wem zusammenarbeitet, auch Gäste“ und „Gastgeber können Gästen diese Rechte geben, nur an Dingen, die sie selbst freigeben“ sind ohne Fachjargon, aktiv formuliert und für ehrenamtliche Vorstände verständlich. Rechtename ohne Übersetzung zeigen zusätzlich die technische Kennung in `<code>`, nicht nur den rohen Bezeichner – gute Fallback-Lösung. Alle neuen Texte sind in `de.json` und `en.json` über i18n-Schlüssel (`modules.permissions.core_helpers_read`, `modules.guestRights.*`, `modules.update.guestRights`) hinterlegt, keine Hardcodes im Code gefunden.
+- **CLI:** Keine CLI-Ausgaben betroffen (reiner Oberflächen-/Dokumentationsumfang).
+- **Zustände:** Leer (keine Gast-Rechte) ist bedacht – Abschnitt entfällt vollständig, kein leerer Rahmen. „Ohne Rechte“ im Modul (`m.permissions.length === 0`) bleibt unverändert korrekt behandelt. Lade-/Fehlerzustände des Dialogs sind durch diese Änderung nicht berührt. Ein älterer Kern ohne `guest_rights`/`guest_right_names` wird in `modules.ts` robust auf leere Listen gemappt (kein Absturz, kein Abschnitt).
+- **Doku:** `docs/datenschutz/gaeste.md` bekommt einen eigenen, klar strukturierten Abschnitt „Helferverzeichnis für Module“ mit Rechtsgrundlage, Datenarten, Fristen – verständlich auch für Laien, die die Datenschutz-Seite lesen. `sdk/kern-erreichen.md` und `sdk/pflicht-endpunkte.md` sind technisch präzise und konsistent mit dem UI-Text (gleiche Formulierung der Berechtigung). `docs/browserpruefung.md` beschreibt den neuen Ablauf `core/modul-gaeste` nachvollziehbar.
+
+Urteil: OK

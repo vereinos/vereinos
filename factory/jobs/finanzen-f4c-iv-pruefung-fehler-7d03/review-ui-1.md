@@ -1,0 +1,14 @@
+# UI-Review Runde 1
+Geprüft: Diff (audit.tsx, closing.tsx, message.tsx, report.css, printout/*.go), Screenshots in .cache/browsercheck/f4c-iv-3/vorjahr/… (mobile hell/dunkel, desktop hell).
+
+## Befunde
+1. [niedrig] web/finanzen/src/components/message.tsx:20 – Der Fokusring der Statusmeldung ist am Desktop sichtbar (Screenshot desktop-hell 14: 3-px-Ring, `ring`-Token, Kontrast ausreichend). Die Mobil-Screenshots 10 und 14 zeigen die Meldung dagegen nicht im Bild (Ansicht steht weiter unten auf Karte bzw. Formular). Ob das nur Screenshot-Zeitpunkt ist oder der Fokus-Scroll die Meldung unter die feste App-Leiste (ca. 64 px) schiebt, lässt sich aus den Bildern nicht entscheiden → `scroll-mt-20` (Token-Abstand ≥ Leistenhöhe) an die Meldung setzen und im Browsercheck bei 360 px prüfen, dass die Meldung nach dem Schritt vollständig im Bild liegt (Bild direkt nach `focusOnMessage`).
+2. [niedrig] audit.tsx:~900 (focusFirstError) / Screenshot 04 mobil hell+dunkel – Feldfehler: Das Prüfungstag-Feld hat sichtbaren Fokusring (grüner Ring außen, roter Rand innen) in beiden Themen; Ring und Fehlerrand unterscheiden sich nur durch Farbe, aber der Fehler steht zusätzlich als Text darunter (nicht nur Farbe). Das Feld liegt oben im Bild, Fehlertext direkt sichtbar. Ergebnis-Gruppe/Option nur per Test belegt, kein Screenshot → optional einen Screenshot mit Fehler in der Gruppe „Ergebnis“ ergänzen.
+3. [niedrig] Screenshot 09 mobil hell – Namensfeld im Dialog: Fokusring sichtbar, Fehlertext „Bitte deinen Namen eintragen.“ im Bild, Dialog passt in 360 px. Fokusreihenfolge danach (Abbrechen, Bestätigen) sinnvoll. Kein Mangel.
+4. [niedrig] modules/finanzen/internal/printout/report.css:18 – Prüfbericht und Entwurf bei 360 px: Seite so breit wie der Schirm, Kettenkopf bricht als eigene Zeile, Hash umbricht innerhalb der Zeichenkette (Hash, kein Wort), „Wiederherstellung: 0“ steht ungetrennt, lange Labels trennen mit Silbe („Kon-ten“, „An-fangsbeständen“). Spaltenverhältnis passt (Label links, Wert rechtsbündig). `@media print` unverändert (Diff berührt nur zwei Zeilen außerhalb davon). Hinweis: „Änderungen an Kon|ten, …“ ist vier Zeilen lang; kürzeres Label wäre lesbarer, kein Blocker.
+5. [niedrig] report.css:18 (Abweichung des Builders) – th-Regel nur für `.facts` ist vertretbar, da die globale Regel Jahresübersicht (360 → 667 px) und Kassenbericht (580 → 654 px) verbreitert hätte. Der Kassenbericht ist bei 360 px schon vorher 580 px breit: Vorbestehender Mangel, durch diesen Job nicht verschlechtert → Folgezeile „Kassenbericht/Jahresübersicht bei 360 px ohne Querlauf“ ins Backlog.
+6. [niedrig] closing.tsx:620 – neuer Text über i18n (de + en), Section mit `print:hidden`, nur Tokens, keine festen Farben/Inline-Styles. Kein Mangel.
+
+Keine externen Schriften/CDNs, keine neuen festen Farben, `GrayText`/`CanvasText` im Druck-CSS bleiben System-Farben. Hell/Dunkel der Prüfseite: Fokusringe und Fehlerfarben in beiden Themen erkennbar.
+
+Urteil: OK

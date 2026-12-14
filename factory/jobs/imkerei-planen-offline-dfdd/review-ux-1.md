@@ -1,0 +1,9 @@
+# UX-Review Runde 1
+
+## Befunde
+1. [niedrig] `components/planning.tsx` `PlanError`/`queue.tsx` – Der 409-Text „inzwischen erledigt oder abgesagt“ sagt nicht, was zu tun ist, außer „Seite neu laden“ im Dialog-Fall; in `/queue` fehlt sogar der Hinweis zum Neuladen (nur der Grund „Durchsicht ist inzwischen erledigt oder abgesagt“). Das ist für eine Kassiererin/Vorständin am Handy nachvollziehbar, aber ein kurzer Zusatz wie „Schau auf der Volk-Seite nach“ würde die Unsicherheit weiter senken. Kein Blocker, nur eine Idee für später.
+2. [niedrig] `OfflineDue`/`OfflinePlanned`/`DueInspections` – Zustände „leer“ (`planning.none`/`planning.nothingDue`), „lädt“ (`Loading`), „Fehler“ (`ErrorView`) und „ohne Rechte“ (keine Planen/Verschieben/Absagen-Knöpfe ohne `canEdit`) sind sauber abgedeckt; „ohne KI“ ist hier nicht einschlägig (kein KI-Bezug in diesem Job). Positiv vermerkt, kein Befund.
+
+Die Umsetzung folgt den Vorgaben: Die drei Aktionen bleiben mit „Abbrechen“ erreichbar (kein neuer Assistent nötig, wie in der Spec festgelegt), der Speichern-Knopf bleibt ohne Netz aktiv, die Ansage „… ohne Netz gespeichert – wird später übertragen“ läuft über `role="status"` (`Announcement`), die Marken „wartet“ und „Konflikt“ sind Text (nicht nur Farbe, siehe `Mark`), der Konflikt-Link führt klar zu `/queue`. Die Offline-Hinweise sind klar und ohne Fachjargon („Ohne Netz kein Vorschlag – das Datum beginnt bei heute.“, „Ohne Netz geht Speichern und Löschen nicht.“). Alle neuen Texte liegen vollständig in de/en vor (siehe Locale-Diff) und sind konsistent mit bestehender Terminologie. Screenshots (mobile-hell) zeigen stimmige Darstellung: Chip „3 warten auf Übertragung“, Badge „wartet“, Stand- und Volk-Ansicht ohne Netz mit „Fällige/Geplante Durchsichten“, Ziele wirken ausreichend groß. Die CLI ist von diesem Job nicht betroffen.
+
+Urteil: OK

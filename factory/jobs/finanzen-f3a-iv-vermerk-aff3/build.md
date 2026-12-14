@@ -1,0 +1,24 @@
+## Runde 1
+Status: FERTIG
+Commits: 3ad807d3 Mark cash box closings in an immutable table for the audit page
+Geändert:
+- `modules/finanzen/internal/store/migrations/0013_cash_box_closings.sql` – neue STRICT-Tabelle `cash_box_closings` (entry_id PK, account_id, closed_on, created_at, retain_until; kein `created_by_sub`), Trigger `_insert` (TRANSFER_OUT, MANUAL, Paar, kein Storno, Tag = closed_on, gleiches retain_until, Konto stimmt und ist CASH), `_immutable` (jedes UPDATE), `_retained` (DELETE vor retain_until); einmaliges Nachtragen der Altfälle nach der alten Regel (zusätzlich `reverses_id IS NULL`/`transfer_pair_id IS NOT NULL`, damit der Insert-Trigger nie die Migration abbricht).
+- `store/festkasse.go` – `CloseCashBox` schreibt bei `BookCents > 0` die Zeile für die TRANSFER_OUT-Hälfte in derselben Transaktion (Werte aus der gebuchten Zeile).
+- `store/audits.go` – `closing` = Zeile in `cash_box_closings` zeigt auf eine Buchung desselben `transfer_pair_id`; `accounts.active/name` und `CloseReturnText` fallen aus der Abfrage; Kommentar an `AuditLate` angepasst. JSON unverändert.
+- `store/purge.go`, `daily/daily.go` – Zeilen vor ihren Buchungen gelöscht (Bedingung wie `carry_corrections`), `PurgeResult.CashBoxClosings` und Log-Feld `cash_box_closings`.
+- `store/store_test.go` – TestSchema kennt Tabelle und drei Trigger, 23 Tabellen.
+- `store/cashboxclosing_test.go` (neu) – Tests zu AK 1–5 und zum Storno (s. u.).
+- `api/festkasse_test.go` – `TestFestkasseClosingSubject`: /vos/export und /vos/erase nach dem Schließen; Tabelle weder im Export noch in `retained`, Zeile bleibt.
+- `module.json` 2026.11.29 → 2026.11.30; `README.md` (Stand, `late.closing`), `docs/finanzen-verfahren.md` (Präzisierung R3-j: Herkunft des Vermerks, Storno, Altfälle; Änderungsverzeichnis), `docs/datenschutz/finanzen.md` (Maßnahmen: Tabelle ohne Personendaten, kein Eintrag in /vos/records, Frist wie Buchung). Die Tabelle in `/vos/records` und `vos_test.go` sind unverändert.
+Prüfungen: ./scripts/check – grün (einziger Go-Skip `TestImage`, wie auf main; Node-Teile `skipped 0`). `./scripts/browsercheck --module finanzen` – grün, 64/64, Abläufe inkl. festkasse und Durchgang Vorjahr grün, keine bekannten Fehler (.cache/browsercheck/20261127T125326Z).
+Review-Punkte: – (Runde 1)
+Tests je Akzeptanzkriterium:
+- AK 1 `TestCashBoxClosingStable`: abgeschlossenes Jahr – Umbenennen und Reaktivieren lassen `facts_sha256` gleich, ein vorher angelegter Entwurf lässt sich unterschreiben; offenes Jahr – `late` bleibt gleich und der Hash ist bis auf die Liste `changes` gleich (siehe Hinweis).
+- AK 2 `TestCashBoxClosingByHand`; AK 3 `TestCashBoxClosingTriggers` (unbekannte/fremde Buchung, anderes Konto, IN-Hälfte, Storno, anderer Tag, anderes retain_until, kein Barkonto, zweite Markierung, UPDATE auch ohne Änderung, DELETE; Gegenprobe mit gültiger Form; Schließung bei 0 ohne Zeile) und TestSchema; AK 4 `TestMigrateToCashBoxClosings` (Stand 0012 durch Entfernen von Tabelle und Migrationszeile, alte Regel per SQL nachgewiesen, Hash 2025 mit Schließung und 2026 ohne gleich, Kette vollständig); AK 5 `TestPurgeCashBoxClosings` und `TestFestkasseClosingSubject`; AK 6 alte Tests unverändert grün.
+- Storno: `TestCashBoxClosingReversed` – Vermerk bleibt an der ursprünglichen Rückbuchung, die (verspäteten) Storno-Buchungen haben keinen und stehen unter „Stornos“.
+Hinweise für Reviewer:
+- AK 1 „offenes Jahr“: Wörtlich nicht erfüllbar und nicht Folge des Vermerks – im offenen Jahr hat `changes` kein Ende (`auditWindow`), das Umbenennen/Reaktivieren erzeugt selbst eine Zeile `ACCOUNT_CHANGED`, die zu Recht in den Fakten steht. Der Test prüft deshalb: `late` unverändert, und der Hash mit der alten `changes`-Liste ist identisch. Prüfentwürfe gibt es nur für abgeschlossene Jahre; dort ist der Hash exakt gleich.
+- Migration: Ein Storno, dessen TRANSFER_OUT von Hand den Text „Kassenbestand bei Schließung <Name>“ einer inzwischen inaktiven Kasse als Grund trägt, hätte nach alter Regel einen Vermerk gehabt und wird nicht nachgetragen (der Insert-Trigger lehnt Stornos ab). Nur in konstruierten Testdaten denkbar.
+- Der Vermerk-Test für den Migrationsstand rekonstruiert 0012 über `DROP TABLE` + Löschen der Zeile in `schema_migrations` (der alte Go-Code steht im Test nicht mehr zur Verfügung); dass vorher die alte Regel denselben Fall markierte, belegt eine SQL-Abfrage mit der alten Bedingung.
+Folge fürs Backlog:
+- [ ] Finanzen: Storno einer Rückbuchung bei Kassenschließung – heute erlaubt, bucht den Bestand in die inaktive Kasse zurück (Vermerk bleibt an der ursprünglichen Buchung). Entscheiden: sperren wie die Übertragskorrektur (409 `cash_box_closing`, Trigger `entries_no_reverse_cash_box_closing` auf `cash_box_closings` als zweite Linie) oder die Kasse beim Storno wieder aktivieren; dazu klären, ob eine inaktive Kasse mit Bestand ≠ 0 zulässig ist.

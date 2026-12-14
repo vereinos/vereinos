@@ -1,0 +1,12 @@
+# Security-Review Runde 2
+## Befunde
+1. [niedrig] modules/beitraege/internal/api/handlers.go:42 und modules/beitraege/internal/api/vos.go:116 – Ein kleines Wettlauf-Fenster bleibt. `checkMembers` prüft das Pseudonym außerhalb der Schreib-Transaktion. Läuft ein `POST /api/member-reductions` gleichzeitig mit `/vos/erase`, kann Folgendes passieren: Die Prüfung ist schon vorbei und wurde aus dem Cache bestätigt. Danach laufen `ForgetMember` und `EraseMember` vollständig durch. Erst dann übernimmt die Anfrage ihre Zeile. Das Fenster dauert nur Millisekunden, und es braucht eine Schreibanfrage, die genau zur Löschung läuft. Deshalb wird es nicht blockiert. → Optional im Modul einen Erase-Zähler (Generation) führen. `checkMembers` merkt sich den Wert, und der Store bricht die Transaktion mit `422 unknown_member` ab, wenn sich der Wert seit der Prüfung geändert hat. Alternativ in B1b gesammelt lösen, wenn dort weitere Schreibwege für Mitglieder dazukommen.
+
+## Ohne Befund geprüft
+- Befund 1 aus Runde 1 (mittel) ist behoben. `/vos/erase?subject_kind=member` ruft `ForgetMember` vor `Store.EraseMember` auf. `ForgetMember` nimmt `l.mu` und muss deshalb auf einen laufenden `refresh` warten. Das liegt daran, dass `known` die Sperre während des Abrufs hält. Ein Abruf, der vor der Löschung begonnen hat, kann das Pseudonym also nicht nachträglich wieder in den Cache schreiben. `fetched` wird zurückgesetzt, damit fragt die nächste Prüfung beim Kern nach (mit ETag). Ist der Kern dann nicht erreichbar, kommt `503`, die Prüfung fällt also sicher aus. Ein Aufruf vor dem ersten Abruf ist unkritisch, weil `delete` auf einer nil-Map nichts tut. Die Tests `TestEraseForgetsMember` (alle drei Schreibwege ergeben 422, der Export bleibt leer) und `TestForgetMember` sind grün.
+- Befund 2 aus Runde 1 (niedrig) ist behoben. `Session.Name` ist entfernt, und der Callback übernimmt den Namen nicht mehr. Records (`sessions.categories`) und `docs/datenschutz/beitraege.md` nennen nur noch die pseudonyme Kennung und die Rechte (de/en), sie stimmen also überein.
+- `packaging/write-pins`: Es wurde nur ein Kommentar umgebrochen, die Logik ist unverändert.
+- Alle übrigen Punkte aus Runde 1 sind unverändert und weiter ohne Befund: Zugriff, Modulgrenzen, Eingaben, Geheimnisse, DSGVO, Lieferkette (keine neue Abhängigkeit), Härtung und der Release-Ausschluss.
+- Tests: `go test ./modules/beitraege/...` ist grün.
+
+Urteil: OK

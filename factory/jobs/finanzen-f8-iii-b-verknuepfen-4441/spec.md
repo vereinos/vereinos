@@ -1,0 +1,58 @@
+# Finanzen F8-iii-b: Eingangskorb – Verknüpfen und geführtes Storno
+
+## Ziel
+Wer die Kasse führt, kann heute einen Vorschlag nur buchen oder ignorieren. Ist die Zahlung schon gebucht (Bankzeile, Doppelbuchung, von Hand) oder hat die Quelle einen gebuchten Eintrag geändert oder storniert, bleibt nur der Umweg „im Kassenbuch stornieren, dann ignorieren“. Danach verknüpft die Eintragsseite Vorschläge mit vorhandenen Buchungen und führt Schritt für Schritt durch Storno und Neubuchung, auch mit Vier-Augen – ohne Sackgasse.
+
+## Umfang
+- **Backend-Prüfung:** `POST /api/inbox/{n}/match`, `proposal.line_key_entry`, `duplicates`, `reverse{entry_id, reversed_by_id, approval_id}` und `POST /api/entries/{id}/reverse` (201/202) reichen. Für die freie Suche reicht `GET /api/entries` nicht (Pflicht Konto+Jahr, nur seitenweise, kein Merkmal „schon verknüpft“). Daher eine Lese-Route **`GET /api/inbox/{n}/candidates?from=&to=&q=&limit=`** (`modules/finanzen/internal/api/inboxdecide.go`, `store/inboxdecide.go`): Recht Lesen, ohne Teilkassen (wie `GET /api/inbox/{n}`); Antwort `{entries:[{id, doc_no, account_id, booked_on, kind, amount_cents, text}], more}`. Es gilt **dieselbe Prüffunktion wie in `MatchInbox`** (eine Funktion für beide): Betrag der Zeile, Art der Richtung (IN/TAKINGS), weder storniert noch Storno, keine Umbuchung, keine Übertragskorrektur, `line_key` leer oder gleich, nicht verknüpft; bei einem Storno der Quelle nur das gebuchte Storno. `from`/`to` ISO-Tage (Vorgabe: Tag der Zeile −30/+60, Spanne ≤ 366 Tage), `q` Teiltext ohne Groß/klein (≤ 60 Zeichen, `LIKE` mit Escape), `limit` ≤ 50 (Vorgabe 20); Reihenfolge: Abstand zum Tag der Zeile, dann Belegnummer. Ungültiges → 400 `invalid`. Keine Migration, kein neues Recht.
+- **Eintragsseite** (`components/inbox-entry.tsx`, `lib/inbox.ts`, neue `components/inbox-link.tsx`, `components/inbox-steps.tsx`):
+  - **Abschnitt „Schon gebucht?“** nur für Entscheidende, Zeile `NEW`, kein offener Konflikt, nicht `locked`, kein offener Storno-Schritt. Zuerst `line_key_entry` (Text: „Diese Bankzeile ist schon gebucht“ + „Verknüpfen“ statt Ignorier-Rat), dann `duplicates`, je als Karte (Beleg, Konto, Tag, Betrag, Text, Link ins Kassenbuch, Knopf „Verknüpfen“). Darunter immer „Andere Buchung suchen“ (nicht bei Storno der Quelle). Steht über dem Buchen-Formular.
+  - **Suche** als Dialog (am Handy Vollbild): Hinweis oben („Es erscheinen nur Buchungen über {{Betrag}}, die zu diesem Vorschlag passen“), Felder Von, Bis, Text; Ergebnis als Karten wie oben, „Mehr laden“, leerer Zustand mit nächstem Schritt („Zeitraum erweitern oder den Vorschlag buchen“).
+  - **Bestätigung „Mit Buchung verknüpfen?“**: Hinweise am Anfang – „Es wird nichts gebucht; der Vorschlag gilt als erledigt durch Beleg {{docNo}}. Das lässt sich nicht zurücknehmen.“ und bei `cutoff_fixed` false „Nach der ersten Buchung oder Verknüpfung steht der Stichtag fest“ mit Link „Stichtag prüfen oder ändern“ (ersetzt `book.firstBooking` auch im Buchen-Formular). Dann die Buchung; Knöpfe „Verknüpfen“ (Primär, nicht rot) und „Abbrechen“, `hold`. Erfolg → Eingangskorb mit „Mit Beleg {{docNo}} verknüpft“.
+  - **Geführter Ablauf** („Die Quelle hat einen gebuchten Eintrag geändert“ bzw. „… storniert“), nummerierte Schritte mit Zustand je Schritt, ersetzt die Sperrtexte `block.reverse`/`block.reversal`:
+    1. *Buchung {{docNo}} stornieren* – offen: Knopf öffnet den bestehenden `ReverseDialog` (Grund vorbelegt „Geändert in der Quelle {{source}}“ bzw. „Storno in der Quelle {{source}}“, änderbar); 201 → Schritt erledigt mit Beleg des Stornos; 202 bzw. `approval_id` gesetzt → **wartet auf Freigabe**: „Eine zweite Person mit dem Recht Buchen oder Bestätigen muss das Storno unter Freigaben bestätigen – nicht, wer es beantragt hat. Danach geht es hier mit Schritt 2 weiter.“ + Link „Zu den Freigaben“; abgelaufen (`approval_id` wieder null, `reversed_by_id` null) → Schritt 1 wieder offen. Jahr der Buchung abgeschlossen → „Lässt sich nicht mehr stornieren: Korrektur von Hand im offenen Jahr buchen, Vorschlag mit ‚schon von Hand gebucht‘ ignorieren.“
+    2. Geänderter Eintrag: *Neuen Stand buchen* – Buchen-Formular erscheint, sobald `reversed_by_id` gesetzt ist (`bookBlock` sperrt dann nicht mehr). Storno der Quelle: *Mit dem Storno verknüpfen* – Karte des Stornos (`reversed_by_id`) mit „Verknüpfen“ → Bestätigung wie oben.
+  - Storno der Quelle ohne gebuchte frühere Zeile (`reverse` null): bleibt der Rat „Nichts davon ist aus dem Eingangskorb gebucht. Hast du die Zahlung von Hand gebucht, storniere sie im Kassenbuch. Ignoriere den Vorschlag mit ‚ändert nichts‘.“
+  - Nur-Lesende sehen Schritte und Zustände ohne Knöpfe, mit „Entscheiden kann, wer Lesen und Buchen hat.“ „Ignorieren“ bleibt für Entscheidende in jedem Zustand.
+- **Fehler** (`INBOX_ERROR_CODES`, `RELOAD_CODES`): `entry_mismatch` „Diese Buchung passt nicht (mehr) zum Vorschlag. Die Liste ist neu geladen; wähle eine andere oder buche den Vorschlag.“; `entry_linked` „Diese Buchung gehört schon zu einem anderen Vorschlag und zählt dort. Wähle eine andere oder ignoriere diesen Vorschlag.“ Beide laden Vorschlag und Kandidaten neu, Bestätigung schließt. `reverse_first`/`use_match` laden neu und zeigen als Text nur „Zuerst Schritt 1 erledigen“ bzw. „Ein Storno der Quelle wird verknüpft, nicht gebucht – siehe Schritt 2“ neben dem Ablauf.
+- **Hilfe:** dritte Seite `docs/hilfe/{de,en}/finanzen-eingangskorb-verknuepfen.md` (≤ 60 Zeilen, Abschnitte `#verknuepfen`, `#suche`, `#geaendert`, `#storno`, `#freigabe`), angemeldet wie die übrigen (`hilfe_test.go`, README); in `…-entscheiden.md` der Satz „kommt mit einer späteren Version“ und die alten Storno-Ratschläge ersetzt durch Links.
+- **Testkern** (`core/cmd/vos-testcore/ledger.go`): `POST /testcore/ledger/advance {"slot":s,"step":1|2}`, idempotent, hängt Einträge der Quelle `spenden` mit der nächsten `seq` an (Reihenfolge der Aufrufe, damit kein Projekt eine `seq` überspringt). Schritt 1 je Slot: Zeile G (wird geändert), Zeile R (wird storniert), Zeile L (Betrag = eine Handbuchung des Tests, ±3 Tage → Doppelbuchungs-Kandidat), Zeile S (Betrag einer Handbuchung, Tag 20 Tage davor → nur über die Suche). Schritt 2: G `rev 2` mit anderem Betrag, Storno von R (`reverses`). Texte/Beträge als exportierte Funktionen wie `LedgerSlotText`.
+- Version finanzen **2026.11.63**; neue Texte nur im Block `inbox.*` (de + en).
+
+## Nicht im Umfang
+Verknüpfung lösen/zurücknehmen; Verknüpfen mit mehreren Buchungen oder Teilbeträgen; Sammelverknüpfung; Verknüpfen aus dem Doppelbuchungs-Dialog heraus (der Dialog verweist auf den Abschnitt darüber); Änderungen an `ReverseDialog` außer optional vorbelegtem Grund; Kern, SDK, Migration.
+
+## Akzeptanzkriterien
+1. `GET /api/inbox/{n}/candidates`: tabellengetriebener Store-Test – jeder gelieferte Kandidat wird von `MatchInbox` angenommen; ausgeschlossen sind storniert, Storno, Umbuchung, Übertragskorrektur, andere Art/Betrag/`line_key`, verknüpft; Storno der Quelle liefert nur das gebuchte Storno; Filter `from`/`to`/`q`/`limit`, `more`, ungültige Parameter → 400. Routentabellentest: Lesen, Teilkasse 403, Buchen allein 403.
+2. Abschnitt „Schon gebucht?“: erscheint genau unter den Bedingungen aus „Umfang“, `line_key_entry` vor `duplicates`, keine Knöpfe für Nur-Lesende (vitest je Fall).
+3. Suche: Felder vorbelegt, schickt `from`/`to`/`q`, zeigt Karten, „Mehr laden“, leeren Zustand mit nächstem Schritt (vitest).
+4. Bestätigung: Hinweise vor den Daten, Stichtag-Hinweis nur bei `cutoff_fixed` false (auch im Buchen-Formular mit dem neuen Satz), Primärknopf nicht `destructive`, `POST …/match` mit `payload_sha256` und `entry_id`, Erfolgsmeldung im Eingangskorb (vitest).
+5. `entry_mismatch`, `entry_linked`, `reverse_first`, `use_match`: eigener Text, Neuladen, nie ein Fehler ohne nächsten Schritt (vitest, tabellengetrieben).
+6. Geänderter Eintrag: Zustände offen → wartet auf Freigabe (Link `/approvals`, wer bestätigt) → erledigt → Buchen-Formular; abgelaufene Freigabe zeigt wieder Schritt 1; abgeschlossenes Jahr zeigt den Hand-Rat (vitest je Zustand, 201 und 202 des Stornos).
+7. Storno der Quelle: nach Storno „Mit dem Storno verknüpfen“ mit `entry_id = reversed_by_id`; ohne `reverse` der Ignorier-Rat; Nur-Lesende sehen Schritte ohne Knöpfe (vitest).
+8. i18n de+en vollständig (Schlüsselgleichheit-Test), Jargon-Test ohne „Kern“, „Fassung“, „Cursor“, „Vertrag“, „Versuch“; Hilfeseite de+en ≤ 60 Zeilen, Anker von der Seite verlinkt, „Hilfe“ nie allein in einer Zeile; alter Rat „… mit ‚ändert nichts‘ ignorieren“ steht nur noch beim Fall ohne gebuchte frühere Zeile.
+9. Testkern: Go-Test für `advance` (idempotent, `seq` lückenlos steigend, Feed gültig nach `vosconform`).
+10. Browserprüfung (`web/e2e/flows/finanzen/eingangskorb-verknuepfen.spec.ts`, Sperre `finanzen-inbox`, nur `pageFetch`, kein `route.fetch`): L über Vorschlag verknüpfen, S über Suche verknüpfen, G stornieren und neu buchen, R stornieren und mit Storno verknüpfen; Fotos 360 px hell/dunkel je Dialog mit Hinweis UND Knöpfen sowie je Schrittzustand; axe/CSP/Konsole sauber; `./scripts/check` grün.
+
+## Sicherheit & Datenschutz
+Kein neues Recht: Lesen sieht Vorschläge, Kandidaten und Schritte; Entscheiden (Verknüpfen, Storno, Buchen) braucht Lesen + Buchen; Teilkassen haben keinen Zugang zum Eingangskorb (Kandidaten-Route ohne `partial`). Die Kandidaten zeigen nur, was `GET /api/entries` derselben Sitzung ohnehin zeigt; `q` und Texte nie in Logs. Verknüpfen schreibt nur `INBOX_DECIDED/MATCHED` ohne Beträge/Texte; Löschfrist `max(row, entry)` wie im Backend. Storno läuft unverändert über `POST /api/entries/{id}/reverse` inkl. Vier-Augen – die Oberfläche umgeht keine Freigabe.
+
+## Bedienung
+Handy 360 px zuerst; Schritte als Karte mit Nummer, Zustandstext und genau einem Knopf; Hinweise immer am Dialoganfang; Material-3-Tokens; Texte über i18n (`inbox.link.*`, `inbox.steps.*`, `inbox.error.*`). Der Ablauf ist ein Assistent auf der Seite: „Später“ führt zurück in den Eingangskorb (Stand liegt auf dem Server, die Seite setzt beim offenen Schritt fort), „Jetzt nicht“ ist „Ignorieren“ mit Grund.
+
+## Vorbild
+OpenJVerein/hitobito-Kontoabgleich und Bankprogramme (z. B. Abgleich in GnuCash/Lexware): Vorschlag zuerst, Treffer über Referenz, dann gleiche Summe ±Tage, freie Suche als Rückfall, Abgleich bucht nichts.
+
+## Entscheidungen (nachträglich prüfen)
+1. Freie Suche über neue Lese-Route statt `GET /api/entries` (sonst zeigt die Oberfläche Buchungen, die der Server ablehnt); Recht Lesen wie `GET /api/inbox/{n}`.
+2. Betrag ist kein Suchfeld: Er muss ohnehin gleich sein; gesucht wird nach Zeitraum und Text.
+3. Verknüpfen ist endgültig (Backend kennt kein Zurücknehmen) → Satz in der Bestätigung, `hold`.
+4. Grund des Stornos vorbelegt, änderbar.
+5. Abgeschlossenes Jahr: Rat „von Hand korrigieren, mit ‚schon von Hand gebucht‘ ignorieren“ (Storno im geschlossenen Jahr verbietet das Verfahren schon).
+6. Vier-Augen-Wartezustand nur in vitest; im Testkern-Projekt `finanzen` ist Vier-Augen aus und gemeinsam genutzt.
+7. Testkern bekommt eine Steuer-Route, weil ein neuer Stand erst nach der Buchung der alten ankommen darf.
+
+## Später
+- Finanzen F8-iii-c: Eingangskorb – Vier-Augen-Wartezustand des geführten Stornos in der Browserprüfung (eigenes Projekt mit Vier-Augen an, Freigabe durch zweite Person, danach Schritt 2) – nach F8-iii-b (≤ 6 AK).
+- Finanzen F8-iii-d: Eingangskorb – Verknüpfen direkt aus dem Doppelbuchungs-Dialog und Sammelverknüpfen gleichartiger Bankzeilen – nach F8-iii-b (≤ 8 AK).
+- Finanzen F8-ii-c: Eingangskorb – Verknüpfung lösen (Zurücknehmen von `MATCHED` mit Prüfprotokoll, solange kein späterer Stand darauf aufbaut) – Backend und Oberfläche, nach F8-iii-b (≤ 10 AK).

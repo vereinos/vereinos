@@ -1,0 +1,49 @@
+# Kern K5-ii-e: Rundmail in der CLI, Arten von Modulmails, Select in den Kern-Seiten
+
+## Ziel
+Wer Rundmails im Terminal oder per Skript verschickt (Web-Terminal, Admin ohne Browser), kann das bisher nicht. `vos` kann alles andere, was die Oberfläche kann. Ein Modul mit `core.mail.send` darf heute jede Art von E-Mail schicken, ohne sie vorher zu nennen. Der Verein sieht also weder in der Auskunft noch im Verarbeitungsverzeichnis, wofür ein Modul schreibt. Danach gibt es `vos mail …` mit derselben frischen Bestätigung wie im Browser, Module melden ihre Mailarten im Manifest an, und die übrigen Kern-Seiten nutzen das gemeinsame `Select`.
+
+## Umfang
+- **CLI `core/cmd/vos/mail.go`** (+ Test, Hilfe in `main.go`, `commands` um `mail` ergänzt). Es nutzt nur die vorhandene API aus `docs/e-mail.md#rundmail`:
+  - `vos mail broadcast (--department <id> | --group <id|name> | --club) --subject <betreff> --text-file <datei|-> [--lang de|en] [--mandatory [--basis <grundlage>]] [--dry-run] [--yes]`. Ablauf: lokal prüfen (genau ein Ziel; `--club` nur mit `--mandatory`; `--basis` nur mit `--mandatory`; Text nicht leer, höchstens 1 MiB gelesen; sonst Exit 2 ohne Aufruf). Dann `GET …/broadcasts/targets`. Ist `mailbox` nicht `ready`, gibt es Exit 1 mit Hinweis auf die Einrichtung. Das Ziel wird aufgelöst: Abteilung über die ID, Gruppe über die ID oder den genauen Namen. Unbekannt oder mehrdeutig ergibt Exit 2 mit den passenden Kandidaten. Dann `POST …/preview`, die Zahlen gehen auf stderr (Empfänger, ohne Adresse, abbestellt mit „bekommen sie nicht“ bzw. bei Pflichtmitteilung „bekommen sie trotzdem“). Mit `--dry-run` folgt Exit 0. Ohne `--yes` folgt Exit 2 mit „add --yes to send“ (wie `vos members erase`). Mit `--yes` folgt `POST …/broadcasts` über das vorhandene `withReauth` (TOTP-Code, genau ein Wiederholversuch), dann die `id` auf stdout. `--lang` ist standardmäßig `de`.
+  - `vos mail broadcasts [--json]`: die Läufe als Tabelle (ID, Start, Ziel, Status, gesendet/fehlgeschlagen/Empfänger, Kennzeichen Pflichtmitteilung/angehalten). Mit `--json` kommt die Antwort unverändert.
+  - `vos mail cancel|pause|resume <id>`: ruft die gleichnamigen Endpunkte auf. `409 finished` ergibt Exit 1 mit eigener Meldung.
+  - Fehlertexte (englisch) für `not_configured`, `password_missing`, `no_recipients`, `rate_limited` (Zahl aus `fields.max`), `403 forbidden` mit `core.mail.mandatory` und `400 fields.basis`/`subject`/`text`.
+- **Mailarten im Manifest:** `provides.mail` in `sdk/module.schema.json`, gebaut wie `provides.notifications`: höchstens 20 Einträge `{kind, name{de,en}}`, `kind` nach `^[a-z0-9][a-z0-9.-]{0,63}$`, jede Art einmal. Zwei `allOf`-Regeln: `core.mail.send` in `permissions` verlangt `provides.mail`, und umgekehrt. Dasselbe prüft `core/internal/manifest` in Go (`Provides.Mail`, `HasMailKind`, `MaxMailKinds`) mit Testdaten in `sdk/testdata`.
+- **Modulmail mit Art:** `POST /api/v1/module/mail` verlangt `kind`. Fehlt es, gibt es `400 fields.kind = required`, ist es ungültig `invalid`, und ist es nicht im gespeicherten Manifest angemeldet `unknown`. `sdk/contracts/mail-message.v1.json` bekommt `kind` als Pflichtfeld. **Annahme:** Das ist ohne v2 vertretbar, weil kein Modul im Repository `core.mail.send` nutzt (B7 steht noch aus) und es keine fremden Module gibt. Derselbe `key` liefert weiter dieselbe `id`, auch wenn `kind` abweicht.
+- **Migration `0053_mail_module_kind.sql`:** `ALTER TABLE mail_module_messages ADD COLUMN kind TEXT NOT NULL DEFAULT ''`. Vorhandene Zeilen behalten `''`.
+- **Auskunft und Verzeichnis:** Die Auskunft `module_mails` nennt je Nachricht Art und Namen der Art (de/en aus dem Manifest, sonst den Schlüssel). `records.go` führt beim Eintrag Modulmail je installiertem Modul mit `core.mail.send` die Namen seiner Arten auf.
+- **Select in den Kern-Seiten:** `member-form`, `admin-import`, `account-roles`, `member-departments`, `admin-inbox-deliver`, `role-groups`, `club-event-dialog` und `group-rule-editor` nutzen `@vereinos/ui/components/select` statt eines nackten `<select>`. Attribute (`name`, `id`, `aria-*`, `required`) bleiben erhalten. **`web/ui` ändert sich nicht** (V2 läuft parallel).
+- **Kleinkram:** `mandatoryUnavailable` in `admin-broadcast.tsx` heißt jetzt `holdsMandatoryRight`. Der Kommentar-Umbruch in `pacer.go` wird gerichtet.
+- **Doku:** `docs/cli.md` (Befehle, Exit-Codes, Bestätigung), `docs/e-mail.md` (Modulmail mit Art, „Später“ auf K5-ii-f), `sdk/mail.md` (Manifest-Block, `kind`, Fehler), `docs/datenschutz/modulmail.md`, Hilfe `docs/hilfe/{de,en}/rundmail.md` (Absatz zur Kommandozeile).
+
+## Nicht im Umfang
+Select in den Modulen (`web/chat`, `web/imkerei`, `web/beitraege`, wegen B4b-i parallel). Anbieter-Vorlagen mit Host/Port. Abbestellung oder Filter je Mailart. Mailarten im Installations-/Update-Dialog. Gemeinsamer Schalter in `web/ui`. `memberObjection`: Die zwei Zusatzabfragen bleiben, weil das Review sie für vertretbar hält (je eine pro Aufruf, keine Schleife). Kein Versionssprung der Modul-Images.
+
+## Akzeptanzkriterien
+1. Tabellentest CLI: Kein Ziel, zwei Ziele, `--club` ohne `--mandatory`, `--basis` ohne `--mandatory`, fehlender oder leerer Text und eine unbekannte Option ergeben jeweils Exit 2 ohne HTTP-Aufruf (der Fake-Server zählt null Anfragen).
+2. Test CLI mit `httptest`: Ohne `--yes` laufen targets und preview, die Zahlen stehen auf stderr, es gibt Exit 2 und keinen `POST …/broadcasts`. Mit `--dry-run` gibt es Exit 0 ohne POST. Mit `--yes` geht der Body mit `target`, `subject`, `text`, `lang`, `mandatory`, `basis` genau einmal raus, und die `id` steht auf stdout.
+3. Test CLI: Auf `403 reauth_required` fragt `vos` nach dem Code, ruft `/auth/reauth/totp` auf und wiederholt den POST genau einmal. Ein zweites `reauth_required` endet mit Exit 1, ohne einen dritten Versuch.
+4. Test CLI: `mailbox: not_configured`, `no_recipients`, `rate_limited` (mit `fields.max`), `403` mit `core.mail.mandatory` und ein mehrdeutiger Gruppenname ergeben jeweils die eigene Meldung und den spezifizierten Exit-Code. Weder Betreff noch Text erscheinen in einer Fehlermeldung.
+5. Test CLI: `vos mail broadcasts` zeigt die Tabelle, `--json` die Antwort unverändert. `cancel`/`pause`/`resume` rufen den richtigen Pfad auf, und `409 finished` ergibt Exit 1.
+6. Test `manifest` + `vos module validate`: `core.mail.send` ohne `provides.mail` ist ungültig, `provides.mail` ohne `core.mail.send` ebenso, und doppelte Arten oder mehr als 20 werden abgelehnt. Ein gültiges Beispiel besteht. Schema und Go-Prüfung sind sich bei allen Testdaten in `sdk/testdata` einig. Alle `modules/*/module.json` bleiben gültig.
+7. Test `modmail` HTTP: Ohne `kind` gibt es `400 fields.kind=required`, mit nicht angemeldeter Art `unknown`, und in keinem Fehlerfall wird etwas gespeichert. Mit angemeldeter Art wird `kind` gespeichert. Derselbe `key` mit anderer Art gibt dieselbe `id` und legt nichts neu an.
+8. Test Migration 0053: Die Spalte existiert, vorhandene Zeilen haben `kind = ''`, und die Prüfung der Fremdschlüssel bleibt grün.
+9. Test Auskunft/`records`: `module_mails` nennt den Namen der Art (Rückfall auf den Schlüssel, wenn das Manifest fehlt), und das Verzeichnis listet die Arten eines installierten Moduls mit `core.mail.send`.
+10. vitest: Die acht Seiten rendern `Select` (keine nackten `<select>` mehr unter `web/app/src` außer in Tests). Die vorhandenen Tests (z. B. `select[name="vos-import-map-…"]`) bleiben ohne Anpassung der Selektoren grün. `git diff --stat` zeigt keine Änderung unter `web/ui`.
+11. `./scripts/browsercheck --core` für `core/mitglieder`, `core/import`, `core/rollen`, `core/gruppen`, `core/kalender` und `core/posteingang` ist grün (360 px/Desktop, hell/dunkel, ohne axe-/CSP-Befund).
+12. `./scripts/check` ist grün, `scripts/i18ncheck` ist grün, und Doku und Hilfe de/en sind nachgezogen.
+
+## Sicherheit & Datenschutz
+- **CLI:** Rechte prüft allein der Kern. Senden braucht die frische Bestätigung wie im Browser (vorhandenes `withReauth`), und `--yes` verhindert versehentlichen Versand. Der Text kommt aus einer Datei oder von stdin, nicht aus einem Argument (Shell-Historie). Der Betreff steht als Argument in der Historie, also weist die Hilfe darauf hin: keine Personendaten im Betreff. `vos` speichert, cacht und loggt weder Betreff noch Text noch Zahlen. Die Liste der Läufe enthält wie die API nie Inhalte.
+- **Mailarten:** Sie machen den Zweck sichtbar (Art. 5 Abs. 1 b, Art. 30). Der Kern lehnt nicht angemeldete Arten ab. Art und Name sind keine personenbezogenen Daten. Die Spalte `kind` folgt den Fristen der Statuszeile (90 Tage, mit dem Mitglied sofort weg).
+- **Modulgrenzen:** Module lesen ihre Arten nur aus dem eigenen Manifest. Kein Modul sieht Arten oder Nachrichten anderer Module.
+
+## Bedienung
+Die Oberfläche ändert sich nur durch das gemeinsame `Select` (Material-3-Tokens, gleiche Texte). Es gibt keine neuen Texte außer dem Hilfe-Absatz. Der Rundmail-Assistent bleibt unverändert.
+
+## Vorbild
+hitobito: Mailings mit festem Abo-Typ je Liste. Home Assistant: Integrationen melden ihre Dienste im Manifest an, der Kern lehnt unbekannte ab. YunoHost-CLI: gefährliche Aktionen nur mit ausdrücklicher Bestätigung.
+
+## Später
+**K5-ii-f:** Select in den Modulen (mit Image-Sprung, nach B4b-i). Anbieter-Vorlagen mit Host/Port/Sicherheit je Anbieter. Mailarten im Installations-/Update-Dialog (Zustimmung bei neuen Arten). Abbestellung/Filter je Mailart für nicht vertragliche Arten. Zahl wartender Modulmails im Entfernen-Dialog. Rest aus K5-ii-b: eigener Oberflächentext für `module_removed`, `memberOf` mit gepflegter Zuordnung Pseudonym→Mitglied statt HMAC über alle Mitglieder, gemeinsamer Schalter in `web/ui` mit `aria-disabled`, lange DE-Texte im Erweitert-Bereich, Pacer-Stundenzählung über Neustarts. Dazu „Einladung erneut senden“, `vos accounts invite --mail`, `vos mail set|test`, Einrichtungsassistent, Stand/Transport.

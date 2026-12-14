@@ -1,0 +1,16 @@
+# Code-Review Runde 3
+Prüfungen: ./scripts/check – grün (gofmt, vet, Go-Tests, Manifeste, shellcheck, Web-Typen/-Tests: chat 137 Tests). `go test -race -count=1 ./modules/chat/...` in `golang:1` (`docker run --rm`, `CGO_ENABLED=1`, kein eigenes Volume) – grün.
+
+## Befunde
+
+1. [niedrig] `web/chat/src/lib/chat.ts:364` (`send`) – `files.some((f) => f.status === 'error')` → `'failed_files'` ist über die Oberfläche nicht erreichbar: `Composer.send()` prüft `blocked` (das `failed.length > 0` enthält) schon vorher und ruft `store.send` dann gar nicht auf; kein Test ruft `store.send` direkt mit einem Fehler-Chip auf. Das ist als zweite Sicherung sinnvoll (shippt kein Aufruf künftig am Knopf vorbei), aber unbelegt. → Einen kleinen Store-Test ergänzen, der `store.send` direkt mit einem `status: 'error'`-Chip aufruft und `'failed_files'` erwartet.
+
+## Positiv
+- Korrekt: Der Senden-Knopf ist jetzt gesperrt, solange irgendein Chip `status: 'error'` hat (`composer.tsx:56`), nicht nur bei `queued`/`uploading`; damit verschwindet keine gescheiterte Datei mehr kommentarlos beim Senden (UX-Befund 1 aus Runde 2 ist damit sachgerecht behoben). Der Hinweistext unterscheidet richtig zwischen „entfernen“ und „entfernen oder erneut hochladen“, je nachdem ob mindestens ein Chip `retry` anbietet, ist per `aria-describedby` verknüpft und liegt vollständig in de/en mit `_one`/`_other` vor.
+- `isImage()` ist eine einfache, klar benannte Funktion (Browser-Typ zuerst, Endung nur als Rückfall bei leerem oder generischem Typ); der tabellengetriebene Test deckt genau die Randfälle ab, die die Reihenfolge rechtfertigen (ein bekannter Nicht-Bild-Typ gewinnt gegen eine bildartige Endung).
+- `SetThumbnail` (`modules/chat/internal/store/files.go:234`) ist jetzt einfacher als vorher (eine Abfrage weniger, keine Fallunterscheidung) und schließt das Bestätigungsorakel aus Security-Review 2: `usedBytes` zählt über Abfragen, nicht über einen mitgeführten Zähler, und `used + p.Size > quota` wird immer in derselben Schreibtransaktion wie bisher geprüft – unabhängig davon, ob der Inhalt (eigen oder fremd) schon gespeichert ist. `TestPreviewQuota` belegt das direkt: Bei vollem Kontingent ergeben neuer, fremder und eigener Inhalt `507` mit identischem Antworttext; mit Platz geht der eigene Inhalt durch `204`, ohne das Kontingent zusätzlich zu belasten (`UsedBytes` bleibt gleich). Mit dem alten Code (Ausnahme für gezählte Inhalte) hätte der Test beim fremden Inhalt `204` statt `507` geliefert – der Test ist also scharf genug, die Regression zu fangen.
+- Die bewusst strengere Prüfung (ein schon gespeichertes Vorschaubild kann nahe am vollen Kontingent `507` bekommen, obwohl es keinen Platz bräuchte) ist in Code-Kommentar, README und Datenschutzdokument übereinstimmend als Kompromiss dokumentiert, nicht nur an einer Stelle.
+- Dokumentation (`docs/datenschutz/chat.md`, `modules/chat/README.md`) konsistent angepasst: neues Restrisiko „Dubletten über das Kontingent“ neben dem schon bestehenden „über die Antwortzeit“, EXIF-Hinweis über Endung erklärt.
+- Keine neue Abhängigkeit, keine Änderung an Sperrreihenfolge oder Zeitlimits; Diff bleibt klein und auf die drei Review-Punkte fokussiert.
+
+Urteil: OK

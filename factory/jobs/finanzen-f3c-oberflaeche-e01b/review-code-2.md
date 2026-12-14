@@ -1,0 +1,29 @@
+# Code-Review Runde 2
+Prüfungen: ./scripts/check – grün (selbst gelaufen, Exit 0, # fail 0, # skipped 0)
+
+## Prüfung der Nacharbeit (65a583f8)
+- Code 1 (Steuerzeichen): erledigt. `validateCount` lehnt `[\p{Cc}\p{Cf}]` nach dem Trimmen ab (`count.reasonInvalid`, vor der Längenprüfung). Das Feld ist ein einzeiliges `Input` und der Fehler hängt am Feld. Tests: Unit (Umbruch, Tab, U+200B, U+202E, BEL, 140 Zeichen außerhalb der BMP) und Oberfläche (U+200B, `errorOf` am Feld, kein POST). `maxLength` ist entfallen. Die Länge zählt in Zeichen und passt zu den Runen des Servers. Ein eingefügter Text mit Umbruch wird vom Browser im `input` zu einer Zeile, und was bleibt, fängt `validateCount` ab.
+- Code 2 (MAX_CENTS): Begründung stimmt. Summe der Nennwerte = 888,88 € = 88.888 Cent, mal `MaxPieces` (1.000.000, identisch zu `store.MaxPieces`) = 8,8888e10 Cent, unter `MaxEntryCents` = 1e11. Die Differenz ist höchstens die Zählsumme. Die Prüfung wäre toter Code, der Kommentar an `MAX_PIECES` hält das fest.
+- Code 3, 4, 5: erledigt (Einrückung, Sortierung im Fake-Server, Anzeige vor `invalidateQueries` ohne `await`).
+- Hinweis vor dem Speichern (`count-final`, `finalTill`): fachlich richtig zu F3a. `checkDayCounted` sperrt bei OPEN_TILL jede Buchung und jedes Storno mit `booked_on < counted_on`. Der Zähltag bleibt offen. Das deckt sich mit `docs/finanzen-verfahren.md` (Abschnitt „Gezählte Tage sind abgeschlossen“). Die Korrektur „Losung am Zähltag stornieren und neu zählen“ ist möglich: Das Storno am Tag D wird nicht gesperrt, `ErrCountOrder` greift nur bei `counted_on < last_counted_on`, und die Vorschau berücksichtigt das Storno. Beim Ledger-Modus zeigt der Hinweis nur den allgemeinen Satz, richtig, weil dort nichts gesperrt wird. Der Hinweis steht nur bei geladener Vorschau und ohne Tagesfehler, der Test prüft den vollen Wortlaut.
+- Zwischenspeicher (`keptCount`/`keepCount`/`keptDay`/`keepDay`/`forgetCount`): nur Arbeitsspeicher, kein `localStorage`/`sessionStorage`. Nach dem Speichern wird vor `onSaved` vergessen, und der Effekt läuft danach nicht neu (`form` ändert sich nicht), also schreibt er nichts zurück. Der Test „forgets the pieces“ deckt das ab. Der Kontowechsel liest über `key`/`account.id` den Zwischenstand des neuen Kontos. Zur Lebensdauer: Finanzen ist ein eigenes Dokument mit eigenem Bundle. Die Abmeldung läuft in der Kern-App, und ein Neuladen oder Wechsel zwischen den Dokumenten verwirft das Singleton. Der Zwischenstand lebt damit nicht länger als der Query-Cache derselben Seite, und ein Leck über Nutzer hinweg ist nicht zu erkennen. Die Befunde 1 und 2 sind Feinheiten.
+- Ansage: `useSettled` räumt den Timer im Cleanup auf. Die Live-Region ist getrennt, ohne `aria-live` an der Differenz. Ein Test für die Entprellung gibt es nicht (siehe Befund 3).
+
+## Befunde
+1. [niedrig] web/finanzen/src/lib/count.ts:168-195 – Der Zwischenstand hat kein Ende und keinen sichtbaren Weg zum Verwerfen. Wer eine Zählung abbricht und die App tagelang offen lässt (Handy-Tab), findet später die alten Stückzahlen vor. Das sind Stand und Begründung von früher, und beim Speichern würde ohne genaues Hinsehen ein veralteter Bestand gezählt. Die Felder sind sichtbar und gespeichert wird nur auf ausdrückliche Handlung, daher niedrig → Zwischenstand mit Zeitstempel versehen und nach etwa einer Stunde verwerfen, oder einen Knopf „Neu beginnen“ anbieten. Alternativ in der Hilfe erwähnen.
+2. [niedrig] lib/count.ts `draftDay` – Der gemerkte Tag gilt für alle Konten (ein Wert) und `forgetCount(account)` leert ihn auch für andere Konten. Ein auf Konto A gewählter Tag erscheint auf Konto B. Unkritisch, weil `dayError` und die Vorschau den Tag je Konto prüfen und das Feld sichtbar ist → `draftDay` in die Map je Konto aufnehmen (z. B. `CountForm` plus `day`), dann entfällt auch das globale `keepDay`.
+3. [niedrig] web/finanzen/src/count.test.tsx – Für die entprellte Ansage (`count.announce`, 1 s) gibt es keinen Test, ebenso nicht für `useSettled`. Der Fehler ließe sich unbemerkt einführen → ein Test mit Fake-Timern: Region bleibt leer bis 1 s nach der letzten Eingabe, dann ein Text.
+4. [niedrig] Offene Punkte aus Runde 1 (UI 2 Tastaturhöhe, UI 3 4,5-rem-Spalte) bleiben dokumentiert offen; nicht bewertet, weil nur am Gerät prüfbar. `browsercheck --module finanzen` rot wegen `sdk/group` (Fixture-ID `finanzen`) ist bekannt und nicht diesem Job anzulasten; die sechs finanzen-Abläufe sind laut build.md grün (nicht selbst wiederholt).
+
+## Merge mit F4a (finanzen 2026.11.15, Migration 0008)
+Erwartbare Textkonflikte beim Einmergen von `main`:
+- `modules/finanzen/module.json`: Version dieses Branchs (2026.11.14) gegen 2026.11.15 → auf **2026.11.16** setzen.
+- `modules/finanzen/README.md`: beide Absätze behalten (F4a Jahresabschluss, F3c-i Seite `/count`, Zwischenstand im Arbeitsspeicher, Hinweis vor dem Speichern).
+- `docs/finanzen-verfahren.md`: Änderungsverzeichnis, beide Zeilen behalten (F3c-i vor F4a, 2026.11.14 vor 2026.11.15; die neue Zeile für 2026.11.16 nur, wenn dieser Job die Version erhöht).
+- `docs/hilfe/hilfe_test.go`: `required` und `want` in `TestPageAPI` sortiert zusammenführen, falls F4a eine Hilfeseite ergänzt.
+- `docs/hilfe/{de,en}/finanzen*.md`: nur wenn F4a dieselben Seiten anfasst; `finanzen-zaehlen.md` und `finanzen.md` sind hier geändert.
+- Ohne Konflikt, aber prüfen: Migration 0008 gehört F4a, daher keine eigene Migration in diesem Job. `ERROR_CODES` und die Locales nur dann, wenn F4a (z. B. `year_closed`) dort Einträge ergänzt. Nach dem Merge `./scripts/check` wiederholen, weil F4a das Buchen im geschlossenen Jahr ablehnen kann. Der Fake-Server bildet das nicht nach, also sind die Zähl-Tests davon nicht betroffen, ein Fehlercode `year_closed` beim Speichern der Zählung hätte aber nur den generischen Text (prüfen, ob `ChangeError` ihn kennt).
+
+Keine Befunde „hoch“ oder „mittel“.
+
+Urteil: OK

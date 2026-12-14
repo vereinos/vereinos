@@ -1,0 +1,15 @@
+# UI-Review Runde 1
+
+## Befunde
+Keine Befunde. Der Diff betrifft Oberfläche (Texte, Icons, kleine Komponenten-Umbauten in `my-helpers.tsx`, `admin-club.tsx`, `admin-terminal.tsx`, `guest-access.tsx`, `guest-start.tsx`, `guest-passkey.tsx`, `desktop-only.tsx`, `share-link.tsx`, `helper-invite-dialog.tsx`, `roles.tsx`, `role-edit.tsx`).
+
+- Material 3: Alle neuen Elemente nutzen vorhandene Komponenten (`Button`, `buttonVariants`, `cn`) und bestehende Klassen (`wrapButtonClass`, `rounded-large`, `bg-secondary-container`, `text-on-secondary-container`, Farb-/Typo-Tokens). Keine Inline-Styles, keine festen Farbwerte. Icon-Tausch (`Type` → `PencilLine`, neue Icons `Settings`, `KeyRound`, `ChevronsUpDown`/`ChevronsDownUp`) kommt aus dem bereits eingebundenen `lucide-react`. `GuestPasskeyReminder` ist eine wiederverwendbare Komponente statt einer zweiten Kopie (Ziel von Spec-Punkt 2 erfüllt) und wird korrekt von `guest-start.tsx` und `guest-access.tsx` geteilt.
+- Responsiv: Der neue Link „Gäste zulassen“ und die Knöpfe „Alle auf-/zuklappen“ nutzen `wrapButtonClass` (`max-w-full py-2 text-center whitespace-normal`), das Buttons bei langen Übersetzungen (de/fi) umbrechen statt den Rand zu sprengen – wichtig ab 360 px. Der Link in `my-helpers.tsx` hat Icon + sichtbaren Text (keine reine Icon-Bedienung), erfüllt die Vorgabe „Link mit sichtbarem Text statt nur Icon“. Die Gäste-Karte in `admin-club.tsx` bekommt `id="gaeste"` unabhängig vom Sperrzustand; das Scrollen per `scrollIntoView` ist rein additiv und bricht kein Layout.
+- Hell/Dunkel: Keine neuen Farbwerte, nur Token-Klassen (`text-on-surface-variant`, `text-error`, `bg-secondary-container`/`text-on-secondary-container`), damit bleibt der Kontrast wie in bestehenden, bereits geprüften Komponenten gewahrt.
+- Barrierefreiheit: `GuestPasskeyReminder` behält `aria-labelledby`/Überschrift-Verknüpfung wie zuvor in `guest-start.tsx`; Icons sind `aria-hidden="true"`, Text bleibt die tragende Information (keine Farbe-nur-Kennzeichnung). Der Alle-auf-/zuklappen-Knopf meldet seinen Zustand über den sichtbaren Label-Wechsel („Alle zuklappen“/„Alle aufklappen“) statt nur über Icon/Farbe. Fokusführung beim Scrollen zu `#gaeste` wird laut Build-Bericht bewusst nicht verändert (Fokus bleibt bei der Seitenüberschrift) – unauffällig, aber fachlich plausibel.
+- PWA: Keine externen Schriften/CDNs, keine neuen Netzwerkabhängigkeiten; nur lokale i18n-Texte und bereits gebündelte Icons.
+- Sprachen: Alle neuen/geänderten Schlüssel sind in de.json und en.json parallel vorhanden (`collapseAll`/`expandAll`, `desktopOnly.textTerminal`, `helpers.guestsOffAdmin`/`guestsOffLink`, `helpers.share.text.*`/`textNoClub.*`, `guestAccess.passkeys.intro`). Längere Sätze (z. B. der neue Passkey-Intro-Text, der Terminal-Sperrtext) laufen in Flex-/Karten-Containern mit `text-body-*`-Klassen, keine festen Breiten oder `nowrap`, die bei längeren Übersetzungen (Finnisch, Deutsch) umbrechen würden.
+
+Keine Hinweise auf Verstöße gegen Design-Token-Pflicht, Mindestgröße, Kontrast oder i18n-Vollständigkeit im Diff gefunden.
+
+Urteil: OK

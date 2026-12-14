@@ -1,0 +1,21 @@
+# Security-Review Runde 1
+## Befunde
+Keine.
+
+## Ohne Befund geprüft
+- **Recht und frische Sitzung:** `POST …/invites` mit `send_mail` läuft durch die unveränderte `CreateInvite`-Prüfung (Recht `core.accounts.invite`, `reauth_required`, Gruppenrollen, `member_left`, `has_account`). `MailInvite` wird erst nach erfolgreichem Commit aufgerufen; jede Ablehnung kehrt vorher zurück, also keine Mail (`core/internal/auth/http_accounts.go` createInvite). `GET …/invites/mail` wird in `rightFor` vor der GET→Read-Regel auf `core.accounts.invite` gelegt, die Autorisierung geschieht serverseitig in `ServeHTTP`. Eine frische Sitzung ist für die Vorab-Abfrage nicht nötig; das entspricht der Spec, weil sie nichts verändert und nichts sendet.
+- **Geltungsbereich (Teil 4-i):** `core.accounts.invite` ist nicht in `access.scopable` (nur `members.read`/`members.write`). Eine Bereichsrolle kann also weder einladen noch mailen noch die Vorab-Abfrage stellen; es gibt keine Lücke über Abteilungen hinweg.
+- **Vorab-Abfrage als Orakel:** Die Antwort enthält nur `available`/`reason` und nie die Adresse. Unbekannte, gelöschte und ungültige IDs (UUID-Prüfung) liefern `no_address` wie Mitglieder ohne Adresse, die Abfrage verrät also nicht, ob ein Mitglied existiert. Solange kein Postfach eingerichtet ist, wird nur `not_configured` gemeldet. Eine Rolle mit `core.accounts.invite`, aber ohne `core.members.read`, erfährt „hat Adresse ja/nein“. Die Spec nimmt das ausdrücklich hin, es ist nur ein Bit und nur für Berechtigte.
+- **Spam-Relay / Empfänger:** Der Empfänger kommt ausschließlich aus `members.EmailOf`. Das ist leer, wenn das Feld `email` ausgeschaltet ist, das Mitglied keine Adresse hat oder unbekannt ist. Die Anfrage enthält kein Adressfeld. Der Mailtext ist fest (i18n), frei wählbar sind nur der Vereinsname (`core.club.write`) und `lang`, und `lang` wird über `i18n.Valid` auf bekannte Sprachen abgebildet.
+- **Ratenbegrenzung:** Token-Bucket mit 30/h je Konto und 100/h insgesamt. Die Größe der Karte ist auf 10 000 Konten gedeckelt und schließt bei Überlauf (fail closed). Gezählt wird erst nach Postfach- und Adressprüfung, also nur echte Versuche. Die Einladung entsteht trotzdem.
+- **Header-Injection:** `oneLine` ersetzt Steuerzeichen und die Unicode-Kategorien Zl/Zp/Cf im Vereinsnamen. Danach lehnt `mail.buildMessage` CR/LF und verbotene Runen im Betreff ab, prüft den Empfänger mit `addressCode` und kodiert den Betreff mit Q-Encoding. Der Text geht als quoted-printable hinaus. Die Platzhalter `{{…}}` im Vereinsnamen können höchstens Werte für denselben Empfänger einsetzen, das ist kein Leck.
+- **Keine Adresse oder Token in Antwort, Log oder Prüfprotokoll:** Die Antwort ergänzt nur den Ergebniscode `mail`. `invite.mail` trägt nur `invite` (ID) und `result`. Die Logs geben nur `code` oder `err` aus, und die Fehler von `EmailOf` nennen höchstens die Mitglieds-ID. `SendError` wird auf `se.Code` reduziert. Das ist durch Tests mit `slog`-Puffer abgedeckt.
+- **Zeitlimits:** Der Versand nutzt die bestehenden Grenzen von `mail` (10 s Verbindungsaufbau, 30 s Sitzung, Deadline auf der Verbindung). TLS-Regeln, Kontext und Body-Limit (`decode`) bleiben unverändert.
+- **mailto: im Gast-Link:** `mailtoHref` setzt keinen Empfänger, Betreff und Text sind mit `encodeURIComponent` kodiert, und es gibt keinen Kern-Aufruf. Das entspricht E2 in `docs/konzept-gastkonten.md`.
+- **Oberfläche:** Kein `dangerouslySetInnerHTML`. Der Link zur Postfach-Seite erscheint nur bei `core.club.write`, ist aber reine Bequemlichkeit, denn der Server prüft selbst.
+- **Verarbeitungsverzeichnis/DSGVO:** Der Eintrag `mail` in `records.go` nennt Einladungen als Zweck, `member_email` als Quelle, Art. 6 Abs. 1 lit. b/f, die Frist (Prüfprotokoll) und den Postfach-Anbieter als Auftragsverarbeiter. Gespeichert wird nichts Neues außer `invite.mail`. Es gibt keine neue Tabelle, daher keine Lücke bei `/vos/export` oder `/vos/erase`.
+- **Modulgrenzen:** `invitemail` liegt unter `core/internal` und ist für Module nicht erreichbar. Es gibt kein `core.mail.send`. `auth` liest weiterhin keine Spalten von `members` außer den bisherigen.
+- **Lieferkette:** Keine neue Abhängigkeit (Go und Web).
+- **Tests:** `go test` für `auth`, `invitemail`, `members`, `records` und `cmd/vos-core` ist grün.
+
+Urteil: OK

@@ -1,0 +1,11 @@
+# Code-Review Runde 2
+Prüfungen: ./scripts/check – nicht ausgeführt (laut Auftrag); gofmt/go vet lokal nicht verfügbar (kein Go im PATH), Diff visuell geprüft.
+## Befunde
+1. [niedrig] `core/internal/mcp/modules.go:120-134` – `activeModuleTool` (frischer Lookup) ruft intern `s.moduleTools(ctx)` auf, das `Options.Modules` erneut abfragt; zusammen mit der Werkzeugliste beim `tools/list`-Aufbau ergibt das zwei Modul-Abfragen pro Aufruf. Laut Build-Notiz bewusst in Kauf genommen, um das Recht aus dem aktuellsten Manifest zu prüfen (Security-Fix aus Runde 1) – nachvollziehbar, da `Options.Modules` ein Speicherzugriff ohne Polling/Netzwerk ist. Kein Änderungsbedarf.
+2. [niedrig] `core/internal/mcp/modules.go:258-266` – Der Kommentar „The schema allows no other keys, so each one has a property“ setzt voraus, dass `resolved.Validate(obj)` bereits vorher erfolgreich war (additionalProperties:false); das ist der Fall, da die Schleife erst nach dem `Validate`-Aufruf läuft. Zutreffend, keine Änderung nötig.
+
+Die Rechteprüfung greift jetzt korrekt auf den aktuellen Manifest-Stand zu (`now.tool.Right` statt des beim Serveraufbau eingefangenen `right`), was die in Runde 1 gefundene Sicherheitslücke (veraltetes Recht bei Server-Aufbau) schließt. Der neue Test `TestModuleToolRightChanged` deckt sowohl den Fall „Recht ändert sich zwischen Listen und Aufruf“ als auch „Recht ändert sich innerhalb eines Request-Handling“ ab und prüft außerdem, dass das Modul bei verweigertem Zugriff nicht aufgerufen wird (`calls` bleibt 1 bei Erfolg). Die vereinfachte `checkInput`-Schleife (Iteration über vorhandene Schlüssel statt aller Properties) ist klarer und funktional gleichwertig, da `additionalProperties:false` schon durch `Validate` sichergestellt ist. Die Textänderungen in `connect.tsx`/Locales/Doku sind konsistent zueinander (de/en, Hilfeseiten, `docs/mcp.md` Ablaufreihenfolge) und durch Tests (`connect.test.tsx`) abgedeckt, inklusive des neuen Rückfalls „Aus einem weiteren Modul“ für Module ohne `name.en`.
+
+Keine toten Codepfade, keine neuen Abhängigkeiten, keine unbegrenzten Ressourcen oder Polling-Schleifen. Konventionen (englische Identifier/Kommentare, deutsche Doku, i18n de+en) eingehalten.
+
+Urteil: OK

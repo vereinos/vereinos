@@ -1,0 +1,15 @@
+# Security-Review Runde 1
+## Befunde
+Keine.
+
+## Ohne Befund geprüft
+- `editable` gegen die echten Rechte (`core/internal/calendar/http.go:150-169`): Bei Kern-Terminen mit `To.AccountID` ist `editable` nur `true`, wenn das Konto `core.calendar.manage` und `core.accounts.read` hat. `core.accounts.read` wird höchstens einmal je Anfrage geprüft, und nur bei `manage` mit persönlichem Termin in der Liste. Ein Fehler führt zu `h.fail`, also nicht zu `editable: true`. `editable` zeigt nur etwas an: `getEvent` (`manage.go:252-256`) und PUT/DELETE prüfen weiter selbst über `personal()` und antworten ohne das Recht mit 404. Abgedeckt durch `TestManageEditablePersonal`.
+- Internes Feld `Event.To`: `Event` hat keine JSON-Tags und wird nirgends direkt serialisiert. `toEventJSON`, `writeICS`, `clubexport` (`eventRow.text`/`json` mit fester Spaltenliste) und MCP (`MyEvent` mit festen Feldern) übernehmen das Feld nicht. `To` landet nur in `getEvent` in der Antwort, und zwar nach der Prüfung von Verwaltungsrecht und `core.accounts.read` (wie bisher). `TestEventJSONHidesAudience` prüft `toEventJSON`. Die Liste liefert nur Termine, die das Konto laut `visibleWhere` sieht. Konto- oder Rollen-IDs anderer Konten erreichen die Antwort also nicht.
+- `CoreEventByID` (`manage.go:170-179`): nur noch eine parametrisierte Abfrage über `selectEvent`. Keine Injection, `id` vorher gegen `idPattern` geprüft. Kein Race mehr zwischen zwei Abfragen.
+- Topbar-Zwischenspeicher (`core/internal/topbar/topbar.go:455-494`): Schlüssel ist die Konto-ID aus der authentifizierten Anfrage, gespeichert wird nur ein Bit mit Zeitstempel. Einträge gelten 30 s (`ScopeCacheTTL`). Ein entzogenes Recht lässt die Kachel also höchstens 30 s länger stehen. Die Kachel gibt keinen Zugriff, jede Seite und jede API prüft selbst. Fehler werden nicht gespeichert (fail-closed, die Kachel fehlt). Die Grenze von 1000 Einträgen hält auch, wenn viele Konten den Speicher füllen: erst fallen die abgelaufenen Einträge weg, sonst wird er geleert, kein unbegrenztes Wachstum. Zugriffe laufen unter Mutex. Die vereinsweite Prüfung (`AdminRights`) bleibt ohne Zwischenspeicher und läuft zuerst. `time.Now` nutzt die monotone Uhr, darum verlängert ein Zurückstellen der Systemuhr den Eintrag im Betrieb nicht. Keine personenbezogenen Daten im Log, es wird nur `err` geloggt.
+- `access.Scoper`: Die Schnittstelle liegt im Kern-Paket `core/internal`, Module können sie nicht importieren. `roles` sichert sie beim Übersetzen zu. Die Modulgrenzen ändern sich nicht.
+- Oberfläche (`department-dialogs.tsx`, `account-roles.tsx`, `member-new.tsx`, `member-edit.tsx`): nur Anzeige und ARIA. Kein `dangerouslySetInnerHTML`, keine neuen API-Aufrufe außer dem erneuten `listDepartments`, das nur auf Knopfdruck läuft. Texte kommen über i18n.
+- Lieferkette: keine neue Abhängigkeit (`jest-dom` bewusst nicht ergänzt). Keine Migration, keine neuen Endpunkte, keine neuen personenbezogenen Daten, `/vos/export` und `/vos/erase` unberührt.
+- Tests `core/internal/calendar`, `core/internal/topbar`, `core/internal/roles` grün.
+
+Urteil: OK

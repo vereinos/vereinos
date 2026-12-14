@@ -1,0 +1,13 @@
+# Security-Review Runde 3
+## Befunde
+Keine.
+
+## Ohne Befund geprüft
+- Befund 1 aus Runde 2 (Zahler in `mandate_holds`) ist mit aac20a0c behoben. `EraseMember` (subjects.go:304) schreibt jetzt `as_holder = l.holder`, und `l.holder` kommt aus `holder_member IS ?1`, gelesen vor dem Leeren. Gibt es schon einen Eintrag, nimmt `ON CONFLICT … max(...)` den größeren Wert, ein Holder-Eintrag fällt also nie auf 0. `mandatesHeldBy` (collections_data.go:70) nimmt aus `mandate_holds` nur noch `as_holder = 1` und gilt gleich für den Export (`collectionItemsOfHolder`) und für die Löschung (`memberInCollections`). Wer nur Zahler eines widerrufenen Mandats war, sieht keine Einzüge vom Konto eines anderen mehr. Seine eigenen Anteile laufen weiter über `charges`. Die Mandats-Auskunft mit `held: true` (mandates.go:587) gibt weiterhin keine Kontoinhaber-Daten aus. `TestCollectionRevokedPayerSubjects` deckt genau den Fall aus Runde 2 ab (X gelöscht: `collection_items_as_holder` leer, kein `collection_items` in `retained`; Y gelöscht: retained).
+- Nachtrag der Altdaten (0006_collections.sql:116-117): Er ist nur richtig, wenn `REVOKED` ein Endzustand ist. Das habe ich geprüft. `RevokeMandate` lehnt bereits beendete Mandate ab (`ErrMandateEnded`). `ExpireMandates` und `endOrphanedMandates` wählen nur `ended_on IS NULL`, und `REVOKED` setzt immer `ended_on`. Der alte INSERT legte für Zahler nur bei `status = 'REVOKED'` einen Eintrag an. Ein Eintrag an einem nicht widerrufenen Mandat ist deshalb sicher einer als Kontoinhaber. An widerrufenen Mandaten bleibt `as_holder` auf 0. Das ist fail-closed: Im schlimmsten Fall fehlt eine Auskunft über eigene Posten als Kontoinhaber, fremde Daten gehen dabei aber nicht heraus. Die Grenze ist in `docs/datenschutz/beitraege.md` beschrieben. `TestMigration0006` prüft den Nachtrag.
+- Namensausgabe für gelöschte Kontoinhaber: `holder_name` des Postens ist die Kopie aus dem Mandat. `holder_member` wird nur beim Anlegen gesetzt, `ChangeMandate` ändert nur den Namen (mandatechange.go:71). Mit `as_holder = 1` ist der Name also immer der des anfragenden Mitglieds. Das ist dieselbe Ausgabe wie vor der Löschung. `held` = `m.holder_member IS NOT ?1` ist vor der Löschung false und danach true. Wegen des Inner Join auf `mandates` gibt es keine Zeilen ohne Mandat. Das deckt sich mit `mandatesHeldBy`, das ebenfalls ein bestehendes Mandat voraussetzt.
+- SQL bleibt parametrisiert (`?1`/`?2`/`?3`), `mandatesHeldBy` ist eine Konstante.
+- Keine neuen Routen, Abhängigkeiten oder Logausgaben. `records.go` und die Datenschutzdoku nennen `as_holder`.
+- Tests: `go test ./modules/beitraege/...` grün.
+
+Urteil: OK

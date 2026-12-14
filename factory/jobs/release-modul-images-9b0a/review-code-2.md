@@ -1,0 +1,15 @@
+# Code-Review Runde 2
+Prüfungen: ./scripts/check – grün (exit 0, inkl. `→ test release-sign, catalog-sign (ssh-keygen of this system)`: 3× PASS)
+
+## Befunde
+(keine)
+
+## Anmerkungen (kein Änderungsbedarf)
+- Nacharbeit deckt genau die beiden Befunde aus `review-security-1.md`:
+  1. `scripts/release-sign` signiert jetzt nur, wenn `BUILDINFO` existiert und **genau** die Zeile `Module-Images: published` enthält (fail-closed); eigene Meldungen für „BUILDINFO fehlt“ und „Zeile fehlt“, beide Exit 1 vor jedem Signaturschritt. `packaging/signing_test.go` deckt die drei neuen Fälle ab (ohne `BUILDINFO`, ohne Zeile, `published-ish`) – Verhalten, nicht Implementierung geprüft (Exit-Code + Meldungstext).
+  2. `scripts/release`: neue Funktion `tag_missing` (awk) ersetzt `grep -qi 'not found'` und verlangt entweder die ganze Zeile `ERROR: <ref>: not found` / `<ref>: not found` (mit/ohne CRLF) oder eine Zeile mit `<ref>: …` die auf `manifest unknown`/`name unknown` endet. `packaging/pins_test.go::TestReleaseTagMissing` führt die Funktion mit `sh` real aus (nicht nur Text-Grep) und prüft 13 Fälle inkl. Nachbar-Referenz, Nachbar-Image, Credential-Helper-Fehler, Netzfehler, `unauthorized`, „not found, retrying“ – alle korrekt als „nicht fehlend“ erkannt, also kein ungewollter Push. Nachvollzogen: Zeile zu `2026.11.40` statt `2026.11.4` erzeugt weder Text- noch Substring-Treffer (kein falsches Positiv durch Versions-Präfix).
+- `TestReleaseSign`/`TestInstallGuide`/`TestCatalogSign`/`TestVerifySSHSigOpenSSH` werden von `go test ./...` im Docker-Go-Image tatsächlich mit `t.Skip` übersprungen (kein `ssh-keygen` dort) – das ist aber kein Verstoß gegen „# skipped 0“: `scripts/check` hat dafür einen eigenen, bereits bestehenden zweiten Schritt (`→ test release-sign, catalog-sign (ssh-keygen of this system)`), der dieselben Tests außerhalb von Docker mit dem `ssh-keygen` des Hosts erneut laufen lässt; `needTools` (packaging/guide_test.go) macht dort aus dem Skip ein `t.Fatal`, wenn `VOS_TEST_RELEASE_SIGN=1` gesetzt ist (so in `scripts/check`). Lokal nachvollzogen: `command -v go` ist in diesem System leer, `ssh-keygen` ist vorhanden, Linux – die Bedingung greift, der zweite Schritt lief und zeigte 3× `PASS`, dabei auch `TestReleaseTagMissing`/die neuen `TestReleaseSign`-Fälle aus dieser Runde. Die „stille“ Skip-Meldung aus `go test ./...` betrifft also nur den ersten, redundanten Durchlauf; der für diese Tests maßgebliche Durchlauf schlägt fehl statt zu überspringen, falls `ssh-keygen` fehlen sollte. Kein Befund, da dieser Mechanismus unverändert aus Runde 1/vorherigen Jobs stammt und nicht Teil dieser Nacharbeit ist; der Hinweis im `build.md` ist zutreffend beschrieben, aber harmlos.
+- Doku (`docs/installation.md`) an beiden Stellen (Release bauen, Signieren) konsistent mit dem neuen fail-closed-Verhalten nachgezogen.
+- Reviewer-Hinweis im `build.md`, dass ältere Releases ohne `Module-Images`-Zeile nicht mehr signierbar sind, ist die beabsichtigte Folge von Befund 1 und für das Ziel (kein Signieren unveröffentlichter Images) richtig.
+
+Urteil: OK

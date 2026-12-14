@@ -1,0 +1,12 @@
+# UX-Review Runde 1
+
+## Befunde
+1. [niedrig] `hive-form.tsx` Hilfetext „Beide leer lassen, wenn das Volk keinen festen Platz hat.“ – steht als ein gemeinsamer Hilfetext unter beiden Feldern statt direkt bei jedem Feld; für Screenreader-Nutzer, die nur ein Feld fokussieren (z. B. per Formular-Navigation statt linearem Tab), ist der Zusammenhang „beide leer lassen“ trotzdem über `aria-describedby` am Fieldset erreichbar. Kein Normverstoß, aber bei sehr seltenen Nutzern (Vorstand, der nur gelegentlich hier editiert) evtl. leicht zu übersehen, da die Felder einzeln mit `Field label=…` ohne eigenen Hinweis stehen. → Könnte zusätzlich am Fieldset-Legend betont werden („optional“ im Label ergänzen), ist aber keine Blockade.
+2. [niedrig] Lageplan-Kachel „Reihe 2 · Platz 3“ (`layout.position`) wiederholt sich bei Dubletten als Kachel-Unterzeile und zusätzlich als Zellentext „2 Völker auf diesem Platz“ – das ist nach Spec gewollt (Doppelinformation statt reiner Farbe) und für Vorlesen verständlich. Keine Änderung nötig, nur als Beobachtung: Bei genau einer Kachel pro Zelle entfällt der Zusatztext korrekt (`cell.hives.length > 1`).
+3. [niedrig] Stand-Seite: Umschalter „Liste | Lageplan“ erscheint erst, wenn `current.length > 0` ist (online) bzw. wird offline immer gezeigt, solange überhaupt Völker im Snapshot sind. Für einen Stand mit ausschließlich archivierten Völkern online gibt es dadurch keinen Umschalter und keinen Lageplan-Hinweis – das ist konsistent mit „Liste“ (die dann auch leer bleibt, `hive.empty`), stimmt also mit der bisherigen Liste überein und ist kein eigenständiger Fehler.
+
+Keine der gefundenen Punkte ist „hoch“ oder „mittel“: Texte sind klar und über i18n (de/en), Reihe/Platz zählen für Menschen ab 1 wie gefordert, „Ohne Platz“ und Dubletten-Hinweis sind als Text vorhanden (nicht nur Farbe), Rechte- und Netz-Zustände (VIEWER ohne Bearbeiten, Offline mit/ohne alten Schnappschuss) sind abgedeckt, Kacheln und Umschalter erreichen die 48-px-Zielgröße, Fokus ist sichtbar, der Lageplan ist per Tastatur bedienbar (Formularfelder statt Ziehen, WCAG 2.5.7/2.5.8/1.4.1 erfüllt laut Spec und Umsetzung). Browserprüfung (`.cache/browsercheck/20261103T191029Z`) ist grün inkl. `imkerei/lageplan` in allen vier Projekten (Desktop/Mobile, hell/dunkel), axe ohne Befund.
+
+Kein Assistent vorgesehen und laut Spec auch nicht nötig (reine Formular-/Ansichtsfunktion ohne mehrstufigen Prozess) – „Später“/„Jetzt nicht“ entsprechend nicht gefordert, passt.
+
+Urteil: OK

@@ -1,0 +1,15 @@
+# Security-Review Runde 2
+## Befunde
+Keine.
+
+## Ohne Befund geprüft
+- Befund 1 aus Runde 1 (hoch, Überschreiben) ist behoben. `Client.Move` sendet `Overwrite: F` (core/internal/offsite/webdav.go:445), HTTP 412 wird zu `remote_conflict`, und der Code steht in `Codes` (die Statusdatei nimmt ihn also an). `Push` vergleicht vor dem ersten `PUT` alle zu sendenden Backups (push.go:167-188). Liegt Archiv oder `.sha256` auf dem Ziel mit anderer Größe, endet der Lauf ohne Upload und ohne Rotation. Hochgeladen wird nur, was auf dem Ziel fehlt, die `.sha256` ebenfalls nur dann. Damit wird ein vorhandener endgültiger Name nie ersetzt. Ein Rennen zwischen PROPFIND und MOVE fängt `Overwrite: F` ab. `PUT` geht nur auf `<name>.vos-upload`, nie auf einen endgültigen Namen. `TestRemoteConflict` deckt untergeschobenes Archiv und untergeschobene `.sha256` ab, prüft die Kopie außer Haus auf Bytegleichheit und dass `Move` nie ersetzt. Der Test läuft mit `-count=1` grün.
+- Kann ein übernommener Kern oder Supervisor über die Rotation Kopien außer Haus löschen? `kept` hängt für Namen auf dem Ziel innerhalb von `keep_days` nur von der Uhr des Dienstes ab, und die stellt der Angreifer nicht. Untergeschobene lokale Namen ändern daran nichts. Gelöscht werden kann also nur, was älter als `keep_days` ist und nicht zu den 3 neuesten gehört. Das ist die normale Rotation, die als Restrisiko „Verdrängung“ dokumentiert ist.
+- Verwaiste `.sha256`: Sie werden nur gelöscht, wenn das Archiv auf dem Ziel fehlt und das Backup nicht behalten wird. Die `.sha256` eines vorhandenen Archivs oder eines Backups innerhalb von `keep_days` lässt sich so nicht entfernen. Fremde Dateien bleiben unberührt, weil `ParseFileName` auf den Basisnamen angewendet wird.
+- Zeitstempel in der Zukunft: Namen mit einer Zeit nach now + `FutureSlack` (24 h) werden nicht hochgeladen und zählen nicht zu den 3 neuesten. Sie bleiben aber liegen, werden also auch nicht gelöscht. Namen bis now + 24 h zählen weiterhin mit. Das reicht nur zur Verdrängung nach `keep_days` und ist so dokumentiert.
+- Restrisiko „Übernahme von Kern oder Supervisor, Verdrängung über die Rotation“ steht in docs/backup.md, docs/datenschutz/backup.md und auf der Hilfeseite. Versionierung, Papierkorb oder Schnappschüsse am Ziel werden dort ausdrücklich empfohlen. Die Abweichung von der Spec („andere Größe → PUT“ entfällt, neuer Code `remote_conflict`) ist in build.md begründet.
+- Der Fake-Server beachtet `Overwrite: F` nach RFC 4918. Neue Logs enthalten nur `kind` und `count`, keine personenbezogenen Daten und keine Pfade. Neue Abhängigkeiten gibt es nicht.
+- Hinweis ohne Befund: Gleich große, aber inhaltlich ausgetauschte Dateien werden übersprungen, nicht ersetzt. Ein dauerhaft untergeschobener Konflikt blockiert die Übertragung (`remote_conflict`, sichtbar in `syshealth`). Diese Störung könnte ein übernommener Kern auch ohnehin herbeiführen. Ob Nextcloud und Storage Box auf `Overwrite: F` mit 412 antworten, ist bei der VM-Abnahme zu bestätigen.
+- Tests: `go test` für `offsite`, `backupstatus` und `syshealth` grün.
+
+Urteil: OK

@@ -1,0 +1,11 @@
+# Security-Review Runde 2
+## Befunde
+Keine.
+
+## Ohne Befund geprüft
+- Befund 1 aus Runde 1 (mittel, Vorschau ohne Protokoll) ist behoben. In `modules/spenden/internal/api/receipts.go` (`previewReceipt`) schreibt die Vorschau bei `source == store.AddressDonor` jetzt `ADDRESS_SHOWN` über `Store.AddressShown`, mit eigener Transaktion, `auditActions`-Prüfung und `sub` der Sitzung. Das passiert nach dem Rendern und vor `writeReceipt`. Scheitert das Protokoll, geht die Seite nicht hinaus (`s.fail`). Die Kontrolle der Anschrift-Einsicht entspricht damit `GET /api/donors/{id}/address`. Bei Mitgliedern (`MANUAL`) kommt die Anschrift vom Aufrufer selbst, deshalb ist dort kein Eintrag nötig. Der Test `TestPreviewReceipt` prüft: genau ein `ADDRESS_SHOWN` mit dem richtigen `sub`, keine neue `receipts`-Zeile und unveränderte `next_numbers`. README und `docs/datenschutz/spenden.md` sind angepasst.
+- Befund 2 aus Runde 1 (niedrig, wiederholtes `AckRestore`) ist behoben. `store/restore.go` prüft `restoreLocked` in derselben Transaktion, nachdem die Markierung geprüft wurde, und gibt sonst `ErrRestoreNotPending` zurück. `server.go` macht daraus `409 restore_not_pending`. Bei einer unlesbaren Markierung bleibt es fail-closed: `m.set` ist dann false, also `400 invalid`, und es entsteht keine Nummerngrenze. Tests auf Store- und API-Ebene belegen, dass keine weitere `number_floors`-Zeile und kein zweites `RESTORE_ACK` entstehen.
+- Befund 3 aus Runde 1 (niedrig, ungesalzenes `html_sha256`) ist wie empfohlen als Restrisiko in `docs/datenschutz/spenden.md` beschrieben. Die Abhilfe (HMAC aus `core.key` oder Nonce) ist in build.md für S2b vorgemerkt. Für S2a akzeptiert, weil die Spec es so vorschreibt.
+- Den neuen SQL-Jahresfilter in `missingIssued` habe ich geprüft. Er ist parametrisiert. `audit.at` wird immer über `formatTime` geschrieben (UTC, feste Breite `…000000Z`), deshalb vergleichen die Berliner Jahresgrenzen als Text korrekt. Der Test zu „letzte Bestätigung 2026 gelöscht, 2027 intakt“ ist vorhanden. `berlinYearStart` löst `panic` nur aus, wenn tzdata fehlt, und tzdata ist eingebunden.
+- Keine neuen Routen, Rechte oder Abhängigkeiten. Logs und Fehlerantworten sind unverändert und enthalten weder Anschrift noch Name. `go test ./modules/spenden/...` ist grün.
+Urteil: OK

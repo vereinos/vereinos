@@ -1,0 +1,14 @@
+# UX-Review Runde 1
+
+## Befunde
+
+Der Job ist laut Spec vor allem Backend-Idempotenz; die Oberfläche bekommt nur die minimalen Anpassungen, die der neue Vertrag erfordert (`id` beim Anlegen, `{hiveId, actionId}` beim Überspringen, `BatchCurrent | null`). Geprüft, wie die zwei neu möglichen Fehlerfälle (404 beim Auslassen eines nicht mehr in der Sammel-Durchsicht enthaltenen Volks, 400 beim Überspringen eines nicht mehr aktuellen Volks) bei Vorstand/Kassier am Stand ankommen:
+
+- **Skip-Konflikt (400 „Volk ist nicht mehr aktuell"):** Läuft über den schon bestehenden Pfad `notCurrent` in `batch-inspect.tsx` (gleiche Behandlung wie beim Speichern einer Durchsicht). Zeigt den bereits vorhandenen, verständlichen Text „Dieses Volk ist nicht mehr an der Reihe, vielleicht hat jemand anderes weitergemacht." mit Knopf „Stand neu laden". Kein Fachjargon, erklärt die Ursache, bietet eine Handlung an. Kein Rohtext vom Server (`ApiError` trägt nur den Status, nie `message`).
+- **404 beim Auslassen eines Volks, das nicht (mehr) in der Sammel-Durchsicht ist:** Fällt in der Oberfläche auf den generischen `MutationError`-Zweig, Text „Das gibt es nicht mehr. Vielleicht wurde es gerade gelöscht." Verständlich und freundlich, aber ohne eigenen „Neu laden"-Knopf wie beim 400-Fall (den gibt es nur für `notCurrent`). Praktisch kaum erreichbar in dieser Runde, da die Oberfläche beim Online-Lauf immer die vom Server gelieferte `entry.hiveId` zurückschickt; der Fall wird erst mit der Warteschlange (2g-ii-b) real, wenn ein alter Befehl auf ein inzwischen entferntes Volk zielt. Da das außerhalb des Umfangs dieses Jobs liegt (laut Spec „kein neuer Text") und die vorhandene generische Meldung plausibel genug ist, ist das kein Blocker für diese Runde, sollte aber in 2g-ii-b nicht vergessen werden (ggf. eigener Reload-Hinweis wie bei `notCurrent`).
+- Beide Texte liegen vollständig in `locales/de.json` und `locales/en.json`; keine neuen, unübersetzten Strings. Keine Logik-Änderung an Assistent/„Später"/„Jetzt nicht" – die bleiben wie zuvor.
+- Die stillschweigende Wiederholungssicherheit (Doppel-Klick nach Netzfehler bei Anlegen/Start/Skip/Auslassen) erzeugt laut Store-/API-Tests korrekt keine Dubletten und keine für Nutzer sichtbare Fehlermeldung (zweite Antwort ist `200`/`201` mit demselben Zustand) – das ist aus Sicht einer Kassiererin am Stand mit wackligem Netz genau das richtige Verhalten: einfach noch einmal tippen funktioniert.
+
+Kleinere Beobachtung, kein Hindernis: Für den seltenen 404-Auslassen-Fall gibt es anders als beim 400-Fall keinen expliziten „Neu laden"-Knopf, nur Fließtext. Für die aktuelle Runde ausreichend, da dieser Pfad praktisch nicht über die Oberfläche auslösbar ist; Empfehlung für 2g-ii-b, dort zu prüfen, ob ein Reload-Hinweis wie bei `notCurrent` sinnvoller wäre.
+
+Urteil: OK

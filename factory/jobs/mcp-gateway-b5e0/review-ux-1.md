@@ -1,0 +1,11 @@
+# UX-Review Runde 1
+
+## Befunde
+
+1. [niedrig] `connect.tsx` (Zustand ohne Recht) – Die wartende KI-Anwendung bekommt bei fehlendem Recht nie eine Antwort (kein „Ablehnen“ ohne Recht laut Spec), die Person muss selbst merken, dass sie zur Anwendung zurück muss. Für eine Erstnutzung ohne technisches Vorwissen wäre ein Satz wie „Schließe dieses Fenster/Tab und versuche es in der Anwendung erneut“ hilfreich. → Ergänzender Hinweistext in `mcp.connect.notAllowed`, kein Pflichtbefund.
+2. [niedrig] „Verbundene KI-Anwendungen“ erscheint nur, wenn das Konto das Recht hat oder schon eine Verbindung besteht (`if (!allowed && connections.length === 0) return null`). Ein Mitglied ohne Recht, das neugierig ist, sieht den Abschnitt gar nicht und kann so den Hilfetext/den Grund nicht finden. Unkritisch, da der Abschnitt sonst leer und verwirrend wäre; vertretbare Lösung.
+3. [niedrig] `mcp.connect.redirect` zeigt die rohe Rückleitungs-URI technisch („Danach geht es zurück zu {{uri}}“) – für Laien evtl. unklar, aber als Kontrollinformation sinnvoll platziert (break-all, kleine Schrift) und nicht blockierend.
+
+Keine hohen oder mittleren Befunde. Die Zustimmungsseite `/verbinden` ist als reine Entscheidungsseite (ohne „Später“/„Jetzt nicht“, wie von der Spezifikation für Entscheidungsseiten vorgesehen) klar aufgebaut: Name/Host der Anwendung, Drittland-Hinweis, Liste der erlaubten Werkzeuge in Alltagssprache, „Erlauben“/„Ablehnen“, bei fehlendem Recht eine verständliche Meldung statt der Buttons. Lade-, Fehler- und „nicht mehr vorhanden“-Zustände sind abgedeckt, Rückgängig per erneutem „Trennen“/erneutem Verbinden möglich. „Verbundene KI-Anwendungen“ in `security.tsx` zeigt Name/Host, Zeitpunkte, „Trennen“ mit Bestätigungsdialog, leerer Zustand mit Link zur eingebauten Hilfe. Die Hilfeseite `docs/hilfe/{de,en}/ki-anwendungen.md` erklärt Einrichtung, Werkzeuge und Trennen in einfacher Sprache ohne Fachjargon (Fachbegriffe wie „MCP-Server/Connector“ werden eingeführt, nicht vorausgesetzt). Rollen-Text macht explizit, dass `core.mcp.use` auch Admins nicht automatisch zusteht („alle Rechte außer „KI-Anwendungen verbinden““). Alle Texte sind über i18n in de/en gepflegt und inhaltlich deckungsgleich. CLI ist laut Umfang nicht betroffen (keine neuen `vos`-Befehle).
+
+Urteil: OK

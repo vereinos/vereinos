@@ -1,0 +1,43 @@
+# Wacklige Tests und Browsercheck-Sprache
+
+## Ziel
+Laufen mehrere Fabrik-Jobs gleichzeitig `./scripts/check` und Browserprüfungen, werden drei Tests ab und zu rot und beim Wiederholen grün. Builder und Reviewer verlieren so Zeit und gewöhnen sich an rote Läufe. Außerdem zeigen die Fotos der Browserprüfung Datumsfelder amerikanisch („11/30/2026“). Danach sind die drei Tests auch unter Last stabil, und zwar ohne längere Zeitlimits. Ursache und Nachweis stehen in `docs/tests-unter-last.md`, und die Fotos zeigen Datumsfelder deutsch.
+
+## Umfang
+Ursachen aus dem Code (Stand f30f6780):
+1. **`core/cmd/vos-core` `TestGuestAccountReport`**: `POST …/accounts/<id>` startet mit 202 einen Job (`dataexport.Manager.run`, Goroutine). Niemand stoppt den Manager im Test. `newTestCore` (`handler_test.go:132`) ruft nie `Run`, nur `TestDataExportWiring` macht das per `t.Cleanup`. Der Job liest und schreibt also noch über den Store, während `storetest` den Store schließt und `t.TempDir` aufräumt. Dabei entstehen Dateien neben `core.db`, und das Aufräumen meldet „directory not empty“. Abhilfe im Test: `newTestCore` registriert ein `t.Cleanup`, das `c.exports.Run` mit einem schon abgebrochenen Kontext aufruft. Das bedeutet `stop` und dann `wg.Wait`, wie in `dataexport_wiring_test.go:64`. Weil die Cleanups in umgekehrter Reihenfolge laufen, endet der Job vor dem Schließen des Stores. Der Produktcode ist in Ordnung: `main.go` wartet mit `wg.Wait` auf `exports.Run` und schließt den Store erst danach.
+2. **`core/internal/supervisor` `TestAgentEnds/second_init`**: Der Code verarbeitet diesen Fall genau wie „invalid frame“ (Decoder gibt `ErrInvalid` → `endInvalid`, `stop(500 ms)` → Endframe 129). An einem zweiten Init liegt es also nicht. Es bleiben nur feste Fristen gegen echte Prozesse: `startAgent` 5 s bis zum Socket, `until` 10 s bis „ready“ (Login-Shell), `end` 15 s, Cleanup 10 s. Die Fehlermeldung des Laufs ist nicht erhalten. Vorgehen: Zuerst nennen `until`, `end` und `startAgent` in jedem `Fatal` das Agent-Log und die bisherige Ausgabe. Dann den Fehler unter Last reproduzieren (siehe AK 2) und nur die gefundene Ursache beheben. Ein Zeitlimit wird nur angehoben, wenn die Messung zeigt, dass die Frist selbst die Ursache ist. Dann eine Frist für die Teststeuerung, nicht für die geprüfte Logik (Leerlauf, Höchstdauer, `grace` bleiben), mit Messwert als Begründung im Kommentar.
+3. **`web/finanzen/src/budget.test.tsx`**: `budget.tsx:390–399` zeigt den Leerzustand (`budget.emptyTitle`) schon an, während das Vorjahr noch lädt. Bis dahin steht dort `OfferPlaceholder` statt des Knopfs „Haushaltsplan aufstellen“. Der Test wartet auf den Titel und sucht den Knopf dann sofort. Abhilfe: `await eventually(() => button(…, de.budget.create.button))` aus `test/helpers.tsx`. Dieselbe Lücke steckt in Zeile 204 („shows the empty state … (AK 1)“, `open()` ohne `ready`) und in Zeile 765 (`controls` enthält den Knopf). Beide werden mit behoben.
+4. **Browsercheck-Sprache**: `web/e2e/playwright.config.ts` setzt schon `locale: 'de-DE'`, `timezoneId: 'Europe/Berlin'`. Das wirkt auf `navigator.language` und `Intl`, nicht aber auf die Anzeige von `<input type="date">`. Chromium richtet sie nach seiner eigenen Sprache, und die ist im Runner-Image `en-US` (kein `LANG`). Abhilfe: Chromium mit Sprache de-DE starten (`launchOptions.args: ['--lang=de-DE']` und/oder `ENV LANG=de_DE.UTF-8` in `web/e2e/Dockerfile`). Es bleibt nur das, was nachweislich wirkt.
+   Prüfung der Abläufe: Die Abläufe befüllen Datumsfelder an 12 Stellen mit `fill()` und ISO-Werten (`day(n)`, `'2026-12-01'`, `` `${year}-…` ``). Playwright verlangt dort ISO, unabhängig von der Sprache. Datumsfelder werden nirgends getippt (`keyboard.type`/`pressSequentially` gibt es nur in `lageplan` und `terminal`, nicht an Datumsfeldern). Erwartet sind also 0 Anpassungen. Der Builder bestätigt die genaue Zahl.
+   Dazu aus derselben Backlog-Zeile: In `flows/finanzen-vorjahr/freigaben.spec.ts` vor `vos.check('Kassenbuch, Storno wartet auf Freigabe')` die Meldungsleiste (Link `ledger.toApprovals`) ins Bild scrollen, wie schon bei „1 Freigabe wartet“ (Zeile 215).
+5. **Doku**: In `docs/tests-unter-last.md` je ein Abschnitt Vorher/Ursache/Behebung/Nachher für 1–3. In `docs/browserpruefung.md` ein Satz zur Sprache des Testbrowsers.
+
+## Festlegungen (nach Empfehlung)
+- **`scripts/check` bleibt unverändert.** Innerhalb eines Laufs läuft das Fuzzing nicht neben den Tests: Die Zeilen laufen mit `set -e` nacheinander, erst `go test ./...`, dann 3 × 10 s Fuzz. Die Last kommt von anderen Jobs, die gleichzeitig prüfen. Weniger Fuzz-Worker (`-parallel`) würden bei gleicher `-fuzztime` weniger Eingaben prüfen, also die Prüfung abschwächen, und das Problem der anderen Jobs nicht lösen. Abhilfe gehört an die Tests (oben) oder in die Fabrik (Später).
+- Das Cleanup für den Export-Manager kommt in `newTestCore`, nicht nur in den einen Test. Dann ist jeder Kern-Test mit Export-Job abgesichert. Es liest `c.exports` erst beim Aufräumen, damit auch ein ersetzter Manager (`TestDataExportWiring`) gestoppt wird. Ein doppeltes `Run` mit abgebrochenem Kontext schadet nicht.
+- Lastquelle für die Go-Nachweise, reproduzierbar und ohne zusätzliche Werkzeuge: parallel `go test -run '^$' -fuzz '^FuzzFrameDecoder$' -fuzztime 300s ./core/internal/termframe` (24 Worker), dazu `uptime` im Nachweis.
+
+## Nicht im Umfang
+Andere wacklige Tests, höhere `testTimeout`/`expect.timeout`, Änderungen an Fuzz-Zielen oder -Dauer, Fotos anderer Abläufe außer dem einen Kassenbuch-Foto.
+
+## Akzeptanzkriterien
+1. `TestGuestAccountReport`: Ein Export-Job läuft nach Testende nicht mehr weiter, denn `newTestCore` stoppt den Manager per Cleanup. Nachweis: `go test -count=50 -run '^TestGuestAccountReport$' ./core/cmd/vos-core` unter Fuzz-Last 50/50 grün. Vorher wird derselbe Lauf mit Ergebnis festgehalten (auch wenn er grün war).
+2. `TestAgentEnds`: Jede Fehlermeldung von `startAgent`, `until` und `end` enthält das Agent-Log und die bisherige Ausgabe. `go test -count=200 -run '^TestAgentEnds$' ./core/internal/supervisor` unter Fuzz-Last läuft vorher und nachher. Der Nachweis nennt die Rote-Quote, die gefundene Meldung und die Ursache.
+3. `TestAgentEnds`: Die Abhilfe trifft die in AK 2 gemessene Ursache. Nachher 200/200 grün unter Fuzz-Last. Ist der Fehler in 200 Läufen nicht reproduzierbar, ändert sich nur die Diagnose aus AK 2, und die Doku sagt das ehrlich. Keine Frist ohne Messwert erhöht, `idle`/`maxLife`/`grace` der Fälle unverändert.
+4. `budget.test.tsx`: An allen drei Stellen (Zeilen 204, 765, 806) wird der Knopf „Haushaltsplan aufstellen“ per `eventually`/`until` erwartet, statt sofort gesucht. Nachweis: `LOAD=8 scripts/flaky-repeat finanzen src/budget.test.tsx 20` ergibt 20/20 grün. Dazu kommt ein Gegenbeweis: Wird die Vorjahresabfrage im Fake-Server verzögert, schlägt der alte Test fehl und der neue nicht.
+5. Browsercheck: Auf den Fotos zeigen Datumsfelder „TT.MM.JJJJ“. Nachweis: `./scripts/browsercheck --module finanzen` mit Exit 0, im Build-Bericht ein Foto mit Datumsfeld (Pfad). Wenn möglich zusätzlich eine automatische Prüfung (z. B. ARIA-Snapshot der Teilfelder Tag/Monat/Jahr), sonst Begründung im Bericht.
+6. Der Build-Bericht nennt die genaue Zahl der Stellen, an denen Abläufe Datumsfelder befüllen oder prüfen, und wie viele angepasst wurden (erwartet: 0). `./scripts/browsercheck --module beitraege` und `--module spenden` mit Exit 0.
+7. Das Foto „Kassenbuch, Storno wartet auf Freigabe“ zeigt bei 360 px die Meldungsleiste mit „Zu den Freigaben“.
+8. `docs/tests-unter-last.md` hat die drei Abschnitte mit gemessenen Zahlen und Last. `docs/browserpruefung.md` nennt die Sprache. `./scripts/check` ist grün.
+
+## Sicherheit & Datenschutz
+Nur Test-, Doku- und Prüfumgebungscode. Keine Rechte, keine personenbezogenen Daten. Neue Fehlermeldungen geben Agent-Log und Ausgabe nur aus Testsitzungen aus (Token „tok“). Das Log enthält schon heute weder Token noch Eingaben (`TestAgentEchoAndExit`).
+
+## Vorbild
+Eigenes Muster: `docs/tests-unter-last.md` (erst reproduzieren, Ursache benennen, kein höheres Zeitlimit als Behebung), `eventually` aus `web/imkerei`/`web/finanzen` und das Cleanup in `TestDataExportWiring`.
+
+## Später
+- Fabrik: gleichzeitige Prüfläufe mehrerer Jobs drosseln, z. B. eine gemeinsame Sperre im Git-Common-Dir für Fuzz und Browsercheck. Das ist die eigentliche Lastquelle.
+- Kern-Tests mit `config.Defaults()` nutzen `/var/lib/vereinos` als Datenverzeichnis. Ein Export-Job im Test versucht dort zu schreiben (im Docker-Image als root erfolgreich). Den Testkern auf ein `t.TempDir` umstellen.
+- Weitere Fotos mit Meldung außerhalb des Bildes (Haushaltsplan „anderswo geändert“, mobile).

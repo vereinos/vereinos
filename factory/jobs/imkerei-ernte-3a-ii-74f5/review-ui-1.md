@@ -1,0 +1,14 @@
+# UI-Review Runde 1
+
+## Befunde
+1. [niedrig] `pages/harvest/harvest-parts.tsx:34-35` – Bei `waterContentRating === 'aboveQualityMark'` ist der Text-Ton derselbe wie bei `ok` (`text-on-surface-variant` nur für `none`, sonst neutral); Unterscheidung zur Qualitätsgrenze hängt damit stärker am Icon/Text als an einer eigenen Betonung. Unkritisch, da Icon+Text ohnehin vorhanden (keine reine Farbkennung) → optional: eigenen, nicht-Error-Warnton (z. B. `text-tertiary`) für „über der Qualitätsgrenze“ erwägen.
+
+## Prüfung
+- **Material 3 / Tokens:** Alle gesichteten Dateien (`harvest-wizard.tsx`, `harvest-detail.tsx`, `harvest-list.tsx`, `apiary-harvests.tsx`, `hive-harvests.tsx`, `harvest-parts.tsx`, `harvest-error.tsx`, `hive-actions.tsx`) nutzen ausschließlich Tokens (`text-title-large`, `bg-surface-container-low`, `text-on-surface-variant`, `bg-error-container`, `text-on-error-container` usw.) und vorhandene Komponenten (`Button`, `Input`, `Textarea`, `Field`, `selectClass`, `Badge`, `Alert`, `ConfirmDialog`, `PageHeader`). Keine Hex-/RGB-Werte, keine Inline-Styles in den geänderten Dateien (die einzigen `style={{…}}`-Treffer liegen in `hive-layout.tsx`, unverändert von diesem Job).
+- **Responsiv:** Durchgängig `flex-wrap`/`grid`, `min-w-0`/`break-words` gegen Überlauf; Bedienelemente mit `min-h-12`/`size-5`+Padding ≥ 48 px (Checkboxen, Buttons, Links). Die Verteilungstabelle ist bewusst die einzige waagerecht scrollende Region (`role="region"`, `tabIndex=0`, `overflow-x-auto`, eigener Hinweistext `scrollHint`) – genau wie in der Spec vorgesehen.
+- **Hell/Dunkel & Kontrast:** Ausschließlich Token-Klassen (`error`/`on-error-container`, `on-surface-variant` usw.), keine fixen Farben; Bedeutung liegt nie nur in der Farbe – Konflikte, Wassergehalt-Einstufung und Status tragen immer Icon (`aria-hidden`) + Text.
+- **Barrierefreiheit:** Schritt-Assistent mit „Schritt n von 3“, `aria-current="step"`, Fokus auf Überschrift bei Schrittwechsel (`heading.current?.focus()`), Zurück/Weiter wie gefordert. Konflikte-Block wechselt korrekt von `role="alert"` (erstes Erscheinen) zu `role="region"` mit `aria-labelledby` danach. Formulare mit `Field`-Labels, Fehler über `aria-describedby`, Offline-Gründe ebenso verdrahtet. Lösch-/Entferne-Knöpfe mit sprechendem `aria-label` (`harvest.hives.remove`, `harvest.hive.toHarvestNamed` usw.). `ConfirmDialog` für Abschluss-/Löschbestätigung vorhanden.
+- **PWA/Netz:** Keine neuen externen Schriften/CDNs; Schreibpfade durchgängig über `useOfflineReason`/`offline.online` gesperrt, kein IndexedDB/Snapshot-Zugriff in den gesichteten Dateien – passt zur Spec „Ernten nur mit Netz“.
+- **Sprachen/Layout:** Texte durchweg über `t(...)`, lange Namen/Begriffe laufen über `break-words`/`whitespace-pre-wrap` statt Abschneiden; keine festen Breiten, die lange Übersetzungen sprengen würden (Felder nutzen `min-w-0 grow` bzw. feste Tailwind-Spaltenbreiten nur bei kurzen Werten wie Einheit/Jahr).
+
+Urteil: OK

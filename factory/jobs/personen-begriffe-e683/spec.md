@@ -1,0 +1,63 @@
+# Personen W1a: Begriffe „Funktion“, „Zugang“, „Administration“ und Kennungen nur unter „Details“
+
+## Ziel
+Vereinsleitungen begegnen heute für dieselbe Sache vier Wörter („Rolle“, „Konto“, „Zugang zur Verwaltung“, „Rolle admin“/„Vorstand“/„Admin“) und sehen technische Kennungen wie `finanzen.lesen` oder `core.counters.write` als Haupttext. Danach spricht die Oberfläche (de, en) und die Anwenderhilfe durchgehend von **Funktion**, **Zugang** und **Administration**. Kennungen stehen nur noch unter „Details“, und Tests verhindern, dass ein Recht ohne Klartext oder ein altes Wort zurückkommt (Entwurf `factory/entwurf-personen/entwurf.md`, Entscheidung 1 und 2).
+
+## Umfang
+**Arbeitsregel (gegen Merge-Konflikte mit W1b/W1c):** nur **Werte** bestehender Schlüssel in `web/app/src/locales/de.json` und `en.json` ändern; keine Schlüssel umbenennen, verschieben oder löschen, Platzhalter (`{{role}}`, `{{count}}` …) bleiben. Neue Schlüssel nur dort, wo unten genannt. Ändert W1b/W1c beim Merge denselben Wert, gilt deren Text, sofern er die Regeln erfüllt (Test unten).
+
+**Wortschatz und Grammatik (de)**
+- **Funktion** (die Funktion, der Funktion, die Funktionen): ersetzt „Rolle“ inkl. Zusammensetzungen („Rollenzuordnungen“ → „Funktionszuordnungen“, „Bereichsrolle“ → „Funktion für eine Abteilung“). Verben bleiben: Funktion *vergeben*, *entziehen*, mit Gruppe *verbinden/trennen*. Name nachgestellt: „die Funktion Kassenwart“, mit Platzhalter „die Funktion „{{role}}““.
+- **Zugang** (der Zugang, des Zugangs, dem/den Zugang, die Zugänge): ersetzt „Konto/Konten/Kontos“ im Sinn von Anmeldeidentität sowie „Zugang zur Verwaltung“ (ein Zugang gilt für ganz VereinOS, nicht nur die Verwaltung). Formen: „hat Zugang“ / „hat keinen Zugang“, „Zugang sperren/entsperren/löschen“, „seinen Zugang einrichten“ (statt „Konto anlegen“). Wo „Konto“ eigentlich die Person meint („gib einem anderen Konto …“), schreibe **Person**. Zusammensetzung „Zugangs-ID“.
+- **„Anmeldung“** bleibt, wo sie den Vorgang oder die Sitzung meint (Anmelden, Anmeldelink, Anmeldecode, „Alle Anmeldungen enden“); das ist in allen heutigen Treffern so. Keine Änderung, nur Regel festhalten.
+- **Administration** (die Administration; eine Person: „eine Person mit Administration“) ersetzt „Rolle admin“, „Admin(s)“ und „Vorstand“, wo Vorstand die Stelle meint, die Rechte/Funktionen vergibt oder VereinOS einstellt.
+- Konflikt auflösen: „Funktionen“ im Sinn von Modulen (`admin.home.modules`, `modules.intro`) wird zu „Module“.
+
+**Betroffene Schlüssel (de, nach Gruppen; Zahlen = heutige Treffer)**
+1. Funktion (231 Werte mit /rolle/i): `roles.*` (98), `transport.*` (42), `modules.*` (34), `clubExport.*` (16), `accounts.*` (9), `groups.*` (9), `members.*` (5), `calendar.event.*` (5), `admin.home.roles|export`, `admin.terminal.confirm.problem.*`, `home.notice.memberLeft|memberErased`, `clubWizard.member.consequences`, `clubWizard.security.adminText`, `auth.security.cli.intro`, `forbidden.text`, `mcp.connect.notAllowed`, `clubImport.error.leaveForbidden`, `nav.roles`.
+2. Zugang (Treffer von `\bKont(o|os|en)\b`): `nav.accounts`, `accounts.*` (35, inkl. `accounts.access.title|none|intro|hasAccount`, `accounts.list.inviteHint`), `roles.*` (31, inkl. `roles.right|rightShort.core_accounts_*`), `auth.*` eigene Identität (u. a. `auth.account.title` → „Mein Zugang“, `auth.security.*`, `auth.second.*`, `auth.secondFactor.notice.title`, `auth.recover.*`, `auth.invite.signedIn`, `auth.signIn.externalIntro`, `auth.error.loginFailed|passkeyExists|externalUnknown`, `auth.external.errors.externalUnknown`), `members.leave.*`, `members.erase.*`, `home.notice.*`, `settings.language.*`, `clubWizard.language|member|security.*`, `inbox.consent.noMember`, `calendar.event.toAll|forbiddenAccount|accountsNeeded`, `admin.home.accounts`, `admin.terminal.*`, `inboxAdmin.*`, `modules.job.erasedAgain|rollback.dialog.erasures|finish.*`, `dataExport.noAccount`, `erasures.*`, `clubExport.column(Short).role_assignments.account_id`, `clubImport.error.leaveForbidden`, `mcp.connect.*`, `transport.*`, `guests.error.no_member`, `guestAccess.hosts.leaveLast`, `helpers.*`, `groups.roles.intro`, `backup.parts.core`, `broadcast.objection.admin.confirmAccount`, `unsubscribe.note`; dazu `auth.invite.intro` („VereinOS mitzuverwalten“ → „bekommst du einen Zugang zu VereinOS“).
+3. Administration: `home.notice.memberLeft|memberErased`, `clubWizard.member.consequences`, `clubWizard.security.adminTitle|adminText`, `mail.error.forbidden`, `ai.error.forbidden`, `transport.note.binding_admin`, `transport.noteAdvice.binding_admin`, `forbidden.text`, `mcp.connect.notAllowed`, `transport.error.forbidden|groupsRead|rolesForbiddenRights_one|_other`, `helpers.noRight|guestsOff`, `broadcast.mailbox.askBoard`, `clubImport.error.leaveForbidden` („etwa die Verwaltung“), `roles.right.core_departments_write` („Vorstand und Administration“ → „Vorsitz und Administration“).
+4. **Ausnahmeliste** (Wert bleibt, mit Grund im Test): fremde Konten – `auth.error.externalInUse|externalExists`, `auth.external.errors.externalInUse|externalExists` (Konto beim Anbieter), `domain.reasons.store_failed` (ACME-Konto), `backup.offsite.wizard.access.text` (Speicherkonto); echter Vorstand – `auth.error.externalUnknown`, `auth.external.errors.externalUnknown`, `auth.error.loginFailed`, `auth.recover.invalid` (Ansprechpartner für Ausgesperrte), `accounts.error.unlockLeft` (Neuaufnahme ist Vorstandssache), `inbox.*`, `inboxAdmin.source.board`, `records.*`, `backup.setup.*`, `backup.print.note`, `clubWizard.security.backupKeep`, `unsubscribe.done|doneNoClub`.
+
+**Englisch:** „role“ und „account“ bleiben. Begründung: „role“ ist im Englischen das Alltagswort für Vereinsämter („the treasurer role“), „function“ wäre mehrdeutig (Programmfunktion) und klänge technischer; das Problem ist ein deutsches („Rolle“ klingt nach Theater/IT, „Funktion im Verein“/„Funktionsträger“ ist eingeführt). Vereinheitlicht wird nur: „access to the administration“ → „account“ (`accounts.access.*`, `accounts.list.inviteHint`), „admin“/„role admin“ und „board“ als Rechtevergeber → „administration“ (dieselben Schlüssel wie Gruppe 3), `auth.invite.intro` („help run VereinOS“ → „you get an account for …“).
+
+**Hilfe (`docs/hilfe/de` und `/en`)** – gleiche Regeln; Dateinamen, Seiten-IDs und Anker `{#…}` bleiben. `rollen.md`: Titel „Funktionen und Rechte“, erster Absatz mit „Eine Funktion ist eine Aufgabe im Verein, zum Beispiel Kassenwart.“ Dazu `gruppen`, `abteilungen`, `am-computer`, `gaeste`, `module`, `kalender`, `rundmail`, `e-mail`, `ki-anwendungen`, `angemeldet-bleiben`, `system`, `kern-update`, `transport`, `transport-struktur`, `verarbeitungsverzeichnis`, `backup`; in Modul-Hilfen (`beitraege*`, `spenden*`, `finanzen*`, `imkerei*`) nur Stellen über das Kern-Konzept („schlägt vier Rollen vor“). Bleiben: „Konto“ als Kassen-/Bankkonto, fett zitierte Beschriftungen von Modul-Oberflächen (z. B. „**Rolle für Benachrichtigungen**“), echter Vorstand. Kennungen `core.x.y` in `abteilungen`, `gruppen`, `rollen`, `transport`, `transport-struktur` (de+en) durch den Klartextnamen des Rechts ersetzen.
+
+**Kennungen nur unter „Details“** (Muster: aufklappbares „Details“ im Installationsassistenten, `module-install-wizard.tsx`, standardmäßig zu):
+- `components/role-editor.tsx` `RightLabel`: Modulrecht-Kennung nicht mehr unter dem Namen, sondern in „Details“ des Bereichs; Recht ohne Namen bzw. entfernter Module: „Ein weiteres Recht (unter „Details“)“ (`modules.wizard.otherRight`) statt nackter Kennung.
+- `pages/roles.tsx` Karte „Kennung: …“ und `pages/role-edit.tsx` Kennungsfeld samt Zusammenfassung in „Details“ (Feld weiterhin aus dem Namen vorgeschlagen, also ohne Aufklappen fertig).
+- `components/module-catalog.tsx` `PermissionList`: nie `<code>` als Listeneintrag; unbekannte Berechtigung → `modules.wizard.otherRight`, Kennungen in „Details“ (Katalogkarte, Modul-Detailseite).
+- `lib/modules.ts` `MODULE_PERMISSIONS` um `core.counters.write` ergänzen; **neuer Schlüssel** `modules.permissions.core_counters_write` (de „Zahlen in der oberen Leiste anzeigen, etwa ungelesene Nachrichten“, en entsprechend).
+
+**Tests**
+- `web/app/src/vocabulary.test.ts`: flacht de/en ab; verbotene Muster de: `/rolle/i`, `\bKont(o|os|en)\b`, `Zugang zur Verwaltung`, `\bAdmins?\b`, `Rolle admin`, `Vorstand`, `Funktionen für euren`; en: `access to the administration`, `\badmins?\b`, `role admin`, `\bboard\b`. Ausnahmen als `Map<Schlüssel, Grund>`; der Test schlägt auch fehl, wenn ein Ausnahme-Schlüssel kein verbotenes Muster mehr enthält (veraltete Ausnahme). Außerdem: kein Wert enthält `\bcore\.[a-z]+\.[a-z_]+` oder eine Modulrecht-Kennung aus `modules/*/module.json`.
+- `docs/hilfe` (Go, neben `hilfe_test.go`): dieselben Muster für de/en-Seiten mit Ausnahmeliste je Seite+Muster (Kassenkonto, Vorstand, Modul-Beschriftungen); keine `core.x.y`-Kennung.
+- Go-Test (`core/internal/access`, Muster wie `TestAdminRightsMatchWebUI`): jedes Recht aus `access.CoreRights()` hat nicht-leere `roles.right.*` und `roles.rightShort.*` in de.json und en.json; jedes `permissions`-Enum aus `sdk/module.schema.json` hat `modules.permissions.*` in beiden.
+- `lib/modules.test.ts`: `MODULE_PERMISSIONS` entspricht genau dem Schema-Enum.
+- Go-Test (`core/internal/manifest`): jedes `provides.rights` und `provides.guest_rights` aller `modules/*/module.json` hat `right_names.de` und `.en`.
+- Komponententests (vitest) für Rollen-Editor, Rollenliste, `PermissionList` (mit `core.counters.write`, unbekannter Berechtigung, Modulrecht ohne Namen, Recht eines entfernten Moduls): jeder Textknoten, der einer Kennung entspricht, liegt in einem `<details>`, das anfangs zu ist.
+
+## Nicht im Umfang
+Code-Bezeichner, API, URLs (`/verwaltung/konten`, `/verwaltung/rollen`), CLI und ihre Ausgaben, Datenbank/Migrationen, `docs/rollen.md` und übrige Entwicklerdoku, Schlüsselnamen, Hilfe-Seiten-IDs und Anker, die 23 weiteren Sprachdateien (fallen je Schlüssel auf en zurück, en ändert die Grundwörter nicht), Modul-Oberflächen und `module.json` (`right_names`, `role_hints`), Texte des Kerns in Go (Einladungsmail, Spaltenköpfe der Exportdatei, Verarbeitungsverzeichnis), neue Seiten oder Abläufe (W1b–W1d), `right_names` zur Pflicht machen.
+
+## Akzeptanzkriterien
+1. `vocabulary.test.ts` ist grün; die Ausnahmeliste umfasst höchstens die in Gruppe 4 genannten Schlüssel (plus begründete Funde der Umsetzung, je mit Grund).
+2. Keine Schlüsseländerung: `git diff main -- web/app/src/locales/{de,en}.json` zeigt nur geänderte Werte und den einen neuen Schlüssel `modules.permissions.core_counters_write`; der bestehende Test „de and en have the same keys“ ist grün.
+3. Hilfe-Test ist grün; `rollen.md` (de) enthält den Erklärsatz zur Funktion; alle bestehenden Hilfe-Links (`helpHref`, Go-Linkprüfung) sind grün.
+4. Go-Test Kern-Rechte/Berechtigungen ist grün und schlägt nachweislich fehl, wenn man `modules.permissions.core_counters_write` aus de.json entfernt.
+5. Manifest-Test ist grün für alle Module im Repo.
+6. Komponententests sind grün: Rollen-Editor, Rollenliste und Modul-Katalog/-Detail zeigen keine Kennung außerhalb eines geschlossenen „Details“; Chat zeigt in Katalog und Detailseite „Zahlen in der oberen Leiste anzeigen …“ statt `core.counters.write`.
+7. Ablauf im Browser (`./scripts/browsercheck --core`): Navigation zeigt „Funktionen“ und „Zugänge“, Mitgliedsseite den Abschnitt „Zugang“, Startseite der Verwaltung „Module für euren Verein …“; keine axe- oder Konsolenfehler.
+8. `./scripts/check` ist grün.
+
+## Sicherheit & Datenschutz
+Keine Änderung an Rechten, Prüfungen, Daten oder Löschfristen. Die Kennung bleibt erreichbar (unter „Details“), damit ein Modul ein eigenes Recht nicht als Kernrecht ausgeben kann (Grund aus `role-editor.tsx`); Modulrechte stehen weiter im Bereich ihres Moduls mit Modulname. Texte zu Sperre, letzter Administration und „Niemand vergibt mehr, als er selbst hat“ behalten ihre Aussage, nur die Wörter wechseln.
+
+## Bedienung
+Keine neuen Assistenten. „Details“ ist standardmäßig zugeklappt, Beschriftung über i18n (vorhandene `…details`-Schlüssel). Texte bleiben kurz, Du-Form, ohne Fachwörter.
+
+## Vorbild
+hitobito und deutsche Vereinssoftware sprechen von „Funktion“/„Funktionsträger“ (`recherche-vereinssoftware.md`); Admin-Konsolen zeigen IDs nur in Detailansichten (`recherche-admin-konsolen.md`).
+
+## Später
+Kern-Texte in Go (Einladungsmail, Export-Spaltenköpfe) und Modul-Oberflächen (Finanzen „Rolle für Benachrichtigungen“) auf den Wortschatz bringen, dann die Hilfe-Ausnahmen streichen; `right_names` für Community-Module empfehlen (`vos module validate` warnt); übrige Sprachen nachziehen.
