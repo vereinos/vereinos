@@ -189,6 +189,8 @@ location / {
 }
 ```
 
+Eine vollständige Konfiguration für nginx und für **Apache** (`ProxyPreserveHost On`; Apache setzt `X-Forwarded-For` mit `mod_proxy` von selbst), mit Zertifikat und `*.verein.example` für die Module, schreibt `install.sh` im Proxy-Modus; beide stehen unter [Installation, Hinter Apache oder nginx](installation.md#hinter-apache-oder-nginx).
+
 Die Client-Adressen liegen nur flüchtig im Arbeitsspeicher und erscheinen nicht in Logs (siehe [Verarbeitungsverzeichnis Anmeldung](datenschutz/anmeldung.md)).
 
 ## Erste Einrichtung

@@ -3,15 +3,15 @@
 VereinOS kommt als Debian-Paket `vereinos` (amd64, arm64) mit einem Installationsskript `install.sh`. Der Ablauf für Laien:
 
 1. **Server bestellen:** ein VPS mit Debian 13, mindestens 2 GB Arbeitsspeicher, dazu eine eigene Domain (z. B. `verein.example`).
-2. **Skript ausführen:** fünf Dateien laden, Signatur und Prüfsummen prüfen, `install.sh` starten – von Hand oder mit einem Befehl ([Kurzer Weg](#kurzer-weg)). Es prüft den Server, installiert alles und nennt am Ende die DNS-Einträge, die Adresse der Einrichtung und den Einmal-Code.
-3. **DNS eintragen:** zwei Einträge beim Anbieter der Domain.
+2. **Skript ausführen:** fünf Dateien laden, Signatur und Prüfsummen prüfen, `install.sh` starten – von Hand oder mit einem Befehl ([Kurzer Weg](#kurzer-weg)). Es fragt nach der Internetadresse, prüft den Server, installiert alles und nennt am Ende die DNS-Einträge, die Adresse der Einrichtung und den Einmal-Code.
+3. **DNS eintragen:** zwei Einträge beim Anbieter der Domain. Das Skript prüft sie und sagt, ob sie stimmen.
 4. **Browser:** `https://verein.example/einrichten` öffnen und den Einmal-Code eingeben.
 
 Daten löscht das Paket nie, auch nicht beim Entfernen. Kein Dienst läuft als root. Backups laufen jede Nacht, sobald jemand einmal `sudo vos-core backup keygen` ausgeführt hat (siehe [Backup](backup.md#zeitplan)).
 
 ## Voraussetzungen
 
-- Debian 13 (trixie), amd64 oder arm64, mit systemd. Ein frischer Server ist am besten: Auf Port 80 und 443 darf noch nichts laufen (kein Apache, kein nginx), und Docker darf noch keine Container haben.
+- Debian 13 (trixie), amd64 oder arm64, mit systemd. Ein frischer Server ist am besten. Docker darf noch keine Container haben. Läuft auf Port 80 und 443 schon Apache oder nginx, kann VereinOS dahinter laufen (siehe [Hinter Apache oder nginx](#hinter-apache-oder-nginx)); sonst holt sich VereinOS die Zertifikate selbst und braucht beide Ports für sich.
 - Zugang als root oder mit `sudo` über SSH.
 - Mindestens 2 GB Arbeitsspeicher (bei weniger warnt das Skript).
 - cgroup v2 und unprivilegierte User-Namespaces (bei Debian 13 Standard), für rootless Docker.
@@ -22,25 +22,41 @@ Daten löscht das Paket nie, auch nicht beim Entfernen. Kein Dienst läuft als r
 Ein Befehl auf dem Server, als root (etwa in der Konsole des VPS-Anbieters). `<version>` ist die Version des Release, z. B. `2027.1.0`:
 
 ```sh
-curl -fsSL https://codeberg.org/oerm/vereinos/releases/download/v<version>/get.sh | sh -s -- --domain verein.example
+curl -fsSL https://codeberg.org/oerm/vereinos/releases/download/v<version>/get.sh | sh
 ```
 
-Als normaler Benutzer mit `sudo` lautet das Ende `| sudo sh -s -- --domain verein.example`. Ein frisches, minimales Debian 13 hat kein `sudo` und oft kein `curl`; dann als root zuerst `apt-get update && apt-get install -y curl`.
+Der Befehl ist mit Absicht kurz, damit man ihn auch an einer Konsole ohne Einfügen (VNC im Browser des Anbieters) abtippen kann. Wer einfügen kann, nimmt besser die gehärtete Fassung: Sie lädt nur über https mit TLS 1.2 oder neuer, auch wenn eine Weiterleitung auf `http://` zeigt.
+
+```sh
+curl -fsSL --proto '=https' --tlsv1.2 https://codeberg.org/oerm/vereinos/releases/download/v<version>/get.sh | sh
+```
+
+Als normaler Benutzer mit `sudo` lautet das Ende `| sudo sh`. Ein frisches, minimales Debian 13 hat kein `sudo` und oft kein `curl`; dann als root zuerst `apt-get update && apt-get install -y curl`.
 
 Den kurzen Weg gibt es ab dem ersten Release, das `get.sh` enthält; bis dahin den Block unter [Schritt für Schritt](#schritt-für-schritt) nehmen.
 
-[`get.sh`](../packaging/get.sh) macht dieselben Prüfungen wie der Block unter „Schritt für Schritt“ und ändert bis dahin nichts am Server:
+**Fragen statt Optionen.** Ohne Optionen fragt `install.sh` im Terminal, nur was es braucht, und sagt bei jeder Frage, was Enter bedeutet:
+
+- **Internetadresse:** „Unter welcher Internetadresse soll VereinOS erreichbar sein, z. B. verein.example? Leer lassen, wenn du erst testen willst:“. Eine ungültige Eingabe erklärt das Skript und fragt noch einmal, höchstens dreimal; danach geht es ohne Domain weiter.
+- **Webserver auf Port 80/443:** nur mit Domain, siehe [Hinter Apache oder nginx](#hinter-apache-oder-nginx).
+- **Vorhandenes Docker:** „Abschalten und weitermachen? [J/n]“ (Enter, j, ja, y, yes = ja; n, nein, no = Abbruch ohne Änderung).
+- **DNS-Einträge:** Stimmen sie noch nicht, „Enter = noch einmal prüfen, w = weiter“.
+
+Die Fragen kommen über das Terminal (`/dev/tty`), nicht über die Pipe; deshalb klappen sie auch bei `curl … | sh`. Ohne Terminal (etwa aus einem Skript) fragt das Skript nichts und wartet nicht. Optionen gibt es weiterhin, angehängt mit `sh -s --`, z. B. `… | sh -s -- --domain verein.example -y`: `--domain` beantwortet die erste Frage, `-y` (`--yes`) überspringt die Frage nach der Domain und schaltet Docker ohne Rückfrage ab, `-p` (`--proxy`) richtet VereinOS ohne Rückfrage hinter Apache oder nginx ein.
+
+**Sprache:** Deutsch, wenn die erste gesetzte der Variablen `LC_ALL`, `LC_MESSAGES` und `LANG` mit `de` beginnt (etwa `LANG=de_DE.UTF-8`), sonst Englisch. Die Variablen wählen nur den Text, nie eine Adresse, Version oder einen Schlüssel.
+
+[`get.sh`](../packaging/get.sh) macht dieselben Prüfungen wie der Block unter „Schritt für Schritt“ und ändert bis dahin nichts am Server, außer der Nachinstallation fehlender Prüfwerkzeuge:
 
 - prüft, dass es als root läuft, dass `sha256sum`, `dpkg` und `mktemp` da sind und die Architektur amd64 oder arm64 ist;
-- fragt ohne `--domain` im Terminal nach der Domain (leer lassen = später in der Verwaltung einrichten);
 - installiert mit `apt-get`, was zum Prüfen fehlt: `openssh-client` (für `ssh-keygen`, OpenSSH 8.1 oder neuer), `curl` und `ca-certificates`. Das ist die einzige Änderung am Server vor der Signaturprüfung; auf einem minimalen Debian fehlt `ssh-keygen`;
 - lädt in einen frischen, nur für root lesbaren Ordner `install.sh`, das Paket, `SHA256SUMS`, `SHA256SUMS.sig` und `allowed_signers` vom Git-Tag der Version, nur per https;
-- prüft die Signatur und je Datei ihre Zeile in `SHA256SUMS` und zeigt den Fingerabdruck des Release-Schlüssels (er muss lauten wie unter [Signatur prüfen](#schritt-für-schritt) genannt);
-- startet erst dann `install.sh` (mit `--domain` und `--yes`, falls angegeben) und löscht den Ordner am Ende.
+- prüft die Signatur und je Datei ihre Zeile in `SHA256SUMS` und zeigt den Fingerabdruck des Release-Schlüssels. `get.sh` gleicht ihn nicht selbst ab und `install.sh` startet ohne Pause; wer ihn vergleichen will, findet ihn unter [Signatur prüfen](#schritt-für-schritt) (dort mit Hinweis auf widerrufene Schlüssel);
+- startet erst dann `install.sh` (mit `--domain`, `--yes` und `--proxy`, falls angegeben; die Fragen stellt `install.sh`) und löscht den Ordner am Ende.
 
-Die Version ist in `get.sh` fest eingebaut, ebenso die Adressen und woher der Schlüssel kommt; es gibt keine Option, sie zu ändern. Schlägt eine Prüfung fehl, endet `get.sh` mit Exit-Code 2 und „Nothing was changed.“ (bzw. „Nothing was changed apart from installing …“, wenn es vorher Werkzeuge nachinstalliert hat); sonst gibt es den Exit-Code von `install.sh` weiter. Wer mag, lädt `get.sh` erst herunter und prüft es wie im Block unter „Schritt für Schritt“ (`get.sh` steht in der signierten `SHA256SUMS`), bevor er es mit `sudo sh get.sh --domain verein.example` startet.
+Die Version ist in `get.sh` fest eingebaut, ebenso die Adressen und woher der Schlüssel kommt; es gibt keine Option, sie zu ändern. Schlägt eine Prüfung fehl, endet `get.sh` mit Exit-Code 2 und „Nothing was changed.“ (bzw. „Nothing was changed apart from installing …“, wenn es vorher Werkzeuge nachinstalliert hat; auf Deutsch „Es wurde nichts geändert.“); sonst gibt es den Exit-Code von `install.sh` weiter. Wer mag, lädt `get.sh` erst herunter und prüft es wie im Block unter „Schritt für Schritt“ (`get.sh` steht in der signierten `SHA256SUMS`), bevor er es mit `sudo sh get.sh` startet.
 
-> **Was der kurze Weg weniger schützt:** Beim kurzen Weg läuft `get.sh` selbst ungeprüft. Seine Prüfungen schützen gegen kaputte und uneinheitliche Downloads, gegen ausgetauschte Release-Dateien aber nur, solange `get.sh` selbst echt ist. Vertraut wird damit TLS, Codeberg und dem Konto des Maintainers: Wer Release-Dateien austauschen kann, kann auch `get.sh` austauschen. Außerdem installiert `get.sh` fehlende Werkzeuge per `apt-get` schon vor der Signaturprüfung (aus den Debian-Quellen des Servers, die `apt` selbst prüft). Der lange Weg unter „Schritt für Schritt“ prüft mit eigenen Befehlen und erlaubt den Abgleich des Fingerabdrucks über einen zweiten Weg; er bleibt der sicherere.
+> **Was der kurze Weg weniger schützt:** Beim kurzen Weg läuft `get.sh` selbst ungeprüft. Seine Prüfungen schützen gegen kaputte und uneinheitliche Downloads, gegen ausgetauschte Release-Dateien aber nur, solange `get.sh` selbst echt ist. Vertraut wird damit TLS, Codeberg und dem Konto des Maintainers: Wer Release-Dateien austauschen kann, kann auch `get.sh` austauschen. Außerdem installiert `get.sh` fehlende Werkzeuge per `apt-get` schon vor der Signaturprüfung (aus den Debian-Quellen des Servers, die `apt` selbst prüft). `get.sh` prüft nicht, ob der Release-Schlüssel inzwischen widerrufen ist ([`SECURITY.md`](../SECURITY.md#schlüsselwechsel-und-widerruf)): Es nimmt `allowed_signers` vom Tag der eingebauten Version, und ein alter Tag behält die Schlüssel von damals, auch einen später widerrufenen. Der lange Weg unter „Schritt für Schritt“ prüft mit eigenen Befehlen und erlaubt den Abgleich des Fingerabdrucks und des Widerrufs über einen zweiten Weg; er bleibt der sicherere.
 
 ## Schritt für Schritt
 
@@ -92,38 +108,110 @@ Derselbe Fingerabdruck steht in [`SECURITY.md`](../SECURITY.md#release-signatur)
 
 ### Was `install.sh` tut
 
-Aufruf: `sudo sh install.sh --deb <datei> [--domain verein.example] [--yes]`
+Aufruf: `sudo sh install.sh --deb <datei> [--domain verein.example] [--proxy] [--yes]`
+
+Ohne `--domain` und ohne `--yes` fragt das Skript im Terminal nach der Internetadresse (siehe [Kurzer Weg](#kurzer-weg), „Fragen statt Optionen“); läuft schon eine Installation mit `https://`-Adresse, nimmt es diese ohne Frage.
 
 **Zuerst nur prüfen.** Schlägt eine Prüfung fehl, endet das Skript mit Exit-Code 2 und der Meldung „Nothing was changed.“; am Server hat sich dann nichts geändert:
 
 - läuft als root, `/etc/os-release` ist Debian 13, Architektur amd64 oder arm64 und passend zum Paket,
 - `SHA256SUMS` liegt neben dem Paket, und die Prüfsumme stimmt,
 - systemd ist PID 1, cgroup v2, unprivilegierte User-Namespaces erlaubt,
-- Port 80 und 443 sind frei (`ss`; belegt sie schon `vos-core` aus einem früheren Lauf, ist das in Ordnung),
 - die Domain ist ein Hostname (ohne `https://`, ohne Pfad, keine IP-Adresse) und `public_url` ist nicht schon auf eine andere Domain gesetzt,
-- der systemweite Docker-Daemon (`docker.service` aus dem Paket `docker.io`) hat keine Container. Hat er welche, bricht das Skript ab: VereinOS braucht einen eigenen Server. Sonst fragt es, ob es ihn abschalten darf (`--yes` beantwortet die Frage; ohne Terminal ist `--yes` nötig).
+- Port 80 und 443 (`ss`): frei, oder von `vos-core` aus einem früheren Lauf belegt, ist in Ordnung. Belegt sie ein anderes Programm, ist das ohne Domain nur ein Hinweis (der Kern lauscht dann nur auf `127.0.0.1:8300`). Mit Domain nennt das Skript das Programm (z. B. `nginx`, `apache2`) und bietet an, VereinOS dahinter einzurichten (siehe [Hinter Apache oder nginx](#hinter-apache-oder-nginx)); „n“ bricht ab, ohne Terminal und ohne `--proxy` auch,
+- der systemweite Docker-Daemon (`docker.service` aus dem Paket `docker.io`) hat keine Container. Hat er welche, bricht das Skript ab: VereinOS braucht einen eigenen Server. Sonst fragt es, ob es ihn abschalten darf (Enter = ja; `--yes` beantwortet die Frage; ohne Terminal ist `--yes` nötig, die Meldung sagt das: „hänge -y an“).
 
 Warnungen (ohne Abbruch) gibt es bei weniger als 2 GB Arbeitsspeicher und bei nicht synchronisierter Uhr (`timedatectl`): Passkeys und Zertifikate brauchen die richtige Zeit.
 
-**Dann installieren:** `apt-get update` und `apt-get install ./<paket>` (holt Docker und die übrigen Abhängigkeiten aus Debian, mit `VOS_INSTALL_SH=1`, damit `postinst` weder zusätzlich auf den systemweiten Docker hinweist noch eigene „Next steps“ ausgibt: die nächsten Schritte zeigt nur das Skript), danach `systemctl disable --now docker.socket docker.service`. Mit `--domain` setzt es per `vos-core config set` erst `public_url https://<domain>`, dann `tls acme`, und startet `vos-core` neu. Ist beides schon so gesetzt, ändert es nichts.
+**Dann installieren:** `apt-get update` und `apt-get install ./<paket>` (holt Docker und die übrigen Abhängigkeiten aus Debian, mit `VOS_INSTALL_SH=1`, damit `postinst` weder zusätzlich auf den systemweiten Docker hinweist noch eigene „Next steps“ ausgibt: die nächsten Schritte zeigt nur das Skript), danach `systemctl disable --now docker.socket docker.service`. Mit Domain setzt es per `vos-core config set` erst `public_url https://<domain>`, dann `tls acme`, und startet `vos-core` neu; hinter Apache oder nginx stattdessen `public_url`, `tls off` und `trusted_proxies 127.0.0.1,::1`. Ist alles schon so gesetzt, startet es nichts neu.
 
 **Am Ende zeigt es:**
 
-- mit `--domain` die DNS-Einträge: `<domain>` und `*.<domain>` je öffentlicher Adresse der eigenen Netzwerkschnittstellen (A für IPv4, AAAA für IPv6). Steht keine öffentliche Adresse auf den Schnittstellen (NAT), nimmt man die Adresse aus dem Kundenmenü des Anbieters. Den genauen Abgleich macht der Schritt „Domain“ der Einrichtung (siehe [TLS](tls.md#in-der-oberfläche)).
-- ohne `--domain` statt der Tabelle den Hinweis, die Domain später in der Verwaltung (Verein → Domain und Zertifikate, dort mit den DNS-Einträgen) oder mit einem zweiten Lauf mit `--domain` einzurichten, und den SSH-Tunnel (siehe unten),
-- die Adresse der Einrichtung (`https://<domain>/einrichten`, ohne `--domain` `http://localhost:8300/einrichten`),
+- mit Domain die DNS-Einträge: `<domain>` und `*.<domain>` je öffentlicher Adresse der eigenen Netzwerkschnittstellen (A für IPv4, AAAA für IPv6). Steht keine öffentliche Adresse auf den Schnittstellen (NAT), nimmt man die Adresse aus dem Kundenmenü des Anbieters.
+- mit Domain die Prüfung der Einträge: Das Skript fragt den Resolver des Servers (`getent`, kein externer Dienst) nach `<domain>` und nach einem Zufallsnamen darunter (für `*.<domain>`) und vergleicht die Antworten mit den eigenen öffentlichen Adressen. Je Name steht da „stimmt“, „fehlt noch“ oder „zeigt auf eine andere Adresse (…)“; ohne öffentliche Adresse auf den Schnittstellen nur, was der Name ergibt. Stimmt etwas nicht, fragt es mit Terminal „Enter = noch einmal prüfen, w = weiter“; ohne Terminal bleibt es bei der Meldung. Den genauen Abgleich macht später der Schritt „Domain“ der Einrichtung (siehe [TLS](tls.md#in-der-oberfläche)).
+- die nächsten Schritte, nummeriert: mit Domain (1) die DNS-Einträge, nur wenn sie noch nicht stimmen, (2) hinter Apache oder nginx die Zeilen für dessen Konfiguration, (3) „Öffne im Browser: `https://<domain>/einrichten`“, (4) den Einmal-Code, (5) die Backups,
+- ohne Domain den Hinweis, die Domain später in der Verwaltung (Verein → Domain und Zertifikate, dort mit den DNS-Einträgen) einzurichten oder denselben Befehl noch einmal zu starten, und den SSH-Tunnel in einfachen Worten mit der ersten öffentlichen Adresse des Servers (siehe unten), danach Einmal-Code und Backups,
 - den Einmal-Code aus dem Journal von `vos-core` (es wartet darauf höchstens 30 Sekunden). Der Code steht nur auf dem Terminal und im Journal, in keiner Datei; das Skript schreibt kein eigenes Protokoll. Er gilt 60 Minuten und einmal; nach Ablauf gibt ein `sudo systemctl restart vos-core` einen neuen, solange es noch keine Administration gibt.
 - den Schritt für die Backups: `sudo vos-core backup keygen` und die Identität außerhalb des Servers aufbewahren (siehe [Backup](backup.md#einmalig-schlüssel-einrichten)).
 
-Ein zweiter Lauf ändert nichts, was schon eingerichtet ist, und zeigt die Angaben erneut.
+Ein zweiter Lauf ändert nichts, was schon eingerichtet ist, fragt nicht noch einmal nach Domain und Webserver und zeigt die Angaben erneut.
 
 **Ohne `install.sh`** (`apt-get install ./<paket>` von Hand) gibt `postinst` bei der ersten Installation selbst kurze „Next steps“ aus (Domain, Einmal-Code, Backups). Läuft dann der systemweite Docker-Daemon (`docker.service` oder `docker.socket` aktiv), warnt `postinst` auf stderr. Er läuft als root und wird nicht gebraucht; abschalten mit `sudo systemctl disable --now docker.socket docker.service`, aber nur, wenn `/var/lib/docker/containers` leer ist. Das Paket selbst ändert am Docker-Dienst nichts.
 
-**Ohne `--domain`** lauscht der Kern nur auf `127.0.0.1:8300`. Entweder das Skript später mit `--domain` noch einmal starten, oder die Einrichtung über einen SSH-Tunnel öffnen: `ssh -L 8300:localhost:8300 <benutzer>@<server>`, dann im eigenen Browser `http://localhost:8300/einrichten`. Eine Domain lässt sich auch danach im Schritt „Domain“ der Einrichtung setzen.
+**Ohne Domain** lauscht der Kern nur auf `127.0.0.1:8300`. Entweder das Skript später noch einmal starten und die Internetadresse angeben, oder die Einrichtung über einen SSH-Tunnel öffnen: auf dem eigenen Rechner (nicht auf dem Server) `ssh -L 8300:localhost:8300 root@<server>`, dann dort im Browser `http://localhost:8300/einrichten`. Eine Domain lässt sich auch danach im Schritt „Domain“ der Einrichtung setzen. Ein Passkey gilt aber nur für die Adresse, unter der er angelegt wurde: Wer VereinOS dauerhaft nutzt, richtet besser zuerst die Domain ein.
 
 **Lokaler Test in einer VM:** Hier empfiehlt sich vor der Einrichtung `sudo vos-core config set public_url http://verein.localhost:8300` und `sudo systemctl restart vos-core`, dann derselbe Tunnel und im Browser `http://verein.localhost:8300/einrichten`. Browser lösen `*.localhost` selbst auf den eigenen Rechner auf, der Tunnel nimmt den `Host`-Header mit. Die Module liegen dann unter `<adresse>.verein.localhost:8300` und gehören zur selben Site wie der Kern; ihre obere Leiste zeigt Konto und App-Raster (unter `http://localhost:8300` nur „Anmelden“, siehe [Site und Sitzungs-Cookie](konfiguration.md#site-und-sitzungs-cookie)). Ist Port 8300 auf dem eigenen Rechner belegt: `public_url` `http://verein.localhost:8301`, Tunnel `ssh -N -L 8301:localhost:8300 …`, Aufruf `http://verein.localhost:8301/einrichten`. Passkeys sind an den Hostnamen gebunden, die Adresse also vor dem ersten Passkey festlegen. Ein späterer Umstieg mit `install.sh --domain` ist auch von `http://<name>.localhost` aus möglich, braucht dann aber neue Passkeys.
 
-Exit-Codes: `0` fertig, `1` ein Schritt ist fehlgeschlagen (`apt-get`, `systemctl`), `2` eine Prüfung ist fehlgeschlagen oder der Aufruf ist falsch, nichts wurde geändert.
+Exit-Codes: `0` fertig, `1` ein Schritt ist fehlgeschlagen (`apt-get`, `systemctl`), `2` eine Prüfung ist fehlgeschlagen, eine Frage wurde mit „n“ beantwortet oder der Aufruf ist falsch, nichts wurde geändert.
+
+### Hinter Apache oder nginx
+
+Läuft auf dem Server schon ein Webserver auf Port 80/443, kann VereinOS dahinter laufen (Reverse-Proxy): Der Webserver nimmt die Anfragen an, kümmert sich um die Zertifikate und reicht alles an den Kern auf `127.0.0.1:8300` weiter. Mit Domain fragt `install.sh`:
+
+> Port 80/443 benutzt schon nginx. VereinOS kann hinter nginx laufen: nginx nimmt die Anfragen an und reicht sie weiter (Reverse-Proxy). Dafür musst du danach ein paar Zeilen in seine Konfiguration einfügen. So einrichten? [J/n]
+
+„n“ („Jetzt nicht“) bricht ab, ohne etwas zu ändern (Exit-Code 2). Ohne Terminal entscheidet `--proxy` (kurz `-p`); ohne die Option bricht das Skript mit einer Meldung ab, die das sagt. Bei „ja“:
+
+- setzt es per `vos-core config set` `public_url https://<domain>`, `tls off` und `trusted_proxies 127.0.0.1,::1` (nur dieser Rechner, nie ein Netz, siehe [Reverse-Proxy](konfiguration.md#reverse-proxy)). `addr` bleibt `127.0.0.1:8300`, der Kern ist also nicht direkt im Netz erreichbar;
+- schreibt es die Zeilen für den Webserver nach `/etc/vereinos/webserver/nginx.conf` bzw. `apache.conf` (root, `0644`, nur mit der Domain; bei einem unbekannten Programm beide) und zeigt sie an;
+- ändert es am Webserver nichts: Es schreibt nichts in dessen Konfiguration und startet ihn nicht neu. Das Einfügen und Neuladen ist der nächste Schritt am Ende.
+
+Der Webserver besorgt das Zertifikat selbst, etwa mit `certbot`. Die Module laufen unter `*.<domain>`: Dafür braucht er ein Wildcard-Zertifikat oder eines je Modul (siehe [Ingress, Zertifikate](ingress.md#zertifikate)). Ein zweiter Lauf mit derselben Konfiguration fragt nicht noch einmal.
+
+**nginx** (`nginx.conf`, für `verein.example`; nach `/etc/nginx/sites-available/vereinos`, in `sites-enabled` verlinken, dann `nginx -t && systemctl reload nginx`):
+
+```nginx
+server {
+    listen 80;
+    listen [::]:80;
+    server_name verein.example *.verein.example;
+    return 301 https://$host$request_uri;
+}
+
+server {
+    listen 443 ssl;
+    listen [::]:443 ssl;
+    server_name verein.example *.verein.example;
+    ssl_certificate     /etc/letsencrypt/live/verein.example/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/verein.example/privkey.pem;
+    # The limits are set by VereinOS.
+    client_max_body_size 0;
+
+    location / {
+        proxy_pass http://127.0.0.1:8300;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        # Event streams (e.g. the chat) without delay.
+        proxy_buffering off;
+    }
+}
+```
+
+**Apache** (`apache.conf`; vorher `a2enmod proxy proxy_http ssl rewrite`, nach `/etc/apache2/sites-available/vereinos.conf`, `a2ensite vereinos`, dann `apache2ctl configtest && systemctl reload apache2`):
+
+```apache
+<VirtualHost *:80>
+    ServerName verein.example
+    ServerAlias *.verein.example
+    RewriteEngine On
+    RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [R=301,L]
+</VirtualHost>
+
+<VirtualHost *:443>
+    ServerName verein.example
+    ServerAlias *.verein.example
+    SSLEngine on
+    SSLCertificateFile    /etc/letsencrypt/live/verein.example/fullchain.pem
+    SSLCertificateKeyFile /etc/letsencrypt/live/verein.example/privkey.pem
+    # The limits are set by VereinOS.
+    LimitRequestBody 0
+    ProxyPreserveHost On
+    ProxyPass        / http://127.0.0.1:8300/
+    ProxyPassReverse / http://127.0.0.1:8300/
+</VirtualHost>
+```
+
+`client_max_body_size 0` und `LimitRequestBody 0` heben die Grenze des Webservers auf; die Grenzen setzt der Kern. Den `Host`-Header reichen beide unverändert weiter (`proxy_set_header Host $host`, `ProxyPreserveHost On`), sonst dreht sich der Browser im Kreis (siehe [Reverse-Proxy](konfiguration.md#reverse-proxy)).
 
 ## Was das Paket einrichtet
 
@@ -319,9 +407,10 @@ Vorbild ist YunoHost: Daten gehen nur mit ausdrücklicher Löschung.
 | `get.sh: could not download …` | Version im Befehl falsch, Codeberg nicht erreichbar oder das Release nennt die Datei nicht. Version prüfen und den Befehl noch einmal ausführen. |
 | `get.sh: the signature of SHA256SUMS is not valid` oder `get.sh: … does not match its line in SHA256SUMS` | Nicht installieren, es wurde nichts geändert. Den Befehl noch einmal ausführen; bleibt der Fehler, als Sicherheitslücke melden ([SECURITY.md](../SECURITY.md)). |
 | `get.sh: apt-get update failed` oder `get.sh: apt-get could not install …` | Der Server erreicht die Debian-Quellen nicht: Netzwerk und `/etc/apt/sources.list` (bzw. `/etc/apt/sources.list.d/`) prüfen, dann den Befehl noch einmal. |
-| `get.sh: please run as root` | Als root anmelden (Konsole des Anbieters oder `su -`) und den Befehl noch einmal; als normaler Benutzer am Ende der Pipe `sudo sh -s -- …` statt `sh -s -- …`. |
+| `get.sh: please run as root` | Als root anmelden (Konsole des Anbieters oder `su -`) und den Befehl noch einmal; als normaler Benutzer am Ende der Pipe `sudo sh` statt `sh`. |
 | `ssh-keygen: unknown option -- Y` | OpenSSH ist älter als 8.1; auf einem Rechner mit neuerem OpenSSH prüfen (Debian 13 hat 10.0). |
-| `port 80 is in use` | Ein anderer Webserver läuft, meist Apache oder nginx: `ss -ltnp 'sport = :80'` zeigt ihn, `sudo systemctl disable --now apache2` (oder `nginx`) schaltet ihn ab. |
+| `port 80 is used by … already` (bzw. 443) | Ein anderer Webserver läuft, meist Apache oder nginx. Entweder VereinOS dahinter einrichten (den Befehl in einer Konsole starten und die Frage mit „j“ beantworten, oder `-p` anhängen, siehe [Hinter Apache oder nginx](#hinter-apache-oder-nginx)), oder den Webserver abschalten: `sudo systemctl disable --now apache2` (oder `nginx`). |
+| `Without keyboard input I cannot ask` | Das Skript läuft ohne Terminal und müsste fragen, ob es das vorhandene Docker abschalten darf: den Befehl in einer Konsole starten oder `-y` anhängen. |
 | `the system-wide Docker daemon has containers` | Auf dem Server laufen schon Container. VereinOS braucht einen eigenen Server. |
 | `user namespaces are off` | Beim Anbieter nachfragen; manche Container-VPS (OpenVZ, LXC) erlauben sie nicht. Dann einen KVM-Server nehmen. |
 | `vos-docker` startet nicht | `sudo journalctl -u vos-docker`. Fehlt der Eintrag in `/etc/subuid`, `sudo dpkg-reconfigure vereinos`. |

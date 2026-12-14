@@ -27,7 +27,7 @@ Vorbild sind die Zustände und Wiederholungen von Caddy/certmagic und der Probel
    ```
 
    `addr` bleibt dabei ungesetzt (`sudo vos-core config unset addr`). Weitere Schlüssel (`tls_http_addr`, `tls_https_addr`, `acme_directory_url`) stehen in [Konfiguration](konfiguration.md#einstellungen).
-4. **Dienst** ohne root, nur mit dem Sonderrecht `CAP_NET_BIND_SERVICE` (die Unit des Pakets: [`packaging/systemd/vos-core.service`](../packaging/systemd/vos-core.service), Erklärung in [Konfiguration](konfiguration.md#tls-mit-acme-und-systemd)), dann starten (`sudo systemctl restart vos-core`). Läuft auf dem Server schon ein anderer Webserver (Apache, nginx), muss er vorher aus, siehe [Fehlersuche](#fehlersuche).
+4. **Dienst** ohne root, nur mit dem Sonderrecht `CAP_NET_BIND_SERVICE` (die Unit des Pakets: [`packaging/systemd/vos-core.service`](../packaging/systemd/vos-core.service), Erklärung in [Konfiguration](konfiguration.md#tls-mit-acme-und-systemd)), dann starten (`sudo systemctl restart vos-core`). Läuft auf dem Server schon ein anderer Webserver (Apache, nginx), braucht er Port 80 und 443 selbst: Dann VereinOS mit `"tls": "off"` hinter ihm betreiben, das richtet `install.sh` auf Nachfrage ein (siehe [Installation, Hinter Apache oder nginx](installation.md#hinter-apache-oder-nginx)), oder ihn abschalten (siehe [Fehlersuche](#fehlersuche)).
 5. **Prüfen:** `sudo -u vereinos vos-core tls status`, oder ohne Terminal in der Oberfläche unter Einstellungen → „Domain und Zertifikate“ (siehe [In der Oberfläche](#in-der-oberfläche)). Nach ein bis zwei Minuten steht der Kern-Host auf `valid`. Bleibt er auf `pending`, steht die Ursache in der Spalte `REASON` und als Hinweis unter der Tabelle; Abhilfe in der [Fehlersuche](#fehlersuche).
 
 Mit `"tls": "acme"` gelten die [Nutzungsbedingungen von Let's Encrypt](https://letsencrypt.org/repository/) als angenommen. Das Konto bei Let's Encrypt hat keine Kontakt-E-Mail.
@@ -110,7 +110,7 @@ Die Hinweise unter `vos-core tls status` sind die Kurzform dieser Tabellen.
 | Meldung | Abhilfe |
 |---------|---------|
 | `permission denied … CAP_NET_BIND_SERVICE` | Unter Linux darf nur root Ports unter 1024 öffnen, oder ein Programm mit dem einzelnen Sonderrecht (Capability) `CAP_NET_BIND_SERVICE`. Das Recht in der systemd-Unit eintragen wie in [Konfiguration](konfiguration.md#tls-mit-acme-und-systemd), den Kern nicht als root starten. |
-| `port 80 is already in use` (bzw. 443) | Ein anderes Programm, meist ein Webserver wie Apache oder nginx, belegt den Port. `sudo ss -ltnp 'sport = :80'` (bzw. `:443`) zeigt, welches. Dauerhaft abschalten, z. B. `sudo systemctl disable --now apache2` oder `… nginx`, dann den Kern neu starten. Soll der andere Webserver bleiben, ist `"tls": "off"` mit ihm als Reverse-Proxy der richtige Weg. |
+| `port 80 is already in use` (bzw. 443) | Ein anderes Programm, meist ein Webserver wie Apache oder nginx, belegt den Port. `sudo ss -ltnp 'sport = :80'` (bzw. `:443`) zeigt, welches. Dauerhaft abschalten, z. B. `sudo systemctl disable --now apache2` oder `… nginx`, dann den Kern neu starten. Soll der andere Webserver bleiben, ist `"tls": "off"` mit ihm als Reverse-Proxy der richtige Weg ([Hinter Apache oder nginx](installation.md#hinter-apache-oder-nginx)). |
 | Exit-Code 2 mit `public_url`, `addr` oder `tls` | Konfiguration korrigieren, die Meldung nennt je Problem den Schlüssel und die Quelle (Datei oder Umgebungsvariable). |
 
 ### Gründe beim Selbsttest

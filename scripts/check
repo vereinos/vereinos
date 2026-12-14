@@ -14,13 +14,14 @@ echo "→ fuzz";   $run go test -run '^$' -fuzz '^FuzzReadXLSX$' -fuzztime 10s -
 $run go test -run '^$' -fuzz '^FuzzReadODS$' -fuzztime 10s -fuzzminimizetime 1s ./core/internal/clubimport
 $run go test -run '^$' -fuzz '^FuzzFrameDecoder$' -fuzztime 10s -fuzzminimizetime 1s ./core/internal/termframe
 # TestReleaseSign, TestInstallGuide, TestGetSh, TestVerifySSHSigOpenSSH and TestCatalogSign need ssh-keygen,
+# TestInstallShTerminal script of util-linux (a pseudo terminal),
 # which the Go image lacks: without local Go, build the test binaries in the image and run them
 # here (Linux only).
 if ! command -v go >/dev/null 2>&1 && command -v ssh-keygen >/dev/null 2>&1 && [ "$(uname -s)" = Linux ]; then
   echo "→ test release-sign, catalog-sign (ssh-keygen of this system)"
   mkdir -p .cache
   $run go test -c -o .cache/packaging.test ./packaging
-  (cd packaging && VOS_TEST_RELEASE_SIGN=1 ../.cache/packaging.test -test.run '^(TestReleaseSign|TestInstallGuide|TestGetSh|TestCatalogFloor)$')
+  (cd packaging && VOS_TEST_RELEASE_SIGN=1 ../.cache/packaging.test -test.run '^(TestReleaseSign|TestInstallGuide|TestGetSh|TestCatalogFloor|TestInstallShTerminal)$')
   $run go test -c -o .cache/supervisor.test ./core/internal/supervisor
   (cd core/internal/supervisor && VOS_TEST_RELEASE_SIGN=1 ../../../.cache/supervisor.test -test.run '^TestCatalogSign$')
   $run go test -c -o .cache/sshsig.test ./core/internal/sshsig
