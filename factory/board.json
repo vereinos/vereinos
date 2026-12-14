@@ -8810,6 +8810,27 @@
       "updated": "2026-12-14T16:18:44Z",
       "merge_commit": "50fdb3fa2",
       "migration": null
+    },
+    {
+      "id": "installationsanleitung-auf-den-kurzen-we-aa58",
+      "title": "Installationsanleitung auf den kurzen Weg mit get.sh umbauen",
+      "status": "merged",
+      "round": 2,
+      "branch": "factory/installationsanleitung-auf-den-kurzen-we-aa58",
+      "worktree": ".worktrees/installationsanleitung-auf-den-kurzen-we-aa58",
+      "reviews": {
+        "code": "ok",
+        "security": "ok",
+        "ui": null,
+        "ux": "ok"
+      },
+      "decision": "merge",
+      "note": "",
+      "backlog": null,
+      "created": "2026-12-14T16:22:28Z",
+      "updated": "2026-12-14T16:40:08Z",
+      "merge_commit": "751a4e7b2",
+      "migration": null
     }
   ]
 }
