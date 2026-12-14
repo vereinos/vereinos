@@ -18,7 +18,7 @@ If you only want to add members from a table, use **Import data**. It replaces n
 3. Paste the identity or read it from its file, then **Check**. The server decrypts and checks the backup. Depending on its size this takes a few minutes.
 4. **What happens** shows the date and age of the backup, the version, the club and the numbers. Read it calmly.
 5. **Restore** asks for your passkey. Only now does anything change.
-6. The server first backs up the current state, stops VereinOS, puts the data in place and starts again. The page shows the steps and waits. Then you sign in again.
+6. The server first backs up the current state, stops VereinOS, puts the data in place and starts again. The page shows the steps and waits. Then you see “Done, the backup is in place”. Sign in again with **To the sign-in**. You come back to **Backup**, with the result at the top.
 
 **Later** closes the assistant. A checked backup then waits up to 60 minutes on the **Backup** page under **Continue**. **Not now** discards it.
 
@@ -29,6 +29,8 @@ If you only want to add members from a table, use **Import data**. It replaces n
 - Members and accounts erased since the backup are erased again by VereinOS itself. Please delete documents deleted since then again by hand.
 - All sign-ins end. Passkeys and authenticator apps stay valid.
 - The state from before stays on the server for 7 days, then VereinOS deletes it.
+
+The card with the result at the top of the **Backup** page reminds you of these checks. Until you choose **Got it** there, the overview of the **Administration** shows a line about it as well.
 
 ## Identity {#identitaet}
 
@@ -46,4 +48,4 @@ VereinOS uses the identity only for the check and does not store it. If you susp
 - **Something else is running:** A core update, a transport or a job for the modules is running. Wait until it is done and try again. The same goes for the result “An update of VereinOS ran at the same time”: nothing changed.
 - **Order not taken:** The service for it is missing on the server, for example in a test environment. Nothing changed.
 
-The result then shows as a card on the **Backup** page. “**Restore refused, nothing changed**” says it already. “**Restore taken back**” means: something went wrong, and VereinOS went back to the state from before by itself. “**Restore failed – VereinOS needs help**” means: going back failed as well. Then download the log and give it to the person who looks after the server. The way for them is in the guide [Backup and restore](https://codeberg.org/oerm/vereinos/src/branch/main/docs/backup.md#im-browser) (German). The state from before is not lost.
+The result then shows at the top of the **Backup** page. “**Restore refused, nothing changed**” says it already. “**Restore taken back**” means: something went wrong, and VereinOS went back to the state from before by itself. “**Restore failed – VereinOS needs help**” means: going back failed as well. Then download the log and give it to the person who looks after the server. The way for them is in the guide [Backup and restore](https://codeberg.org/oerm/vereinos/src/branch/main/docs/backup.md#im-browser) (German). The state from before is not lost.

@@ -57,6 +57,8 @@ const status = (over: Record<string, unknown> = {}) => ({
 
 const main = () => document.querySelector('main')!;
 const section = () => main().querySelector<HTMLElement>('[data-restore-section]');
+/** The place under the heading of the page where a result nobody confirmed stands. */
+const top = () => main().querySelector<HTMLElement>('[data-restore-result-slot]');
 function openDialog(): HTMLDialogElement {
   const d = [...document.querySelectorAll('dialog')].find((e) => e.open);
   if (!d) throw new Error('no open dialog');
@@ -327,13 +329,38 @@ describe('restore section', () => {
     expect(health).toHaveBeenCalled();
     expect(goTo).not.toHaveBeenCalled();
 
-    // Back with the backup: the sessions are gone.
+    // Back with the backup: the sessions are gone. The page stays and offers the sign-in.
     healthy = true;
     srv.state.get = () => jsonResponse({ error: 'unauthenticated' }, 401);
     await tick();
     await settle();
+    expect(goTo).not.toHaveBeenCalled();
+    expect(view()).toBe('signIn');
+    const note = openDialog().querySelector('[data-restore-sign-in]')!;
+    expect(note.querySelector('[role="status"]')?.textContent).toBe(
+      'Fertig, das Backup ist eingespielt. Du musst dich neu anmelden.Danach siehst du auf der Seite Backup das Ergebnis und was du jetzt prüfen solltest.',
+    );
+    expect(note.querySelector('.text-title-medium')?.textContent).toBe('Fertig, das Backup ist eingespielt. Du musst dich neu anmelden.');
+    expect(document.activeElement).toBe(button(note, 'Zur Anmeldung'));
+    expect(button(openDialog(), 'Zur Anmeldung')).toBeTruthy();
+    expect([...openDialog().querySelectorAll('button')].map((b) => b.textContent)).not.toContain('Später');
+    // Only the mark goes to sessionStorage; the sign-in then leads back here.
+    expect(window.sessionStorage.getItem('vos.backupRestore.return')).toBe('1');
+    expect(stored()).toBe('vos.backupRestore.return=1');
+    // The page asks no more.
+    const asked = calls(srv.mock).length;
+    await tick();
+    expect(calls(srv.mock).length).toBe(asked);
+
+    // Escape closes the dialog: the page says the same and offers the same button.
+    await act(async () => openDialog().dispatchEvent(new Event('cancel', { cancelable: true })));
+    expect([...document.querySelectorAll('dialog')].some((e) => e.open)).toBe(false);
+    const onPage = section()!.querySelector('[data-restore-sign-in]')!;
+    expect(onPage.textContent).toContain('Fertig, das Backup ist eingespielt');
+    expect(section()!.querySelector('[data-restore-show]')).toBeNull();
+    expect(document.activeElement).toBe(button(onPage, 'Zur Anmeldung'));
+    await click(button(onPage, 'Zur Anmeldung'));
     expect(goTo).toHaveBeenCalledWith('/anmelden');
-    expect(openDialog().querySelector('[data-restore-sign-in]')).not.toBeNull();
   });
 
   it('"Later" keeps the checked session, the page offers to continue; "Not now" discards it', async () => {
@@ -519,15 +546,80 @@ describe('restore section', () => {
     server(status({ result }));
     await renderApp({ path: BACKUP_PATH });
     await settle();
-    const card = section()!.querySelector('[data-restore-result="rolled_back"]')!;
+    const card = top()!.querySelector('[data-restore-result="rolled_back"]')!;
     expect(card.textContent).toContain('Wiederherstellung zurückgenommen');
     expect(card.querySelector('[data-restore-reason]')?.textContent).toBe('Grund: VereinOS lief nach dem Start nicht richtig. (bei: Prüfen)');
     expect(card.querySelector('[data-restore-erasures]')?.textContent).toContain('2 Löschungen');
     expect(card.querySelector('[data-restore-log] pre')?.textContent).toBe('step health: timeout');
     expect(card.querySelector('[data-restore-log-download]')).not.toBeNull();
     await click(card.querySelector('[data-restore-ack]'));
-    expect(section()!.querySelector('[data-restore-result]')).toBeNull();
+    expect(main().querySelector('[data-restore-result]')).toBeNull();
     expect(stored()).toBe(`vos.backupRestore.seen=${ID}`);
+    expect(document.activeElement).toBe(main().querySelector('h1'));
+  });
+
+  it('puts a result nobody confirmed at the top, before the banner, highlighted and with the focus', async () => {
+    const result = { id: ID, outcome: 'restored', code: '', step: '', started_at: '', finished_at: new Date().toISOString(), replays: 1, log: 'ok' };
+    server(status({ result }), { [`GET ${API}`]: () => jsonResponse({ ...REPORT, level: 'off', key: 'missing' }) });
+    await renderApp({ path: BACKUP_PATH });
+    await settle();
+    const card = top()!.querySelector<HTMLElement>('[data-restore-result="restored"]')!;
+    const banner = main().querySelector('[data-backup-banner]')!;
+    expect(card.compareDocumentPosition(banner) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(main().querySelector('header')!.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(section()!.querySelector('[data-restore-result]')).toBeNull();
+    expect(card.className).toContain('outline-primary');
+    expect(document.activeElement).toBe(card.querySelector('h3'));
+    expect(card.querySelector('h3')?.getAttribute('tabindex')).toBe('-1');
+    // What to check now, with the way to the people; the line about the erasures stays.
+    const checks = [...card.querySelectorAll('[data-restore-check] li')].map((li) => li.getAttribute('data-restore-check-item'));
+    expect(checks).toEqual(['access', 'missing', 'documents']);
+    expect(card.querySelector('[data-restore-check]')?.textContent).toContain('Gesperrte Zugänge sind wieder offen');
+    expect(card.querySelector('[data-restore-check] a')?.getAttribute('href')).toBe('/verwaltung/personen');
+    expect(card.querySelector('[data-restore-erasures]')?.textContent).toContain('1 Löschung');
+    await click(card.querySelector('[data-restore-ack]'));
+    expect(main().querySelector('[data-restore-result]')).toBeNull();
+    expect(document.activeElement).toBe(main().querySelector('h1'));
+  });
+
+  it('puts the result at the top on a phone as well', async () => {
+    setDevice(PHONE);
+    const result = { id: ID, outcome: 'refused', code: 'busy', step: '', started_at: '', finished_at: new Date().toISOString(), replays: -1, log: '' };
+    server(status({ result }));
+    await renderApp({ path: BACKUP_PATH });
+    await settle();
+    expect(top()!.querySelector('[data-restore-result="refused"]')).not.toBeNull();
+  });
+
+  it('keeps the texts of a result that changed nothing or failed', async () => {
+    const texts: Record<string, string[]> = {};
+    for (const outcome of ['refused', 'rolled_back', 'rollback_failed']) {
+      const result = { id: `${ID}-${outcome}`, outcome, code: '', step: '', started_at: '', finished_at: new Date().toISOString(), replays: -1, log: '' };
+      server(status({ result }));
+      await renderApp({ path: BACKUP_PATH });
+      await settle();
+      const card = top()!.querySelector(`[data-restore-result="${outcome}"]`)!;
+      expect(card.querySelector('[data-restore-check]')).toBeNull();
+      texts[outcome] = [card.querySelector('h3')!.textContent!, card.querySelector('h3 + p')!.textContent!];
+      expect(card.className).toContain(outcome === 'refused' ? 'outline-primary' : 'outline-error');
+      unmountAll();
+    }
+    expect(texts).toMatchInlineSnapshot(`
+      {
+        "refused": [
+          "Wiederherstellung abgelehnt, nichts geändert",
+          "Der Server hat die Wiederherstellung abgelehnt. Es hat sich nichts geändert.",
+        ],
+        "rollback_failed": [
+          "Wiederherstellung gescheitert – VereinOS braucht Hilfe",
+          "Die Wiederherstellung ist gescheitert, und VereinOS konnte nicht von selbst zum vorigen Stand zurückkehren. VereinOS ist deshalb vielleicht nicht erreichbar. So geht es weiter:",
+        ],
+        "rolled_back": [
+          "Wiederherstellung zurückgenommen",
+          "Die Wiederherstellung ist gescheitert. VereinOS ist von selbst zum vorigen Stand zurückgekehrt; es hat sich nichts geändert.",
+        ],
+      }
+    `);
   });
 
   it('names a failed rollback with its step', async () => {
@@ -535,7 +627,7 @@ describe('restore section', () => {
     server(status({ result }));
     await renderApp({ path: BACKUP_PATH });
     await settle();
-    const card = section()!.querySelector('[data-restore-result="rollback_failed"]')!;
+    const card = top()!.querySelector('[data-restore-result="rollback_failed"]')!;
     expect(card.querySelector('[data-restore-reason]')?.textContent).toBe('Grund: Das Zurückkehren zum vorigen Stand scheiterte beim Schritt „Starten“.');
     expect(card.textContent).toContain('Es gibt kein Protokoll dazu');
   });
@@ -647,8 +739,46 @@ describe('restore section', () => {
     expect(openDialog().querySelector('[data-restore-result="rolled_back"]')?.textContent).toContain('es hat sich nichts geändert');
     await click(openDialog().querySelector('[data-restore-ack]'));
     expect([...document.querySelectorAll('dialog')].some((e) => e.open)).toBe(false);
-    expect(section()!.querySelector('[data-restore-result]')).toBeNull();
+    expect(main().querySelector('[data-restore-result]')).toBeNull();
     expect(goTo).not.toHaveBeenCalled();
+  });
+
+  it('follows a restore under way after a reload to its result in the assistant', async () => {
+    const srv = server(status({ session: session('requested') }));
+    await renderApp({ path: BACKUP_PATH });
+    await settle();
+    await click(section()!.querySelector('[data-restore-show]'));
+    expect(view()).toBe('progress');
+    srv.state.current = status({
+      result: { id: ID, outcome: 'rolled_back', code: 'restore_failed', step: 'restore', started_at: '', finished_at: new Date().toISOString(), replays: 0, log: 'x' },
+    });
+    await tick();
+    expect(view()).toBe('result');
+    await act(async () => openDialog().dispatchEvent(new Event('cancel', { cancelable: true })));
+    expect(top()!.querySelector('[data-restore-result="rolled_back"]')).not.toBeNull();
+    expect(section()!.querySelector('[data-restore-running]')).toBeNull();
+  });
+
+  it('closing the result of a rolled back restore puts it at the top in the colour of an error', async () => {
+    stubWebAuthn();
+    const srv = server(status({ session: session('ready', { preview: preview() }) }));
+    await renderApp({ path: BACKUP_PATH });
+    await settle();
+    await click(section()!.querySelector('[data-restore-continue]'));
+    await submit(openDialog().querySelector('[data-restore-preview]'));
+    await click(button(document.body, 'Mit Passkey bestätigen'));
+    await settle();
+    srv.state.current = status({
+      result: { id: ID, outcome: 'rolled_back', code: 'restore_failed', step: 'restore', started_at: '', finished_at: new Date().toISOString(), replays: 0, log: 'x' },
+    });
+    await tick();
+    expect(view()).toBe('result');
+    expect(top()!.querySelector('[data-restore-result]')).toBeNull();
+    await act(async () => openDialog().dispatchEvent(new Event('cancel', { cancelable: true })));
+    const card = top()!.querySelector<HTMLElement>('[data-restore-result="rolled_back"]')!;
+    expect(card.className).toContain('outline-error');
+    expect(document.activeElement).toBe(card.querySelector('h3'));
+    expect(window.sessionStorage.getItem('vos.backupRestore.return')).toBeNull();
   });
 
   it('after a failed way back puts the next steps and the download of the log first', async () => {
@@ -656,7 +786,7 @@ describe('restore section', () => {
     server(status({ result }));
     await renderApp({ path: BACKUP_PATH });
     await settle();
-    const card = section()!.querySelector('[data-restore-result="rollback_failed"]')!;
+    const card = top()!.querySelector('[data-restore-result="rollback_failed"]')!;
     expect(card.querySelector('[data-restore-next-steps]')?.textContent).toContain('Lade das Protokoll herunter');
     expect(card.querySelector('[data-restore-log-download]')?.className).not.toContain('border');
   });

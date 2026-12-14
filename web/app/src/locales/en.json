@@ -1809,6 +1809,8 @@
       "transport": "System: bring the module versions of the test installation here, with a backup first.",
       "coreUpdateText": "The core update from {{from}} to {{to}} did not work. Reason and log are on the transport page.",
       "coreUpdateShow": "Show",
+      "restoreDone": "The backup was restored – see the result",
+      "restoreFailed": "The restore failed – see the result",
       "departments": "Departments, fee types and who is in which.",
       "structureTitle": "Does your club have departments?",
       "structureText": "Set up departments and their fee types, then you can add members to them and filter by department.",
@@ -5368,7 +5370,8 @@
         "retry": "Check again",
         "keepsRunning": "You can close the window: the restore goes on on the server.",
         "listTitle": "Steps",
-        "signIn": "VereinOS is back. All sign-ins have ended; you are taken to the sign-in …",
+        "signIn": "Done, the backup is in place. You need to sign in again.",
+        "signInNext": "Then the Backup page shows you the result and what you should check now.",
         "toSignIn": "To the sign-in",
         "lostHelp": "What they can do then",
         "step": "Step {{n}} of {{total}}: {{step}}."
@@ -5389,7 +5392,14 @@
       "outcome": {
         "restored": {
           "title": "Backup restored",
-          "text": "VereinOS runs with the state of the backup."
+          "text": "VereinOS runs with the state of the backup.",
+          "check": {
+            "title": "What you should check now:",
+            "access": "Locked accounts are open again, revoked invitations and links for guests are valid again. Check them under People and lock or revoke them again.",
+            "missing": "New members, accounts and roles since the backup are missing. Add them again if needed.",
+            "documents": "Documents deleted since the backup are back. Delete them again by hand."
+          },
+          "toPeople": "To the people"
         },
         "refused": {
           "title": "Restore refused, nothing changed",

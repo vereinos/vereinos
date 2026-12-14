@@ -1,8 +1,10 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Navigate, Outlet, useLocation } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@vereinos/ui/components/button';
 import { useAuth } from '@/lib/auth-context';
+import { BACKUP_PATH } from '@/lib/backup';
+import { clearReturnToBackup, returnToBackupPending } from '@/lib/backup-restore';
 import { CLUB_WIZARD_PATH } from '@/lib/club';
 import { GUEST_START_PATH, isGuestPath } from '@/lib/guests';
 import { ContinueToModule } from '@/components/continue-to-module';
@@ -25,6 +27,18 @@ export function AuthGate() {
   // Set once the core asked for the first setup: the next session is the
   // account just created, which goes on to the club wizard.
   const setUpHere = useRef(false);
+  // After a restore the sign-in leads back to the Backup page with its result;
+  // the target is fixed, never from the URL. A `weiter` of a module goes first.
+  const toBackup =
+    auth.state === 'ready' &&
+    auth.status.authenticated &&
+    !auth.status.setupRequired &&
+    pathname === SIGN_IN_PATH &&
+    !new URLSearchParams(search).has('weiter') &&
+    returnToBackupPending();
+  useEffect(() => {
+    if (toBackup) clearReturnToBackup();
+  }, [toBackup]);
 
   if (auth.state === 'loading') {
     return (
@@ -79,6 +93,9 @@ export function AuthGate() {
     // the strict cookie is not sent on a navigation from another site.
     const next = continuePath(new URLSearchParams(search).get('weiter'));
     if (next) return <ContinueToModule to={next} />;
+  }
+  if (toBackup) {
+    return <Navigate to={BACKUP_PATH} replace />;
   }
   if (pathname === SETUP_PATH || pathname === SIGN_IN_PATH || isGuestPath(pathname)) {
     return <Navigate to="/" replace />;

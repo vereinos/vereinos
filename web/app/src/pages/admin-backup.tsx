@@ -45,7 +45,8 @@ export interface BackupLinkState {
  * the result of its last backup and its age, and a banner while backups
  * are off or too old, and the copy off-site. Who manages the modules sets up the backup key here
  * (BackupSetupDialog), on a computer only; reading is free on a phone. Who
- * also manages the accounts restores a core backup (BackupRestoreSection).
+ * also manages the accounts restores a core backup (BackupRestoreSection);
+ * its result stands right under the heading until "Got it".
  */
 export function AdminBackupPage() {
   const { t } = useTranslation();
@@ -67,6 +68,8 @@ export function AdminBackupPage() {
   const [hintHidden, setHintHidden] = useState(offsiteHintDismissed);
   // After "Later" in the assistant, until it opens again: the password was not kept.
   const [passwordNote, setPasswordNote] = useState(false);
+  // The result of a restore nobody confirmed stands here, before everything else.
+  const [resultSlot, setResultSlot] = useState<HTMLDivElement | null>(null);
 
   const refresh = useCallback(
     async (signal?: AbortSignal) => {
@@ -104,10 +107,12 @@ export function AdminBackupPage() {
   return (
     <div className="flex flex-col gap-6">
       <header className="flex flex-col gap-2">
-        <PageHeading>{t('backup.title')}</PageHeading>
+        <PageHeading id="backup-title">{t('backup.title')}</PageHeading>
         <p className="text-body-large text-on-surface-variant">{t('backup.intro')}</p>
         <HelpLink href={helpHref('backup')}>{t('backup.help')}</HelpLink>
       </header>
+
+      <div ref={setResultSlot} className="flex flex-col empty:hidden" data-restore-result-slot="" />
 
       {load.state === 'loading' && (
         <p role="status" className="text-body-large">
@@ -152,7 +157,13 @@ export function AdminBackupPage() {
           )}
           {grantsHave(grants, RIGHT_MODULES_MANAGE) && grantsHave(grants, RIGHT_ACCOUNTS_MANAGE) && (
             // The notice at the top already speaks for the whole page while the key is missing.
-            <BackupRestoreSection blocked={desktop.blocked} line={canSetUp ? null : desktop.line} totp={totp} />
+            <BackupRestoreSection
+              blocked={desktop.blocked}
+              line={canSetUp ? null : desktop.line}
+              totp={totp}
+              resultSlot={resultSlot}
+              onResultAck={() => document.getElementById('backup-title')?.focus()}
+            />
           )}
           {grantsHave(grants, RIGHT_MODULES_MANAGE) && !grantsHave(grants, RIGHT_ACCOUNTS_MANAGE) && (
             <p className="text-body-medium text-on-surface-variant" data-restore-rights="">

@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode, type Ref } from 'react';
 import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { ArrowLeft, ArrowRight, FileUp, History, Info, Monitor, ShieldCheck, TriangleAlert } from 'lucide-react';
@@ -127,6 +127,7 @@ export function BackupRestoreDialog({
   const [busy, setBusy] = useState(false);
   const upload = useRef<AbortController | null>(null);
   const stopButton = useRef<HTMLButtonElement>(null);
+  const signInButton = useRef<HTMLButtonElement>(null);
   const checking = useRef(false);
   const sawRequested = useRef(false);
   const inFlight = useRef(false);
@@ -140,6 +141,11 @@ export function BackupRestoreDialog({
   else if (restoring) view = 'progress';
   else if (uploading || s?.state === 'uploading') view = 'upload';
   else if (s?.state === 'preparing') view = 'checking';
+
+  // After the step's heading (Dialog): nothing goes on without the sign-in.
+  useEffect(() => {
+    if (open && view === 'signIn') signInButton.current?.focus();
+  }, [open, view]);
 
   // Leaving the page ends an upload nobody follows any more; the server then drops what came.
   useEffect(() => () => upload.current?.abort(), []);
@@ -710,18 +716,7 @@ export function BackupRestoreDialog({
           />
         )}
 
-        {view === 'signIn' && (
-          <>
-            <p role="status" className="text-body-large" data-restore-sign-in="">
-              {t('backup.restore.progress.signIn')}
-            </p>
-            {buttons(
-              <Button type="button" className={wrapButtonClass} onClick={() => goTo(SIGN_IN_PATH)}>
-                {t('backup.restore.progress.toSignIn')}
-              </Button>,
-            )}
-          </>
-        )}
+        {view === 'signIn' && <SignInNote buttonRef={signInButton} />}
       </div>
     </Dialog>
   );
@@ -853,5 +848,27 @@ function PreviewStep({
       {problem}
       {buttons}
     </form>
+  );
+}
+
+/**
+ * The end of a restore that ended all sessions: it is done, the sign-in
+ * comes next and leads back to the Backup page with the result. No "Later":
+ * nothing goes on without the sign-in.
+ */
+export function SignInNote({ buttonRef }: { buttonRef?: Ref<HTMLButtonElement> }) {
+  const { t } = useTranslation();
+  return (
+    <div className="flex flex-col gap-4" data-restore-sign-in="">
+      <div role="status" className="flex flex-col gap-2">
+        <p className="text-title-medium">{t('backup.restore.progress.signIn')}</p>
+        <p className="text-body-large">{t('backup.restore.progress.signInNext')}</p>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <Button ref={buttonRef} type="button" className={wrapButtonClass} onClick={() => goTo(SIGN_IN_PATH)} data-restore-to-sign-in="">
+          {t('backup.restore.progress.toSignIn')}
+        </Button>
+      </div>
+    </div>
   );
 }
