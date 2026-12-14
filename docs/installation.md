@@ -3,7 +3,7 @@
 VereinOS kommt als Debian-Paket `vereinos` (amd64, arm64) mit einem Installationsskript `install.sh`. Der Ablauf für Laien:
 
 1. **Server bestellen:** ein VPS mit Debian 13, mindestens 2 GB Arbeitsspeicher, dazu eine eigene Domain (z. B. `verein.example`).
-2. **Skript ausführen:** fünf Dateien laden, Signatur und Prüfsummen prüfen, `install.sh` starten. Es prüft den Server, installiert alles und nennt am Ende die DNS-Einträge, die Adresse der Einrichtung und den Einmal-Code.
+2. **Skript ausführen:** fünf Dateien laden, Signatur und Prüfsummen prüfen, `install.sh` starten – von Hand oder mit einem Befehl ([Kurzer Weg](#kurzer-weg)). Es prüft den Server, installiert alles und nennt am Ende die DNS-Einträge, die Adresse der Einrichtung und den Einmal-Code.
 3. **DNS eintragen:** zwei Einträge beim Anbieter der Domain.
 4. **Browser:** `https://verein.example/einrichten` öffnen und den Einmal-Code eingeben.
 
@@ -16,6 +16,28 @@ Daten löscht das Paket nie, auch nicht beim Entfernen. Kein Dienst läuft als r
 - Mindestens 2 GB Arbeitsspeicher (bei weniger warnt das Skript).
 - cgroup v2 und unprivilegierte User-Namespaces (bei Debian 13 Standard), für rootless Docker.
 - Eine Domain, bei der man zwei DNS-Einträge anlegen kann. Ohne Domain läuft VereinOS nur auf dem Server selbst (Zugriff über einen SSH-Tunnel, siehe unten).
+
+## Kurzer Weg
+
+Ein Befehl auf dem Server, als normaler Benutzer mit `sudo` (oder als root ohne `sudo`). `<version>` ist die Version des Release, z. B. `2027.1.0`:
+
+```sh
+curl -fsSL https://codeberg.org/oerm/vereinos/releases/download/v<version>/get.sh | sudo sh -s -- --domain verein.example
+```
+
+Den kurzen Weg gibt es ab dem ersten Release, das `get.sh` enthält; bis dahin den Block unter [Schritt für Schritt](#schritt-für-schritt) nehmen.
+
+[`get.sh`](../packaging/get.sh) macht dieselben Prüfungen wie der Block unter „Schritt für Schritt“ und ändert bis dahin nichts am Server:
+
+- prüft, dass es als root läuft, dass `curl`, `ssh-keygen` (OpenSSH 8.1 oder neuer), `sha256sum`, `dpkg` und `mktemp` da sind und die Architektur amd64 oder arm64 ist;
+- fragt ohne `--domain` im Terminal nach der Domain (leer lassen = später in der Verwaltung einrichten);
+- lädt in einen frischen, nur für root lesbaren Ordner `install.sh`, das Paket, `SHA256SUMS`, `SHA256SUMS.sig` und `allowed_signers` vom Git-Tag der Version, nur per https;
+- prüft die Signatur und je Datei ihre Zeile in `SHA256SUMS` und zeigt den Fingerabdruck des Release-Schlüssels (er muss lauten wie unter [Signatur prüfen](#schritt-für-schritt) genannt);
+- startet erst dann `install.sh` (mit `--domain` und `--yes`, falls angegeben) und löscht den Ordner am Ende.
+
+Die Version ist in `get.sh` fest eingebaut, ebenso die Adressen und woher der Schlüssel kommt; es gibt keine Option, sie zu ändern. Schlägt eine Prüfung fehl, endet `get.sh` mit Exit-Code 2 und „Nothing was changed.“; sonst gibt es den Exit-Code von `install.sh` weiter. Wer mag, lädt `get.sh` erst herunter und prüft es wie im Block unter „Schritt für Schritt“ (`get.sh` steht in der signierten `SHA256SUMS`), bevor er es mit `sudo sh get.sh --domain verein.example` startet.
+
+> **Was der kurze Weg weniger schützt:** Beim kurzen Weg läuft `get.sh` selbst ungeprüft. Seine Prüfungen schützen gegen kaputte und uneinheitliche Downloads, gegen ausgetauschte Release-Dateien aber nur, solange `get.sh` selbst echt ist. Vertraut wird damit TLS, Codeberg und dem Konto des Maintainers: Wer Release-Dateien austauschen kann, kann auch `get.sh` austauschen. Der lange Weg unter „Schritt für Schritt“ prüft mit eigenen Befehlen und erlaubt den Abgleich des Fingerabdrucks über einen zweiten Weg; er bleibt der sicherere.
 
 ## Schritt für Schritt
 
@@ -51,7 +73,7 @@ Warum so genau:
 - **Frischer Ordner:** Dateien eines früheren Versuchs oder der Vorversion können nicht mitgeprüft werden. Gibt es `vereinos-<version>` schon, endet der Block mit `File exists`; dann den Ordner löschen (`rm -r vereinos-<version>`) und den Block noch einmal einfügen.
 - **Je Datei ihre Zeile:** `sha256sum -c -` bekommt genau die Zeile der Datei. Fehlt sie, scheitert es (`no properly formatted checksum lines found`, deutsch „keine korrekt formatierte Prüfsummenzeile“). Weil der Dateiname die Version enthält, gehört die Signatur damit sicher zu dieser Version: Eine alte, echt signierte `SHA256SUMS` nennt das neue Paket nicht. Ein `sha256sum -c --ignore-missing SHA256SUMS` würde eine fehlende Zeile dagegen still übergehen.
 
-Bewusst nicht `curl … | sh`: So liegt das Skript vor dem Start auf der Platte, man kann es lesen, und Signatur und Prüfsumme sind vorher geprüft. `install.sh` prüft die Prüfsumme des Pakets noch einmal (`SHA256SUMS` muss daneben liegen), die Signatur aber nicht: Es kommt vom selben Server wie die Dateien, die es prüfen müsste.
+Der lange Weg lädt bewusst nicht per Pipe (`curl … | sh`): So liegt das Skript vor dem Start auf der Platte, man kann es lesen, und Signatur und Prüfsumme sind vorher geprüft. `install.sh` prüft die Prüfsumme des Pakets noch einmal (`SHA256SUMS` muss daneben liegen), die Signatur aber nicht: Es kommt vom selben Server wie die Dateien, die es prüfen müsste.
 
 **Signatur prüfen.** `ssh-keygen` (OpenSSH 8.1 oder neuer, auf Debian 13 im Paket `openssh-client`) prüft, dass `SHA256SUMS` mit dem Release-Schlüssel signiert ist und seitdem nicht verändert wurde. Schlägt die Prüfung fehl, nichts installieren. Die Meldung nennt den Fingerabdruck des Schlüssels; er muss lauten (und darf in [`SECURITY.md`](../SECURITY.md#schlüsselwechsel-und-widerruf) nicht als widerrufen stehen):
 
@@ -288,6 +310,10 @@ Vorbild ist YunoHost: Daten gehen nur mit ausdrücklicher Löschung.
 | `FAILED` oder `no properly formatted checksum lines found` bei `sha256sum -c -` | Nicht installieren. `FAILED`: Download kaputt oder ausgetauscht. Keine Zeile: `SHA256SUMS` nennt die Datei nicht, ist also nicht die dieser Version. Den Ordner `vereinos-<version>` löschen und den Block noch einmal ausführen; bleibt der Fehler, als Sicherheitslücke melden ([SECURITY.md](../SECURITY.md)). |
 | `mkdir: cannot create directory 'vereinos-…': File exists` | Ein früherer Versuch liegt noch da: `rm -r vereinos-<version>`, dann den Block noch einmal. |
 | `Signature verification failed` oder `Could not verify signature` bei `ssh-keygen -Y verify` | Nicht installieren. Erst alle Dateien und `allowed_signers` (vom Tag `v<version>`) neu laden; bleibt der Fehler, ist `SHA256SUMS` nicht vom Release-Schlüssel signiert: als Sicherheitslücke melden ([SECURITY.md](../SECURITY.md)). |
+| `get.sh: not a release build of get.sh` | `get.sh` aus dem Repository statt aus einem Release: den Befehl unter [Kurzer Weg](#kurzer-weg) mit der Adresse des Release nehmen. |
+| `get.sh: could not download …` | Version im Befehl falsch, Codeberg nicht erreichbar oder das Release nennt die Datei nicht. Version prüfen und den Befehl noch einmal ausführen. |
+| `get.sh: the signature of SHA256SUMS is not valid` oder `get.sh: … does not match its line in SHA256SUMS` | Nicht installieren, es wurde nichts geändert. Den Befehl noch einmal ausführen; bleibt der Fehler, als Sicherheitslücke melden ([SECURITY.md](../SECURITY.md)). |
+| `get.sh: please run as root` | Den Befehl mit `sudo sh -s --` am Ende der Pipe ausführen, nicht nur `sh`. |
 | `ssh-keygen: unknown option -- Y` | OpenSSH ist älter als 8.1; auf einem Rechner mit neuerem OpenSSH prüfen (Debian 13 hat 10.0). |
 | `port 80 is in use` | Ein anderer Webserver läuft, meist Apache oder nginx: `ss -ltnp 'sport = :80'` zeigt ihn, `sudo systemctl disable --now apache2` (oder `nginx`) schaltet ihn ab. |
 | `the system-wide Docker daemon has containers` | Auf dem Server laufen schon Container. VereinOS braucht einen eigenen Server. |
@@ -327,7 +353,7 @@ Braucht nur Docker mit buildx (und Git). Das Skript
 - packt je Architektur ein `.deb` mit [`packaging/build-deb`](../packaging/build-deb) in `debian:13` (`dpkg-deb --root-owner-group`, kein weiteres Werkzeug in der Lieferkette) und prüft beide mit `lintian` (Fehler und Warnungen brechen ab; begründete Ausnahmen in [`packaging/lintian-overrides`](../packaging/lintian-overrides));
 - prüft die Units mit [`packaging/check-units`](../packaging/check-units) in `debian:13`: `systemd-analyze verify` ohne jede Meldung für alle sieben Units, und `systemd-analyze security` bewertet beide Backup-Dienste mindestens so gut wie `vos-core.service`;
 - schreibt mit [`packaging/sbom`](../packaging/sbom) je Programm eine SBOM im Format CycloneDX 1.6 (JSON): `vos-core.cdx.json` (Go-Module beider Architekturen aus `go version -m` und die npm-Pakete der eingebauten Oberfläche), `vos.cdx.json` und `vos-supervisor.cdx.json` (Go; `vos-supervisor` dazu das Debian-Paket `busybox-static` als `pkg:deb/debian/busybox-static` ohne Version, denn es gilt die auf dem Server installierte, siehe [Terminal](supervisor.md#terminal)). Jede Komponente hat eine purl (`pkg:golang/…`, `pkg:npm/…`), Go-Module ihren `h1:`-Hash als Eigenschaft `go:h1`, npm-Pakete SHA-512 aus `web/pnpm-lock.yaml` und die Lizenz aus ihrer `package.json`; dazu die Go-Standardbibliothek (`pkg:golang/stdlib@…`). Zeit ist `SOURCE_DATE_EPOCH`, es gibt keine zufällige Seriennummer;
-- legt alles in `dist/<version>/` ab: `vereinos_<version>_{amd64,arm64}.deb`, `install.sh`, `LICENSE-3RD-PARTY`, die drei `*.cdx.json`, `module-images.json`, `SHA256SUMS` (über Pakete, `install.sh`, `LICENSE-3RD-PARTY`, `module-images.json`, SBOMs und `BUILDINFO`) und `BUILDINFO` (Commit, Versionen von Go, Node und pnpm, Digests der Bilder samt `Image-Buildkit`, `Module-Images: published` bzw. `unpublished` und je Modul `Image-Module-<id>: <image>:<Modulversion>@<digest>`, Prüfsummen von `web/pnpm-lock.yaml` und `go.sum`). Signiert wird danach getrennt (siehe [Signieren](#signieren)); `scripts/release` braucht keinen Schlüssel.
+- legt alles in `dist/<version>/` ab: `vereinos_<version>_{amd64,arm64}.deb`, `install.sh`, `get.sh` (mit eingebauter Version: die Zeile `VOS_VERSION=@VERSION@` ersetzt `sed`, danach bricht der Bau ab, wenn nicht genau diese eine Zeile ersetzt ist oder `@VERSION@` übrig bleibt), `LICENSE-3RD-PARTY`, die drei `*.cdx.json`, `module-images.json`, `SHA256SUMS` (über Pakete, `install.sh`, `get.sh`, `LICENSE-3RD-PARTY`, `module-images.json`, SBOMs und `BUILDINFO`) und `BUILDINFO` (Commit, Versionen von Go, Node und pnpm, Digests der Bilder samt `Image-Buildkit`, `Module-Images: published` bzw. `unpublished` und je Modul `Image-Module-<id>: <image>:<Modulversion>@<digest>`, Prüfsummen von `web/pnpm-lock.yaml` und `go.sum`). Signiert wird danach getrennt (siehe [Signieren](#signieren)); `scripts/release` braucht keinen Schlüssel.
 
 ### Modul-Images
 

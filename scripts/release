@@ -9,11 +9,12 @@
 #
 # Usage: scripts/release [--no-publish] <YYYY.M.N>    e.g. scripts/release 2026.10.0
 # Output: dist/<version>/ with vereinos_<version>_{amd64,arm64}.deb,
-# install.sh, LICENSE-3RD-PARTY, one CycloneDX SBOM per program
-# (<program>.cdx.json), module-images.json, SHA256SUMS and BUILDINFO. The
-# module images go to the registry in their module.json "image", tagged with
-# the module version; this needs a "docker login" of the maintainer before,
-# the script never reads or passes credentials. --no-publish pushes nothing
+# install.sh, get.sh (with the version built in), LICENSE-3RD-PARTY, one
+# CycloneDX SBOM per program (<program>.cdx.json), module-images.json,
+# SHA256SUMS and BUILDINFO. The module images go to the registry in their
+# module.json "image", tagged with the module version; this needs a "docker
+# login" of the maintainer before, the script never reads or passes
+# credentials. --no-publish pushes nothing
 # and writes dist/<version>-unpublished/ instead, which scripts/release-sign
 # refuses. The tag v<version> is set by the maintainer; this script does not
 # touch Git and needs no key: scripts/release-sign signs SHA256SUMS
@@ -268,6 +269,15 @@ docker run --rm $user -v "$src:/src" -w /src -v "$cache:/cache" \
 		done
 		go version >/src/.go-version'
 
+echo "→ get.sh"
+# The version is built into get.sh: it has no option for another one.
+[ "$(grep -c '^VOS_VERSION=@VERSION@$' "$work/src/packaging/get.sh")" -eq 1 ] ||
+	die "packaging/get.sh needs exactly one line VOS_VERSION=@VERSION@"
+sed "s/^VOS_VERSION=@VERSION@\$/VOS_VERSION=$version/" "$work/src/packaging/get.sh" >"$work/src/.get.sh"
+[ "$(grep -cxF "VOS_VERSION=$version" "$work/src/.get.sh")" -eq 1 ] ||
+	die "the version was not built into get.sh"
+! grep -qF '@VERSION@' "$work/src/.get.sh" || die "@VERSION@ is left in get.sh"
+
 echo "→ packages ($DEBIAN_IMAGE)"
 # shellcheck disable=SC2086
 docker run --rm $user -v "$src:/src" -w /src -e SOURCE_DATE_EPOCH -e VERSION="$version" -e ARCHES="$ARCHES" -e PROGRAMS="$PROGRAMS" \
@@ -276,6 +286,7 @@ docker run --rm $user -v "$src:/src" -w /src -e SOURCE_DATE_EPOCH -e VERSION="$v
 			packaging/build-deb "$VERSION" "$arch" ".bin/$arch" .LICENSE-3RD-PARTY .dist
 		done
 		install -m 0755 packaging/install.sh .dist/install.sh
+		install -m 0755 .get.sh .dist/get.sh
 		install -m 0644 packaging/module-images.json .dist/module-images.json
 		install -m 0644 .LICENSE-3RD-PARTY .dist/LICENSE-3RD-PARTY
 		sboms=""
@@ -284,7 +295,7 @@ docker run --rm $user -v "$src:/src" -w /src -e SOURCE_DATE_EPOCH -e VERSION="$v
 			sboms="$sboms $p.cdx.json"
 		done
 		cd .dist
-		sha256sum vereinos_*.deb install.sh LICENSE-3RD-PARTY module-images.json $sboms >SHA256SUMS'
+		sha256sum vereinos_*.deb install.sh get.sh LICENSE-3RD-PARTY module-images.json $sboms >SHA256SUMS'
 
 echo "→ lintian ($DEBIAN_IMAGE)"
 # Root only for apt-get; the sources are mounted read-only.
