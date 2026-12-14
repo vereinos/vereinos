@@ -32,7 +32,7 @@ func pinnedCatalogDir(t *testing.T, manifests ...[]byte) string {
 	for _, raw := range manifests {
 		m := parseManifest(t, raw)
 		digest := otherDigest
-		if m.Image == "codeberg.org/oerm/vereinos-imkerei" {
+		if m.Image == "ghcr.io/vereinos/vereinos-imkerei" {
 			digest = testDigest
 		}
 		addPin(t, dir, m.ID, pinJSON(m.Version, digest))
@@ -162,7 +162,7 @@ func TestReadCatalog(t *testing.T) {
 		t.Errorf("open file not refused:\n%s", logs.String())
 	}
 	// Nothing of the content: no image, no names.
-	for _, s := range []string{"codeberg.org", "Beekeeping"} {
+	for _, s := range []string{"ghcr.io", "Beekeeping"} {
 		if strings.Contains(logs.String(), s) {
 			t.Errorf("log shows content %q:\n%s", s, logs.String())
 		}

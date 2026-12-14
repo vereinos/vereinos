@@ -106,7 +106,7 @@ type env struct {
 // id.helfen a guest right if guests.
 func moduleManifest(id string, guests bool, perms ...string) *manifest.Manifest {
 	m := &manifest.Manifest{
-		ID: id, Version: "2026.11.0", Name: map[string]string{"en": id}, Image: "codeberg.org/oerm/vereinos-" + id,
+		ID: id, Version: "2026.11.0", Name: map[string]string{"en": id}, Image: "ghcr.io/vereinos/vereinos-" + id,
 		Permissions: perms,
 		Provides:    manifest.Provides{Rights: []string{id + ".lesen", id + ".helfen"}},
 		Resources:   manifest.Resources{MemoryMB: 64, CPU: 0.5},

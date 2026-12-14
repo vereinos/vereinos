@@ -14,7 +14,7 @@ const t = texts('app');
 
 const JOB_ID = '0123456789abcdef0123456789abcdef';
 const SHA = 'b'.repeat(64);
-const IMAGE = 'codeberg.org/oerm/vereinos-imkerei';
+const IMAGE = 'ghcr.io/vereinos/vereinos-imkerei';
 const resources = { memory_limit_mb: 384, cpu_limit: 1, memory_used_bytes: 120 * 1024 * 1024, cpu_percent: 3.2 };
 const imkerei = (version: string) => ({
   id: 'imkerei',
@@ -76,7 +76,7 @@ const kasseOffer = {
   database: 'postgres',
   egress: false,
   ingress: false,
-  image: 'codeberg.org/oerm/vereinos-kasse',
+  image: 'ghcr.io/vereinos/vereinos-kasse',
   ingress_path: '',
   resources: { memory_mb: 256, cpu: 0.5 },
   permissions: [],
@@ -87,7 +87,7 @@ const kasseOffer = {
   update_available: true,
   consent: ['database'],
   unsupported: ['database'],
-  previous: { version: '2026.10.1', image: 'codeberg.org/oerm/vereinos-kasse', egress: false, ingress_path: '', permissions: [] },
+  previous: { version: '2026.10.1', image: 'ghcr.io/vereinos/vereinos-kasse', egress: false, ingress_path: '', permissions: [] },
 };
 const updateJob = (state: 'running' | 'succeeded' | 'failed', code = '') => ({
   id: JOB_ID,

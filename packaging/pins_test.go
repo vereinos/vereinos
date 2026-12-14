@@ -390,40 +390,49 @@ func TestReleaseTagMissing(t *testing.T) {
 	if fn == "" {
 		t.Fatal("scripts/release has no function tag_missing")
 	}
-	const ref = "codeberg.org/oerm/vereinos-chat:2026.11.4"
-	tests := []struct {
-		name    string
-		stderr  string
-		missing bool
-	}{
-		{"codeberg missing tag", "ERROR: " + ref + ": not found\n", true},
-		{"without ERROR prefix", ref + ": not found\n", true},
-		{"with carriage return", "ERROR: " + ref + ": not found\r\n", true},
-		{"manifest unknown", "ERROR: failed to resolve " + ref + ": manifest unknown\n", true},
-		{"name unknown", "ERROR: " + ref + ": name unknown\n", true},
-		{"credential helper", `ERROR: error getting credentials - err: exec: "docker-credential-pass": executable file not found in $PATH, out: ` + "``\n", false},
-		{"other reference", "ERROR: codeberg.org/oerm/vereinos-chat:2026.11.40: not found\n", false},
-		{"other image", "ERROR: codeberg.org/oerm/vereinos-imkerei:2026.11.4: not found\n", false},
-		{"manifest unknown elsewhere", "ERROR: codeberg.org/oerm/other:1: manifest unknown\n", false},
-		{"unauthorized", "ERROR: " + ref + ": unauthorized: authentication required\n", false},
-		{"network", "ERROR: dial tcp: lookup codeberg.org: no such host\n", false},
-		{"not found in text", "ERROR: " + ref + ": not found, retrying\n", false},
-		{"empty", "", false},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			file := filepath.Join(t.TempDir(), "inspect")
-			if err := os.WriteFile(file, []byte(tt.stderr), 0o644); err != nil {
-				t.Fatal(err)
-			}
-			err := exec.Command("sh", "-c", fn+`tag_missing "$1" "$2"`, "sh", ref, file).Run()
-			var ee *exec.ExitError
-			if err != nil && !errors.As(err, &ee) {
-				t.Fatal(err)
-			}
-			if got := err == nil; got != tt.missing {
-				t.Errorf("tag_missing = %v, want %v for %q", got, tt.missing, tt.stderr)
-			}
-		})
+	// The same answers from ghcr.io (where the VereinOS images live) and
+	// from Codeberg (a registry third-party publishers may still use).
+	for _, reg := range []struct{ host, repo string }{
+		{"ghcr.io", "ghcr.io/vereinos/vereinos-"},
+		{"codeberg.org", "codeberg.org/acme/vereinos-"},
+	} {
+		ref := reg.repo + "chat:2026.11.4"
+		tests := []struct {
+			name    string
+			stderr  string
+			missing bool
+		}{
+			{"missing tag", "ERROR: " + ref + ": not found\n", true},
+			{"without ERROR prefix", ref + ": not found\n", true},
+			{"with carriage return", "ERROR: " + ref + ": not found\r\n", true},
+			{"manifest unknown", "ERROR: failed to resolve " + ref + ": manifest unknown\n", true},
+			{"name unknown", "ERROR: " + ref + ": name unknown\n", true},
+			{"credential helper", `ERROR: error getting credentials - err: exec: "docker-credential-pass": executable file not found in $PATH, out: ` + "``\n", false},
+			{"other reference", "ERROR: " + ref + "0: not found\n", false},
+			{"other image", "ERROR: " + reg.repo + "imkerei:2026.11.4: not found\n", false},
+			{"manifest unknown elsewhere", "ERROR: " + reg.host + "/acme/other:1: manifest unknown\n", false},
+			{"unauthorized", "ERROR: " + ref + ": unauthorized: authentication required\n", false},
+			{"denied", "ERROR: " + ref + ": denied: requested access to the resource is denied\n", false},
+			{"denied without reference", "ERROR: failed to authorize: failed to fetch anonymous token: unexpected status from GET request to https://" + reg.host + "/token: 403 Forbidden\n", false},
+			{"network", "ERROR: dial tcp: lookup " + reg.host + ": no such host\n", false},
+			{"not found in text", "ERROR: " + ref + ": not found, retrying\n", false},
+			{"empty", "", false},
+		}
+		for _, tt := range tests {
+			t.Run(reg.host+"/"+tt.name, func(t *testing.T) {
+				file := filepath.Join(t.TempDir(), "inspect")
+				if err := os.WriteFile(file, []byte(tt.stderr), 0o644); err != nil {
+					t.Fatal(err)
+				}
+				err := exec.Command("sh", "-c", fn+`tag_missing "$1" "$2"`, "sh", ref, file).Run()
+				var ee *exec.ExitError
+				if err != nil && !errors.As(err, &ee) {
+					t.Fatal(err)
+				}
+				if got := err == nil; got != tt.missing {
+					t.Errorf("tag_missing = %v, want %v for %q", got, tt.missing, tt.stderr)
+				}
+			})
+		}
 	}
 }

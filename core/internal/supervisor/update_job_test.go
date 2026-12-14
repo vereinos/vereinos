@@ -93,7 +93,7 @@ func errorOf(t *testing.T, rec *httptest.ResponseRecorder) string {
 // manifest_sha256 is over the manifest GET /v1/catalog/{id} returns.
 func TestCatalogUpdateFields(t *testing.T) {
 	installed := noDatabase(t)
-	const image = "codeberg.org/oerm/vereinos-imkerei"
+	const image = "ghcr.io/vereinos/vereinos-imkerei"
 	prev := func(change func(p *CatalogPrevious)) *CatalogPrevious {
 		p := &CatalogPrevious{Version: "2026.10.0", Image: image, Egress: true,
 			Permissions: []string{"core.members.read", "core.roles.read", "core.events.subscribe", "core.ai.use"}, GuestRights: []string{}, Ledger: []CatalogLedgerKind{}}
@@ -122,7 +122,7 @@ func TestCatalogUpdateFields(t *testing.T) {
 		{name: "installed and the same", entry: installed, pinned: true, id: "imkerei",
 			want: CatalogModule{Installed: true, InstalledVersion: "2026.10.0", Image: image, Consent: none, Unsupported: none, Previous: prev(nil)}},
 		{name: "not installed", entry: withID(t, "kasse"), pinned: true, id: "kasse",
-			want: CatalogModule{Image: "codeberg.org/oerm/vereinos-kasse", Consent: none, Unsupported: none}},
+			want: CatalogModule{Image: "ghcr.io/vereinos/vereinos-kasse", Consent: none, Unsupported: none}},
 		{name: "newer with other permissions", entry: withPermissions(t, withVersion(installed, newVersion)), pinned: true, id: "imkerei",
 			want: upd([]string{"permissions"}, none)},
 		{name: "newer without internet", entry: replaceIn(t, withVersion(installed, newVersion), `"egress": true`, `"egress": false`), pinned: true, id: "imkerei",

@@ -13,7 +13,7 @@ const withGroup = `{
   "id": "finanzen",
   "version": "2026.11.0",
   "name": {"de": "Finanzen", "en": "Finances"},
-  "image": "codeberg.org/oerm/vereinos-finanzen",
+  "image": "ghcr.io/vereinos/vereinos-finanzen",
   "permissions": [],
   "provides": {
     "rights": ["finanzen.lesen"],

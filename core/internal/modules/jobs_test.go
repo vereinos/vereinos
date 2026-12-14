@@ -40,10 +40,10 @@ const testSHA = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcde
 const catalogEntry = `{"id":"imkerei","name":{"de":"Imkerei","en":"Beekeeping"},"version":"2026.10.0","database":"postgres",
 	"egress":false,"ingress":true,"resources":{"memory_mb":384,"cpu":1},"permissions":["core.members.read","core.ai.use"],"installed":false,
 	"publisher":"vereinos","manifest_sha256":"` + testSHA + `","installed_version":"","update_available":false,"consent":[],
-	"image":"codeberg.org/oerm/vereinos-imkerei","ingress_path":"/","unsupported":[],"previous":null}`
+	"image":"ghcr.io/vereinos/vereinos-imkerei","ingress_path":"/","unsupported":[],"previous":null}`
 
 // previousOf is the "previous" of an installed catalog entry in 2026.9.0.
-const previousOf = `"previous":{"version":"2026.9.0","image":"codeberg.org/oerm/vereinos-imkerei","egress":true,"ingress_path":"/old","permissions":["core.members.read"]}`
+const previousOf = `"previous":{"version":"2026.9.0","image":"ghcr.io/vereinos/vereinos-imkerei","egress":true,"ingress_path":"/old","permissions":["core.members.read"]}`
 
 // Guest rights of the catalog version and of the installed one come
 // through checked; an entry with guest rights of another module, twice,
@@ -220,7 +220,7 @@ func TestClientCatalog(t *testing.T) {
 		installed(`"installed_version":"2026.9.0","update_available":true,"consent":["rights"],` + previousOf),
 		installed(`"installed_version":"2026.9.0","update_available":true,"consent":["egress","egress"],` + previousOf),
 		bad("image", `""`),
-		bad("image", `"codeberg.org/oerm/vereinos-imkerei@sha256:`+testSHA+`"`),
+		bad("image", `"ghcr.io/vereinos/vereinos-imkerei@sha256:`+testSHA+`"`),
 		bad("ingress_path", `""`),
 		bad("ingress_path", `"//evil.example"`),
 		strings.Replace(bad("ingress", `false`), `"ingress_path":"/"`, `"ingress_path":"/x"`, 1),
@@ -254,12 +254,12 @@ func TestClientCatalog(t *testing.T) {
 		m.InstalledVersion != "" || m.UpdateAvailable || m.Consent == nil || len(m.Consent) != 0 {
 		t.Fatalf("entry: %+v", m)
 	}
-	if m.Image != "codeberg.org/oerm/vereinos-imkerei" || m.IngressPath != "/" || m.Unsupported == nil || len(m.Unsupported) != 0 || m.Previous != nil {
+	if m.Image != "ghcr.io/vereinos/vereinos-imkerei" || m.IngressPath != "/" || m.Unsupported == nil || len(m.Unsupported) != 0 || m.Previous != nil {
 		t.Fatalf("entry: %+v", m)
 	}
 	u := mods[2]
 	if !u.Installed || u.InstalledVersion != "2026.9.0" || !u.UpdateAvailable || strings.Join(u.Consent, ",") != "permissions,egress" ||
-		!reflect.DeepEqual(u.Previous, &CatalogPrevious{Version: "2026.9.0", Image: "codeberg.org/oerm/vereinos-imkerei", Egress: true,
+		!reflect.DeepEqual(u.Previous, &CatalogPrevious{Version: "2026.9.0", Image: "ghcr.io/vereinos/vereinos-imkerei", Egress: true,
 			IngressPath: "/old", Permissions: []string{"core.members.read"}, GuestRights: []string{}, Ledger: []CatalogLedgerKind{}}) {
 		t.Fatalf("installed entry: %+v (previous %+v)", u, u.Previous)
 	}

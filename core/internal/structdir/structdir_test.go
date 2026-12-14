@@ -85,7 +85,7 @@ type env struct {
 
 func moduleManifest(id string, perms ...string) *manifest.Manifest {
 	return &manifest.Manifest{
-		ID: id, Version: "2026.11.0", Name: map[string]string{"en": id}, Image: "codeberg.org/oerm/vereinos-" + id,
+		ID: id, Version: "2026.11.0", Name: map[string]string{"en": id}, Image: "ghcr.io/vereinos/vereinos-" + id,
 		Permissions: perms,
 		Resources:   manifest.Resources{MemoryMB: 64, CPU: 0.5},
 	}

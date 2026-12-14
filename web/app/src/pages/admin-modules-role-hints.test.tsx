@@ -72,7 +72,7 @@ const entry = (roleHints: unknown[], over: Record<string, unknown> = {}) => ({
   installed_version: '',
   update_available: false,
   consent: [],
-  image: 'codeberg.org/oerm/vereinos-imkerei',
+  image: 'ghcr.io/vereinos/vereinos-imkerei',
   ingress_path: '/',
   unsupported: [],
   previous: null,
@@ -346,7 +346,7 @@ describe('suggested roles when adding a module', () => {
       [CATALOG]: [
         () => jsonResponse({ modules: [entry([hint()])] }),
         () => jsonResponse({ modules: [entry([hint()])] }),
-        () => jsonResponse({ modules: [entry([fresh], { installed: true, installed_version: '2026.11.7', previous: { version: '2026.11.7', image: 'codeberg.org/oerm/vereinos-imkerei', egress: false, ingress_path: '/', permissions: [] } })] }),
+        () => jsonResponse({ modules: [entry([fresh], { installed: true, installed_version: '2026.11.7', previous: { version: '2026.11.7', image: 'ghcr.io/vereinos/vereinos-imkerei', egress: false, ingress_path: '/', permissions: [] } })] }),
       ],
       [INSTALL]: [() => jsonResponse({ job: job() }, 202)],
       [HINTS]: [
@@ -430,7 +430,7 @@ describe('suggested roles when updating a module', () => {
       installed: true,
       installed_version: '2026.11.6',
       update_available: true,
-      previous: { version: '2026.11.6', image: 'codeberg.org/oerm/vereinos-imkerei', egress: false, ingress_path: '/', permissions: ['core.members.read'] },
+      previous: { version: '2026.11.6', image: 'ghcr.io/vereinos/vereinos-imkerei', egress: false, ingress_path: '/', permissions: ['core.members.read'] },
     });
     const mock = setup({
       [OVERVIEW]: [() => jsonResponse({ supervisor: 'ok', modules: [INSTALLED] })],

@@ -243,7 +243,7 @@ func TestComposeRefreshUpdating(t *testing.T) {
 // --all goes on after a module it refuses or fails and ends with exit 1.
 func TestComposeRefreshAll(t *testing.T) {
 	dir, d := installed(t)
-	d.image.RepoDigests = append(d.image.RepoDigests, "codeberg.org/oerm/vereinos-kasse@"+testDigest)
+	d.image.RepoDigests = append(d.image.RepoDigests, "ghcr.io/vereinos/vereinos-kasse@"+testDigest)
 	if r := runMain(t, d, "install", "--manifest", writeManifest(t, withID(t, "kasse")), "--dir", dir); r.code != 0 {
 		t.Fatalf("install kasse: %d %s", r.code, r.stderr)
 	}

@@ -2,7 +2,7 @@
   "id": "meinbereich",
   "version": "2026.11.0",
   "name": {"de": "Mein Bereich (Test)", "en": "My area (test)"},
-  "image": "codeberg.org/oerm/vereinos-meinbereich",
+  "image": "ghcr.io/vereinos/vereinos-meinbereich",
   "ingress": {"port": 8080, "path": "/selfservice/"},
   "permissions": [],
   "provides": {

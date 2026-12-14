@@ -25,7 +25,7 @@ const wiredRedirect = "https://imkerei.verein.example/cb"
 
 func imkereiManifest() *manifest.Manifest {
 	return &manifest.Manifest{
-		ID: "imkerei", Version: "2026.10.0", Name: map[string]string{"en": "Beekeeping"}, Image: "codeberg.org/oerm/vereinos-imkerei",
+		ID: "imkerei", Version: "2026.10.0", Name: map[string]string{"en": "Beekeeping"}, Image: "ghcr.io/vereinos/vereinos-imkerei",
 		Provides:  manifest.Provides{Rights: []string{"imkerei.staende.lesen", "imkerei.staende.schreiben"}},
 		Resources: manifest.Resources{MemoryMB: 64, CPU: 0.5},
 	}

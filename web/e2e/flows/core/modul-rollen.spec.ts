@@ -77,11 +77,11 @@ const catalogEntry = (installed: boolean, changed: boolean) => ({
   installed_version: installed ? '2026.11.7' : '',
   update_available: false,
   consent: [],
-  image: 'codeberg.org/oerm/vereinos-imkerei',
+  image: 'ghcr.io/vereinos/vereinos-imkerei',
   ingress_path: '/',
   unsupported: [],
   previous: installed
-    ? { version: '2026.11.7', image: 'codeberg.org/oerm/vereinos-imkerei', egress: false, ingress_path: '/', permissions: ['core.members.read'] }
+    ? { version: '2026.11.7', image: 'ghcr.io/vereinos/vereinos-imkerei', egress: false, ingress_path: '/', permissions: ['core.members.read'] }
     : null,
   role_hints: hints(changed),
 });

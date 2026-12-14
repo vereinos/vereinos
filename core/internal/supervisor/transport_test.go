@@ -19,7 +19,7 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/backup"
 )
 
-const kasseRepo = "codeberg.org/oerm/vereinos-kasse"
+const kasseRepo = "ghcr.io/vereinos/vereinos-kasse"
 
 // transportEnv has module imkerei (without database) and module kasse
 // (sqlite) installed in version 2026.10.0, a catalog with both in

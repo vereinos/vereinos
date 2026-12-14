@@ -52,10 +52,10 @@ const catalogEntry = (id: string, name: Record<string, string>, database: string
   installed_version: '2026.10.0',
   update_available: false,
   consent: [],
-  image: `codeberg.org/oerm/vereinos-${id}`,
+  image: `ghcr.io/vereinos/vereinos-${id}`,
   ingress_path: '',
   unsupported: [],
-  previous: { version: '2026.10.0', image: `codeberg.org/oerm/vereinos-${id}`, egress: false, ingress_path: '', permissions: [] },
+  previous: { version: '2026.10.0', image: `ghcr.io/vereinos/vereinos-${id}`, egress: false, ingress_path: '', permissions: [] },
 });
 const RIDES_HINT = {
   role: 'mitfahren-fahrten',

@@ -52,11 +52,11 @@ const catalogEntry = (installed: boolean) => ({
   installed_version: installed ? '2026.11.0' : '',
   update_available: false,
   consent: [],
-  image: 'codeberg.org/oerm/vereinos-einrichttest',
+  image: 'ghcr.io/vereinos/vereinos-einrichttest',
   ingress_path: '/',
   unsupported: [],
   previous: installed
-    ? { version: '2026.11.0', image: 'codeberg.org/oerm/vereinos-einrichttest', egress: false, ingress_path: '/', permissions: [] }
+    ? { version: '2026.11.0', image: 'ghcr.io/vereinos/vereinos-einrichttest', egress: false, ingress_path: '/', permissions: [] }
     : null,
 });
 const installJob = (state: 'running' | 'succeeded') => ({

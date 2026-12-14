@@ -5,7 +5,7 @@
     "de": "Beiträge",
     "en": "Fees"
   },
-  "image": "codeberg.org/oerm/vereinos-beitraege",
+  "image": "ghcr.io/vereinos/vereinos-beitraege",
   "permissions": [
     "core.register.read"
   ],

@@ -38,11 +38,11 @@ const entry = (id: string, publisher: string, installed: boolean) => ({
   installed_version: installed ? '2026.10.0' : '',
   update_available: false,
   consent: [],
-  image: `codeberg.org/oerm/vereinos-${id}`,
+  image: `ghcr.io/vereinos/vereinos-${id}`,
   ingress_path: '/',
   unsupported: [],
   previous: installed
-    ? { version: '2026.10.0', image: `codeberg.org/oerm/vereinos-${id}`, egress: false, ingress_path: '/', permissions: [] }
+    ? { version: '2026.10.0', image: `ghcr.io/vereinos/vereinos-${id}`, egress: false, ingress_path: '/', permissions: [] }
     : null,
   role_hints: [],
 });

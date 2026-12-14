@@ -95,7 +95,7 @@ type env struct {
 // chat is the chat module: visible to accounts with chat.nutzen.
 func chat() *manifest.Manifest {
 	return &manifest.Manifest{
-		ID: "chat", Version: "2026.10.4", Name: map[string]string{"de": "Chat", "en": "Chat"}, Image: "codeberg.org/oerm/vereinos-chat",
+		ID: "chat", Version: "2026.10.4", Name: map[string]string{"de": "Chat", "en": "Chat"}, Image: "ghcr.io/vereinos/vereinos-chat",
 		Permissions: []string{manifest.CountersWrite},
 		Provides:    manifest.Provides{Rights: []string{"chat.nutzen"}, Counters: []string{"chat"}},
 		Resources:   manifest.Resources{MemoryMB: 96, CPU: 0.5},

@@ -36,7 +36,7 @@ func TestInstallPostgres(t *testing.T) {
 	if r.code != 0 || r.stdout != "Module imkerei 2026.10.0 is running.\n" {
 		t.Fatalf("exit %d, stdout %q, stderr %s", r.code, r.stdout, r.stderr)
 	}
-	if want := []string{"codeberg.org/oerm/vereinos-imkerei:2026.10.0", "docker.io/library/postgres@" + postgresDigest}; !slices.Equal(d.pulls, want) {
+	if want := []string{"ghcr.io/vereinos/vereinos-imkerei:2026.10.0", "docker.io/library/postgres@" + postgresDigest}; !slices.Equal(d.pulls, want) {
 		t.Fatalf("pulls %v, want %v", d.pulls, want)
 	}
 	pw := readPasswords(t, dir)

@@ -13,7 +13,7 @@ const withSelfService = `{
   "id": "spenden",
   "version": "2026.11.0",
   "name": {"de": "Spenden", "en": "Donations"},
-  "image": "codeberg.org/oerm/vereinos-spenden",
+  "image": "ghcr.io/vereinos/vereinos-spenden",
   "permissions": [],
   "provides": {
     "rights": ["spenden.lesen"],

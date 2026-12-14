@@ -42,10 +42,10 @@ const entry = (id: string, over: Record<string, unknown> = {}) => ({
   installed_version: '2026.10.0',
   update_available: false,
   consent: [],
-  image: `codeberg.org/oerm/vereinos-${id}`,
+  image: `ghcr.io/vereinos/vereinos-${id}`,
   ingress_path: '/',
   unsupported: [],
-  previous: { version: '2026.10.0', image: `codeberg.org/oerm/vereinos-${id}`, egress: true, ingress_path: '/', permissions: ['core.members.read'] },
+  previous: { version: '2026.10.0', image: `ghcr.io/vereinos/vereinos-${id}`, egress: true, ingress_path: '/', permissions: ['core.members.read'] },
   role_hints: [
     { role: 'imker', name: { de: 'Imker' }, rights: ['imkerei.read'], right_names: {}, state: 'create', missing: ['imkerei.read'], role_name: '', role_rights: [], holders: 0, allowed: true, reason: '' },
   ],

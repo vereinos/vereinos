@@ -37,10 +37,10 @@ const entry = (roleHints: unknown[]) => ({
   installed_version: '2026.10.0',
   update_available: false,
   consent: [],
-  image: 'codeberg.org/oerm/vereinos-imkerei',
+  image: 'ghcr.io/vereinos/vereinos-imkerei',
   ingress_path: '/',
   unsupported: [],
-  previous: { version: '2026.10.0', image: 'codeberg.org/oerm/vereinos-imkerei', egress: false, ingress_path: '/', permissions: ['core.members.read'] },
+  previous: { version: '2026.10.0', image: 'ghcr.io/vereinos/vereinos-imkerei', egress: false, ingress_path: '/', permissions: ['core.members.read'] },
   role_hints: roleHints,
 });
 

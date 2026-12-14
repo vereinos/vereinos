@@ -9,7 +9,7 @@ const OVERVIEW = 'GET /api/v1/modules';
 const CATALOG = 'GET /api/v1/modules/catalog';
 const JOBS = 'GET /api/v1/modules/jobs';
 const SHA = 'b'.repeat(64);
-const IMAGE = 'codeberg.org/oerm/vereinos-imkerei';
+const IMAGE = 'ghcr.io/vereinos/vereinos-imkerei';
 
 const NAMES = { 'imkerei.helfen': { de: 'Freigegebenen Völkern helfen', en: 'Help with shared hives' } };
 

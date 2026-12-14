@@ -38,7 +38,7 @@ const (
 
 var testModuleManifest = `{
   "id": "testmod", "version": "2026.11.0", "name": {"de": "Testmodul", "en": "Test module"},
-  "image": "codeberg.org/oerm/vereinos-testmod", "permissions": [],
+  "image": "ghcr.io/vereinos/vereinos-testmod", "permissions": [],
   "provides": {
     "rights": ["testmod.items.read", "testmod.notes.read"],
     "tools": [{

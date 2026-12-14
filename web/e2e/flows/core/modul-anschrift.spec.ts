@@ -10,7 +10,7 @@ import { desktopView } from '../../src/desktop.ts';
 // real CSP of the core page applies throughout. Nothing is sent.
 const t = texts('app');
 
-const IMAGE = 'codeberg.org/oerm/vereinos-spenden';
+const IMAGE = 'ghcr.io/vereinos/vereinos-spenden';
 
 const catalogEntry = (installed: boolean) => ({
   id: 'spenden',

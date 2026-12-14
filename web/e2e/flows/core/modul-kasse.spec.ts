@@ -13,7 +13,7 @@ import { desktopView } from '../../src/desktop.ts';
 // of the core page applies throughout.
 const t = texts('app');
 
-const IMAGE = 'codeberg.org/oerm/vereinos-spenden';
+const IMAGE = 'ghcr.io/vereinos/vereinos-spenden';
 const SINGLE = { kind: 'donations.single', name: { de: 'Einzelspende', en: 'Single donation' }, personal: true };
 const DAILY = { kind: 'donations.daily', name: { de: 'Tagessumme der Spenden', en: 'Daily total of donations' }, personal: false };
 const STANDING = { kind: 'donations.standing-order', name: { de: 'Dauerspende', en: 'Standing donation' }, personal: false };
