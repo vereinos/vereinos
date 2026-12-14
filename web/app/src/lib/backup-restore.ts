@@ -376,6 +376,38 @@ export function showResult(r: RestoreResult | null, now: number): r is RestoreRe
   return Number.isNaN(at) || now - at <= RESULT_SHOW_DAYS * 24 * 3_600_000;
 }
 
+const RETURN_KEY = 'vos.backupRestore.return';
+
+/**
+ * The restore ended all sessions: the next sign-in in this tab leads back
+ * to the Backup page. Only the mark "1" is kept, nothing about the person;
+ * sessionStorage keeps it through the second factor and an external sign-in.
+ */
+export function markReturnToBackup(): void {
+  try {
+    window.sessionStorage.setItem(RETURN_KEY, '1');
+  } catch {
+    // Without storage the sign-in leads to the start page; the result still waits on the Backup page.
+  }
+}
+
+/** Whether markReturnToBackup set the mark in this tab. */
+export function returnToBackupPending(): boolean {
+  try {
+    return window.sessionStorage.getItem(RETURN_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function clearReturnToBackup(): void {
+  try {
+    window.sessionStorage.removeItem(RETURN_KEY);
+  } catch {
+    // Nothing to clear without storage.
+  }
+}
+
 /** Reads an identity file in the browser; nothing is sent. Throws 'too_large' for a file far bigger than an identity. */
 export async function readIdentityFile(file: Blob): Promise<string> {
   if (file.size > IDENTITY_MAX_BYTES) throw new ApiError(0, 'too_large');

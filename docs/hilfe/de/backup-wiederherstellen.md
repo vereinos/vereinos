@@ -18,7 +18,7 @@ Willst du nur Mitglieder aus einer Tabelle ergänzen, nimm **Daten importieren**
 3. Füge die Identität ein oder lies sie aus der Datei, dann **Prüfen**. Der Server entschlüsselt und prüft das Backup. Das dauert je nach Größe einige Minuten.
 4. **Was passiert** zeigt Datum und Alter des Backups, die Version, den Verein und die Zahlen. Lies das in Ruhe.
 5. **Wiederherstellen** fragt nach deinem Passkey. Erst jetzt ändert sich etwas.
-6. Der Server legt vorher ein Backup des jetzigen Stands an, hält VereinOS an, setzt die Daten ein und startet neu. Die Seite zeigt die Schritte und wartet. Danach meldest du dich neu an.
+6. Der Server legt vorher ein Backup des jetzigen Stands an, hält VereinOS an, setzt die Daten ein und startet neu. Die Seite zeigt die Schritte und wartet. Danach siehst du „Fertig, das Backup ist eingespielt“. Melde dich mit **Zur Anmeldung** neu an. Du landest wieder auf **Backup**, oben steht das Ergebnis.
 
 **Später** schließt den Assistenten. Ein geprüftes Backup wartet dann bis zu 60 Minuten auf der Seite **Backup** unter **Fortsetzen**. **Jetzt nicht** verwirft es.
 
@@ -29,6 +29,8 @@ Willst du nur Mitglieder aus einer Tabelle ergänzen, nimm **Daten importieren**
 - Mitglieder und Zugänge, die seit dem Backup gelöscht wurden, löscht VereinOS von selbst noch einmal. Gelöschte Dokumente lösche bitte von Hand erneut.
 - Alle Anmeldungen enden. Passkeys und Authenticator-Apps bleiben gültig.
 - Der vorige Stand bleibt 7 Tage gesichert auf dem Server, dann löscht VereinOS ihn.
+
+Die Karte mit dem Ergebnis oben auf der Seite **Backup** erinnert an diese Prüfung. Bis du dort **Verstanden** wählst, zeigt auch die Übersicht der **Verwaltung** eine Zeile dazu.
 
 ## Identität {#identitaet}
 
@@ -46,4 +48,4 @@ VereinOS nutzt die Identität nur für die Prüfung und speichert sie nicht. Has
 - **Gerade läuft schon etwas anderes:** Ein Kern-Update, ein Transport oder ein Auftrag für die Module läuft. Warte, bis er fertig ist, und versuche es noch einmal. Dasselbe gilt für das Ergebnis „Gleichzeitig lief ein Update von VereinOS“: Es hat sich nichts geändert.
 - **Auftrag nicht übernommen:** Auf dem Server fehlt der Dienst dafür, etwa in einer Testumgebung. Es hat sich nichts geändert.
 
-Das Ergebnis steht danach als Karte auf der Seite **Backup**. „**Wiederherstellung abgelehnt, nichts geändert**“ sagt es schon. „**Wiederherstellung zurückgenommen**“ heißt: Es ging etwas schief, und VereinOS ist von selbst zum vorigen Stand zurückgekehrt. „**Wiederherstellung gescheitert – VereinOS braucht Hilfe**“ heißt: Auch das Zurückkehren ist gescheitert. Lade dann das Protokoll herunter und gib es der Person, die den Server betreut. Für sie steht der Weg in der Anleitung [Backup und Wiederherstellung](https://codeberg.org/oerm/vereinos/src/branch/main/docs/backup.md#im-browser). Der vorige Stand ist nicht verloren.
+Das Ergebnis steht danach oben auf der Seite **Backup**. „**Wiederherstellung abgelehnt, nichts geändert**“ sagt es schon. „**Wiederherstellung zurückgenommen**“ heißt: Es ging etwas schief, und VereinOS ist von selbst zum vorigen Stand zurückgekehrt. „**Wiederherstellung gescheitert – VereinOS braucht Hilfe**“ heißt: Auch das Zurückkehren ist gescheitert. Lade dann das Protokoll herunter und gib es der Person, die den Server betreut. Für sie steht der Weg in der Anleitung [Backup und Wiederherstellung](https://codeberg.org/oerm/vereinos/src/branch/main/docs/backup.md#im-browser). Der vorige Stand ist nicht verloren.

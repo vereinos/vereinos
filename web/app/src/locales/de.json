@@ -1809,6 +1809,8 @@
       "transport": "System: die Modul-Versionen der Test-Installation hierher übernehmen, mit Backup vorher.",
       "coreUpdateText": "Das Kern-Update von {{from}} auf {{to}} hat nicht geklappt. Grund und Protokoll stehen auf der Seite Transport.",
       "coreUpdateShow": "Ansehen",
+      "restoreDone": "Backup wurde wiederhergestellt – Ergebnis ansehen",
+      "restoreFailed": "Wiederherstellung gescheitert – Ergebnis ansehen",
       "departments": "Abteilungen, Beitragsarten und wer wo dabei ist.",
       "structureTitle": "Hat euer Verein Abteilungen?",
       "structureText": "Lege Abteilungen und ihre Beitragsarten an, dann kannst du Mitglieder eintragen und nach Abteilung filtern.",
@@ -5368,7 +5370,8 @@
         "retry": "Erneut prüfen",
         "keepsRunning": "Du kannst das Fenster schließen: Die Wiederherstellung läuft auf dem Server weiter.",
         "listTitle": "Schritte",
-        "signIn": "VereinOS ist wieder da. Alle Anmeldungen wurden beendet; du wirst zur Anmeldung weitergeleitet …",
+        "signIn": "Fertig, das Backup ist eingespielt. Du musst dich neu anmelden.",
+        "signInNext": "Danach siehst du auf der Seite Backup das Ergebnis und was du jetzt prüfen solltest.",
         "toSignIn": "Zur Anmeldung",
         "lostHelp": "Was sie dann tun kann",
         "step": "Schritt {{n}} von {{total}}: {{step}}."
@@ -5389,7 +5392,14 @@
       "outcome": {
         "restored": {
           "title": "Backup wiederhergestellt",
-          "text": "VereinOS läuft mit dem Stand des Backups."
+          "text": "VereinOS läuft mit dem Stand des Backups.",
+          "check": {
+            "title": "Was du jetzt prüfen solltest:",
+            "access": "Gesperrte Zugänge sind wieder offen, widerrufene Einladungen und Links für Gäste gelten wieder. Prüfe sie unter Personen und sperre oder widerrufe sie erneut.",
+            "missing": "Neue Mitglieder, Zugänge und Funktionen seit dem Backup fehlen. Trage sie bei Bedarf neu ein.",
+            "documents": "Dokumente, die seit dem Backup gelöscht wurden, sind wieder da. Lösche sie von Hand erneut."
+          },
+          "toPeople": "Zu den Personen"
         },
         "refused": {
           "title": "Wiederherstellung abgelehnt, nichts geändert",

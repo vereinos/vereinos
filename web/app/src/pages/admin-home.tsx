@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { Info, TriangleAlert } from 'lucide-react';
+import { Info, ShieldCheck, TriangleAlert } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
 import { ADMIN_DESTINATIONS, ADMIN_TILES, type Destination } from '@/components/destinations';
@@ -18,14 +18,19 @@ import {
   saveDepartmentsWizard,
 } from '@/lib/departments';
 import { BACKUP_PATH, dismissReminder, getBackupReport, reminderDismissed } from '@/lib/backup';
+import { getRestoreStatus, showResult, type RestoreResult } from '@/lib/backup-restore';
 import { coreFailedUnseen, coreTone, getCoreUpdate, type CoreUpdate } from '@/lib/core-update';
 import { useClubWizard } from '@/lib/club-wizard-context';
 import { grantsHave, useGrants, useReloadGrants } from '@/lib/grants-context';
 import { countPrintOpen, INBOX_ADMIN_PATH, RIGHT_INBOX_MANAGE } from '@/lib/inbox-admin';
 import { RIGHT_MODULES_MANAGE } from '@/lib/modules';
+import { RIGHT_ACCOUNTS_MANAGE } from '@/lib/roles';
 import { RIGHT_TRANSPORT_APPLY, TRANSPORT_PATH } from '@/lib/transport';
 import { RIGHT_SYSTEM_READ } from '@/lib/domain';
 import { getHealth, SYSTEM_PATH, type Health } from '@/lib/system';
+
+const restoreLinkClass =
+  'inline-flex min-h-12 items-center gap-2 rounded-small text-body-large underline underline-offset-4 focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring';
 
 export const adminTileClass =
   'flex min-h-24 items-start gap-4 rounded-medium bg-surface-container p-4 text-on-surface hover:bg-surface-container-high focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring';
@@ -63,6 +68,7 @@ export function AdminHomePage() {
   const structure = useStructureReminder(grantsHave(grants, RIGHT_DEPARTMENTS_WRITE));
   const health = useSystemHealth(grantsHave(grants, RIGHT_SYSTEM_READ));
   const backupReminder = useBackupReminder(grantsHave(grants, RIGHT_MODULES_MANAGE));
+  const restore = useRestoreResult(grantsHave(grants, RIGHT_MODULES_MANAGE) && grantsHave(grants, RIGHT_ACCOUNTS_MANAGE));
 
   return (
     <div className="flex flex-col gap-6">
@@ -138,6 +144,25 @@ export function AdminHomePage() {
             </p>
           )}
         </section>
+      )}
+
+      {restore && (
+        <div
+          className={cn(
+            'flex rounded-medium px-4 py-1',
+            restore.outcome === 'restored' ? 'bg-secondary-container text-on-secondary-container' : 'bg-error-container text-on-error-container',
+          )}
+          data-restore-pending={restore.outcome}
+        >
+          <Link to={BACKUP_PATH} className={restoreLinkClass}>
+            {restore.outcome === 'restored' ? (
+              <ShieldCheck aria-hidden="true" className="size-5 shrink-0" />
+            ) : (
+              <TriangleAlert aria-hidden="true" className="size-5 shrink-0" />
+            )}
+            <span>{t(restore.outcome === 'restored' ? 'admin.home.restoreDone' : 'admin.home.restoreFailed')}</span>
+          </Link>
+        </div>
       )}
 
       {coreFailed && (
@@ -280,6 +305,25 @@ function useCoreFailed(allowed: boolean): CoreUpdate | null {
     return () => controller.abort();
   }, [allowed]);
   return allowed ? failed : null;
+}
+
+/**
+ * The result of a core restore nobody confirmed with "Got it" on the
+ * Backup page (showResult); null without both rights, when it cannot be
+ * read, and for a refusal, which changed nothing.
+ */
+function useRestoreResult(allowed: boolean): RestoreResult | null {
+  const [result, setResult] = useState<RestoreResult | null>(null);
+  useEffect(() => {
+    if (!allowed) return;
+    const controller = new AbortController();
+    getRestoreStatus(controller.signal).then(
+      (s) => !controller.signal.aborted && setResult(showResult(s.result, Date.now()) && s.result.outcome !== 'refused' ? s.result : null),
+      () => undefined,
+    );
+    return () => controller.abort();
+  }, [allowed]);
+  return allowed ? result : null;
 }
 
 /**

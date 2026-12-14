@@ -1,4 +1,4 @@
-import { useId, useRef } from 'react';
+import { useId, useRef, type Ref } from 'react';
 import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { Download, Info, RefreshCw, ShieldCheck, TriangleAlert } from 'lucide-react';
@@ -17,6 +17,7 @@ import {
 } from '@/lib/backup-restore';
 import { ERASURES_PATH } from '@/lib/erasures';
 import { helpHref } from '@/lib/help';
+import { MEMBERS_PATH } from '@/lib/members';
 import { HelpLink } from './help-link';
 import { wrapButtonClass } from './wrap-button';
 
@@ -130,19 +131,43 @@ export function RestoreProgress({ status, down, lost, onRetry }: { status: Resto
 }
 
 const TONES = {
-  ok: { card: 'bg-surface-container-low', text: '', border: '' },
-  calm: { card: 'bg-tertiary-container text-on-tertiary-container', text: 'text-on-tertiary-container', border: 'border-on-tertiary-container hover:bg-on-tertiary-container/8' },
-  error: { card: 'bg-error-container text-on-error-container', text: 'text-on-error-container', border: 'border-on-error-container hover:bg-on-error-container/8' },
+  ok: { card: 'bg-surface-container-low', text: '', border: '', outline: 'outline-primary' },
+  calm: {
+    card: 'bg-tertiary-container text-on-tertiary-container',
+    text: 'text-on-tertiary-container',
+    border: 'border-on-tertiary-container hover:bg-on-tertiary-container/8',
+    outline: 'outline-primary',
+  },
+  error: {
+    card: 'bg-error-container text-on-error-container',
+    text: 'text-on-error-container',
+    border: 'border-on-error-container hover:bg-on-error-container/8',
+    outline: 'outline-error',
+  },
 } as const;
+
+/** What to check after a restore that worked; the same as the help, "What changes". */
+const RESTORED_CHECKS = ['access', 'missing', 'documents'] as const;
 
 /**
  * The end of a restore: restored, refused (nothing changed), rolled back
  * or a failed way back, with the reason, the erasures carried out again,
  * the log to unfold and download, and "Got it" (onAck). After a failed way
  * back the next steps come first and the download of the log is the main
- * button.
+ * button; after a restore that worked, what to check now. highlight: the
+ * card at the top of the page, with an outline; headingRef takes the focus.
  */
-export function RestoreResultCard({ result, onAck }: { result: RestoreResult; onAck: () => void }) {
+export function RestoreResultCard({
+  result,
+  onAck,
+  highlight = false,
+  headingRef,
+}: {
+  result: RestoreResult;
+  onAck: () => void;
+  highlight?: boolean;
+  headingRef?: Ref<HTMLHeadingElement>;
+}) {
   const { t } = useTranslation();
   const title = useId();
   const o = result.outcome;
@@ -164,12 +189,37 @@ export function RestoreResultCard({ result, onAck }: { result: RestoreResult; on
     </Button>
   ) : null;
   return (
-    <section aria-labelledby={title} className={cn('flex flex-col gap-3 rounded-large p-4', tone.card)} data-restore-result={o} data-code={result.code}>
-      <h3 id={title} className="flex items-start gap-2 text-title-medium">
+    <section
+      aria-labelledby={title}
+      className={cn('flex flex-col gap-3 rounded-large p-4', tone.card, highlight && ['outline-2 outline-solid', tone.outline])}
+      data-restore-result={o}
+      data-code={result.code}
+    >
+      <h3 ref={headingRef} id={title} tabIndex={headingRef ? -1 : undefined} className="flex items-start gap-2 text-title-medium focus:outline-hidden">
         <Icon aria-hidden="true" className={cn('mt-0.5 size-5 shrink-0', o === 'restored' && 'text-primary')} />
         <span>{t(`backup.restore.outcome.${o}.title`)}</span>
       </h3>
       <p className="text-body-large">{t(`backup.restore.outcome.${o}.text`)}</p>
+      {o === 'restored' && (
+        <div className="flex flex-col gap-1" data-restore-check="">
+          <p className="text-body-large">{t('backup.restore.outcome.restored.check.title')}</p>
+          <ul className="flex list-disc flex-col gap-1 ps-6 text-body-large">
+            {RESTORED_CHECKS.map((c) => (
+              <li key={c} data-restore-check-item={c}>
+                {t(`backup.restore.outcome.restored.check.${c}`)}
+                {c === 'access' && (
+                  <>
+                    {' '}
+                    <Link to={MEMBERS_PATH} className={linkClass}>
+                      {t('backup.restore.outcome.restored.toPeople')}
+                    </Link>
+                  </>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {failed && (
         <ol className="flex list-decimal flex-col gap-1 ps-6 text-body-large" data-restore-next-steps="">
           <li>{t('backup.restore.outcome.rollback_failed.next.download')}</li>
