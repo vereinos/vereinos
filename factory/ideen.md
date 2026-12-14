@@ -313,3 +313,5 @@ Doppelt zu einer Backlog-Zeile:
 - Vereinskasse-Oberfläche (web/finanzen) zeigt noch „Verwaltung → Rollen“ und „Rollenverwaltung öffnen“; auf Funktion/Zugang umstellen (Modul-Texte, Folge von Personen W1a).
 
 - Zyklus-Doku Low (Security r2): docs/versionen.md Z.8 und docs/architektur.md Z.171 sagen noch „Sicherheitsupdates“ ohne „des Kerns“
+
+- Installation noch einfacher für Nicht-IT-ler (Maintainer 2026-12-14: viele scheitern schon an Debian): statt Shell ein Text zum Einfügen im Bestellformular des Server-Anbieters (cloud-init/user-data, der Server installiert sich beim ersten Start selbst, nur Domain eintragen) und/oder ein fertiges Server-Image; nach get.sh (Einzeiler) prüfen, ob Hetzner/IONOS/Strato das erlauben; Domain-DNS bleibt der Teil, den wir nicht abnehmen können, dazu Schritt-für-Schritt-Bilder je Anbieter in den Hilfeseiten.
