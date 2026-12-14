@@ -475,8 +475,9 @@ Eine Testinstanz ist vorerst ein eigener Server mit eigener Domain (z. B. `test.
 
 ## Release bauen (Maintainer)
 
+Vorher bei ghcr.io anmelden, wie unter [Modul-Images veröffentlichen](#modul-images-veröffentlichen-maintainer) beschrieben.
+
 ```sh
-docker login ghcr.io -u <github-name> --password-stdin   # einmalig vorab, siehe Modul-Images
 ./scripts/release <version>
 ./scripts/release --no-publish <version> # Probelauf: nichts wird veröffentlicht
 ```
@@ -503,15 +504,13 @@ Der Supervisor installiert ein Katalog-Modul nur mit Pin (`image.json` im Paket,
 - mit einem eigenen buildx-Builder `vereinos-release` (Treiber `docker-container`), dessen BuildKit per Digest gepinnt ist (`BUILDKIT_IMAGE` im Skript). Das Skript legt ihn an, wenn er fehlt, und bricht ab, wenn ein vorhandener ein anderes BuildKit hat (dann `docker buildx rm vereinos-release`). Die Stufen `web` und `build` der Dockerfiles laufen mit `--platform=$BUILDPLATFORM` auf dem eigenen Rechner, Go übersetzt per `GOARCH=$TARGETARCH` für das Ziel: kein QEMU nötig;
 - reproduzierbar: Exporter mit `oci-mediatypes=true,compression=gzip,force-compression=true,rewrite-timestamp=true`, alle Zeitstempel aus `SOURCE_DATE_EPOCH`, Go mit `-trimpath -buildid=`. Der lokale Bau läuft mit `--no-cache`, denn `rewrite-timestamp` setzt nur spätere Zeiten auf `SOURCE_DATE_EPOCH` zurück: Eine Schicht aus dem Cache eines Baus mit älterer Epoche behielte ihre früheren Zeiten und änderte den Digest. Zwei Läufe auf demselben Commit ergeben dieselben Digests;
 - **eigene Epoche je Modul:** `SOURCE_DATE_EPOCH` eines Modul-Images ist nicht die Zeit von HEAD, sondern die des letzten Commits, der eine seiner **Bau-Eingaben** geändert hat (`git log -1 --format=%ct HEAD -- <pfade>`, höchstens die Zeit von HEAD). Die Bau-Eingaben stehen in `modules/<id>/Dockerfile.inputs`, ein Pfad je Zeile ab Wurzel des Repositorys: jede `COPY`-Quelle des Dockerfiles (also auch gemeinsame Teile wie `go.mod`, `sdk/vosauth`, `packaging/notices`, `web/ui/src`, `web/pnpm-lock.yaml`) und der Ordner des Moduls mit Dockerfile und `Dockerfile.dockerignore`; Zeilen mit `!<glob>` lassen weg, was `Dockerfile.dockerignore` aus dem Kontext hält (Tests, Testdaten). `packaging/epoch_test.go` prüft, dass jede `COPY`-Quelle abgedeckt ist, kein Eintrag überzählig ist und jedes `!` in `Dockerfile.dockerignore` steht. Ein Commit, der keine Bau-Eingabe eines Moduls ändert (etwa nur `docs/`, `core/` oder `factory/`), ändert dessen Digest nicht; das Release kann dann die schon veröffentlichte Modulversion wiederverwenden. Ändert ein Commit eine Bau-Eingabe, ändert sich der Digest, und die Modulversion muss steigen (siehe unten). `BUILDINFO` nennt die Epoche je Modul (`Source-Date-Epoch-Module-<id>`), Pakete, Programme und SBOMs behalten die von HEAD (`Source-Date-Epoch`). Ein flacher Clone (`--depth`) kennt die Geschichte nicht; das Skript bricht dort ab;
-- veröffentlicht nach dem lokalen Bau: Gibt es `<image>:<Modulversion>` schon in der Registry (`docker buildx imagetools inspect`), muss der Digest gleich sein – dann kein neuer Push, der Pin bleibt. Bei anderem Digest bricht das Release **vor** dem Push ab: Ein veröffentlichter Tag wird nie verschoben, Vereine und Pakete sehen für eine Modulversion immer denselben Code. Dann die `version` in `modules/<id>/module.json` erhöhen – am besten schon im Commit, der die Bau-Eingabe ändert ([CONTRIBUTING.md](../CONTRIBUTING.md#modul-image-festlegen)). Nach dem Push vergleicht das Skript den Digest der Registry mit dem lokalen;
-- **Anmeldung:** vorab `docker login ghcr.io` mit einem GitHub-Token (classic) mit dem Recht `write:packages`, eingegeben über `--password-stdin` (der Token landet im Credential-Store von Docker, nicht in der Shell-History). Das Skript liest, setzt oder zeigt nie Zugangsdaten; scheitert die Abfrage oder der Push an der Anmeldung, nennt es `docker login ghcr.io`. Fehlt ein Tag oder das ganze Paket noch (`not found`, `manifest unknown`, `name unknown`), pusht es; jede andere Antwort, etwa `denied` oder `unauthorized`, bricht vor dem Push ab;
+- veröffentlicht nach dem lokalen Bau: Gibt es `<image>:<Modulversion>` schon in der Registry (`docker buildx imagetools inspect`), muss der Digest gleich sein – dann kein neuer Push, der Pin bleibt. Bei anderem Digest bricht das Release **vor** dem Push ab: Ein veröffentlichter Tag wird nie verschoben, Vereine und Pakete sehen für eine Modulversion immer denselben Code. Das gilt je Registry: Beim Umzug zu 2026.12.5 haben dieselben Modulversionen bei Codeberg (bis 2026.12.4) und bei ghcr.io verschiedene Digests, maßgeblich ist immer der Pin im Paket. Dann die `version` in `modules/<id>/module.json` erhöhen – am besten schon im Commit, der die Bau-Eingabe ändert ([CONTRIBUTING.md](../CONTRIBUTING.md#modul-image-festlegen)). Nach dem Push vergleicht das Skript den Digest der Registry mit dem lokalen;
+- **Anmeldung:** Der Maintainer meldet sich vorher selbst an ([Modul-Images veröffentlichen](#modul-images-veröffentlichen-maintainer)). Das Skript liest, setzt oder zeigt nie Zugangsdaten; scheitert die Abfrage oder der Push an der Anmeldung, nennt es `docker login ghcr.io`. Fehlt ein Tag oder das ganze Paket noch (`not found`, `manifest unknown`, `name unknown`), pusht es; jede andere Antwort, etwa `denied` oder `unauthorized`, bricht vor dem Push ab;
 - schreibt die Pins nach `dist/<version>/module-images.json` und in die Pakete (`/usr/share/vereinos/catalog/<id>/image.json`). Für die Pakete des Release gilt immer die frisch erzeugte Datei; den Checkout ändert das Skript nicht. Weicht sie von `packaging/module-images.json` ab, sagt das Skript am Ende, sie per Pull Request zu übernehmen ([CONTRIBUTING.md](../CONTRIBUTING.md#modul-image-festlegen)), damit `scripts/catalog-sign` und spätere Pakete dieselben Pins haben.
 
 **`--no-publish`** baut dieselben Images (gleiche Exporter-Optionen, also gleicher Digest) als OCI-Archiv in den Arbeitsordner und pusht nichts, ohne Anmeldung. Das Ergebnis liegt in `dist/<version>-unpublished/`, `BUILDINFO` hat `Module-Images: unpublished`, und das Skript schließt mit „NOT published – do not sign, do not distribute“: Die Pakete pinnen Images, die niemand ziehen kann. `scripts/release-sign` signiert nur Ordner, deren `BUILDINFO` die Zeile `Module-Images: published` hat (auch über `VOS_RELEASE_DIR`).
 
-**Pakete öffentlich stellen (Maintainer):** Ein neues Paket ist auf ghcr.io zuerst privat. Nach dem ersten Push je Modul unter github.com/orgs/vereinos/packages das Paket `vereinos-<id>` öffnen, unter *Package settings* → *Change visibility* auf *Public* stellen und das Repository `vereinos/vereinos` verknüpfen (*Connect repository*). Das ist einmal je Paket nötig, spätere Versionen bleiben öffentlich. Öffentliche Pakete lassen sich ohne Anmeldung ziehen: Vereine brauchen kein Konto und keinen Token.
-
-**Abnahme (Maintainer):** nach `docker login ghcr.io` liefert `./scripts/release <v>` die Images. Danach `docker logout ghcr.io`, dann zeigt `docker buildx imagetools inspect ghcr.io/vereinos/vereinos-imkerei:<Modulversion>` ohne Anmeldung denselben Digest wie `dist/<v>/module-images.json` und Manifeste für `linux/amd64` und `linux/arm64`. Auf der Debian-VM installiert der Katalog dann Imkerei ohne `not_pinned`. Ein zweiter Lauf bricht nicht ab (gleicher Digest); ein geänderter Build bei gleicher Modulversion bricht vor dem Push ab.
+Veröffentlichen, Pakete öffentlich stellen und ohne Anmeldung prüfen: [Modul-Images veröffentlichen](#modul-images-veröffentlichen-maintainer). Danach installiert der Katalog auf der Debian-VM Imkerei ohne `not_pinned`. Ein zweiter Lauf bricht nicht ab (gleicher Digest); ein geänderter Build bei gleicher Modulversion bricht vor dem Push ab.
 
 **Lizenzhinweise.** Wer das Paket oder ein Modul-Image weitergibt, verbreitet auch fremden Code (Go-Module wie `modernc.org/sqlite` mit den Texten von SQLite und musl, npm-Pakete wie React). Deren Lizenzen (MIT, BSD, Apache-2.0, ISC) verlangen, dass ihr Text mitgeht. Das Paket legt `LICENSE-3RD-PARTY` deshalb nach `/usr/share/doc/vereinos/LICENSE-3RD-PARTY` (`copyright` verweist darauf), jedes Modul-Image hat `/LICENSE`, `/NOTICE` und `/LICENSE-3RD-PARTY` für sein Programm und seine Oberfläche. Ansehen etwa mit `docker create <image>` und `docker cp <container>:/LICENSE-3RD-PARTY .`.
 
@@ -520,6 +519,96 @@ Der Supervisor installiert ein Katalog-Modul nur mit Pin (`image.json` im Paket,
 Alle Zeitstempel kommen aus `SOURCE_DATE_EPOCH` = Zeit des Commits (bei Modul-Images die des letzten Commits auf ihre Bau-Eingaben, siehe oben), die Bilder sind per Digest im Skript gepinnt (wie alle Images in Skripten und Dockerfiles, ein Test in `packaging/digest_test.go` wacht darüber). Zwei Läufe auf demselben Commit ergeben byte-gleiche Pakete, eine byte-gleiche `LICENSE-3RD-PARTY`, byte-gleiche SBOMs und dieselben Modul-Image-Digests; prüfen mit einem zweiten Lauf und `diff` der beiden `SHA256SUMS`. Neue Bilder (etwa für ein Go-Update) trägt man bewusst mit neuem Digest im Skript ein ([CONTRIBUTING.md](../CONTRIBUTING.md#images-per-digest)).
 
 Das Paket bringt `allowed_signers` als `/usr/share/vereinos/allowed_signers` mit; dagegen prüft der Supervisor den [signierten Modul-Katalog](supervisor-schnittstelle.md#signierter-katalog), den der Maintainer mit `scripts/catalog-sign` signiert ([CONTRIBUTING.md](../CONTRIBUTING.md#katalog-signieren)). `scripts/release` lädt nichts hoch: Nach dem Signieren veröffentlicht der Maintainer die Dateien aus `dist/<version>/` als GitHub-Release zum Tag `v<version>`, genau unter den Adressen aus den Installationsschritten (`https://github.com/vereinos/vereinos/releases/download/v<version>/…`). Noch nicht enthalten: APT-Repository, signierte Modul-Images (cosign) samt Provenance-Attestierung und eine Prüfung des Pakets selbst gegen den installierten Schlüssel (das Paket-Update bleibt Handarbeit mit `ssh-keygen -Y verify` wie oben).
+
+### Modul-Images veröffentlichen (Maintainer)
+
+Die Modul-Images liegen öffentlich unter `ghcr.io/vereinos/vereinos-<id>`. Zum Ziehen braucht niemand ein Konto, Vereine brauchen also keinen Token. Nur zum Hochladen meldet sich der Maintainer an. Die Befehle laufen im Ordner des Repositorys.
+
+**1. Token anlegen, erst am Tag des Release.** Im Browser `https://github.com/settings/tokens/new?scopes=write:packages` öffnen. Das ist ein Token (classic) mit dem Recht `write:packages`; `read:packages` ist darin enthalten.
+
+GitHub setzt bei diesem Token den Bereich `repo` zwingend mit, er lässt sich nicht abwählen. Der Token darf damit auch Code ändern, und zwar in allen Repositories, auf die das Konto Zugriff hat. Deshalb gilt für ihn:
+
+- Laufzeit nur einen Tag: unter *Expiration* „Custom“ wählen und den nächsten Tag eintragen.
+- Erst am Tag des Release anlegen, nicht auf Vorrat.
+- Nie in eine Datei schreiben und nie als Argument eines Befehls eingeben (er stünde sonst im Shell-Verlauf), nur über `--password-stdin` wie in Schritt 2.
+- Nach dem Hochladen sofort abmelden und den Token löschen (Schritt 5 und 6).
+Nutzt die Organisation Single Sign-On, beim Token auf *Configure SSO* klicken und ihn für `vereinos` freigeben.
+
+Später ersetzt ein Workflow in GitHub Actions diesen Token: Er baut und lädt mit dem `GITHUB_TOKEN` des Workflows hoch, der nur kurz gilt und nur Paketrechte hat. Dann braucht es keinen persönlichen Token mehr.
+
+**2. Anmelden.** Den Token nur über die Standardeingabe übergeben:
+
+```sh
+docker login ghcr.io -u <github-name> --password-stdin
+```
+
+Den Token einfügen. Dabei erscheint nichts, das ist normal. Danach Enter und dann Strg+D drücken. Erwartete Ausgabe:
+
+```
+Login Succeeded
+```
+
+Docker speichert den Token. Mit einem Credential-Helper (`pass`, `secretservice`, `osxkeychain`, `wincred`) liegt er im Schlüsselbund des Systems. Ohne Helper liegt er nur base64-kodiert, also praktisch im Klartext, in `~/.docker/config.json`. Deshalb nach dem Hochladen sofort abmelden und den Token löschen (Schritt 5 und 6).
+
+**3. Images bauen und hochladen.**
+
+```sh
+./scripts/release <version>
+```
+
+Erwartete Ausgabe je Modul unter `→ module images`: eine Zeile `<id>: ghcr.io/vereinos/vereinos-<id>:<Modulversion> …` und, wenn das Image schon da ist, `already published with this digest`. Beim ersten Lauf gibt es Tag und Paket auf ghcr.io noch nicht; ghcr.io antwortet dann mit `not found` oder `manifest unknown`. Das ist normal: Das Skript wertet es nicht als Fehler und lädt das Image hoch. Ein solches `not found` sieht man nur, wenn man selbst nachsieht oder das Skript aus einem anderen Grund abbricht und die Antwort zeigt.
+
+Bricht das Skript mit `denied` oder `unauthorized` ab, darf der Token nicht schreiben: In der Liste der Tokens prüfen, ob `write:packages` gesetzt und der Token nicht abgelaufen ist, bei SSO ob er freigegeben ist. Sonst einen neuen Token anlegen und Schritt 2 wiederholen.
+
+**4. Pakete öffentlich stellen.** Ein neues Paket ist auf ghcr.io zuerst privat. Das ist einmal je Paket nötig, spätere Versionen bleiben öffentlich. Für jedes der fünf Module (`beitraege`, `chat`, `finanzen`, `imkerei`, `spenden`):
+
+1. `https://github.com/orgs/vereinos/packages` öffnen. Ein Paket erscheint erst nach seinem ersten Push; sonst die Seite neu laden.
+2. Das Paket `vereinos-<id>` öffnen, rechts *Package settings*.
+3. Unten unter *Danger Zone* auf *Change visibility* klicken, *Public* wählen. GitHub verlangt zur Bestätigung den Paketnamen: `vereinos-<id>` eintippen und bestätigen. Ist *Public* ausgegraut, erlaubt die Organisation noch keine öffentlichen Pakete: unter `https://github.com/organizations/vereinos/settings/packages` öffentliche Pakete erlauben (das darf nur, wer die Organisation besitzt) und zurück zu diesem Schritt.
+4. Auf der Seite des Pakets mit *Connect repository* das Repository `vereinos/vereinos` verknüpfen. Dann zeigt das Paket README und Lizenz des Projekts.
+
+**5. Ohne Anmeldung prüfen.** Erst abmelden, damit die Prüfung wirklich zeigt, was ein Verein ohne Konto sieht:
+
+```sh
+docker logout ghcr.io
+```
+
+Erwartete Ausgabe:
+
+```
+Removing login credentials for ghcr.io
+```
+
+Dann alle fünf Module prüfen. Die Modulversion steht in `modules/<id>/module.json` im Feld `version`; die Schleife liest sie dort und vergleicht den Digest mit `dist/<version>/module-images.json` (`<version>` ist die Release-Version, etwa `2026.12.5`):
+
+```sh
+release=2026.12.5
+for id in beitraege chat finanzen imkerei spenden; do
+  v=$(sed -n 's/^  "version": "\(.*\)",$/\1/p' "modules/$id/module.json")
+  ref="ghcr.io/vereinos/vereinos-$id:$v"
+  digest=$(docker buildx imagetools inspect --format '{{printf "%s" .Manifest.Digest}}' "$ref")
+  platforms=$(docker buildx imagetools inspect "$ref" | grep -cE 'Platform: +linux/(amd64|arm64)$')
+  if grep -qF "\"$id\": {\"version\": \"$v\", \"digest\": \"$digest\"}" "dist/$release/module-images.json" && [ "$platforms" = 2 ]; then
+    echo "$id $v: ok"
+  else
+    echo "$id $v: PROBLEM (digest ${digest:-none}, $platforms platforms)"
+  fi
+done
+```
+
+Erwartete Ausgabe, mit den Modulversionen aus `module.json`:
+
+```
+beitraege 2026.11.25: ok
+chat 2026.11.11: ok
+finanzen 2026.11.79: ok
+imkerei 2026.11.22: ok
+spenden 2026.11.21: ok
+```
+
+Ist ein Paket noch privat, steht davor eine Fehlermeldung von Docker, etwa `ERROR: … unauthorized`, `denied` oder `not found`, und die Zeile lautet `PROBLEM (digest none, 0 platforms)`. Dann Schritt 4 für dieses Paket wiederholen. Ein anderer Digest als in `dist/` heißt: Das Image ist nicht das aus diesem Lauf; nicht signieren und den Lauf prüfen.
+
+**6. Token löschen.** Gleich nach der Prüfung unter `https://github.com/settings/tokens` beim Token auf *Delete* klicken. Besteht der Verdacht, dass der Token in fremde Hände geraten ist (etwa weil er in einem Chat, einer Datei oder dem Shell-Verlauf steht), ihn sofort dort löschen; er gibt Schreibzugriff auf Code.
 
 ### Signieren
 
