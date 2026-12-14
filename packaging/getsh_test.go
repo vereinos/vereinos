@@ -95,7 +95,8 @@ func TestGetShRelease(t *testing.T) {
 
 // TestGetShText checks get.sh as text: no address but the two Codeberg
 // prefixes, and no variable it does not set itself, so nothing from the
-// environment chooses an address, version or key.
+// environment chooses an address, version or key. The only exceptions are
+// LC_ALL, LC_MESSAGES and LANG: they choose the language of the texts.
 func TestGetShText(t *testing.T) {
 	data, err := os.ReadFile("get.sh")
 	if err != nil {
@@ -105,6 +106,8 @@ func TestGetShText(t *testing.T) {
 	prefixes := []string{
 		"https://codeberg.org/oerm/vereinos/releases/download/v",
 		"https://codeberg.org/oerm/vereinos/raw/tag/v",
+		// Only shown as help, never downloaded.
+		"https://codeberg.org/oerm/vereinos/src/tag/v",
 	}
 	for _, url := range regexp.MustCompile(`[a-z][a-z0-9+.-]*://[^\s"']*`).FindAllString(script, -1) {
 		if !slices.ContainsFunc(prefixes, func(p string) bool { return strings.HasPrefix(url, p) }) {
@@ -117,7 +120,7 @@ func TestGetShText(t *testing.T) {
 	if n := len(regexp.MustCompile(`(?m)^\s*curl `).FindAllString(script, -1)); n != 1 {
 		t.Errorf("get.sh runs curl in %d places, want 1 (fetch)", n)
 	}
-	set := map[string]bool{}
+	set := map[string]bool{"LC_ALL": true, "LC_MESSAGES": true, "LANG": true}
 	for _, re := range []string{`(?m)(?:^|[\s;(])([A-Za-z_][A-Za-z0-9_]*)=`, `read -r ([A-Za-z_][A-Za-z0-9_]*)`, `for ([A-Za-z_][A-Za-z0-9_]*) in `} {
 		for _, m := range regexp.MustCompile(re).FindAllStringSubmatch(script, -1) {
 			set[m[1]] = true
@@ -136,7 +139,7 @@ func TestGetShText(t *testing.T) {
 
 const getShIDStub = `#!/bin/sh
 [ "$1" = -u ] && { echo "$VOS_TEST_UID"; exit 0; }
-exec /usr/bin/id "$@"
+exec "$VOS_TEST_ID" "$@"
 `
 
 const getShDpkgStub = `#!/bin/sh
@@ -152,12 +155,18 @@ exit "${VOS_TEST_INSTALL_EXIT:-0}"
 `
 
 // getShAptStub logs its arguments; "install" fails with
-// VOS_TEST_APT_FAIL, else it puts the real ssh-keygen into the PATH.
+// VOS_TEST_APT_FAIL, else it puts the real ssh-keygen and the curl stub
+// into the PATH as asked.
 const getShAptStub = `#!/bin/sh
 printf '%s\n' "$*" >>"$VOS_TEST_LOG.apt"
 [ "$1" = install ] || exit 0
 [ -z "$VOS_TEST_APT_FAIL" ] || { echo "E: Unable to locate package" >&2; exit 100; }
-ln -s "$VOS_TEST_SSH_KEYGEN" "$VOS_TEST_EXTRA/ssh-keygen"
+for p in "$@"; do
+	case $p in
+	openssh-client) ln -s "$VOS_TEST_SSH_KEYGEN" "$VOS_TEST_EXTRA/ssh-keygen" ;;
+	curl) ln -s "$VOS_TEST_CURL" "$VOS_TEST_EXTRA/curl" ;;
+	esac
+done
 `
 
 // TestGetSh runs get.sh with the version built in by scripts/release,
@@ -211,10 +220,27 @@ func TestGetSh(t *testing.T) {
 	if err := os.Mkdir(bin, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	for name, content := range map[string]string{"curl": curlStub, "id": getShIDStub, "dpkg": getShDpkgStub, "apt-get": getShAptStub} {
-		if err := os.WriteFile(filepath.Join(bin, name), []byte(content), 0o755); err != nil {
+	// noCurlBin has the same stubs but curl, which lies in curlDir.
+	noCurlBin := filepath.Join(tmp, "nocurl")
+	curlDir := filepath.Join(tmp, "curl")
+	for _, d := range []string{noCurlBin, curlDir} {
+		if err := os.Mkdir(d, 0o755); err != nil {
 			t.Fatal(err)
 		}
+	}
+	for name, content := range map[string]string{"curl": curlStub, "id": getShIDStub, "dpkg": getShDpkgStub, "apt-get": getShAptStub} {
+		for _, d := range []string{bin, noCurlBin} {
+			if d == noCurlBin && name == "curl" {
+				d = curlDir
+			}
+			if err := os.WriteFile(filepath.Join(d, name), []byte(content), 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	realID, err := exec.LookPath("id")
+	if err != nil {
+		t.Fatal(err)
 	}
 	path := "PATH=" + bin + string(os.PathListSeparator) + os.Getenv("PATH")
 	// minimal has the tools get.sh and the stubs use, but no ssh-keygen,
@@ -234,6 +260,14 @@ func TestGetSh(t *testing.T) {
 	}
 	sshKeygen, err := exec.LookPath("ssh-keygen")
 	if err != nil {
+		t.Fatal(err)
+	}
+	// minimalSSH is minimal with ssh-keygen: only curl is missing.
+	minimalSSH := filepath.Join(tmp, "minimal-ssh")
+	if err := os.Mkdir(minimalSSH, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(sshKeygen, filepath.Join(minimalSSH, "ssh-keygen")); err != nil {
 		t.Fatal(err)
 	}
 
@@ -268,10 +302,23 @@ func TestGetSh(t *testing.T) {
 		exit    int
 		install string // arguments of install.sh; "" means not run
 		curl    bool   // whether curl may run when install.sh does not
-		// noSSH runs without ssh-keygen in the PATH; apt-get installs it
-		// unless aptFail.
-		noSSH, aptFail bool
+		// noSSH runs without ssh-keygen in the PATH, noCurl without curl;
+		// apt-get installs them unless aptFail.
+		noSSH, noCurl, aptFail bool
+		anyExit                bool     // any exit code will do
+		env                    []string // added to the environment
+		output                 string   // part of the output
 	}{
+		{name: "no options", exit: 0, install: "--deb " + deb("amd64")},
+		{name: "proxy and yes passed on", args: []string{"-p", "-y"}, exit: 0,
+			install: "--deb " + deb("amd64") + " --yes --proxy"},
+		{name: "--proxy passed on", args: []string{"--proxy", "--domain", "verein.example"}, exit: 0,
+			install: "--deb " + deb("amd64") + " --domain verein.example --proxy"},
+		{name: "German", args: []string{"--bogus"}, exit: 2, env: []string{"LC_ALL=", "LANG=de_DE.UTF-8"},
+			output: "Es wurde nichts geändert."},
+		{name: "LC_ALL=C before LANG", args: []string{"--bogus"}, exit: 2, env: []string{"LANG=de_DE.UTF-8"},
+			output: "Nothing was changed."},
+		{name: "only curl missing, installed with apt-get", noCurl: true, exit: 0, install: "--deb " + deb("amd64")},
 		{name: "ok", args: []string{"--domain", "verein.example"}, exit: 0,
 			install: "--deb " + deb("amd64") + " --domain verein.example"},
 		{name: "arm64", args: []string{"--domain=verein.example"}, arch: "arm64", exit: 0,
@@ -287,7 +334,7 @@ func TestGetSh(t *testing.T) {
 			r := good()
 			r.key = foreign
 			return r
-		}, exit: 2, curl: true},
+		}, exit: 2, curl: true, output: "This is not your fault: wait a while and run the command again. If it stays, report it as a security problem. Help: https://codeberg.org/oerm/vereinos/src/tag/v" + version + "/docs/installation.md#fehlersuche"},
 		{name: "no SHA256SUMS.sig", release: func() served {
 			r := good()
 			r.key = ""
@@ -317,14 +364,14 @@ func TestGetSh(t *testing.T) {
 			r := good()
 			delete(r.files, deb("amd64"))
 			return r
-		}, exit: 2, curl: true},
+		}, exit: 2, curl: true, output: "Check that the server reaches the internet (ping -c 1 codeberg.org) and run the command again."},
 		{name: "not root", uid: "1000", exit: 2},
 		{name: "architecture i386", arch: "i386", exit: 2},
 		{name: "unknown option", args: []string{"--version", "2026.1.0"}, exit: 2},
 		{name: "domain with leading dash", args: []string{"--domain", "-x"}, exit: 2},
 		{name: "domain with space", args: []string{"--domain", "verein example"}, exit: 2},
 		{name: "template of the repository", script: tmpl, args: []string{"--domain", "verein.example"}, exit: 2},
-		{name: "first half of a download", script: half, args: []string{"--domain", "verein.example"}},
+		{name: "first half of a download", script: half, args: []string{"--domain", "verein.example"}, anyExit: true},
 	}
 	for i, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -384,6 +431,9 @@ func TestGetSh(t *testing.T) {
 			if tt.noSSH {
 				runPath = "PATH=" + strings.Join([]string{bin, extra, minimal}, string(os.PathListSeparator))
 			}
+			if tt.noCurl {
+				runPath = "PATH=" + strings.Join([]string{noCurlBin, extra, minimal, minimalSSH}, string(os.PathListSeparator))
+			}
 			aptFail := ""
 			if tt.aptFail {
 				aptFail = "1"
@@ -399,8 +449,10 @@ func TestGetSh(t *testing.T) {
 			cmd.Stdin = f
 			cmd.Dir = work
 			cmd.Env = append(env, runPath, "VOS_TEST_EXTRA="+extra, "VOS_TEST_SSH_KEYGEN="+sshKeygen, "VOS_TEST_APT_FAIL="+aptFail,
+				"VOS_TEST_ID="+realID, "VOS_TEST_CURL="+filepath.Join(curlDir, "curl"),
 				"VOS_TEST_SERVER="+server, "VOS_TEST_LOG="+log, "TMPDIR="+tmpdir,
 				"VOS_TEST_UID="+uid, "VOS_TEST_ARCH="+arch, "VOS_TEST_INSTALL_EXIT="+installExit)
+			cmd.Env = append(cmd.Env, tt.env...)
 			out, err := cmd.CombinedOutput()
 			code := 0
 			if ee, ok := err.(*exec.ExitError); ok {
@@ -408,7 +460,7 @@ func TestGetSh(t *testing.T) {
 			} else if err != nil {
 				t.Fatal(err)
 			}
-			if tt.name != "first half of a download" && code != tt.exit {
+			if !tt.anyExit && code != tt.exit {
 				t.Errorf("exit code %d, want %d\noutput:\n%s", code, tt.exit, out)
 			}
 			got, err := os.ReadFile(log)
@@ -426,6 +478,12 @@ func TestGetSh(t *testing.T) {
 			wantApt := ""
 			if tt.noSSH {
 				wantApt = "update -q\ninstall -y -q openssh-client ca-certificates\n"
+			}
+			if tt.noCurl {
+				wantApt = "update -q\ninstall -y -q curl ca-certificates\n"
+			}
+			if !strings.Contains(string(out), tt.output) {
+				t.Errorf("no %q\noutput:\n%s", tt.output, out)
 			}
 			if string(apt) != wantApt {
 				t.Errorf("apt-get %q, want %q\noutput:\n%s", apt, wantApt, out)
@@ -445,6 +503,9 @@ func TestGetSh(t *testing.T) {
 					t.Errorf("curl ran:\n%s\noutput:\n%s", urls, out)
 				}
 				want := "Nothing was changed."
+				if len(tt.env) > 0 {
+					want = tt.output
+				}
 				if tt.aptFail {
 					want = "get.sh: apt-get could not install openssh-client ca-certificates"
 				}
@@ -462,9 +523,9 @@ func TestGetSh(t *testing.T) {
 			if !strings.Contains(string(out), fingerprint) {
 				t.Errorf("fingerprint %s of the release key not shown\noutput:\n%s", fingerprint, out)
 			}
-			// The hint of install.sh names install.sh, which is gone by now.
+			// Without a terminal install.sh could not ask for the domain.
 			want := tt.exit == 0 && !strings.Contains(tt.install, "--domain")
-			if shown := strings.Contains(string(out), "run the same command again with --domain"); shown != want {
+			if shown := strings.Contains(string(out), "run the same command again in a console"); shown != want {
 				t.Errorf("hint on the domain shown %v, want %v\noutput:\n%s", shown, want, out)
 			}
 		})

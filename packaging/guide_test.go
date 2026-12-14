@@ -26,27 +26,36 @@ func needTools(t *testing.T, tools ...string) {
 	}
 }
 
-// guideBlock returns the first ```sh block after heading in the guide,
-// with the placeholder line v=<…> set to version.
+// guideBlock returns the first ```sh block after heading in the guide that
+// sets the version (v=<version> or v=2026.12.4), with that line set to
+// version. Blocks before it (such as installing missing programs) are
+// skipped.
 func guideBlock(t *testing.T, guide, heading, version string) string {
 	t.Helper()
 	_, after, ok := strings.Cut(guide, "\n"+heading+"\n")
 	if !ok {
 		t.Fatalf("docs/installation.md has no heading %q", heading)
 	}
-	_, after, ok = strings.Cut(after, "```sh\n")
-	if !ok {
-		t.Fatalf("no sh block after %q", heading)
+	placeholder := regexp.MustCompile(`(?m)^v=(<[^>]*>|[0-9]+\.[0-9]+\.[0-9]+)$`)
+	for {
+		_, after, ok = strings.Cut(after, "```sh\n")
+		if !ok {
+			t.Fatalf("no sh block setting v= after %q", heading)
+		}
+		var block string
+		block, after, ok = strings.Cut(after, "\n```")
+		if !ok {
+			t.Fatalf("sh block after %q is not closed", heading)
+		}
+		switch n := len(placeholder.FindAllString(block, -1)); n {
+		case 0:
+			continue
+		case 1:
+			return placeholder.ReplaceAllString(block, "v="+version)
+		default:
+			t.Fatalf("block after %q has %d lines v=…, want 1", heading, n)
+		}
 	}
-	block, _, ok := strings.Cut(after, "\n```")
-	if !ok {
-		t.Fatalf("sh block after %q is not closed", heading)
-	}
-	placeholder := regexp.MustCompile(`(?m)^v=<[^>]*>$`)
-	if n := len(placeholder.FindAllString(block, -1)); n != 1 {
-		t.Fatalf("block after %q has %d lines v=<version>, want 1", heading, n)
-	}
-	return placeholder.ReplaceAllString(block, "v="+version)
 }
 
 const curlStub = `#!/bin/sh
@@ -88,15 +97,33 @@ func TestInstallGuide(t *testing.T) {
 		oldDeb  = "vereinos_" + old + "_amd64.deb"
 		signers = "https://codeberg.org/oerm/vereinos/raw/tag/v" + version + "/packaging/allowed_signers"
 	)
+	// The domain is set by a line of its own before the block (step 2a).
+	install := guideBlock(t, string(data), "## Schritt für Schritt", version)
+	if regexp.MustCompile(`(?m)^domain=`).MatchString(install) {
+		t.Fatal("the install block sets domain itself; it must come from the line before (step 2a)")
+	}
+	if !strings.Contains(string(data), "```sh\ndomain=verein.example\n```") {
+		t.Fatal("step 2a with domain=verein.example is missing")
+	}
 	blocks := []struct {
-		name, block, sudo string
+		name, block string
+		sudo        string // "" means it must never install
 	}{
-		{"install", guideBlock(t, string(data), "## Schritt für Schritt", version), "sh install.sh --deb " + deb + " --domain verein.example"},
+		{"install", "domain=verein.test-domain.de\n" + install, "sh install.sh --deb " + deb + " --domain verein.test-domain.de"},
+		{"install without domain", "domain=\n" + install, "sh install.sh --deb " + deb + " --domain "},
+		// Pasted without step 2a: stops before downloading.
+		{"install, domain not set", install, ""},
+		{"install, domain placeholder", "domain=DEINE-DOMAIN.TLD\n" + install, ""},
+		{"install, example domain", "domain=verein.example\n" + install, ""},
 		{"update", guideBlock(t, string(data), "## Update", version), "apt-get install ./" + deb},
 	}
 
 	tmp := t.TempDir()
-	env := append(os.Environ(), "HOME="+tmp, "SSH_AUTH_SOCK=", "LC_ALL=C")
+	// domain and arch must not come from the environment of the test.
+	env := slices.DeleteFunc(os.Environ(), func(kv string) bool {
+		return strings.HasPrefix(kv, "domain=") || strings.HasPrefix(kv, "arch=")
+	})
+	env = append(env, "HOME="+tmp, "SSH_AUTH_SOCK=", "LC_ALL=C")
 	newKey := func(name string) (key, pub string) {
 		key = filepath.Join(tmp, name)
 		out, err := exec.Command("ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", name, "-f", key).CombinedOutput()
@@ -246,7 +273,7 @@ func TestInstallGuide(t *testing.T) {
 				if err != nil && !os.IsNotExist(err) {
 					t.Fatal(err)
 				}
-				if !tt.install {
+				if !tt.install || b.sudo == "" {
 					if len(got) != 0 {
 						t.Fatalf("installed although the check should fail: %s\noutput:\n%s", got, out)
 					}
