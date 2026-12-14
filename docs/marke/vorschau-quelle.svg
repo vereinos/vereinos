@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="640" viewBox="0 0 1280 640">
+  <rect width="1280" height="640" fill="#fff"/>
+  <g transform="translate(130 160) scale(2) translate(-60 -60)">
+    <rect x="60" y="60" width="160" height="160" rx="44" fill="#2b5ea7"/>
+    <path d="M98 124 L140 186 L182 124" fill="none" stroke="#fff" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M140 72 L148 92 L170 94 L153 108 L158 130 L140 118 L122 130 L127 108 L110 94 L132 92 Z" fill="#f2b134"/>
+  </g>
+  <text x="514" y="318" font-family="DejaVu Sans" font-weight="bold" font-size="120" fill="#2b5ea7">VereinOS</text>
+  <text x="518" y="400" font-family="DejaVu Sans" font-size="38" fill="#1f2933">Vereinsarbeit soll Freude machen</text>
+</svg>

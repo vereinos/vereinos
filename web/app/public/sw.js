@@ -5,7 +5,7 @@
 
 const FALLBACK = '/benachrichtigungen';
 const DEVICES = '/api/v1/notifications/push/devices';
-const ICON = '/icon.svg';
+const ICON = '/icon-192.png';
 
 /** The URL to open, absolute; only http(s), else null. */
 function safeUrl(raw) {
@@ -27,8 +27,7 @@ self.addEventListener('push', (event) => {
     data = {};
   }
   const title = typeof data.title === 'string' && data.title !== '' ? data.title : 'VereinOS';
-  // The icon of VereinOS where the system shows an SVG (desktop); Android
-  // shows the browser's own until PNG icons exist.
+  // A PNG: Android shows no SVG in a notification.
   const options = { icon: ICON, data: { url: safeUrl(data.url) || safeUrl(FALLBACK) } };
   if (typeof data.tag === 'string' && data.tag !== '') options.tag = data.tag;
   event.waitUntil(self.registration.showNotification(title, options));

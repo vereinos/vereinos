@@ -503,3 +503,16 @@ describe('sign-in under another address', () => {
     expect(container.querySelector('a[href^="http://verein"]')).toBeNull();
   });
 });
+
+describe('logo on the sign-in page', () => {
+  it('shows the logo of VereinOS right before the name, as decoration', async () => {
+    signInRoutes();
+    const { container } = await renderApp({ path: '/anmelden' });
+    await flush();
+    const img = container.querySelector('main img');
+    expect(img?.getAttribute('src')).toBe('/icon.svg');
+    expect(img?.getAttribute('alt')).toBe('');
+    expect(img?.parentElement?.textContent).toBe('VereinOS');
+    expect(img?.parentElement?.firstElementChild).toBe(img);
+  });
+});
