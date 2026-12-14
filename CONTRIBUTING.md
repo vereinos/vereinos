@@ -1,12 +1,18 @@
 # Mitmachen
 
+## Ein Problem melden oder etwas vorschlagen
+
+Du hast einen Fehler gefunden, eine Frage oder einen Wunsch? Dafür brauchst du keinen Code. Lege ein [Issue auf GitHub](https://github.com/vereinos/vereinos/issues) an: Das ist eine öffentliche Meldung im Projekt, für Fehler, Fragen oder Wünsche. Dafür brauchst du ein kostenloses GitHub-Konto. Ohne Konto schreibst du eine E-Mail an **vereinos@proton.me**. Sicherheitslücken meldest du nur per E-Mail an diese Adresse und nie öffentlich, siehe [`SECURITY.md`](SECURITY.md).
+
 ## Beitragen
+
+Der Rest dieser Seite richtet sich an Menschen, die am Code oder an der Doku mitarbeiten.
 
 1. **Issue:** Vorhandene Issues auf [GitHub](https://github.com/vereinos/vereinos/issues) lesen; für einen Fehler oder eine größere Änderung zuerst ein Issue anlegen und abstimmen.
 2. **Forken** auf GitHub, den eigenen Fork klonen und einen Branch anlegen (`git switch -c <thema>`).
 3. **Bauen und prüfen:** Einrichtung siehe [Arbeitsumgebung](#arbeitsumgebung); vor jedem Commit muss `./scripts/check` grün sein.
 4. **Committen:** Commit-Nachrichten, Code und Kommentare auf Englisch, Dokumentation unter `docs/` auf Deutsch (alle Konventionen, für Menschen wie für Claude Code: [`CLAUDE.md`](CLAUDE.md), Abschnitt „Konventionen“).
-5. **Pull Request** gegen `main` auf GitHub, mit Verweis auf das Issue.
+5. **Pull Request** (ein Änderungsvorschlag am Code) gegen `main` auf GitHub, mit Verweis auf das Issue.
 
 Beiträge stehen unter der [EUPL-1.2](LICENSE), der Lizenz des Projekts. Sicherheitslücken nicht als Issue oder Pull Request, sondern wie in [`SECURITY.md`](SECURITY.md) beschrieben melden. Claude Code ist erlaubt, aber nicht nötig; wie der Maintainer damit arbeitet, steht unter [Maintainer und Softwarefabrik](#maintainer-und-softwarefabrik).
 
@@ -211,7 +217,7 @@ Den Digest an allen Stellen mit demselben Image eintragen (`grep -rn 'golang:1-a
 
 Die Images der Module im Katalog zieht der Supervisor nur per Digest ([Supervisor-Schnittstelle, Katalog](docs/supervisor-schnittstelle.md#katalog)). `scripts/release` baut und veröffentlicht die Images aller Module mit `image` und erzeugt die Datei selbst (`dist/<version>/module-images.json`, über `packaging/write-pins`; `docs/installation.md`, Modul-Images). Weicht sie von `packaging/module-images.json` ab, übernimmt der Maintainer sie danach per Pull Request – das Skript sagt es am Ende, ändert den Checkout aber nicht.
 
-Für ein Modul, das zwischen zwei Releases neu veröffentlicht wird (etwa für den signierten Katalog), bleibt der Handweg: den Digest des Multi-Arch-Index in `packaging/module-images.json` eintragen, in einem eigenen Pull Request:
+Für ein Modul, das zwischen zwei Releases neu veröffentlicht wird (etwa für den signierten Katalog), bleibt der Handweg: den Digest des Multi-Arch-Index in `packaging/module-images.json` eintragen, in einem eigenen Pull Request. Die Modul-Images liegen vorerst noch in der Registry von Codeberg (`codeberg.org/oerm/vereinos-<id>`); der Code liegt auf GitHub.
 
 ```sh
 docker buildx imagetools inspect codeberg.org/oerm/vereinos-imkerei:2026.10.1 --format '{{json .Manifest.Digest}}'
@@ -303,6 +309,8 @@ Quelltexte schreiben wir auf Deutsch und Englisch, alle weiteren Sprachen kommen
 Am Ende steht die Abdeckung je Sprache, z. B. `pl 0 %`.
 
 ### Codeberg Translate einrichten
+
+Codeberg Translate ist nur das Übersetzungs-Werkzeug, ein eigener Dienst. Das Projekt selbst mit Code, Issues und Releases liegt auf GitHub.
 
 Einmalig durch einen Menschen mit Admin-Rechten am GitHub-Repository:
 
