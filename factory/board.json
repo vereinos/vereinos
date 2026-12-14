@@ -8772,7 +8772,7 @@
     {
       "id": "github-adressen-bbe8",
       "title": "Adressen auf GitHub umstellen",
-      "status": "approve",
+      "status": "merged",
       "round": 3,
       "branch": "factory/github-adressen-bbe8",
       "worktree": ".worktrees/github-adressen-bbe8",
@@ -8782,12 +8782,12 @@
         "ui": null,
         "code": "ok"
       },
-      "decision": null,
-      "note": "",
+      "decision": "merge",
+      "note": "Konflikt mit main",
       "backlog": "- [~] Adressen auf GitHub umstellen (Entscheidung Maintainer 2026-12-14: GitHub führend, Grund: Codeberg-Regel gegen überwiegend KI-geschriebene Projekte, § 2 (1) Nr. 7). Neu: `https://github.com/vereinos/vereinos` (Code `/blob/main/…` bzw. `/tree/main/…`, Issues `/issues`, Releases `/releases/download/v<version>/…`, `/releases/tag/v<version>`, rohe Dateien `https://raw.githubusercontent.com/vereinos/vereinos/v<version>/packaging/allowed_signers`). Umfang NUR Texte und Skripte: README, CONTRIBUTING, SECURITY.md, CLAUDE.md, `.claude/skills/factory/SKILL.md`, docs/ (Anleitungen, Hilfe de/en, Projektführung, marke), `packaging/install.sh` (GUIDE-Adresse), `packaging/get.sh` (Download-Adressen, Prüfpfade) samt Tests, `packaging/build-deb` (Homepage, Upstream-Contact, Source, Release-Adresse in der Beschreibung), `scripts/release` und `scripts/release-sign` (Hinweise/Adressen, nicht den Go-Modulnamen), Fabrik-Doku. NICHT ändern: Go-Modulname `codeberg.org/oerm/vereinos` (go.mod, Importe, ldflags: eigener Auftrag später, Vanity-Pfad auf der Projektdomain), Image-Adressen `codeberg.org/oerm/vereinos-*` in module.json, `packaging/module-images.json`, Testdaten und Supervisor-Dateien (Registry zieht später um, siehe nächste Zeile), die bereits signierten Dateien in dist/. Wichtig: Dateien, die in 2026.12.4 enthalten sind und dort auf Codeberg zeigen (install.sh-GUIDE, Paketbeschreibung), ändern sich erst mit dem nächsten Release; Anleitungen, die 2026.12.4 beschreiben, müssen für 2026.12.4 stimmen (Download-Adressen des Releases bei GitHub). Nach dem Umbau: `git grep -i codeberg` listet nur noch bewusste Reste (Go-Modul, Images, Hinweis auf frühere Heimat), jeder Rest mit Grund in der Spec. (job github-adressen-bbe8)",
       "created": "2026-12-14T15:05:08.492418+00:00",
-      "updated": "2026-12-14T16:27:48+01:00",
-      "merge_commit": null,
+      "updated": "2026-12-14T15:49:39Z",
+      "merge_commit": "c929a9acc",
       "migration": null
     }
   ]
