@@ -1,0 +1,38 @@
+#!/bin/sh
+# Creates a factory job: id, worktree .worktrees/<id> on branch factory/<id>,
+# job folder, board entry (spec, round 1) and, with --match, marks the
+# backlog line "[~] … (job <id>)". Prints the id.
+# Usage: factory/tools/new-job "<Titel>" [--match <Backlog-Text>] [--migration NNNN]
+set -eu
+usage() { echo "Aufruf: factory/tools/new-job \"<Titel>\" [--match <Backlog-Text>] [--migration NNNN]" >&2; exit 2; }
+[ $# -ge 1 ] || usage
+title=$1; shift
+match=""; migration=""
+while [ $# -gt 0 ]; do
+  case $1 in
+    --match) [ $# -ge 2 ] || usage; match=$2; shift 2 ;;
+    --migration) [ $# -ge 2 ] || usage; migration=$2; shift 2 ;;
+    *) usage ;;
+  esac
+done
+[ -n "$title" ] || usage
+
+ROOT=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")
+cd "$ROOT"
+fab() { if [ -n "${VOS_FAB:-}" ]; then "$VOS_FAB" "$@"; else ./scripts/go-run go run ./factory/tools/fab "$@"; fi; }
+
+branch=$(git symbolic-ref --quiet --short HEAD || true)
+[ "$branch" = main ] || { echo "new-job: $ROOT steht nicht auf main (sondern: ${branch:-losgelöst}), abgebrochen" >&2; exit 1; }
+
+id=$(fab id "$title")
+git worktree add -q ".worktrees/$id" -b "factory/$id" main
+mkdir -p "factory/jobs/$id"
+line=""
+if [ -n "$match" ]; then
+  if ! line=$(fab backlog start "$id" "$match"); then
+    echo "new-job: Hinweis: keine offene Backlog-Zeile mit diesem Text, Job ohne Backlog-Bezug" >&2
+    line=""
+  fi
+fi
+fab board add "$id" "$title" "backlog=$line" "migration=$migration"
+echo "$id"

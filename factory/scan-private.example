@@ -1,0 +1,7 @@
+# Vorlage für factory/scan-private.txt (nicht in Git, steht in .gitignore).
+# Ein Begriff je Zeile, Groß- und Kleinschreibung egal, wörtlich gesucht.
+# Hierher gehören Klarname, eigene Domains und Hostnamen, Adressen der Test-VM.
+# Alle Werte unten sind erfunden.
+Erika Mustermann
+mustermann-verein.invalid
+testvm-01.home.invalid

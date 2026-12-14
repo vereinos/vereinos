@@ -1,0 +1,59 @@
+#!/bin/sh
+# Puts job reports into Git: the selection of `fab select` (board.json,
+# per job every *.md except older review rounds) is redacted with
+# `fab scan --redact`, must then scan clean, and is staged with git add -f.
+# Commits only with --all ("factory: archive job reports").
+# Usage: factory/tools/archive <id>… | --all [--dry-run]
+set -eu
+usage() { echo "Aufruf: factory/tools/archive <id>… | --all [--dry-run]" >&2; exit 2; }
+all=0; dry=0; ids=""
+for a in "$@"; do
+  case $a in
+    --all) all=1 ;;
+    --dry-run) dry=1 ;;
+    -*) usage ;;
+    *) ids="$ids $a" ;;
+  esac
+done
+if [ "$all" = 1 ]; then [ -z "$ids" ] || usage; else [ -n "$ids" ] || usage; fi
+
+ROOT=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")
+cd "$ROOT"
+fab() { if [ -n "${VOS_FAB:-}" ]; then "$VOS_FAB" "$@"; else ./scripts/go-run go run ./factory/tools/fab "$@"; fi; }
+
+[ -f factory/scan-private.txt ] || { echo "archive: factory/scan-private.txt fehlt (Vorlage: factory/scan-private.example), abgebrochen" >&2; exit 2; }
+
+if [ "$all" = 1 ]; then
+  files=$(fab select --all)
+else
+  # shellcheck disable=SC2086 # ids are words without spaces
+  files=$(fab select $ids)
+fi
+nl='
+'
+IFS=$nl
+set -f
+count=$(printf '%s\n' "$files" | wc -l | tr -d ' ')
+
+if [ "$dry" = 1 ]; then
+  echo "archive: $count Dateien ausgewählt (Probelauf, nichts geändert)" >&2
+  # shellcheck disable=SC2086 # one path per line, IFS is newline
+  fab scan $files || [ $? = 1 ]
+  exit 0
+fi
+
+# shellcheck disable=SC2086
+fab scan --redact $files >/dev/null
+# shellcheck disable=SC2086
+if ! fab scan $files >/dev/null; then
+  echo "archive: nach dem Schwärzen noch Treffer, nichts hinzugefügt" >&2
+  exit 1
+fi
+# shellcheck disable=SC2086
+git add -f -- $files
+echo "archive: $count Dateien vorgemerkt" >&2
+if [ "$all" = 1 ] && ! git diff --cached --quiet; then
+  # shellcheck disable=SC2086
+  git commit -q -m "factory: archive job reports" -- $files
+  echo "archive: Commit $(git rev-parse --short HEAD)" >&2
+fi

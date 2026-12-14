@@ -1,0 +1,6 @@
+# Ausnahmen für `fab scan` (factory/tools/fab). Je Zeile: <Art> <Wert> # Grund
+# Der Wert ist eine wörtliche Zeichenfolge; ohne Grund ist die Zeile ungültig.
+# Arten: private-key, age-key, token, secret-assignment, email, email-domain,
+# private-ip, home-path, tmp-claude, claude-projects, private-term
+email-domain noreply.codeberg.org # Commit-Adressen von Codeberg, öffentlich und ohne Postfach
+email anwaerter@akaflieg.tu-darmstadt.de # Teil der URL einer öffentlichen Archivquelle in der Recherche, kein Kontakt

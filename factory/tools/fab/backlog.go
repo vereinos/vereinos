@@ -1,0 +1,137 @@
+package main
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"strings"
+)
+
+const reviewHeading = "## Nachträglich prüfen"
+
+// errNoLine means no backlog line belongs to the job; callers decide
+// whether that matters.
+var errNoLine = errors.New("keine passende Zeile im Backlog")
+
+// BacklogStart marks the first open line "- [ ] …" containing match as
+// "- [~] … (job <id>)" and returns the new line.
+func BacklogStart(text, id, match string) (string, string, error) {
+	if match == "" {
+		return "", "", usageError{"backlog start braucht einen Suchtext"}
+	}
+	lines := strings.Split(text, "\n")
+	for i, l := range lines {
+		if rest, ok := strings.CutPrefix(l, "- [ ] "); ok && strings.Contains(l, match) {
+			lines[i] = "- [~] " + rest + " (job " + id + ")"
+			return strings.Join(lines, "\n"), lines[i], nil
+		}
+	}
+	return "", "", fmt.Errorf("%w: offene Zeile mit %q", errNoLine, match)
+}
+
+// BacklogDone ticks every "- [~]" line tagged "(job <id>)": the tag, not
+// the title, finds the line, so a title edited in the meantime does not
+// matter. With review set, a line "- [ ] <title> – <commit> – <review>" is
+// put under the heading "## Nachträglich prüfen", above its first entry.
+// found reports whether a job line was ticked.
+func BacklogDone(text, id, title, commit, review string) (out string, found bool, err error) {
+	tag := "(job " + id + ")"
+	lines := strings.Split(text, "\n")
+	for i, l := range lines {
+		if rest, ok := strings.CutPrefix(l, "- [~] "); ok && strings.Contains(l, tag) {
+			lines[i] = "- [x] " + rest
+			found = true
+		}
+	}
+	if review != "" {
+		if title == "" || commit == "" {
+			return "", found, errors.New("für die Nachprüfzeile fehlen Titel oder Merge-Commit")
+		}
+		entry := "- [ ] " + title + " – " + commit + " – " + review
+		h := -1
+		for i, l := range lines {
+			if strings.TrimSpace(l) == reviewHeading {
+				h = i
+				break
+			}
+		}
+		if h < 0 {
+			return "", found, fmt.Errorf("Überschrift %q fehlt im Backlog", reviewHeading)
+		}
+		// Before the first entry of the section; without entries after
+		// its last line of text.
+		at, insert := h+1, []string{"", entry}
+		for j := h + 1; j < len(lines); j++ {
+			l := lines[j]
+			if strings.HasPrefix(l, "- [") {
+				at, insert = j, []string{entry}
+				break
+			}
+			if strings.HasPrefix(l, "#") {
+				break
+			}
+			if strings.TrimSpace(l) != "" {
+				at = j + 1
+			}
+		}
+		lines = append(lines[:at], append(insert, lines[at:]...)...)
+	}
+	return strings.Join(lines, "\n"), found, nil
+}
+
+func cmdBacklog(args []string, stdout, stderr io.Writer) error {
+	if len(args) < 2 {
+		return usageError{"backlog braucht start oder done und eine id"}
+	}
+	data, err := os.ReadFile(backlogPath)
+	if err != nil {
+		return err
+	}
+	id := args[1]
+	switch args[0] {
+	case "start":
+		if len(args) != 3 {
+			return usageError{"backlog start braucht id und Suchtext"}
+		}
+		out, line, err := BacklogStart(string(data), id, args[2])
+		if err != nil {
+			return err
+		}
+		if err := writeAtomic(backlogPath, []byte(out)); err != nil {
+			return err
+		}
+		fmt.Fprintln(stdout, line)
+		return nil
+	case "done":
+		review := ""
+		switch {
+		case len(args) == 2:
+		case len(args) == 4 && args[2] == "--review" && args[3] != "":
+			review = args[3]
+		default:
+			return usageError{"backlog done braucht id und optional --review \"<Kategorien>\""}
+		}
+		var title, commit string
+		if review != "" {
+			b, err := LoadBoard(boardPath)
+			if err != nil {
+				return err
+			}
+			j := b.Job(id)
+			if j == nil {
+				return fmt.Errorf("job %s steht nicht auf dem Board", id)
+			}
+			title, commit = j.str("title"), j.str("merge_commit")
+		}
+		out, found, err := BacklogDone(string(data), id, title, commit, review)
+		if err != nil {
+			return err
+		}
+		if !found {
+			fmt.Fprintf(stderr, "fab: Hinweis: keine Zeile „(job %s)“ im Backlog, nichts abgehakt\n", id)
+		}
+		return writeAtomic(backlogPath, []byte(out))
+	}
+	return usageError{"unbekannter backlog-Befehl: " + args[0]}
+}

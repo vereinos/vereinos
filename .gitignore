@@ -25,10 +25,12 @@ dist/
 /modules/finanzen/internal/webui/static/*
 !/modules/finanzen/internal/webui/static/.gitkeep
 
-# Software factory: local state per developer
+# Software factory: worktrees per job; job reports are archived only
+# through factory/tools/archive (redacted, latest review round)
 /.worktrees/
 /factory/jobs/
-/factory/board.json
+# Private terms for fab scan: personal data, never in Git (template: factory/scan-private.example)
+/factory/scan-private.txt
 
 # Personal Claude Code settings
 /.claude/settings.local.json
