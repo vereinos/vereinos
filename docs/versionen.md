@@ -1,6 +1,6 @@
 # Versionen, Zyklus und Sicherheitsupdates
 
-Verbindliche Regeln dafür, wann ein neuer Kern erscheint, wie lange eine Version Sicherheitsupdates bekommt und wann sich die Verträge in `sdk/` ändern dürfen. Beschlossen vom Maintainer am 2026-12-10, gültig nach dem Release 2026.12.4. Alle Zahlen auf dieser Seite sind Entscheidungen des Maintainers: Er kann sie ändern, eine Änderung steht dann hier und in den Release-Notizen. Was heute noch nicht so funktioniert, ist als **noch nicht umgesetzt** gekennzeichnet.
+Verbindliche Regeln dafür, wann ein neuer Kern erscheint, wie lange eine Version Sicherheitsupdates bekommt und wann sich die Verträge in `sdk/` ändern dürfen. Beschlossen vom Maintainer am 2026-12-10, gültig ab dem ersten veröffentlichten Release 2026.12.5. Alle Zahlen auf dieser Seite sind Entscheidungen des Maintainers: Er kann sie ändern, eine Änderung steht dann hier und in den Release-Notizen. Was heute noch nicht so funktioniert, ist als **noch nicht umgesetzt** gekennzeichnet.
 
 ## Für Vereine in Kürze
 
@@ -17,7 +17,7 @@ Versionen haben die Form `YYYY.M.N` (Jahr, Monat ohne führende Null, laufende N
 
 - Ein Halbjahres-Release ist `YYYY.M.0`, etwa `2027.4.0`.
 - Sicherheitsupdates zählen `N` hoch und behalten Jahr und Monat des Releases, auf dem sie aufsetzen: Auf `2027.4.0` folgt `2027.4.1`, auch wenn es im Mai erscheint (wie Ubuntu 24.04.1). So sieht man an der Version, zu welchem Halbjahr sie gehört.
-- Die bisherigen Versionen bis 2026.12.4 folgten diesem Schema noch nicht; ihr Monat ist der Monat des Erscheinens. Sicherheitsupdates auf 2026.12.4 heißen nach diesem Schema `2026.12.5`, `2026.12.6` und so weiter.
+- Das erste veröffentlichte Release 2026.12.5 folgt diesem Schema noch nicht; sein Monat ist der Monat des Erscheinens. Sicherheitsupdates darauf heißen nach diesem Schema `2026.12.6`, `2026.12.7` und so weiter.
 
 Die Prüfungen passen dazu: `scripts/release` verlangt `^20[0-9]{2}\.([1-9]|1[0-2])\.(0|[1-9][0-9]*)$`, das automatische Kern-Update (`vos-upgrade`) `^20\d\d\.(1[0-2]|[1-9])\.(0|[1-9]\d{0,2})$`. Beide verbieten führende Nullen und erlauben die Monate 1 bis 12. Die strengere Prüfung von `vos-upgrade` lässt `N` bis 999 zu; mehr Sicherheitsupdates auf einer Linie braucht es nicht.
 
@@ -61,7 +61,7 @@ Was heute gilt:
 - Die jeweils **neueste Halbjahres-Linie** bekommt alle Sicherheitsupdates, die erscheinen. Nach den Stufen unten sind das die Lücken der Stufen kritisch und hoch; mittlere und niedrige behebt das nächste Halbjahres-Release.
 - Die **vorige Linie** bekommt nach Erscheinen der neuen noch **3 Monate** Sicherheitsupdates der Stufen kritisch und hoch für das **Kern-Paket**. Begründung: Ein Verein hat so ein Quartal Zeit für das Update, und ein einzelner, ehrenamtlicher Maintainer muss höchstens zwei Linien pflegen.
 - **Ältere Linien** bekommen nichts mehr.
-- Bis 2027.4.0 ist 2026.12 die neueste Linie (Sicherheitsupdates `2026.12.5` usw.); sie bekommt nach dem Erscheinen von 2027.4.0 noch 3 Monate Sicherheitsupdates.
+- Bis 2027.4.0 ist 2026.12 die neueste Linie (Sicherheitsupdates `2026.12.6` usw.); sie bekommt nach dem Erscheinen von 2027.4.0 noch 3 Monate Sicherheitsupdates.
 
 **Module auf der vorigen Linie:** Die Zusage für die vorige Linie gilt nur für das Kern-Paket. Ein Katalog nennt je Modul nur eine Version. Eine Sicherheitskorrektur für ein Modul kommt deshalb in seiner nächsten Version, zusammen mit den Funktionen, die seit seiner letzten Version dazugekommen sind. Auf der vorigen Linie kommt sie nur an, solange diese Modulversion ohne neueren Kern läuft; braucht sie einen neueren Kern, kommt sie dort erst mit dem Kern-Update ([Module](#module)). Dass `packaging/catalog-floor` während des Support-Fensters nicht steigt, ist nicht zugesagt.
 

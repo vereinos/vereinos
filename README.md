@@ -23,7 +23,7 @@ VereinOS bündelt die Vereinsverwaltung an einem Ort: Mitglieder, Rollen und Anm
 
 - Einen Server oder Mietserver (VPS, ein gemieteter virtueller Server im Rechenzentrum) mit Debian 13 (ein verbreitetes Linux für Server). Mindestens 2 GB Arbeitsspeicher; angenehm sind 2 Prozessorkerne und 4 GB. So einen kleinen Mietserver bieten viele Anbieter günstig an.
 - Eine eigene Domain (eine Internetadresse wie `verein.example`).
-- Für die einmalige Einrichtung eine Person mit etwas Technikerfahrung: Sie mietet den Server, legt bei eurer Domain zwei Einträge an und startet nach der Anmeldung per SSH (Fernzugang zum Server) die Installation mit einem Befehlsblock – Schritt für Schritt in der [Anleitung](docs/installation.md). Den Alltag erledigt ihr danach im Browser.
+- Für die einmalige Einrichtung eine Person mit etwas Technikerfahrung: Sie mietet den Server, legt bei eurer Domain zwei Einträge an und startet in der Konsole des Servers die Installation mit einem Befehl – Schritt für Schritt in der [Anleitung](docs/installation.md). Den Alltag erledigt ihr danach im Browser.
 
 ### Eure Daten bleiben beim Verein
 
@@ -31,7 +31,7 @@ Die Daten liegen auf eurem eigenen Server, nicht in einer fremden Cloud, und ohn
 
 ### Was schon geht und was als Nächstes kommt
 
-**Schon da:** Der Kern und die fünf Module Imkerei, Chat, Beiträge, Spenden und Finanzen laufen auf einem Testsystem. Installierbar ist VereinOS ab Release **2026.12.4**. Module installiert, aktualisiert und entfernt ihr im Browser; ein Update lässt sich dort auch wieder zurücknehmen. Ein Backup des Kerns stellt ihr ebenfalls im Browser wieder her; Backups einzelner Module noch per Befehl (siehe [Backup](docs/backup.md#wiederherstellen)).
+**Schon da:** Der Kern und die fünf Module Imkerei, Chat, Beiträge, Spenden und Finanzen laufen auf einem Testsystem. Installierbar ist VereinOS ab Release **2026.12.5**, dem ersten veröffentlichten. Module installiert, aktualisiert und entfernt ihr im Browser; ein Update lässt sich dort auch wieder zurücknehmen. Ein Backup des Kerns stellt ihr ebenfalls im Browser wieder her; Backups einzelner Module noch per Befehl (siehe [Backup](docs/backup.md#wiederherstellen)).
 
 **Als Nächstes:** erste Erfahrungen in echten Vereinen, denn in einem echten Verein ist VereinOS noch nicht erprobt. Ihr möchtet zu den ersten gehören? Meldet euch per E-Mail an **kontakt@vereinos.org** oder über ein Issue auf GitHub (eine öffentliche Meldung im Projekt, mit kostenlosem GitHub-Konto, siehe unten). Bis zur ersten stabilen Version können sich Schnittstellen und Datenformate noch ändern. Fahrplan: [`docs/architektur.md`](docs/architektur.md#13-fahrplan), Aufgaben: [`factory/backlog.md`](factory/backlog.md).
 
@@ -55,7 +55,13 @@ Details: [`docs/architektur.md`](docs/architektur.md).
 
 ## Installation
 
-Auf einem eigenen Server mit Debian 13: Paket `vereinos` und `install.sh` laden, Prüfsumme prüfen, Skript starten, zwei DNS-Einträge anlegen, im Browser einrichten. Schritt für Schritt: [`docs/installation.md`](docs/installation.md). Installierbar ist VereinOS ab Release **2026.12.4**, dem ersten veröffentlichten.
+Auf einem eigenen Server mit Debian 13 als root (dem Hauptbenutzer des Servers, der alles darf) diesen einen Befehl eingeben:
+
+```sh
+curl -fsSL https://github.com/vereinos/vereinos/releases/download/v2026.12.5/get.sh | sh
+```
+
+Er lädt VereinOS, prüft Signatur und Prüfsummen, fragt nach der Internetadresse (Domain) und installiert. Danach legt ihr die zwei DNS-Einträge an, die das Skript nennt (Einstellungen im Kundenbereich eures Domain-Anbieters, damit die Domain auf euren Server zeigt), und richtet VereinOS im Browser mit dem Einmal-Code ein. Gibt es unter [Releases](https://github.com/vereinos/vereinos/releases) eine neuere Version, nehmt deren Nummer. Schritt für Schritt, auch mit eigenen Prüfbefehlen: [`docs/installation.md`](docs/installation.md); was der kurze Befehl weniger schützt als die eigenen Prüfbefehle, steht unter [Was der kurze Weg weniger schützt](docs/installation.md#was-der-kurze-weg-weniger-schützt).
 
 ## Mitmachen
 
