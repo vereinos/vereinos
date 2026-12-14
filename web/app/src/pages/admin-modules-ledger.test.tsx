@@ -9,7 +9,7 @@ const OVERVIEW = 'GET /api/v1/modules';
 const CATALOG = 'GET /api/v1/modules/catalog';
 const JOBS = 'GET /api/v1/modules/jobs';
 const SHA = 'b'.repeat(64);
-const IMAGE = 'codeberg.org/oerm/vereinos-imkerei';
+const IMAGE = 'ghcr.io/vereinos/vereinos-imkerei';
 
 const SALE = { kind: 'honey.sale', name: { de: 'Honigverkauf', en: 'Honey sale' }, personal: false };
 const SPONSOR = { kind: 'sponsorship.hive', name: { de: 'Volkspatenschaft', en: 'Hive sponsorship' }, personal: true };

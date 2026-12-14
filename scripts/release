@@ -13,7 +13,7 @@
 # CycloneDX SBOM per program (<program>.cdx.json), module-images.json,
 # SHA256SUMS and BUILDINFO. The module images go to the registry in their
 # module.json "image", tagged with the module version; this needs a "docker
-# login" of the maintainer before, the script never reads or passes
+# login ghcr.io" of the maintainer before, the script never reads or passes
 # credentials. --no-publish pushes nothing
 # and writes dist/<version>-unpublished/ instead, which scripts/release-sign
 # refuses. The tag v<version> is set by the maintainer; this script does not
@@ -130,8 +130,9 @@ metadata_digest() {
 }
 # Whether the stderr of imagetools inspect in file $2 says that exactly the
 # reference $1 is missing in the registry ("ERROR: <ref>: not found", or
-# "<ref>: manifest unknown" / "name unknown"). Any other error, such as a
-# credential helper that is "not found", does not count.
+# "<ref>: manifest unknown" / "name unknown"; ghcr.io answers so for a new
+# tag and for a package not created yet). Any other error, such as denied,
+# unauthorized or a credential helper that is "not found", does not count.
 tag_missing() {
 	awk -v ref="$1" '
 		{ sub(/\r$/, "") }

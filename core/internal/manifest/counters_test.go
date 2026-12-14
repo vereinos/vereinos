@@ -13,7 +13,7 @@ const withCounters = `{
   "id": "chat",
   "version": "2026.10.4",
   "name": {"de": "Chat", "en": "Chat"},
-  "image": "codeberg.org/oerm/vereinos-chat",
+  "image": "ghcr.io/vereinos/vereinos-chat",
   "permissions": ["core.counters.write"],
   "provides": {"counters": ["chat"]},
   "resources": {"memory_mb": 96, "cpu": 0.5}

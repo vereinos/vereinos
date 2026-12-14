@@ -19,7 +19,7 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/backup"
 )
 
-const imkereiRepo = "codeberg.org/oerm/vereinos-imkerei"
+const imkereiRepo = "ghcr.io/vereinos/vereinos-imkerei"
 
 // addPin writes <dir>/<id>/image.json with mode 0644.
 func addPin(t *testing.T, dir, id, content string) string {
@@ -355,7 +355,7 @@ func TestUpdateRefused(t *testing.T) {
 		{name: "database", offered: replace(`"database": "sqlite"`, `"database": "postgres"`), digest: otherDigest, code: 2, want: "changes database"},
 		{name: "database dropped", offered: replace(`"database": "sqlite"`, `"database": ""`), digest: otherDigest, code: 2, want: "changes database"},
 		{name: "rights", offered: replace(`"imkerei.nachweise.drucken"`, `"imkerei.nachweise.loeschen"`), digest: otherDigest, code: 2, want: "changes provides"},
-		{name: "image", offered: replace(`"codeberg.org/oerm/vereinos-imkerei"`, `"codeberg.org/other/imkerei"`), digest: otherDigest, code: 2, want: "changes image"},
+		{name: "image", offered: replace(`"ghcr.io/vereinos/vereinos-imkerei"`, `"codeberg.org/other/imkerei"`), digest: otherDigest, code: 2, want: "changes image"},
 		{name: "missing recipients", offered: newer, digest: otherDigest, args: []string{"--recipients", "/nonexistent/recipients.txt"}, code: 2, want: "vos-core backup keygen"},
 		{name: "missing recipients, postgres", installed: imkereiPG, offered: newer, digest: otherDigest, args: []string{"--recipients", "/nonexistent/recipients.txt"}, code: 2, want: "vos-core backup keygen"},
 		{name: "rollback without interrupted update", offered: func(t *testing.T, raw []byte) []byte { return raw }, digest: testDigest, args: []string{"--rollback"}, code: 2, want: "there is no update to roll back"},

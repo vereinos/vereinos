@@ -607,7 +607,7 @@ func TestReadCatalogMerges(t *testing.T) {
 				t.Fatalf("log does not name the module:\n%s", logs)
 			}
 			// IDs and kinds of problems only, never content or digests.
-			for _, s := range []string{strings.TrimPrefix(otherDigest, "sha256:")[:16], "codeberg.org", "Beekeeping", "2026.11.9"} {
+			for _, s := range []string{strings.TrimPrefix(otherDigest, "sha256:")[:16], "ghcr.io", "Beekeeping", "2026.11.9"} {
 				if strings.Contains(logs, s) {
 					t.Fatalf("log shows content %q:\n%s", s, logs)
 				}
@@ -625,12 +625,12 @@ type entryWant struct {
 func TestInstallFromSignedCatalog(t *testing.T) {
 	e := newMergeEnv(t, true, signedModule(t, withID(t, "kasse"), otherDigest))
 	d := newFake()
-	d.image.RepoDigests = []string{"codeberg.org/oerm/vereinos-kasse@" + otherDigest}
+	d.image.RepoDigests = []string{"ghcr.io/vereinos/vereinos-kasse@" + otherDigest}
 	r := runMain(t, d, "install", "--catalog-id", "kasse", "--catalog", e.pkg, "--signers", e.k.signers, "--dir", e.dir)
 	if r.code != 0 || !strings.Contains(r.stdout, "Module kasse 2026.10.0 is running.") {
 		t.Fatalf("exit %d: %s", r.code, r.stderr)
 	}
-	if !slices.Equal(d.pulls, []string{"codeberg.org/oerm/vereinos-kasse@" + otherDigest}) {
+	if !slices.Equal(d.pulls, []string{"ghcr.io/vereinos/vereinos-kasse@" + otherDigest}) {
 		t.Fatalf("pulls %q", d.pulls)
 	}
 	st, err := readState(moduleDir(e.dir, "kasse"))

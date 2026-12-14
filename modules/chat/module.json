@@ -2,7 +2,7 @@
   "id": "chat",
   "version": "2026.11.11",
   "name": { "de": "Chat", "en": "Chat" },
-  "image": "codeberg.org/oerm/vereinos-chat",
+  "image": "ghcr.io/vereinos/vereinos-chat",
   "ingress": { "port": 8080, "path": "/" },
   "permissions": ["core.members.read", "core.roles.read", "core.notifications.send", "core.counters.write"],
   "provides": {

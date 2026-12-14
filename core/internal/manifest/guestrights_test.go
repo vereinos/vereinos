@@ -16,7 +16,7 @@ const withGuestRights = `{
   "id": "xx",
   "version": "2026.11.0",
   "name": {"en": "X"},
-  "image": "codeberg.org/oerm/vereinos-xx",
+  "image": "ghcr.io/vereinos/vereinos-xx",
   "permissions": ["core.helpers.read"],
   "provides": {
     "rights": ["xx.lesen", "xx.helfen"],

@@ -80,7 +80,7 @@ func addClient(t *testing.T, st *store.Store, m *manifest.Manifest) {
 
 func testManifest(id string, ingress *manifest.Ingress) *manifest.Manifest {
 	return &manifest.Manifest{
-		ID: id, Version: "2026.10.0", Name: map[string]string{"en": id}, Image: "codeberg.org/oerm/vereinos-" + id,
+		ID: id, Version: "2026.10.0", Name: map[string]string{"en": id}, Image: "ghcr.io/vereinos/vereinos-" + id,
 		Ingress: ingress, Resources: manifest.Resources{MemoryMB: 64, CPU: 0.5},
 	}
 }

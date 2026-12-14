@@ -50,7 +50,7 @@ const chat = (over: Record<string, unknown> = {}) => ({
   installed_version: '',
   update_available: false,
   consent: [],
-  image: 'codeberg.org/oerm/vereinos-chat',
+  image: 'ghcr.io/vereinos/vereinos-chat',
   ingress_path: '/',
   unsupported: [],
   previous: null,
@@ -60,7 +60,7 @@ const chat = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
-const PREVIOUS = { version: '2026.11.8', image: 'codeberg.org/oerm/vereinos-chat', egress: false, ingress_path: '/', permissions: CHAT_PERMISSIONS };
+const PREVIOUS = { version: '2026.11.8', image: 'ghcr.io/vereinos/vereinos-chat', egress: false, ingress_path: '/', permissions: CHAT_PERMISSIONS };
 
 const INSTALLED = {
   id: 'chat',

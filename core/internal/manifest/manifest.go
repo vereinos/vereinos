@@ -528,7 +528,7 @@ func (m *Manifest) Validate() error {
 	case m.Image == "":
 		fail("image: required")
 	case !ValidImage(m.Image):
-		fail("image %q: repository name like codeberg.org/oerm/vereinos-imkerei expected (lowercase, no tag or digest; the version is the tag)", m.Image)
+		fail("image %q: repository name like ghcr.io/vereinos/vereinos-imkerei expected (lowercase, no tag or digest; the version is the tag)", m.Image)
 	}
 	if m.Ingress != nil {
 		if m.Ingress.Port < 1 || m.Ingress.Port > 65535 {

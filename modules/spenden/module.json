@@ -2,7 +2,7 @@
   "id": "spenden",
   "version": "2026.11.21",
   "name": { "de": "Spenden", "en": "Donations" },
-  "image": "codeberg.org/oerm/vereinos-spenden",
+  "image": "ghcr.io/vereinos/vereinos-spenden",
   "ingress": { "port": 8080, "path": "/" },
   "permissions": ["core.roles.read", "core.register.read", "core.register.address", "core.notifications.send", "core.mail.send"],
   "provides": {

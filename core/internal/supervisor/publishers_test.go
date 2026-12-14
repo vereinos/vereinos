@@ -442,7 +442,7 @@ func TestReadCatalogPublishers(t *testing.T) {
 			if tc.log != "" && !strings.Contains(logs, tc.log) {
 				t.Fatalf("log %q, want %q", logs, tc.log)
 			}
-			for _, s := range []string{strings.TrimPrefix(otherDigest, "sha256:")[:16], "codeberg.org", "Beekeeping"} {
+			for _, s := range []string{strings.TrimPrefix(otherDigest, "sha256:")[:16], "ghcr.io", "Beekeeping"} {
 				if strings.Contains(logs, s) {
 					t.Fatalf("log shows content %q:\n%s", s, logs)
 				}
@@ -459,7 +459,7 @@ type publisherEnv struct {
 	pkg, dir, out, recip string
 }
 
-const fooRepo = "codeberg.org/oerm/vereinos-foo"
+const fooRepo = "ghcr.io/vereinos/vereinos-foo"
 
 func newPublisherEnv(t *testing.T) *publisherEnv {
 	t.Helper()

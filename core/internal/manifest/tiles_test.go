@@ -17,7 +17,7 @@ const withTiles = `{
   "id": "imkerei",
   "version": "2026.10.0",
   "name": {"de": "Imkerei", "en": "Beekeeping"},
-  "image": "codeberg.org/oerm/vereinos-imkerei",
+  "image": "ghcr.io/vereinos/vereinos-imkerei",
   "permissions": ["core.tiles.write"],
   "provides": {"rights": [], "tiles": {"types": ["count", "event"]}},
   "resources": {"memory_mb": 256, "cpu": 0.5}

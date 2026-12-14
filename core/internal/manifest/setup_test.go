@@ -13,7 +13,7 @@ const withSetup = `{
   "id": "xx",
   "version": "2026.11.0",
   "name": {"en": "X"},
-  "image": "codeberg.org/oerm/vereinos-xx",
+  "image": "ghcr.io/vereinos/vereinos-xx",
   "permissions": [],
   "provides": {
     "rights": ["xx.lesen", "xx.verwalten"],

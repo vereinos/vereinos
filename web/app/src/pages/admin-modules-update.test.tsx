@@ -23,7 +23,7 @@ const IMKEREI = {
   update: '',
 };
 const SHA = 'b'.repeat(64);
-const IMAGE = 'codeberg.org/oerm/vereinos-imkerei';
+const IMAGE = 'ghcr.io/vereinos/vereinos-imkerei';
 
 /** The catalog entry of imkerei: 2026.11.0 offered over the installed 2026.10.0. */
 const offer = (over: Record<string, unknown> = {}) => ({

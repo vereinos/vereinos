@@ -50,7 +50,7 @@ const entry = (roleHints: unknown[] = [], over: Record<string, unknown> = {}) =>
   installed_version: '',
   update_available: false,
   consent: [],
-  image: 'codeberg.org/oerm/vereinos-kasse',
+  image: 'ghcr.io/vereinos/vereinos-kasse',
   ingress_path: '/',
   unsupported: [],
   previous: null,

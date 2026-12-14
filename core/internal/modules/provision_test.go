@@ -15,7 +15,7 @@ import (
 	"codeberg.org/oerm/vereinos/core/internal/manifest"
 )
 
-const testManifest = `{"id":"imkerei","version":"2026.10.0","name":{"en":"Beekeeping"},"image":"codeberg.org/oerm/vereinos-imkerei",
+const testManifest = `{"id":"imkerei","version":"2026.10.0","name":{"en":"Beekeeping"},"image":"ghcr.io/vereinos/vereinos-imkerei",
 	"ingress":{"port":3000,"path":"/"},"permissions":[],"provides":{"rights":[]},"database":"sqlite",
 	"resources":{"memory_mb":64,"cpu":0.5},"egress":false}`
 

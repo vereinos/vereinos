@@ -103,7 +103,7 @@ func TestComposeHardening(t *testing.T) {
 			}
 			svc := f["services"].(map[string]any)["imkerei"].(map[string]any)
 			want := map[string]any{
-				"image":         "codeberg.org/oerm/vereinos-imkerei@" + testDigest,
+				"image":         "ghcr.io/vereinos/vereinos-imkerei@" + testDigest,
 				"user":          "65532:65532",
 				"read_only":     true,
 				"cap_drop":      []any{"ALL"},
@@ -307,7 +307,7 @@ func TestComposeEscapesDollar(t *testing.T) {
 
 func TestComposeRefuses(t *testing.T) {
 	m := parseManifest(t, imkerei(t))
-	for _, image := range []string{"codeberg.org/oerm/vereinos-imkerei", "codeberg.org/oerm/vereinos-imkerei:2026.10.0", "x@sha256:abc"} {
+	for _, image := range []string{"ghcr.io/vereinos/vereinos-imkerei", "ghcr.io/vereinos/vereinos-imkerei:2026.10.0", "x@sha256:abc"} {
 		if _, err := Compose(m, image, DBFiles{}, nil, nil); err == nil {
 			t.Errorf("Compose(%q): want error for an image without digest", image)
 		}

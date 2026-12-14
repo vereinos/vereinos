@@ -20,7 +20,7 @@ const hintManifest = `{
   "id": "imkerei",
   "version": "2026.11.7",
   "name": {"de": "Imkerei", "en": "Beekeeping"},
-  "image": "codeberg.org/oerm/vereinos-imkerei",
+  "image": "ghcr.io/vereinos/vereinos-imkerei",
   "permissions": [],
   "provides": {
     "rights": ["imkerei.staende.lesen", "imkerei.staende.schreiben", "imkerei.nachweise.drucken"],
@@ -111,10 +111,10 @@ func newHintFixture(t *testing.T) *hintFixture {
 	f.must(svc.AssignAs(ctx, root, acct("h1"), "imker"))
 	f.must(svc.AssignAs(ctx, root, acct("h2"), "imker"))
 	sup := &fakeSup{catalog: []CatalogModule{{ID: "imkerei", Name: map[string]string{"en": "Beekeeping"}, Version: "2026.11.7",
-		MemoryMB: 64, CPU: 0.5, Image: "codeberg.org/oerm/vereinos-imkerei", Ingress: true, IngressPath: "/", RoleHints: catalogHints(m)},
+		MemoryMB: 64, CPU: 0.5, Image: "ghcr.io/vereinos/vereinos-imkerei", Ingress: true, IngressPath: "/", RoleHints: catalogHints(m)},
 		// Without a surface the core registers no rights of the module.
 		{ID: "kasse", Name: map[string]string{"en": "Till"}, Version: "2026.11.7",
-			MemoryMB: 64, CPU: 0.5, Image: "codeberg.org/oerm/vereinos-kasse", RoleHints: catalogHints(m)}}}
+			MemoryMB: 64, CPU: 0.5, Image: "ghcr.io/vereinos/vereinos-kasse", RoleHints: catalogHints(m)}}}
 	logger, _ := newLogger()
 	f.h, err = NewHandler(Options{Supervisor: sup, Registered: registered, Audit: &fakeAudit{}, Store: st, Logger: logger,
 		Roles: svc, InstalledManifest: func(_ context.Context, id string) (*manifest.Manifest, error) {
@@ -217,7 +217,7 @@ func TestCatalogRoleHintStates(t *testing.T) {
 // A catalog without role service shows no suggested roles.
 func TestCatalogRoleHintsWithoutRoles(t *testing.T) {
 	sup := &fakeSup{catalog: []CatalogModule{{ID: "imkerei", Name: map[string]string{"en": "Beekeeping"}, Version: "2026.11.7",
-		MemoryMB: 64, CPU: 0.5, Image: "codeberg.org/oerm/vereinos-imkerei", RoleHints: []CatalogRoleHint{{Role: "imker"}}}}}
+		MemoryMB: 64, CPU: 0.5, Image: "ghcr.io/vereinos/vereinos-imkerei", RoleHints: []CatalogRoleHint{{Role: "imker"}}}}}
 	h := newTestHandler(t, Options{Supervisor: sup})
 	rec := do(t, h, "admin", http.MethodGet, CatalogPath, "")
 	var out struct{ Modules []map[string]any }

@@ -2,7 +2,7 @@
   "id": "beitraege",
   "version": "2026.12.0",
   "name": { "de": "Beiträge", "en": "Fees" },
-  "image": "codeberg.org/oerm/vereinos-beitraege",
+  "image": "ghcr.io/vereinos/vereinos-beitraege",
   "ingress": { "port": 8080, "path": "/" },
   "permissions": [],
   "provides": {

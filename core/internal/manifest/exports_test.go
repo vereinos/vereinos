@@ -13,7 +13,7 @@ const withExports = `{
   "id": "imkerei",
   "version": "2026.11.0",
   "name": {"de": "Imkerei", "en": "Beekeeping"},
-  "image": "codeberg.org/oerm/vereinos-imkerei",
+  "image": "ghcr.io/vereinos/vereinos-imkerei",
   "permissions": [],
   "provides": {
     "rights": ["imkerei.staende.lesen", "imkerei.staende.schreiben"],

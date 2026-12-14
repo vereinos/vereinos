@@ -183,7 +183,7 @@ const ENTRY = {
   database: 'sqlite',
   egress: true,
   ingress: true,
-  image: 'codeberg.org/oerm/vereinos-imkerei',
+  image: 'ghcr.io/vereinos/vereinos-imkerei',
   ingress_path: '/app',
   resources: { memory_mb: 384, cpu: 1 },
   permissions: ['core.members.read'],
@@ -196,7 +196,7 @@ const ENTRY = {
   unsupported: [],
   previous: {
     version: '2026.10.0',
-    image: 'codeberg.org/oerm/vereinos-imkerei',
+    image: 'ghcr.io/vereinos/vereinos-imkerei',
     egress: false,
     ingress_path: '/',
     permissions: ['core.members.read', 'core.ai.use'],
@@ -206,12 +206,12 @@ const ENTRY = {
 describe('toCatalog', () => {
   it('reads the fields of an update', () => {
     expect(toCatalog({ modules: [ENTRY] })[0]).toMatchObject({
-      image: 'codeberg.org/oerm/vereinos-imkerei',
+      image: 'ghcr.io/vereinos/vereinos-imkerei',
       ingressPath: '/app',
       unsupported: [],
       previous: {
         version: '2026.10.0',
-        image: 'codeberg.org/oerm/vereinos-imkerei',
+        image: 'ghcr.io/vereinos/vereinos-imkerei',
         egress: false,
         ingressPath: '/',
         permissions: ['core.members.read', 'core.ai.use'],

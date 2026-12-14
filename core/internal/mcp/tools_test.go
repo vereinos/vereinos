@@ -94,7 +94,7 @@ func TestCoreTools(t *testing.T) {
 func calendarClients(context.Context) ([]oidc.Client, error) {
 	m := func(id string, rights ...string) *manifest.Manifest {
 		return &manifest.Manifest{ID: id, Version: "2026.11.0", Name: map[string]string{"de": "Modul " + id, "en": "Module " + id},
-			Image: "codeberg.org/oerm/vereinos-" + id, Permissions: []string{manifest.CalendarWrite},
+			Image: "ghcr.io/vereinos/vereinos-" + id, Permissions: []string{manifest.CalendarWrite},
 			Provides:  manifest.Provides{Rights: rights, Calendar: &manifest.CalendarSource{Name: map[string]string{"de": "Termine " + id, "en": "Dates " + id}}},
 			Resources: manifest.Resources{MemoryMB: 64, CPU: 0.5}}
 	}

@@ -93,7 +93,7 @@ type env struct {
 
 func imkerei() *manifest.Manifest {
 	return &manifest.Manifest{
-		ID: "imkerei", Version: "2026.10.0", Name: map[string]string{"de": "Imkerei", "en": "Beekeeping"}, Image: "codeberg.org/oerm/vereinos-imkerei",
+		ID: "imkerei", Version: "2026.10.0", Name: map[string]string{"de": "Imkerei", "en": "Beekeeping"}, Image: "ghcr.io/vereinos/vereinos-imkerei",
 		Permissions: []string{manifest.CalendarWrite},
 		Provides: manifest.Provides{Rights: []string{"imkerei.staende.lesen"},
 			Calendar: &manifest.CalendarSource{Name: map[string]string{"de": "Imkertermine", "en": "Beekeeping dates"}}},

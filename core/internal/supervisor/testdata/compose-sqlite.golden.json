@@ -2,7 +2,7 @@
   "name": "vos-imkerei",
   "services": {
     "imkerei": {
-      "image": "codeberg.org/oerm/vereinos-imkerei@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+      "image": "ghcr.io/vereinos/vereinos-imkerei@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
       "user": "65532:65532",
       "read_only": true,
       "cap_drop": [

@@ -13,7 +13,7 @@ import (
 // gives the module a name: the module ID instead of the refused one.
 func TestStoredNameFallsBackToID(t *testing.T) {
 	dir := t.TempDir()
-	raw := `{"id":"imkerei","version":"2026.10.0","name":{"en":"Verein‮ (Kern)"},"image":"codeberg.org/oerm/vereinos-imkerei","permissions":[],"provides":{"rights":[]},"resources":{"memory_mb":64,"cpu":0.5}}`
+	raw := `{"id":"imkerei","version":"2026.10.0","name":{"en":"Verein‮ (Kern)"},"image":"ghcr.io/vereinos/vereinos-imkerei","permissions":[],"provides":{"rights":[]},"resources":{"memory_mb":64,"cpu":0.5}}`
 	if err := os.MkdirAll(filepath.Dir(manifestPath(dir, "imkerei")), 0o700); err != nil {
 		t.Fatal(err)
 	}

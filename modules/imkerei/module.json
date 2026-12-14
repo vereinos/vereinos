@@ -2,7 +2,7 @@
   "id": "imkerei",
   "version": "2026.11.22",
   "name": { "de": "Imkerei", "en": "Beekeeping" },
-  "image": "codeberg.org/oerm/vereinos-imkerei",
+  "image": "ghcr.io/vereinos/vereinos-imkerei",
   "ingress": { "port": 8080, "path": "/" },
   "permissions": ["core.members.read", "core.helpers.read", "core.notifications.send"],
   "provides": {

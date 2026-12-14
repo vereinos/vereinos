@@ -5,7 +5,7 @@
     "de": "Imkerei",
     "en": "Beekeeping"
   },
-  "image": "codeberg.org/oerm/vereinos-imkerei",
+  "image": "ghcr.io/vereinos/vereinos-imkerei",
   "permissions": [
     "core.notifications.send"
   ],

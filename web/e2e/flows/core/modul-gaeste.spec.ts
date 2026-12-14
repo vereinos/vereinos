@@ -12,7 +12,7 @@ import { desktopView } from '../../src/desktop.ts';
 // of the core page applies throughout.
 const t = texts('app');
 
-const IMAGE = 'codeberg.org/oerm/vereinos-imkerei';
+const IMAGE = 'ghcr.io/vereinos/vereinos-imkerei';
 const GUEST_NAMES = {
   'imkerei.helfen': { de: 'Bei freigegebenen Völkern mithelfen und Durchsichten eintragen', en: 'Help with shared hives and record inspections' },
 };

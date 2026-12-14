@@ -129,7 +129,7 @@ type env struct {
 func verein() *manifest.Manifest {
 	return &manifest.Manifest{
 		ID: "verwaltung", Version: "2026.10.0", Name: map[string]string{"de": "Vereinsverwaltung", "en": "Club office"},
-		Image: "codeberg.org/oerm/vereinos-verwaltung", Permissions: []string{manifest.InboxDeliver},
+		Image: "ghcr.io/vereinos/vereinos-verwaltung", Permissions: []string{manifest.InboxDeliver},
 		Resources: manifest.Resources{MemoryMB: 64, CPU: 0.5},
 	}
 }

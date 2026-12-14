@@ -14,7 +14,7 @@ const valid = `{
   "id": "imkerei",
   "version": "2026.10.0",
   "name": {"de": "Imkerei", "en": "Beekeeping"},
-  "image": "codeberg.org/oerm/vereinos-imkerei",
+  "image": "ghcr.io/vereinos/vereinos-imkerei",
   "ingress": {"port": 8080, "path": "/"},
   "permissions": ["core.members.read"],
   "provides": {"rights": ["imkerei.voelker.lesen"]},
@@ -115,7 +115,8 @@ func TestImage(t *testing.T) {
 	ok := []string{
 		"busybox",
 		"vos-test-abc",
-		"codeberg.org/oerm/vereinos-imkerei",
+		"ghcr.io/vereinos/vereinos-imkerei",
+		"codeberg.org/acme/x",
 		"localhost:5000/team/mod_a",
 		"registry.example.org:443/a/b__c/d.e",
 		"Host/x",
@@ -149,6 +150,8 @@ func TestImage(t *testing.T) {
 		m := Manifest{Image: img}
 		if err := m.Validate(); err == nil || !strings.Contains(err.Error(), "image ") || ValidImage(img) {
 			t.Errorf("%q: want image error, got %v", img, err)
+		} else if !strings.Contains(err.Error(), "like ghcr.io/vereinos/vereinos-imkerei expected") {
+			t.Errorf("%q: error lacks the example: %v", img, err)
 		}
 	}
 }
@@ -192,7 +195,7 @@ const withNotifications = `{
   "id": "imkerei",
   "version": "2026.10.0",
   "name": {"de": "Imkerei", "en": "Beekeeping"},
-  "image": "codeberg.org/oerm/vereinos-imkerei",
+  "image": "ghcr.io/vereinos/vereinos-imkerei",
   "permissions": ["core.notifications.send"],
   "provides": {"rights": [], "notifications": [
     {"kind": "varroa.check", "name": {"de": "Varroa-Kontrolle", "en": "Varroa check"}},
@@ -260,7 +263,7 @@ const withCalendar = `{
   "id": "imkerei",
   "version": "2026.10.0",
   "name": {"de": "Imkerei", "en": "Beekeeping"},
-  "image": "codeberg.org/oerm/vereinos-imkerei",
+  "image": "ghcr.io/vereinos/vereinos-imkerei",
   "permissions": ["core.calendar.write"],
   "provides": {"rights": [], "calendar": {"name": {"de": "Imkertermine", "en": "Beekeeping dates"}}},
   "resources": {"memory_mb": 256, "cpu": 0.5}

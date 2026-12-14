@@ -143,7 +143,7 @@ const fakeDump = "PGDMP fake dump of the module database"
 func newFake() *fakeDocker {
 	return &fakeDocker{
 		info:        Info{SecurityOptions: []string{"name=seccomp,profile=builtin", "name=rootless", "name=cgroupns"}},
-		image:       Image{ID: otherDigest, RepoDigests: []string{"codeberg.org/oerm/vereinos-imkerei@" + testDigest}},
+		image:       Image{ID: otherDigest, RepoDigests: []string{"ghcr.io/vereinos/vereinos-imkerei@" + testDigest}},
 		psState:     "running",
 		volumes:     map[string]bool{},
 		relayImages: map[string]string{},
@@ -525,7 +525,7 @@ func TestInstallSuccess(t *testing.T) {
 	if r.code != 0 {
 		t.Fatalf("exit %d: %s", r.code, r.stderr)
 	}
-	if len(d.pulls) != 1 || d.pulls[0] != "codeberg.org/oerm/vereinos-imkerei:2026.10.0" {
+	if len(d.pulls) != 1 || d.pulls[0] != "ghcr.io/vereinos/vereinos-imkerei:2026.10.0" {
 		t.Fatalf("pulls: %v", d.pulls)
 	}
 	mdir := filepath.Join(dir, "modules", "imkerei")
@@ -540,7 +540,7 @@ func TestInstallSuccess(t *testing.T) {
 	if err := json.Unmarshal(data, &st); err != nil {
 		t.Fatal(err)
 	}
-	want := State{ID: "imkerei", Version: "2026.10.0", Image: "codeberg.org/oerm/vereinos-imkerei@" + testDigest,
+	want := State{ID: "imkerei", Version: "2026.10.0", Image: "ghcr.io/vereinos/vereinos-imkerei@" + testDigest,
 		Digest: testDigest, InstalledAt: time.Date(2026, 10, 23, 10, 0, 0, 0, time.UTC)}
 	if st != want {
 		t.Fatalf("state: %+v", st)
@@ -599,7 +599,7 @@ func TestInstallFailures(t *testing.T) {
 		{name: "postgres, reserved name", manifest: []byte(strings.ReplaceAll(string(imkereiPG(t)), "imkerei", "pg-x")), code: 2, wantErr: "cannot be the name of a PostgreSQL role"},
 		{name: "invalid manifest", manifest: []byte(`{"id": "X"}`), code: 2, wantErr: "manifest"},
 		{name: "image with tag", manifest: []byte(strings.Replace(string(imkerei(t)), `vereinos-imkerei"`, `vereinos-imkerei:latest"`, 1)), code: 2, wantErr: "tag"},
-		{name: "image looks like an option", manifest: []byte(strings.Replace(string(imkerei(t)), `"codeberg.org/oerm/vereinos-imkerei"`, `"--format={{.}}"`, 1)), code: 2, wantErr: "image \"--format"},
+		{name: "image looks like an option", manifest: []byte(strings.Replace(string(imkerei(t)), `"ghcr.io/vereinos/vereinos-imkerei"`, `"--format={{.}}"`, 1)), code: 2, wantErr: "image \"--format"},
 		{name: "docker info fails", setup: func(d *fakeDocker) { d.infoErr = errors.New("docker info: exit status 1: cannot connect") }, code: 1, wantErr: "cannot connect"},
 		{name: "docker missing", setup: func(d *fakeDocker) {
 			d.infoErr = errors.New(`docker info: exec: "docker": executable file not found in $PATH`)
@@ -704,7 +704,7 @@ func TestInstallTwice(t *testing.T) {
 		t.Fatal("state changed by refused update")
 	}
 
-	d.image.RepoDigests = []string{"codeberg.org/oerm/vereinos-imkerei@" + otherDigest}
+	d.image.RepoDigests = []string{"ghcr.io/vereinos/vereinos-imkerei@" + otherDigest}
 	r = runMain(t, d, "install", "--manifest", path, "--dir", dir)
 	if r.code != 2 || d.ups != 2 || !strings.Contains(r.stderr, "changed image") {
 		t.Fatalf("moved tag: exit %d, ups %d, %s", r.code, d.ups, r.stderr)

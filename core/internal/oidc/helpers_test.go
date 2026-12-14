@@ -113,7 +113,7 @@ func testManifest(id string, rights ...string) *manifest.Manifest {
 		ID:        id,
 		Version:   "2026.10.0",
 		Name:      map[string]string{"en": id},
-		Image:     "codeberg.org/oerm/vereinos-" + id,
+		Image:     "ghcr.io/vereinos/vereinos-" + id,
 		Provides:  manifest.Provides{Rights: rights},
 		Resources: manifest.Resources{MemoryMB: 64, CPU: 0.5},
 	}

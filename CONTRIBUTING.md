@@ -217,10 +217,10 @@ Den Digest an allen Stellen mit demselben Image eintragen (`grep -rn 'golang:1-a
 
 Die Images der Module im Katalog zieht der Supervisor nur per Digest ([Supervisor-Schnittstelle, Katalog](docs/supervisor-schnittstelle.md#katalog)). `scripts/release` baut und veröffentlicht die Images aller Module mit `image` und erzeugt die Datei selbst (`dist/<version>/module-images.json`, über `packaging/write-pins`; `docs/installation.md`, Modul-Images). Weicht sie von `packaging/module-images.json` ab, übernimmt der Maintainer sie danach per Pull Request – das Skript sagt es am Ende, ändert den Checkout aber nicht.
 
-Für ein Modul, das zwischen zwei Releases neu veröffentlicht wird (etwa für den signierten Katalog), bleibt der Handweg: den Digest des Multi-Arch-Index in `packaging/module-images.json` eintragen, in einem eigenen Pull Request. Die Modul-Images liegen vorerst noch in der Registry von Codeberg (`codeberg.org/oerm/vereinos-<id>`); der Code liegt auf GitHub.
+Für ein Modul, das zwischen zwei Releases neu veröffentlicht wird (etwa für den signierten Katalog), bleibt der Handweg: den Digest des Multi-Arch-Index in `packaging/module-images.json` eintragen, in einem eigenen Pull Request. Die Modul-Images liegen öffentlich in der GitHub Container Registry (`ghcr.io/vereinos/vereinos-<id>`), wie der Code auf GitHub; bis 2026.12.4 lagen sie bei Codeberg.
 
 ```sh
-docker buildx imagetools inspect codeberg.org/oerm/vereinos-imkerei:2026.10.1 --format '{{json .Manifest.Digest}}'
+docker buildx imagetools inspect ghcr.io/vereinos/vereinos-imkerei:2026.10.1 --format '{{json .Manifest.Digest}}'
 ```
 
 ```json

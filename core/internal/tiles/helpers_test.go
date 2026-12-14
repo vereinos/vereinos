@@ -92,7 +92,7 @@ type env struct {
 
 func imkerei() *manifest.Manifest {
 	return &manifest.Manifest{
-		ID: "imkerei", Version: "2026.10.0", Name: map[string]string{"de": "Imkerei", "en": "Beekeeping"}, Image: "codeberg.org/oerm/vereinos-imkerei",
+		ID: "imkerei", Version: "2026.10.0", Name: map[string]string{"de": "Imkerei", "en": "Beekeeping"}, Image: "ghcr.io/vereinos/vereinos-imkerei",
 		Permissions: []string{manifest.TilesWrite},
 		Provides:    manifest.Provides{Rights: []string{"imkerei.staende.lesen"}, Tiles: &manifest.TilesProvides{Types: []string{"count", "list", "event"}}},
 		Resources:   manifest.Resources{MemoryMB: 64, CPU: 0.5},

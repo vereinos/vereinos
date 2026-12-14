@@ -91,7 +91,7 @@ Ein Modul ist ein Ordner `modules/<id>/` mit `module.json` (Manifest), Container
   "id": "imkerei",
   "version": "2026.10.0",
   "name": { "de": "Imkerei", "en": "Beekeeping" },
-  "image": "codeberg.org/oerm/vereinos-imkerei",
+  "image": "ghcr.io/vereinos/vereinos-imkerei",
   "ingress": { "port": 8080, "path": "/" },
   "permissions": ["core.members.read", "core.helpers.read", "core.notifications.send"],
   "provides": { "rights": ["imkerei.staende.lesen", "imkerei.staende.schreiben"] },
