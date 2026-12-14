@@ -1,0 +1,14 @@
+# UI-Review Runde 1
+
+## Befunde
+1. [niedrig] `web/imkerei/src/pages/medicine-records.tsx` (Menüeintrag „Bestandsbuch“, Screenshot `mobile-*/01-angemeldet-stande-mit-leiste.png`) – Bei fünf Menüeinträgen kürzt `<vos-nav>` (`nav.v1.js`) das Label auf 360 px zu „Bestands…“ (ebenso „Behandlun…“), obwohl das Label mit 12 Zeichen die Vorgabe der Spec einhält. Das Kürzverhalten liegt in der gemeinsamen Nav-Komponente, nicht in diesem Modul, und betrifft auch den bestehenden Eintrag „Behandlungsmittel“. Kein neuer Fehler dieses Jobs, aber sichtbar unschön. → Falls gewünscht, als eigenen Folgepunkt für `nav.v1.js` bzw. kürzere Labels im Backlog vormerken, hier kein Blocker.
+
+## Würdigung
+- **Material 3:** Beide Seiten nutzen ausschließlich Tokens (`text-on-surface-variant`, `bg-primary`, `rounded-extra-small` usw.) und bestehende Komponenten (`PageHeader`, `Field`, `Button`, `Input`, `Textarea`, `selectClass`). Keine festen Farbwerte oder Inline-Styles gefunden. Der deaktivierte Link nutzt die vorhandene `disabled:opacity-38`-Konvention (siehe `button.tsx`/`input.tsx`), konsistent mit M3-Disabled-State.
+- **Responsiv:** Mobile-Screenshots (360 px) zeigen gestapelte Schaltflächen über volle Breite (`w-full medium:w-auto`), keine horizontale Rolle, Zielgrößen der neuen Schaltflächen augenscheinlich ≥ 48 px. Desktop nutzt die linke Navigationsleiste und lässt dem Inhalt sinnvoll Platz.
+- **Hell/Dunkel:** Screenshots für `desktop-hell`, `desktop-dunkel`, `mobile-hell`, `mobile-dunkel` liegen vor und wirken in beiden Themen kontrastreich (Primärfarbe/Text über Tokens), keine Hinweise im Browsercheck-Report.
+- **Barrierefreiheit:** Deaktivierte Links bekommen bewusst `role="link"` + `aria-disabled` + `aria-describedby` auf einen eigenen Offline-Text (Abweichung von `offline.reason` ist im Build-Protokoll nachvollziehbar begründet, da der generische Text bei „Druckansicht öffnen“ irreführend wäre). Formular nutzt `Field`-Komponente mit Labels/Hints/Fehlertexten über i18n, `noValidate` + zod-Validierung clientseitig, keine reine Farbkennzeichnung von Fehlern (zusätzlich Text). Einziger Fund im Browsercheck-Selbsttest ist der vorbestehende Skip-Link (<48 px), nicht Teil dieser Änderung.
+- **PWA:** Keine externen Schriften/CDNs in den neuen Dateien; CSP im Report unverändert (`'self'` + bekannter Testhost). Offline-Verhalten ist durchdacht: Links ohne `href`, Betriebsdaten werden nicht geladen, Formular zeigt Grund statt leerem Formular, „Speichern“ deaktiviert, nichts in Warteschlange/Storage (laut Build-Protokoll getestet).
+- **Sprachen:** de/en-Texte vorhanden, Labels ≤ 12 Zeichen wie gefordert („Bestandsbuch“ 12, „Records“ 7). Mehrzeilige Anschrift mit `whitespace-pre-line`, lange Texte in Absätzen statt starren Boxen – sollte auch mit längeren Übersetzungen (fi, zh, el, bg) nicht brechen, da keine festen Breiten/Höhen für Textblöcke verwendet werden.
+
+Urteil: OK

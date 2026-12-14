@@ -1,0 +1,20 @@
+# Security-Review Runde 1
+## Befunde
+Keine.
+
+## Ohne Befund geprüft
+- **Integrität von `corrections[]`:** Der Client schickt nur `account_id`, `area` und `reason`. Betrag, Richtung, Konto, Tag (1.1. year+1), Text und Kategorie bestimmt der Server in `bookCarryCorrection` aus der Prüfliste, die er in derselben Transaktion neu berechnet (`store/carry.go`, `store/closing.go`). `area` wird gegen `Areas` geprüft. Eine Korrektur für ein Konto ohne korrigierbaren Konflikt ergibt `400 invalid`, ein doppeltes Konto ebenfalls. Fehlt für einen Konflikt die Korrektur oder ist er nicht korrigierbar, lässt `carryCovered` `carry_possible` nicht durch. Der Trigger `carry_corrections_insert` erzwingt in der Datenbank, dass Buchung, Konto, Tag, Betrag `|from−to|` und Richtung zusammenpassen.
+- **Veraltete Prüfliste:** `difference_cents` und `correctable` gehen in den Digest ein. Ein geänderter Anfangsbestand oder Endbestand ergibt `checklist_changed` (oder `checklist_failed`). Es wird nichts gebucht, alles läuft in einer Transaktion.
+- **Umgehung von Schutzregeln:** `checkDayCounted` wird nur übersprungen, weil `bookCarryCorrection` `insertEntry` direkt aufruft. Der einzige Aufrufer ist `CloseYear` nach Rechteprüfung `finanzen.abschliessen`. Es gibt keine neue Route und keinen anderen Weg. Der Anfangsbestand wird E, dazu kommt die Buchung O−E am 1.1. Die Tagesbestände bleiben also gleich, und `checkCash` läuft danach trotzdem. „Barkasse nie negativ“ bleibt erhalten, weil E ≥ 0 Bedingung für `correctable` ist. Der Trigger auf `entries` sperrt Buchungen in einem geschlossenen Folgejahr weiter.
+- **Rechte:** `POST …/close` braucht `RightClose`. `GET …/closing` ist nicht `partial`, eine Teilkasse bekommt dort fail-closed 403. Eine Teilkasse sieht `carry_correction` (mit Grund) nur an Buchungen ihres eigenen Kontos über das gefilterte `/api/entries`. Übersicht und Prüfseite sind für sie unverändert gesperrt (RightRead/RightAudit).
+- **Unveränderlichkeit und Hash-Kette:** Die Korrektur ist eine neue Buchung über `insertEntry` (Nummer, Kette, Hash wie üblich). `carry_corrections` ist per Trigger unveränderlich, nur `created_by_sub` darf auf NULL. DELETE vor `retain_until` ist gesperrt. Storno ist in Go (`ErrCarryCorrection`) und per Trigger `entries_no_reverse_carry` gesperrt. `carry_correction` liegt außerhalb des Entry-Hashes, also bleibt die Kette unberührt.
+- **`closing_id` ohne Fremdschlüssel:** begründet (der Abschluss wird ein Jahr vor der Buchung gelöscht) und mit `CHECK length = 36` abgesichert. Die Zuordnung zur Buchung sichert `entry_id` UNIQUE mit FK. `year` referenziert `fiscal_years`, das nie gelöscht wird (Trigger `fiscal_years_kept`). Der Fristlauf blockiert also nicht.
+- **Fristlauf:** Die Korrekturen werden im Jahr ihrer Buchung vor `entry_lines` und `entries` gelöscht, mit derselben Frist (`RecordRetainUntil(year+1)`), nicht früher. Der Delete-Trigger nutzt dieselbe Grenze.
+- **Personenbezogene Daten:** `reason` geht durch `text()` (1–140 Zeichen, keine Steuer- oder Cf-Zeichen, getrimmt) und wird nur in der Datenbank gespeichert. Prüfprotokoll: `ENTRY_BOOKED`/`CARRY_CORRECTION` mit Entry-ID, ohne Betrag und Grund. Der Log des Fristlaufs enthält nur Anzahlen. Der Erase-Log ist unverändert, es gibt keinen neuen Log mit Grund, Betrag oder sub. `/vos/export` liefert Jahr und Zeit, `/vos/erase` meldet `carry_corrections` als retained, `/vos/records` hat einen Eintrag mit Zweck, Rechtsgrundlage lit. c und Frist. Die Oberfläche weist auf „ohne Namen“ hin. Kein KI-Aufruf.
+- **Ausgabe:** Druckseiten nutzen `html/template`. Der Prüfbericht nennt nur Belegnummern. Die Oberfläche rendert den Grund als React-Text, ohne `dangerouslySetInnerHTML` (Test vorhanden).
+- **Eingaben/Limits:** Der JSON-Body läuft über das bestehende begrenzte Dekodieren. `reason: null` ergibt 400. Die Prüfung der Korrekturen ist linear. SQL nur mit Platzhaltern.
+- **Lieferkette:** keine neuen Abhängigkeiten (Go oder npm).
+- **Härtung:** keine neuen Routen, Header oder Container-Änderungen. Neue Fehlercodes `category_missing` und `carry_correction` ohne Interna.
+- Tests `go test ./modules/finanzen/...` grün.
+
+Urteil: OK

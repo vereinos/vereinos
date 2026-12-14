@@ -1,0 +1,17 @@
+# Security-Review Runde 1
+## Befunde
+1. [niedrig] docs/datenschutz/imkerei.md:30 – Die Löschung sagt „sperrt Erwerb und Behandlungen“. Laut README (Tabelle `stock_movements`: „Erwerb und Korrekturen erst gesperrt“) und der Zeile 15 desselben Dokuments werden auch Korrekturen gesperrt; Verbrauch wird nicht eigens gesperrt, sondern geht mit seiner Behandlung. → Schreiben: „sperrt Erwerb, Korrekturen und Behandlungen“. In Zeile 15 klarstellen, dass Verbrauch der Behandlung folgt.
+2. [niedrig] docs/datenschutz/imkerei.md:19 – In der Zeile „Browser“ fehlen zwei Speicher, die das README unter „Datenarten“ nennt: der Cache des Service Workers (nur statische Dateien) und `sessionStorage` `imkerei.sign-in` (Zeitpunkt der letzten Umleitung zur Anmeldung). Personenbezogene Daten liegen dort nicht, aber die Übersicht ist dadurch unvollständig. → Beide kurz nennen oder auf die README-Zeile „Browser“ verweisen.
+3. [niedrig] docs/datenschutz/imkerei.md:13 – Bei den Grabsteinen fehlt die frühere Löschung „mit dem Stand oder `/vos/erase`“ (README, Tabelle `inspection_deletions`). → Ergänzen.
+
+## Ohne Befund geprüft
+- `fail()`/`deleteProduct` (modules/imkerei/internal/api/apiaries.go:304, treatments.go:371): Der Zweig `ErrBuiltinProduct` liegt jetzt nur noch in `fail()`. `DeleteTreatmentProduct` prüft weiter innerhalb der Transaktion über `ownProduct` den Besitz. Eingebaute Mittel geben `403`, fremde und unbekannte `404` (Test „delete of someone else“ bleibt bei 404). Es entsteht kein neuer Weg zum Lesen oder Löschen; die Meldung enthält keine Werte.
+- Lagergrenze (modules/imkerei/internal/api/inventory.go:20, `maxStockQuantity = 1e9`): Der neue `TestStockQuantityBound` deckt Erwerb, Korrektur ± und Mindestbestand an der Grenze und knapp darüber ab. Er prüft außerdem, dass abgelehnte Bewegungen nichts schreiben (genau 2 Bewegungen). Der Code ist unverändert.
+- `ShownTreatmentQuantity` mit `l`: Das ändert nur die Anzeige. `keepStoredQuantity` vergleicht mit derselben Funktion, ein unverändert zurückgesendeter Wert (2,5 L) behält also den gespeicherten Wert (2,5 l). Das Bestandsbuch bleibt damit richtig, gespeichert bleibt die Eingabe.
+- `resolveFeeding`: Das Verhalten ist gleich, nur die Zuweisung steht anders. Es entsteht kein Alias auf die Eingabe des Clients.
+- `cmd/imkerei-places`: Nur die Schlüsseltypen ändern sich (ein Werkzeug zur Build-Zeit, keine Eingaben von außen).
+- Oberfläche: `numberText` arbeitet mit `Intl.NumberFormat`, es gibt kein `dangerouslySetInnerHTML` und kein neues Speichern im Browser. Die Hinweise kommen nur aus i18n und hängen per `hint` am Feld. Der Charge-Hinweis erzwingt nichts. Das Label des Mindestbestands ändert sich nur in der Anzeige. `lib/{queue,sync,offline,save}.ts` sind nicht berührt.
+- Rechte: keine neuen Endpunkte, Rechte, Daten oder Abhängigkeiten. Keine Änderung an Manifest, Container, Headern oder Logs.
+- Verarbeitungsverzeichnis gegen README/Code: Fristen (Sperre 5 Jahre ab Jahresende, Offline 14/7 Tage, Freigaben und Verfasser-Kennung 30 Tage, Grabsteine 30 Tage, Sitzung 60 min, Verzeichnis 16 min), Empfänger einschließlich Kachel-Host (`IMKEREI_MAP_TILES`, `off`), Herkunft (`core.members.read`), Logs ohne Kennung oder Inhalt, Export und Löschung über `/vos/export` und `/vos/erase` sowie die Rechtsgrundlagen stimmen mit README „Datenarten“ und „Karte“ überein. Der Verweis im README unter „Datenarten“ ist vorhanden, und es gibt keine neuen Fakten.
+
+Urteil: OK

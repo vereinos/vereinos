@@ -1,0 +1,15 @@
+# Security-Review Runde 1
+## Befunde
+Keine.
+
+## Ohne Befund geprüft
+- **Panik-Log, Wert** (`modules/finanzen/internal/coredir/coredir.go:239-245`): Es wird nur `%T` geloggt, also z. B. `string` oder `runtime.Error`, nicht `p`. `debug.Stack()` ruft `runtime.Stack(buf, false)` auf. Das liefert nur den Stack der eigenen Goroutine, ohne die Kopfzeile `panic: <Wert>`, die nur beim tödlichen Abbruch gedruckt wird. Der Rahmen `panic(...)` zeigt den Interface-Wert als zwei Maschinenwörter (Typzeiger, Datenzeiger).
+- **Panik-Log, Aufrufkette:** Die Kette ist `refreshHolders(ctx, done, etag, start)` → `fetchHolders(ctx, etag)` → `fetch` → `http.Client.Do/send` → `RoundTrip(*Request)`. Strings wie `etag`, `sub` und die URL erscheinen nur als Zeiger und Länge. Request, Header und Bearer-Token des Moduls hängen als Zeiger in Strukturen und werden nicht aufgelöst. `sub` kommt in der Kette gar nicht vor: `RolesOf` startet den Abruf ohne `sub`, der Abruf läuft in einer eigenen Goroutine, und `RolesOf` liegt nicht auf ihrem Stack. Rolleninhaber stehen erst nach der JSON-Dekodierung im Heap und nie im Stack-Text. Dateipfade sind wegen `-trimpath` im Dockerfile (`modules/finanzen/Dockerfile:47`) modulrelativ und verraten keine Host-Pfade. Der Test belegt das: `secret-holder` steht nicht im Log, `type=string` und `refreshHolders` stehen darin.
+- **Fail-closed nach Panik:** `err` ist vorab auf `ErrUnavailable: role fetch panicked` gesetzt und wird bei einer Panik vor der Zuweisung nicht überschrieben. Der Defer setzt dann `holders=nil`, `etag=""` und `failed=now`, leert `fetching` und schließt `done`. Wartende Aufrufe von `RolesOf` bekommen deshalb `ErrUnavailable`, keine veralteten Inhaber. Der Test prüft danach den Neuabruf nach `RetryAfter`.
+- **Log-Größe und Frequenz:** Der Stack umfasst eine Goroutine mit Tiefe etwa 10 bis 20 Rahmen, also wenige KB. Nach einer Panik antwortet `RolesOf` `RetryAfter` (3 s) lang ohne Abruf, und gleichzeitige Anfragen teilen sich einen Abruf. Eine Panik-Schleife ergibt also höchstens eine Logzeile je 3 s und keine Flut je Anfrage.
+- **Druckseiten, CSP:** `StyleSource`/`CSP` werden beim Start aus dem eingebetteten `report.css` berechnet (`printout/report.go:29-41`). `api/ui.go` übernimmt denselben Wert für die Policy der Oberfläche. Es gibt keinen fest eingetragenen Hash, der nachgezogen werden müsste. Die neuen Regeln (`.wide`, `.wide > table`, `.kind`) stehen in `@media screen`, `@media print` ist unverändert. Die Policy bleibt `default-src 'none'; style-src 'sha256-…'`. Es gibt kein Skript, keine Inline-Styles und keine neuen Attribute außer `class="kind"`.
+- **Druckseiten, Daten:** Es gibt keine neuen Daten. `{{.Kind}}` wurde schon vorher ausgegeben, und `html/template` escapt weiter. Neu ist nur der feste Hinweistext. `.kind` blendet die Spalte nur am schmalen Bildschirm aus, im Druck bleibt sie.
+- **Tests:** `go test` für `coredir`, `printout` und `api` ist grün.
+- **Übrige Dateien:** Hilfe, Doku, Version, Vitest und E2E-Schritte betreffen weder Rechte noch Routen noch Daten. Es gibt keine neuen Abhängigkeiten, `runtime/debug` gehört zur Standardbibliothek.
+
+Urteil: OK

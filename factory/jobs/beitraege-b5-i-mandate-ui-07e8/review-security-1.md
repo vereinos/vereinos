@@ -1,0 +1,18 @@
+# Security-Review Runde 1
+## Befunde
+1. [niedrig] web/beitraege/src/lib/files.ts:571-580 – `openPrintout` sendet den POST auch dann, wenn `window.open` von einer Popup-Sperre mit `null` beantwortet wurde. Der Server protokolliert dabei `IBAN_SHOWN` und legt beim Formular eine Vorabankündigung an, obwohl niemand etwas zu sehen bekommt. Danach folgt erst `PopupBlockedError`. Das Prüfprotokoll enthält dann einen Abruf, der nie angezeigt wurde. → Bei `!win` sofort `PopupBlockedError` werfen, also vor `load()`.
+
+## Ohne Befund geprüft
+- Rechte: Alle schreibenden Routen sowie IBAN, Druckseiten, Vorschau, Datei, Zustand und Restore-Bestätigung verlangen auf dem Server `RightCollect` (`modules/beitraege/internal/api/server.go:225-242`, im Diff unverändert). Die Oberfläche blendet über `permissionsOf().collect` nur aus. `collect` setzt `read` voraus.
+- Volle IBAN: „IBAN anzeigen“ ruft `api.showIBAN` direkt auf, ohne `useMutation`. Die IBAN liegt nur im `useState` von `IbanDialog`, wird beim Schließen geleert und mit dem Dialog ausgehängt. Eingetippte IBANs in Anlegen und Ändern stehen ebenfalls nur im lokalen State, ohne Mutation-Cache, und werden nach dem Senden oder Schließen geleert (`autoComplete="off"`). Die Rückfrage beim Ändern zeigt nur `XXXX •••• XXXX`. URLs enthalten nur IDs, der `navigate`-State nur `{created:true}`. Im Diff gibt es kein `localStorage`, kein `sessionStorage` und kein `console`.
+- Query-Cache: Mandate, Vorabankündigungen, Läufe und Vorschau haben `gcTime: 0`, und die Antworten enthalten nur maskierte IBANs.
+- Druckseiten: Das Fenster wird beim Klick geöffnet und bekommt `opener = null` (der e2e-Test prüft `window.opener === null`). Das HTML kommt als `blob:`-URL, die nach dem Laden, beim Schließen oder spätestens nach 30 s freigegeben wird. Schlägt das Laden fehl, schließt sich das Fenster. Die Seiten escapen alle Werte mit `html/template`.
+- CSP: `webui.CSP(core, styles...)` ergänzt nur `style-src 'self' 'sha256-…'` mit dem festen Hash aus `printout.StyleSource`, ohne `unsafe-inline` und ohne `unsafe-hashes` (`TestCSPStyles`, `TestUICSP`). `printout.CSP` bleibt `default-src 'none'` mit demselben Hash. Inline-Style-Attribute waren schon vorher durch `default-src 'self'` gesperrt, die Erweiterung lockert sonst nichts. Die Go-Tests von `webui`, `api` und `printout` laufen grün.
+- Download: `requestBlob` liest die Antwort als Blob, ohne Query-Client. `saveFile` gibt die Objekt-URL im nächsten Task frei. Der Dateiname enthält nur den Ausführungstag. Der Service Worker beantwortet POST unter `/api` nicht und speichert nichts davon (`sw.test.ts`, auch `/iban`, `/form`, `/holder-report` und `/file`).
+- Anfragen: Alles läuft über `lib/api.ts` (`same-origin`, JSON-Content-Type, IDs mit `encodeURIComponent`). Fehler zeigen nur Codes, keine Interna. `ApiError.reference` übernimmt nur Strings.
+- scripts/browsercheck: Schlüssel (32 Byte aus `/dev/urandom`) und Restore-Markierung liegen im `mktemp -d`-Ordner (0700), den `cleanup` per Trap auf EXIT/INT/TERM/HUP löscht. Beide sind nur read-only gemountet und nur für `beitraege`. Der Container läuft wie bisher als Nicht-Root mit `--read-only` und `--cap-drop ALL`. Ein Test prüft Größe, Format, Löschung und dass der Chat nichts bekommt. Das Release-Paket enthält nichts davon.
+- e2e-Lock (`collectTurn`): Sperre über `mkdirSync`, die nur bei totem Halter-Prozess gebrochen wird. Sie gilt nur für Tests und enthält keine Daten.
+- Lieferkette: keine neuen Abhängigkeiten (weder Go noch npm).
+- DSGVO: kein neuer Datenspeicher, keine neue Datenart, keine personenbezogenen Daten in Logs.
+
+Urteil: OK

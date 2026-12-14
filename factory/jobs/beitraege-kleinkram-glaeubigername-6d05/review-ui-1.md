@@ -1,0 +1,14 @@
+# UI-Review Runde 1
+Geprüft: Diff `web/` (field.tsx, setup.tsx, de/en.json, Tests) und Fotos aus `.cache/browsercheck/20261130T071950Z/screenshots/beitraege/einrichtung/`: `mobile-hell/einrichtung/04-einrichtung-glaubiger.png` (Formular, Name vorbelegt, Kurzhinweis „prefilled“ umbricht sauber, keine Seitenrolle) und `mobile-dunkel/einrichtung/04-einrichtung-glaubiger.png` (Ansicht „gespeichert“ mit Abweichung, Text umbricht, Kontrast gut). Die beiden Fotos zeigen wegen der geteilten Moduldatenbank verschiedene Zustände; das ist in der Spec so beschrieben.
+
+## Befunde
+1. [niedrig] web/beitraege/src/components/field.tsx:41 – Live-Region am Namensfeld: Der Wechsel `nameHint` → `prefilled` im selben `<p aria-live="polite">` wird einmal höflich vorgelesen (der erste Inhalt beim Rendern nicht, nur die Änderung). Der Fokus bleibt, ein laufendes Tippen wird nicht unterbrochen. Kein Handlungsbedarf. Hinweis: Die Region wird als ganzer Satz neu gelesen, was bei den gekürzten zwei Sätzen vertretbar ist.
+2. [niedrig] web/beitraege/src/pages/setup.tsx:447 – Der Absatz `differsId` steht immer im DOM. Leer ist er per `empty:sr-only` aus dem Fluss genommen: Das React-Fragment mit `differs &&` erzeugt keinen Kindknoten, `:empty` greift. Im `flex-col gap-1` entsteht keine Lücke, im leeren Zustand also kein Platz und kein Sprung. Bei Abweichung wird der Absatz gefüllt, der Sprung ist einmalig und wird durch die kürzeren Texte kleiner. `aria-describedby` am Knopf zeigt nur auf das Element, wenn der Knopf (nur bei `fits`) existiert, also nie ins Leere.
+3. [niedrig] web/beitraege/src/components/field.tsx:41,47 – `break-words` ist an beiden Hinweisvarianten gesetzt, und `Field` hat `min-w-0`. Lange Wörter (Finnisch, lange Vereinsnamen) laufen bei 360 px nicht über. Ohne `hint` bleibt auch die Live-Variante leer und ohne Platz.
+4. [niedrig] Tokens/Themen – Nur `text-body-small`, `text-body-medium`, `text-on-surface-variant`, `text-error`, keine festen Farben, keine Inline-Styles. Hell und dunkel auf den Fotos lesbar, Kontrast optisch deutlich über 4,5:1.
+5. [niedrig] i18n – `prefilled` und `coreNameUnfit` in de und en geändert, Schlüssel gleich, Platzhalter `{{max}}` in beiden erhalten, Texte über `t()`. Tests prüfen je Sprache den Kernsatz. Die kürzeren Texte nennen keine Schrift mehr beim Namen (griechische Buchstaben entfallen, „Zeichen wie ★“ bleibt), das ist für die Aussage ausreichend.
+6. [niedrig] Foto mobile-dunkel/…04 – „Namen übernehmen“ wird am unteren Rand von der Navigationsleiste überdeckt. Das ist nur die Scrollposition der Aufnahme (die Seite scrollt, die Leiste hat Platz) und kein Befund dieser Änderung.
+
+PWA/Offline: keine neuen Ressourcen, Schriften oder CDNs. Antwortet der Kern nicht, bleibt der Hinweis `nameHint` bzw. der Absatz leer; kein Fehlerzustand nötig. Tastatur und Fokus unverändert (Knopf wie bisher, 48-px-Größe aus `Button`).
+
+Urteil: OK

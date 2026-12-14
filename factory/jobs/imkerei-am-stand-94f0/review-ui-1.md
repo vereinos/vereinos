@@ -1,0 +1,15 @@
+# UI-Review Runde 1
+
+## Befunde
+1. [niedrig] `web/imkerei/src/pages/round/round-controls.tsx:35` – `FindingTile` nutzt `min-h-[76px]` als Arbitrary-Value statt eines Spacing-Tokens aus `web/ui`. Entspricht der Spec-Vorgabe „mindestens 76 px hoch“ und ist reine Größe (keine Farbe), daher unkritisch → bei Gelegenheit prüfen, ob `web/ui` ein passendes Spacing-Token für diese Kachelgröße anbietet, sonst so belassen.
+2. [niedrig] Screenshots `mobile-*/10-schnellkontrolle.png` – die native Schnellkontrolle-Dialog scrollt bei schmalem Viewport bereits beim Öffnen (erste Chips „Kleiner Beutenkäfer“ o.ä. sind vor dem sichtbaren Ausschnitt), das ist durch das bestehende, wiederverwendete `Modal`-Muster (`max-h-[calc(100dvh-2rem)]`, `overflow-y-auto`) technisch korrekt gelöst und kein neuer Fehler dieses Jobs, nur als Hinweis für spätere Verkürzung der Chip-Liste.
+
+## Prüfung im Detail
+- **Material 3 / Tokens:** Keine festen Farbwerte oder Inline-Styles in den geänderten Dateien (`round-controls.tsx`, `round-page.tsx`, `quick-check.tsx`); durchgehend Tailwind-Klassen mit M3-Tokens (`bg-primary-container`, `text-on-surface-variant`, `rounded-large` usw.). Wiederverwendete Bausteine: `Button`, `Badge`, `Textarea`, `Modal`, `Field`, `ConfirmDialog` aus `web/ui`/`components` statt Neubau.
+- **Responsiv:** Mobile-Screenshots (360–414 px) zeigen kein horizontales Scrollen, Kacheln und Stepper füllen die Breite sauber, Stepper-Knöpfe `size-13` (52 px) und Kacheln `min-h-[76px]` erfüllen „mindestens 48 px“. Desktop nutzt eine konsistente, mit dem übrigen Modul geteilte Spaltenbreite (gleiches Muster wie bestehende Seiten, keine Regression durch diesen Job).
+- **Hell/Dunkel:** Alle geprüften Screenshots (`08-runde-volk-1`, `10-schnellkontrolle`, `11-runde-fertig`, `12/13-volk-*`) in hell und dunkel zeigen ausreichenden Kontrast für Text, Kacheln, Badges („Fällig“, „Aktiv“) und Knöpfe; Fokus-/Auswahlzustände (grüne Kachel „Sanft“) bleiben in beiden Themen klar erkennbar.
+- **Barrierefreiheit:** `aria-pressed` an Findung-Kacheln und Tag-Chips, `role="status"`/`aria-live` für Fortschritt und Rähmchen-Anzeige, Fokus auf Volk-Name beim Wechsel (`nameRef.current?.focus()`), native `<dialog>` mit Escape/`onCancel`, `data-autofocus` auf „Abbrechen“ im Verlassen-Dialog wie gefordert, `aria-label` an Icon-Knöpfen (Pfeile, Löschen), Status nie nur über Farbe (Badge-Text zusätzlich zu Farbe, Stepper-Wert als Text).
+- **PWA:** Keine externen Schriften/CDNs in den geänderten Dateien; Offline-Zustand wird über `useOfflineReason()`/`SaveError` behandelt, „Speichern und weiter“ bzw. „Runde starten“ sind laut Spec und Code bei `!offline.online` deaktiviert mit Begründungstext.
+- **Sprachen:** Lange Volk-/Stand-Namen werden mit `truncate` auf dem Kopf-Titel und `min-w-0 grow` abgefangen (siehe Screenshot „Volk Am Stand mo…“ ohne Layout-Bruch); Textblöcke (Notiz, Schnellkontrollen-Liste) nutzen `break-words`/`whitespace-pre-wrap`. de/en-Locales wurden laut Build-Bericht vollständig ergänzt und mit Tests auf fehlende Schlüssel geprüft.
+
+Urteil: OK

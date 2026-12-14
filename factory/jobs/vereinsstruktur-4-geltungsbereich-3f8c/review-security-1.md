@@ -1,0 +1,21 @@
+# Security-Review Runde 1
+## Befunde
+Keine Befunde ab „niedrig“.
+
+Nicht sicherheitsrelevante Beobachtung (kein Befund): `core/internal/departments/departments.go:889` – `DeleteFeeType` fragt `scopedRoles(ctx, tx, id)` mit der ID einer **Beitragsart** ab und prüft damit `department_id = <fee_type_id>`. Das trifft nie zu (andere Tabelle) und ist toter Code ohne Wirkung; kann beim nächsten Durchgang entfallen.
+
+## Ohne Befund geprüft
+- **Einziger Leser:** `scoped_role_assignments` kommt nur in `roles/scoped.go`, Migration 0046 und Store-Tests vor (`TestScopedTableHasOneReader`). `HasRight`/`effectiveRoles`/`grantsOf`, `effective_admins`, `HoldersOfAny`, `roledir` (liest Store/`role_assignments`), OIDC-Claims (`Rights` → `HasRight`) sehen Zuweisungen mit Geltungsbereich nicht → fail-closed. Einziger Authorizer in `main.go` ist `roles.NewAuthorizer`; der Rückfall in `access.AuthorizeScope` gibt `All` nur nach erfolgreichem vereinsweitem `Authorize`.
+- **Eskalation über `AssignScoped`:** `core.roles.write` + frische Sitzung im Handler vor dem Pfad-Parsing; `admin`/Builtin → `admin_not_allowed`; Regel 3 über `mayManage` (`grantsOf` = nur vereinsweite Rollen, eine Zuweisung im Bereich hilft dem Zuweisenden also nicht); `scopable` über `WithRequirements` (`groups.read` → `members.read` vereinsweit nötig, abgelehnt). Unassign mit denselben Regeln. Keine Injection (Platzhalter, `json_each`).
+- **Trigger-Umgehung über `role_rights`:** INSERT und UPDATE (auch `role_id`-Wechsel, `INSERT OR REPLACE` läuft über INSERT) auf `role_rights` lehnen nicht scopable Rechte an Rollen mit Zuweisung ab; Dienst meldet vorher `not_scopable`. Zuweisung selbst unveränderlich (UPDATE-Trigger), `admin` doppelt per Trigger gesperrt (E4).
+- **Scope-Berechnung:** nur reguläre, ungesperrte Konten mit nicht gelöschtem, nicht ausgetretenem Mitglied (`eligibleMember`); Gäste, Konten ohne Mitglied, `Explicit`- und nicht scopable Rechte → leer; jeder Fehler → leerer Scope bzw. 500, nie breiter. Nur direkt gespeichertes Recht zählt (kein Ableiten über Voraussetzungen) – fail-closed.
+- **IDOR Mitglieder:** `GET /members/{id}` prüft `visible` vor dem Laden (404 wie unbekannt); `/members/{id}/departments` prüft Mitglied im Bereich (404) und blendet Zugehörigkeiten außerhalb aus (Pflicht b); `/erase-preview` bleibt `PrivacyManage`; `/members/{id}/groups` und alle Schreibpfade (`POST/PATCH/leave`, Zugehörigkeiten, `/self`) bleiben vereinsweit `Authorize` → 403.
+- **Filter Mitgliederliste:** `?department=` außerhalb und unbekannt beide `400 unknown` (kein Existenz-Orakel), Schnittmenge mit Bereich auch bei `subtree`; `?group=`, `status=left|all` → 403; ausgetretene und nur beendete Zugehörigkeiten nicht enthalten (`effectiveFrom`).
+- **Abteilungsliste:** nur Teilbaum, `parent_id` der Bereichswurzel `null`, Zahlen nur im Bereich; mit `departments.write` ganzer Baum (wie bisher), Zahlen weiterhin nur im Bereich.
+- **Verschieben/Löschen:** StructureGuard nimmt bei `department_move` alle Rollen mit Zuweisung an Vorfahren des neuen Platzes in `need` (`Ancestors` nach dem Schreiben, `up[1:]` ohne die Abteilung selbst) → `mayAssign` sonst 403 + Rollback. Einziger `parent_id`-Schreiber ist `UpdateTx`; Transport ändert nur Namen. Löschen einer Abteilung mit Zuweisung → 409, FK `RESTRICT` als Netz; Löschen nur ohne Unterabteilungen, also keine Bereichserweiterung über Umhängen.
+- **Sperren/Entsperren/Löschen:** `lock` ruft immer `RemovePrincipal` (inkl. `removeScoped` mit Regelprüfung je Rolle und Prüfprotokoll); Trigger verhindern Sperren/Löschen eines Kontos mit Zuweisung an allen anderen Stellen (Gäste-Pfad betrifft nur Gäste, die nie eine Zuweisung haben). Entsperren stellt Zuweisungen nicht wieder her → keine Rückkehr ohne neue Prüfung. `LinkMemberTx` aktiviert nur eine Zuweisung, die bereits mit Regel 3 vergeben wurde.
+- **Auskunft/DSGVO:** `core/scoped_roles.json` (nur Konto), Datenart in `records.Core`, Verzeichnis `docs/datenschutz/rollen-geltungsbereich.md` mit Zweck und Frist; Prüfprotokoll nur Kennungen; keine Kennungen/Namen in Logs (Handler loggen Routenmuster); `Cache-Control: no-store` bleibt.
+- **Lieferkette:** keine neuen Abhängigkeiten.
+- Tests `roles`, `members`, `departments`, `rolereach`, `store`, `cmd/vos-core` grün. `0045_reserved.sql` als Platzhalter wie angekündigt nicht bewertet.
+
+Urteil: OK

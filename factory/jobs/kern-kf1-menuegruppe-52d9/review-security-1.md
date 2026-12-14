@@ -1,0 +1,17 @@
+# Security-Review Runde 1
+## Befunde
+Keine.
+
+## Ohne Befund geprüft
+- **Manifest `provides.group` (core/internal/manifest/group.go):** ID-Muster, 1–6 Seiten, `path` nur `^/[A-Za-z0-9/_.~-]*$` mit höchstens 200 Zeichen, `//` und `..`-Segment abgelehnt. Damit gibt es keine protokollrelativen Adressen, kein `\`, kein `@`, keinen Doppelpunkt (also kein `javascript:`), keine Query und kein Fragment. Labels laufen über `validLabel`: UTF-8, höchstens 40 Runen, keine Steuerzeichen (`unicode.IsControl`) und keine Formatzeichen (Cf, also auch Bidi-Overrides und Nullbreiten), nicht nur Leerzeichen. Icon kommt aus einer festen Liste, `order` liegt zwischen 0 und 999. Unbekannte Felder lehnt der Decoder ab. `ParseInstalled` lässt eine ungültige Gruppe ganz weg (`"provides.group"`), bevor `Validate` läuft.
+- **Seitenadressen:** `url` = `origin(m.URL)` des eigenen Modul-Hosts (normalisiert: nur http(s), ohne Userinfo, ohne Opaque) + `path`. Ein Modul kann also nur auf seinen eigenen Host verlinken. Eine offene Weiterleitung oder Links auf fremde Module sind nicht möglich.
+- **Fremde Gruppe oder Anker fälschen:** Welche Gruppen es gibt, legt fest `menugroup` fest. Der Anker ist eine Modul-ID (eindeutig) und muss vom Ingress ausgeliefert werden. Ein Modul kann weder eine Gruppe anlegen noch den Anker übernehmen. Es kann nur eigene Seiten in eine bekannte Gruppe stellen, und genau das sieht die Spec vor. Eine unbekannte ID landet als `slog.Warn` nur mit Modul- und Gruppen-ID im Log, ohne Personendaten, und zwar beim Bau des Sets, nicht bei jeder Anfrage.
+- **Sichtbarkeit in `/api/v1/topbar` (topbar.go `visibleGroups`):** Gefiltert wird über dieselbe Liste `mods` wie bei `modules` (`access.ModuleVisible`, Gäste eingeschlossen). Eine Seite eines Moduls, das das Konto nicht sieht, taucht nicht auf. Ohne sichtbare Seite fehlt die Gruppe. Bekannt wird nur, dass `finanzen` installiert ist, und das steht im Datenschutz-Absatz von `sdk/topbar.md`. CORS-Origins sind unverändert. Die Antwort enthält keine Rechte.
+- **Leiste (data.ts `parseGroups`):** Gruppen- und Modul-ID werden gegen ein Muster geprüft, `url` über `safeUrl` (nur http/https), unbekannte Icons verworfen, eine Gruppe ohne gültige Seite fällt weg. Die Kachel wird über `el`/`textContent` gebaut, `innerHTML` kommt nicht vor.
+- **Menü (nav.ts):** `groupHref` lässt nur `https:` zu, `http:` nur, wenn die Seite selbst `http:` ist. Ein gefälschtes Ereignis `vos-topbar-groups` wird erneut geprüft. Labels werden normalisiert und als Text eingesetzt. Bei fremdem Host kommt kein `vos-nav-navigate`, also auch keine clientseitige Übernahme einer Fremd-URL durch einen Router. Ohne `group` gilt weiter `sameOriginHref` für die eigenen Kinder. Das Menü ist ausdrücklich keine Sicherheitsgrenze (sdk/nav.md).
+- **Testkern:** `-group` und `GroupDir` gibt es nur in `core/cmd/vos-testcore`. In `vos-core` gibt es weder Flag noch Pfad dafür. Die Fixtures müssen ohne Rechte auskommen. `groupPage` nutzt `html/template` und antwortet nur auf eine feste Pfadliste.
+- **Datenweg/Migration:** Die Gruppe kommt nur aus dem gespeicherten, geprüften Manifest (`ingress.Load`). Neue Tabellen, Speicherung oder personenbezogene Daten gibt es nicht. `/vos/export` und `/vos/erase` sind nicht betroffen.
+- **Lieferkette:** keine neuen Abhängigkeiten (go.mod und Lockfile unverändert).
+- Tests `manifest`, `topbar`, `menugroup`, `vos-testcore` grün.
+
+Urteil: OK

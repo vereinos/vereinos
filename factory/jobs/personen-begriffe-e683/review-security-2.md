@@ -1,0 +1,13 @@
+# Security-Review Runde 2
+## Befunde
+1. [niedrig] web/app/src/components/role-editor.tsx:130-145 – Wie in Runde 1 (Befund 2): Ein benanntes Modulrecht steht mit dem selbst gewählten Anzeigenamen des Moduls statt mit der Modul-ID. Neu kommt hinzu, dass ein Modul einem Recht über `right_names` auch einen Text wie „Weiteres Recht 1 von 2 aus „…““ geben kann. Benannte Modulrechte tragen aber die Modulzeile darunter, das eigene „Details“ fehlt ihnen dann, die Kennung steht weiter im Bereichs-Details. Es betrifft nur Rechte desselben Moduls, eine Ausweitung entsteht daraus nicht. → Später (W1b ff.) bei `vos module validate` Rechtenamen ablehnen, die dem Muster der Ersatzbeschriftung oder einem Kern-Bereich gleichen.
+
+## Ohne Befund geprüft
+- Befund 1 aus Runde 1 ist behoben. `otherRightText` nummeriert die unbenannten Rechte eines Moduls („Weiteres Recht n von m aus „Modul““). Rechte entfernter Module werden über `pool` nummeriert: im Editor `removed`, auf der Karte die Rechte der Funktion ohne Katalogeintrag. Die Nummer hängt an der Reihenfolge im Katalog bzw. in der Funktion und ist deshalb in Zeile, Karte, Zusammenfassung und Dialog gleich.
+- Eigenes Details je Zeile: `RightRow` (`withId`), `Summary`, `Removed` und `RightLabel` auf der Karte zeigen bei einem unbenannten Recht ein eigenes, zugeklapptes `RightIdDetails` mit genau dieser einen Kennung. Das gemeinsame `data-removed-ids`-Details ist entfallen, jede Kennung bleibt trotzdem erreichbar.
+- Rückfrage-, Lücken- und Ansagetexte: `label` geht jetzt über `rightText`. `dependents`, `gapsText`, `needs` und `addedWith` nennen also die nummerierte Beschriftung, die zur Zeile mit eigenem Details passt. Der neue Test „tells two rights without a name apart in rows, notes and questions“ deckt Zeile, Lücke, „Benötigt“, Dialog, Ansage und Zusammenfassung ab. Auf der Karte prüft ihn „tells two rights without a name apart, each with its own ID“. Beide Testdateien laufen grün (34/34).
+- Kein XSS und keine Injection: Modulname und Kennungen werden als React-Text bzw. über i18next-Interpolation in React-Text gerendert. `dangerouslySetInnerHTML` kommt nicht vor, `data-right-id` trägt nur die Kennung.
+- Server: Es gibt keinen Go-Produktivcode im Diff, nur `docs/hilfe/vocabulary_test.go`. Rechte, Prüfungen, Daten und Löschfristen bleiben unverändert.
+- Hilfetexte Finanzen, Spenden und Imkerei sowie die en-Texte (Austritt, Domain, Import) sind nur umbenannt: Rolle → Funktion, Konto → Zugang, administrators → administration. Die Aussagen zu Vier-Augen-Prinzip, „niemand kann die Kontrolle allein umgehen“, IBAN-Protokoll und Teilkassen-Zuordnung bleiben inhaltlich gleich.
+- Lieferkette: Es gibt keine neuen Abhängigkeiten. Geheimnisse: keine. Logs: keine neuen Ausgaben.
+Urteil: OK

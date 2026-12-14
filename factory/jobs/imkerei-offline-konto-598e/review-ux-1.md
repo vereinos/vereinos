@@ -1,0 +1,9 @@
+# UX-Review Runde 1
+
+## Befunde
+1. [niedrig] `web/imkerei/src/pages/queue.tsx` – Der Hinweis `queue.wrongAccount` erklärt gut, was zu tun ist („melde dich mit dem Konto an“), nennt aber keinen Weg dorthin (z. B. Link/Hinweis auf den Abmelden-Knopf). Das ist laut Spec bewusst außerhalb des Umfangs (kein eigener Abmelden-Knopf im Modul); auf einem geteilten Vereinsrechner ohne sichtbaren Abmelde-Weg bleibt die Mitgliederin aber kurz ratlos, wie sie „sich mit dem anderen Konto anmelden“ soll. → Für eine spätere Runde: Satz ergänzen, wo sich an- bzw. abmelden lässt (Kern-Login), sobald im Umfang.
+2. [niedrig] Text `queue.wrongAccount` – Für technisch ungeübte Mitglieder ist „Konto“ in diesem Modul meist bereits der vertraute Begriff (wie bei `queue.paused`), daher hier unauffällig; dennoch könnte ein Beispiel helfen, z. B. „…mit dem du sie erfasst hast (dein eigenes Konto, nicht das eines anderen Gerätes/Vorstandsmitglieds)“. Nicht blockierend.
+
+Beide Befunde sind niedrig: Die Kernanforderung – verständlich sagen, was passiert ist (Einträge gehören einem anderen Konto) und was zu tun ist (mit dem richtigen Konto anmelden, nichts geht verloren) – ist erfüllt. Text ist auf Deutsch und Englisch vorhanden, ruhig formuliert, ohne Fachjargon wie „412“ oder „offline_account_mismatch“, läuft über i18n (`de.json`/`en.json`), ersetzt an der richtigen Stelle `queue.paused`, der bestehende Chip/Hint bleibt unverändert sichtbar. Der Ablauf verlangt laut Spec explizit keinen Assistenten; „Später“/„Jetzt nicht“ sind hier nicht einschlägig, da kein mehrstufiger Prozess, sondern ein Zustandshinweis auf einer bestehenden Seite. Rückgängig/Datenverlust-Angst wird im Text selbst entkräftet („nichts wird gelöscht“). CLI/Hilfe-Texte sind nicht betroffen. Zustände leer/lädt/Fehler/ohne Rechte/ohne KI sind unverändert, nur ein neuer Pausiert-Unterzustand kommt hinzu und ist sauber behandelt.
+
+Urteil: OK

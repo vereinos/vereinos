@@ -1,0 +1,15 @@
+# UX-Review Runde 1
+
+## Befunde
+
+1. [niedrig] Anrede Bericht vs. App – `bericht.html`/`report.html` siezt konsequent („Auskunft über Ihre gespeicherten Daten“, „Ihre Rechte“ …, `core/internal/dataexport/report.go`), die Oberfläche duzt wie der Rest von VereinOS (`dataExport.*` in `web/app/src/locales/de.json`, z. B. „was der Verein … über dich gespeichert hat“). Das ist für sich genommen konsistent gelöst (ein Register pro Artefakt), aber der Wechsel direkt beim Herunterladen („Lade … herunter“ → Dokument sagt „Sie“) kann stutzig machen. Vorschlag: so lassen, da der Bericht ein eigenständiges, möglicherweise an Dritte (Aufsichtsbehörde, Anwalt) weitergereichtes Dokument ist und dafür die formelle Anrede angemessener und zukunftssicherer ist als „du“ in einem Behördenkontext; die Begründung aber kurz in `docs/datenschutz/auskunft.md` festhalten, damit künftige Änderungen (z. B. Übernahme von du/Sie-Konventionen aus anderen Exporten) bewusst getroffen werden statt zufällig zu divergieren.
+
+2. [niedrig] 409-Erklärung – `dataExport.error.exists` („Für diese Person gibt es schon eine Auskunft … Warte, bis sie abgelaufen oder gelöscht ist.“) erklärt die Ursache gut, nennt aber keine Handlungsoption außer Warten. Da das Panel nach dem 409 automatisch neu lädt (`setAttempt(n+1)` in `data-export-panel.tsx`) und dann Fortschritt/Download des bestehenden Auftrags zeigt, wäre ein Halbsatz wie „… die laufende Auskunft wird unten angezeigt“ noch konkreter. Kein Blocker, da das Verhalten (automatisches Nachladen) die Erwartung ohnehin erfüllt.
+
+3. [niedrig] Ablauf des Downloads – Text „Herunterladen (bis {{time}})“ zeigt die lokale Uhrzeit korrekt (`Intl.DateTimeFormat`), aber es gibt keinen Hinweis, dass ein erneuter Download in der Frist jederzeit möglich ist (laut Spec „mehrfacher Download … erlaubt“). Für Vorstände, die die ZIP eventuell nicht sofort speichern, wäre ein kurzer Zusatz beruhigend, ist aber keine Fehlfunktion.
+
+4. [niedrig] Fehlerzustand `dataExport.failed` – Text „Versuche es erneut; hilft das nicht, wende dich an die Administration“ ist freundlich und handlungsleitend, passt zum Stil. Kein Befund, nur positiv vermerkt.
+
+Alle übrigen Punkte sind erfüllt: Lade-, Fehler-, Leer- (`job === null`), Warte- (`queued`/`running` mit Fortschrittsbalken und `aria-label`), Fertig- und Fehlgeschlagen-Zustände sind abgedeckt; `role="alert"`/`aria-live` für Status- und Fehlermeldungen sind gesetzt; alle Texte laufen über i18n (de/en vollständig und deckungsgleich geprüft); Admin-Abschnitt in `member-edit` erscheint nur mit `core.privacy.manage` (sonst `null`, kein Hinweis auf fehlendes Recht nötig, da der ganze Abschnitt entfällt – konsistent mit anderen Admin-Abschnitten); Link im Kontomenü sitzt wie gefordert direkt nach „Sicherheit“; kein Assistent nötig, Spec begründet das explizit mit dem einstufigen Ablauf (kein „Später“/„Jetzt nicht“ erforderlich). CLI ist nicht im Umfang (siehe „Nicht im Umfang“ in spec.md). Kein KI-Bezug in diesem Ablauf.
+
+Urteil: OK

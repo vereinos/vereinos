@@ -1,0 +1,17 @@
+# Security-Review Runde 2
+## Befunde
+Keine.
+
+## Ohne Befund geprüft
+- Befund 1 aus Runde 1 (alter Register-Cache ohne Zeitgrenze) ist mit 7e9aa317 behoben. `coredir.failed` (modules/beitraege/internal/coredir/coredir.go) liefert den alten Cache nur noch, wenn er Einträge hat, `outage(err)` zutrifft (`transportError` oder `statusError` mit 5xx) und seit `l.ok`, dem letzten brauchbaren Abruf, weniger als `StaleFor = 15 min` vergangen sind. In jedem anderen Fall werden `ids`, `pages`, `fetched` und `ok` geleert und `ErrUnavailable` geht zurück. Das gilt für 401/403/4xx, „answer too large“, `maxPages`, Dekodierfehler und abgelaufene Frist.
+- Die Frist lässt sich nicht verlängern: `ok` wird nur am Ende eines erfolgreichen `refresh` gesetzt, auch bei 304, weil das eine gültige Antwort des Kerns ist. Weder Fehler noch `ForgetMember` setzen `ok` neu (`ForgetMember` setzt nur `fetched` zurück). Ein frischer Cache (`fetched` < 30 s) setzt einen erfolgreichen Abruf voraus. Der Pfad ohne Refresh in `all`/`known` kann deshalb keinen Stand liefern, der älter als 15 Minuten ist.
+- Alle drei Leser sind abgedeckt. `all` (Members/FeeTypes) bedient Lesezugriffe nur über `failed`. `known` (MembersKnown) und `RegisterMembers` geben bei einem Fehler immer den Fehler zurück, also nie den alten Stand. Über `failed` verwerfen sie nach Ablauf der Frist oder bei Nicht-Ausfall-Fehlern zusätzlich den Cache. Für Schreibprüfungen und die Sollstellung ändert sich nichts: Bei einem Fehler wird nichts geschrieben.
+- Hinweis „kein Timer“: Nach Ablauf der Frist wird nichts mehr ausgeliefert. Verworfen wird erst beim nächsten Zugriff oder beim Neustart. Ohne Zugriffe bleiben die Namen bis dahin im Arbeitsspeicher. Das ist auch im Normalbetrieb so: Der Cache wird erst beim nächsten Abruf ersetzt. Die Namen sind eine reine Kopie aus dem Kern, werden nicht persistiert und sind nicht abrufbar. Das ist kein Befund. Die Formulierung „danach … verworfen“ in Doku und records beschreibt die Wirkung nach außen korrekt.
+- Hinweis „abgebrochene Browser-Anfrage“: Bricht der Client ab, entsteht ein `transportError` mit `context.Canceled`. Das verwirft den Cache nicht, setzt aber auch `ok` nicht neu. Der alte Stand geht höchstens an den abbrechenden, berechtigten Aufrufer (`RightRead`), und das nur innerhalb der 15 Minuten. Nach der Frist führt auch ein Abbruch zum Verwerfen. Ein Nutzer kann damit weder einen Cache-Verlust erzwingen noch die Frist verlängern.
+- Doku/records: Die Frist von `register_cache` steht übereinstimmend in records.go (de/en), docs/datenschutz/beitraege.md und modules/beitraege/README.md. Dort steht: Kern nicht erreichbar oder 5xx → höchstens 15 Minuten nach dem letzten erfolgreichen Abruf weiter angezeigt, bei anderen Fehlerantworten (etwa 401, 403) sofort verworfen, beim Neustart verworfen. Das passt zum Code. Die Fälle „Antwort zu groß“ und „Vertragsbruch“ verwerfen ebenfalls und sind durch „jede andere Fehlerantwort“ abgedeckt.
+- Fehlertexte von `statusError`/`transportError` enthalten nur den Pfad und den Status bzw. den Transportfehler, keine Cursor und keine Namen. Wie in Runde 1 geht die Antwort nach außen nur als `503 core_unavailable`.
+- Die UI-Änderungen (charge-run.tsx, Locales) sind nur interne Router-Links auf /rates und /payers sowie Texte. Es gibt keine neuen Datenflüsse und kein `innerHTML`.
+- Keine neuen Abhängigkeiten.
+- `go test ./modules/beitraege/...` ist grün. `TestMembersStale` und `TestMembersStaleTransport` decken die Grenze (genau 15 min), 401/403/404 und das tatsächliche Verwerfen ab.
+
+Urteil: OK

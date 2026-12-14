@@ -1,0 +1,11 @@
+# UI-Review Runde 1
+
+## Befunde
+1. [niedrig] `web/imkerei/src/pages/queue.tsx:116-121` – Die neuen, längeren Konflikttexte (`queue.reason.planClosed`/`planChanged`, jetzt mit Handlungshinweis) werden in einer `<dd>` ohne `min-w-0 break-words` (anders als die Nachbarzeilen) dargestellt. Für normalen Fließtext mit Leerzeichen reicht das Standard-Wrapping aus, der Browserbericht (`imkerei/sammel-offline`, 4 Projekte, 0 Befunde, kein Overflow-Hinweis) zeigt auch kein Problem. Da der neue, konfliktbehaftete `/queue`-Zustand mit den geänderten Texten im geprüften Ablauf aber gar nicht durchlaufen wurde (Screenshots zeigen nur Stand/Volk/Sammel-Durchsicht-Seiten, keine `/queue`-Seite mit `planClosed`/`planChanged`), ist das Umbruchverhalten bei 360 px nicht visuell belegt → bei Gelegenheit per Screenshot/E2E-Schritt auf `/queue` mit einem `planClosed`-Konflikt ergänzen, insbesondere mit den deutschen Anführungszeichen „Neu erfassen“/„Verwerfen“.
+
+## Einschätzung
+Die Änderungen sind überwiegend Logik (ifOpen-Vorbedingungen, Sync-Regeln, Normalisierung, Backend-Store) ohne neue Komponenten oder Markup. Die einzigen Oberflächen-Berührungen sind: gekürzter/klarerer Hinweistext (`inspection.offline.notRecordable`) und ergänzte Handlungshinweise in den Konfliktgründen (`queue.reason.planClosed`, `queue.reason.planChanged`), beide symmetrisch in `de.json` und `en.json` gepflegt, sowie eine erweiterte Zuordnung in `pages/queue.tsx` (`reason()`), die bestehende, wiederverwendete Bausteine (`SaveError`, `statusOf`, `dl`/`dt`/`dd`-Darstellung) nutzt. Keine festen Farbwerte, keine Inline-Styles, keine neuen Komponenten. Das Ausblenden der Fehleranzeige bei `409` auf `plan.cancel` in `batch-inspect.tsx` (`SaveError error={statusOf(planned.error) === 409 ? null : planned.error}`) ist laut Spec gewollt (kein Fehler bei bereits erledigter/abgesagter Planung) und verwendet die bestehende `SaveError`-Komponente unverändert.
+
+Der Browserbericht (`WT/.cache/browsercheck/20261103T143456Z`) ist grün (Exit 0) für alle vier Projekte (Desktop/Mobil × Hell/Dunkel) mit 0 Befunden; die vermerkten Hinweise (axe „ungeprüft“ 2×, Ziele < 48 px mobil 9×) sind laut `build.md` bekannte, bestehende Abweichungen außerhalb dieses Jobs und nicht neu durch diese Änderung verursacht.
+
+Urteil: OK

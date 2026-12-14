@@ -1,0 +1,25 @@
+## Runde 1
+Status: FERTIG
+Commits: 8acc28de beitraege: UI for returns, recollection and pre-notice warnings
+Geändert:
+- `web/beitraege/src/types.ts`: Typen `ItemReturn`, `ReturnInput`, `RecollectItem`, `PrenoticeWarning`, `ChargeKind` (`kind` an Posten und offenen Posten), `return_reason` an Zahlungen, `INVALID`, die Sprunggründe `returned`/`return_fee`, Grundcodes mit ihrer Folge (`RETURN_EFFECTS`, `NO_FEE_REASONS`).
+- `lib/api.ts`: `returnItem`, `collectionPreview(date, recollect[])` mit wiederholtem `recollect=`, `createCollection({…, recollect_item_ids?})`.
+- `api/hooks.ts`: Der Vorschau-Schlüssel enthält `recollect`; bei gleichem Tag bleibt die alte Vorschau als Platzhalter stehen, damit Häkchen und Fokus beim Nachladen nicht verschwinden. „Anlegen“ ist währenddessen gesperrt.
+- `lib/limits.ts`: `MaxReturnFeeCents`, `RETURN_FEE`, `returnBounds`; `lib/errors.ts`: die sechs neuen Codes und `invalid` mit den Kontexten `returned_on`, `fee_cents` und `fee_member`.
+- `components/return-dialog.tsx` (neu): `ReturnDialog` auf `Modal` mit Tag, Grundcode und Folge (MD01/AC04 als Warnung mit Symbol, `role="note"`) und Gebühr nach R8. Die Gebühr ist bei MD01 ausgeblendet, mit Begründung. Der Zahler steht fest bei einem Kandidaten, wird bei mehreren per Radiogruppe gewählt und bei keinem per `MemberPicker`. Der Grund für einen gesperrten „Buchen“-Knopf (offline, Häkchen, Zahler) steht sichtbar da und hängt per `aria-describedby` am Knopf. `sending`-Ref; ein 409 lädt den Lauf neu, und der Dialog bleibt offen.
+- `pages/collection.tsx`: „Rücklastschrift erfassen“ an jedem Posten ohne `returned`, nur mit `beitraege.einziehen` und bei `BOOKED`. Die Zeile „Zurückgebucht am …“ sehen alle. Dazu der Kleinkram aus B5-ii: „Ab <Tag>“ nur, wenn `today` bekannt ist; `aria-describedby` auf `closeLocked` an beiden Knöpfen; Offline-Hinweis im `RejectDialog`; die doppelte Absicherung `checked &&` ist weg; die Hinweise zu REJECTED und BOOKED stehen direkt unter dem Zustand (eigenes `dl`), dazu ein Hinweis mit Hilfe-Link bei BOOKED.
+- `pages/collection-new.tsx`: Abschnitt „Zurückgebuchte Posten wieder einziehen“ (fieldset mit Häkchen). `recollect_item_ids` geht nur hinaus, wenn etwas angehakt ist. `recollect_invalid` aus Vorschau oder Anlegen leert die Auswahl, lädt neu und meldet „Auswahl hat sich geändert“. Die Vorabankündigungs-Warnungen erscheinen mit Symbol, Link `/mandate?id=` und einem Text je `reason`. Übersprungene Gebührenposten heißen „Bankgebühr Rücklastschrift“.
+- `pages/item.tsx`, `pages/charges.tsx`: `kind: 'return_fee'` heißt „Bankgebühr Rücklastschrift“; eine `RETURN`-Zahlung zeigt Code und Kurztext. `pages/mandates.tsx`: Importe sortiert.
+- `locales/de.json`, `en.json`: `returns.*` (darunter `feeHint` und `feeActual` wörtlich aus R8), `collect.recollect*`, `collect.prenotice.*`, `collect.offline`, neue `error.*`, `mandates.status.INVALID`, `collections.skip.returned/return_fee`, `collection.bookedHint`. `bookText` und `rejectText` sind als kurze „Folgen:“-Sätze gefasst.
+- Tests: `test/fake-server.ts` (Route `POST /api/collection-items/{id}/return` mit allen Fehlercodes in der Reihenfolge des Servers, `itemMembers`, `recollect` in Vorschau und Anlegen, `kind` in `itemOf`); neue Fälle in `collections.test.tsx`, `rights.test.tsx`, `item.test.tsx`, `i18n.test.tsx` und `lib/limits.test.ts`; zwei bestehende Textprüfungen an die neuen Folgen-Sätze angepasst.
+- `web/e2e/flows/beitraege/einzug.spec.ts`: Die Vorschau zeigt für das neue Mandat „Vorabankündigung prüfen“ mit Link auf die Referenz, und der Lauf wird trotzdem angelegt.
+- `docs/hilfe/{de,en}/beitraege-einzug.md`: neue Abschnitte `#ruecklastschrift` und `#wiedereinzug`, der doppelte Satz in `#mandate` ist gestrichen (je 56 Zeilen). `docs/hilfe/hilfe_test.go`: beide Abschnitte stehen in `required`.
+- `modules/beitraege/module.json`: 2026.11.15. `modules/beitraege/README.md`: Stand-Satz zu B5-ii/B5-iii nachgezogen.
+
+Prüfungen: `./scripts/check` grün (Web-Teil gelaufen, `# skipped 0`, kein „web: übersprungen“). `./scripts/browsercheck --module beitraege` mit Exit 0: 40/40 grün (360 px/Desktop, hell/dunkel); als Hinweis „axe ungeprüft 20“, kein Fehler.
+Review-Punkte: – (Runde 1)
+Hinweise für Reviewer:
+- `400 invalid` nennt kein Feld. Der Dialog prüft Tag und Betrag vorher selbst und wählt den Kontext daher so: mit Gebühr `fee_member` (eigener Text zum Mitglied), ohne Gebühr `returned_on`. Der Text zu `fee_cents` existiert für `errorKey`, kommt im Dialog aber praktisch nicht vor, weil der Betrag schon am Feld abgelehnt wird.
+- `fee_member` geht immer mit, auch bei genau einem Zahler, so wie es die Spec verlangt. Die Kandidaten sind die aktuellen `payers` des Mandats (Spec, „Später“: `members` am Einzugsposten). Dass das Mitglied passt, prüft der Server.
+- Die Frist von 13 Monaten prüft nur der Server (`return_too_late`). Das Feld erlaubt laut Spec den Ausführungstag bis heute.
+- Der Wiedereinzug zeigt die alte Vorschau als Platzhalter, solange nur die Häkchen wechseln (`placeholderData`, nur bei gleichem Tag). „Anlegen“ bleibt dabei gesperrt (`isPlaceholderData`).

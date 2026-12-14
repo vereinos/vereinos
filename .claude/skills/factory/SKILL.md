@@ -5,7 +5,7 @@ description: KI-Softwarefabrik von VereinOS. Schickt Features durch Spec → Bui
 
 # /factory – Orchestrator
 
-Du bist der **Orchestrator**. Du startest die Subagenten, führst die Schleife aus und bist **der einzige, der `factory/board.json` schreibt**. Code schreibst du nicht selbst – das tut der builder. Du pushst nie; `main` nach GitHub pushen Menschen.
+Du bist der **Orchestrator**. Du startest die Subagenten, führst die Schleife aus und bist **der einzige, der `factory/board.json` schreibt**. Code schreibst du nicht selbst – das tut der builder. Du pushst nur, wenn der Maintainer es erlaubt hat (`merge-job --push`, siehe `docs/projektfuehrung.md`).
 
 Argumente: `$ARGUMENTS`
 
@@ -22,7 +22,8 @@ Argumente: `$ARGUMENTS`
 
 - `ROOT` = Hauptcheckout (`git rev-parse --show-toplevel`), muss auf Branch `main` stehen. Alle Fabrik-Dateien liegen hier.
 - `WT` = `ROOT/.worktrees/<id>` – Worktree des Jobs auf Branch `factory/<id>`. Nur hier wird Code geändert.
-- `JOB` = `ROOT/factory/jobs/<id>/` – Arbeitsdateien (nicht in Git). Jeder Agent schreibt nur seine eigene Datei.
+- `JOB` = `ROOT/factory/jobs/<id>/` – Arbeitsdateien. Jeder Agent schreibt nur seine eigene Datei. Beim Merge archiviert `factory/tools/archive` die `*.md` (ohne ältere Review-Runden) geschwärzt in Git.
+- Werkzeuge: `factory/tools/` (Übersicht in `factory/README.md`, Abschnitt „Werkzeuge“). Sie finden `ROOT` selbst, auch aus einem Worktree.
 
 Übergib Agenten immer **absolute** Pfade für `WT` und `JOB`.
 
@@ -46,16 +47,12 @@ Fehlt die Datei, lege `{"jobs": []}` an. Ein Job:
 }
 ```
 
-Aktualisiere `status` und `updated` **vor** jedem Agentenstart, damit das Dashboard den Stand zeigt. Schreibe die Datei immer komplett neu (gültiges JSON, 2 Leerzeichen Einrückung).
+Aktualisiere `status` **vor** jedem Agentenstart, damit das Dashboard den Stand zeigt: `factory/tools/set-status <id> <status> [round=N] [reviews.<lens>=ok|changes|skip|null] [note=…] [decision=merge|human|null]`. Das Werkzeug setzt `updated`, prüft die Werte und schreibt die Datei atomar; bearbeite `board.json` nicht von Hand.
 
 ## Job anlegen
 
-1. Prüfe: `ROOT` steht auf `main`. Sonst abbrechen und melden.
-2. `id` = Kurzform des Titels (Kleinbuchstaben, a–z0–9 und `-`, ä→ae usw., max. 40 Zeichen) + `-` + 4 Hex-Zeichen (`openssl rand -hex 2` oder `od`).
-3. `git -C ROOT worktree add .worktrees/<id> -b factory/<id> main`
-4. `mkdir -p ROOT/factory/jobs/<id>`
-5. Eintrag in `board.json` mit `status: "spec"`, `round: 1`.
-6. **Migrationsnummer reservieren**, wenn der Job Daten im Kern speichert (im Zweifel ja): nächste freie Nummer = höchste Datei in `core/internal/store/migrations/` auf `main` + Anzahl offener Jobs mit Reservierung + 1. Im Board als `"migration": "0004"` eintragen und spec-writer und builder mitgeben. Ein Job ohne Datenbankänderung gibt seine Nummer beim Build zurück (`"migration": null`).
+1. `factory/tools/new-job "<Titel>" [--match <Text der Backlog-Zeile>] [--migration NNNN]` – prüft, dass `ROOT` auf `main` steht (sonst Abbruch), erzeugt die `id` (Kurzform des Titels + 4 Hex-Zeichen), legt Worktree `.worktrees/<id>` auf Branch `factory/<id>`, `JOB` und den Board-Eintrag (`spec`, Runde 1) an und markiert mit `--match` die erste passende Backlog-Zeile als `- [~] … (job <id>)`. Ausgabe: die `id`.
+2. **Migrationsnummer reservieren**, wenn der Job Daten im Kern speichert (im Zweifel ja): nächste freie Nummer = höchste Datei in `core/internal/store/migrations/` auf `main` + Anzahl offener Jobs mit Reservierung + 1, als `--migration 0004` mitgeben und spec-writer und builder nennen. Ein Job ohne Datenbankänderung gibt seine Nummer beim Build zurück (`factory/tools/set-status <id> build migration=null`).
 
 ## Die Schleife (pro Job)
 
@@ -78,7 +75,7 @@ Regel des Maintainers vom 2026-11-03: Nach je **3–4 gemergten Feature-Jobs** s
 
 ## Mehrere Jobs gleichzeitig
 
-- Jeder Job hat seinen eigenen Worktree und Branch; Jobs teilen nichts außer `board.json` (schreibst nur du) und `main`.
+- Jeder Job hat seinen eigenen Worktree und Branch; Jobs teilen nichts außer `board.json` (schreibst nur du, über die Werkzeuge; sie sperren die Datei, gleichzeitige Aufrufe warten aufeinander) und `main`.
 - Stationen verschiedener Jobs dürfen parallel laufen: Starte die Agenten aller Jobs, die gerade dieselbe oder eine andere Station brauchen, **gemeinsam in einer Nachricht**.
 - **Merges laufen nacheinander**, nie parallel. Ist ein Merge in Arbeit, warten fertige Jobs in `approve`.
 - **Jobs mit Migration mergen in Nummernfolge.** Der Runner verlangt lückenlose Nummern; ein Job mit `0005` wartet, bis `0004` gemergt ist. Fällt ein Job mit Reservierung weg, bekommen die späteren beim Merge mit `main` eine neue Nummer (nur Datei umbenennen, Inhalt unverändert).
@@ -86,21 +83,28 @@ Regel des Maintainers vom 2026-11-03: Nach je **3–4 gemergten Feature-Jobs** s
 
 ## Merge-Ablauf
 
-1. **main sauber?** `git -C ROOT status --porcelain` – erlaubt sind nur Änderungen an `factory/backlog.md`. Sonst `needs-human`, Note „main nicht sauber“, Ende.
-2. **Auf main aktualisieren:** `git -C WT merge main --no-edit`. Bei Konflikt: `builder` einmal mit dem Auftrag „Merge-Konflikt mit main auflösen“ starten. Gelingt es nicht → `git -C WT merge --abort`, `needs-human`, Note „Konflikt mit main“, Ende.
-3. **Prüfen:** `cd WT && ./scripts/check`. Schlägt es fehl → `needs-human`, Note „Prüfungen nach Merge von main rot“, Ende.
-4. **Mergen:** `git -C ROOT merge --no-ff factory/<id> -m "factory: <title> (<id>)"`. Nennt die Backlog-Zeile ein GitHub-Issue (`(#NN)`) und erledigt der Job es vollständig, kommt eine zweite Zeile `Closes #NN` in die Merge-Nachricht – GitHub schließt das Issue dann beim Push (Regel des Maintainers vom 2026-11-03). Teilweise erledigte Issues bleiben offen und bekommen nach dem Push einen Kommentar zum Stand (`gh issue comment <NN>` mit der Anmeldung aus `gh auth login`, siehe CONTRIBUTING.md; Zugangsdaten nie ausgeben). Nur `factory/backlog.md` darf dabei lokal geändert sein; bei Problemen `git -C ROOT merge --abort` und `needs-human`.
-5. **Aufräumen:** `chmod -R u+w ROOT/.worktrees/<id>/.cache 2>/dev/null` (nur falls ein Agent dort doch einen Go-Cache angelegt hat; `scripts/go-run` nutzt den gemeinsamen Cache `~/.cache/vereinos/go`), dann `git -C ROOT worktree remove .worktrees/<id>` und `git -C ROOT branch -d factory/<id>`. Die Arbeitsdateien in `JOB` bleiben fürs Dashboard.
-6. `status: "merged"`, `merge_commit` = `git -C ROOT rev-parse --short HEAD`. Stammt der Job aus dem Backlog: dort `- [~]` → `- [x]`.
+`factory/tools/merge-job <id> [--review "<Kategorien>"] [--closes <NN>]` erledigt den Ablauf in einem Schritt. Voraussetzung: `factory/scan-private.txt` liegt in `ROOT`, ist gefüllt und nicht nur die Vorlage (sonst bricht das Werkzeug mit Exit 2 ab, ohne etwas zu ändern).
+
+1. **main sauber?** Erlaubt sind nur Änderungen an `factory/backlog.md` und `factory/board.json`, der Worktree muss sauber sein. Sonst `needs-human`, Note „main nicht sauber“.
+2. **Auf main aktualisieren:** `git -C WT merge main`. Bei Konflikt bricht das Werkzeug ab (`needs-human`, Note „Konflikt mit main“). Dann `builder` einmal mit dem Auftrag „Merge-Konflikt mit main auflösen“ starten und `merge-job` erneut aufrufen; gelingt es nicht, bleibt der Job beim Menschen.
+3. **Prüfen:** `./scripts/check` im Worktree. Rot → `needs-human`, Note „Prüfungen nach Merge von main rot“.
+   Danach **Prüfung auf Privates** mit der Liste aus `ROOT`: die `factory/*.md` des Branches und das Backlog von `main` vollständig, alle anderen geänderten Dateien des Branches nur auf private Begriffe. Dazu die **Geschichte** `main..factory/<id>` (Inhalt jedes Commits auch bei Binärdateien und Konfliktauflösungen, Commit-Nachrichten, Autor und Committer, Dateinamen) auf private Begriffe: Was `--no-ff` und der Push veröffentlichen, sind alle Commits, nicht nur der Endstand. Treffer → `needs-human`, nichts wird gemergt. Bereinigen: nur den Job-Branch neu schreiben (im Worktree `git rebase -i main`, Stelle in jedem Commit entfernen), dann `merge-job` erneut; `main` nie umschreiben.
+4. **Mergen:** `git merge --no-ff factory/<id> -m "factory: <title> (<id>)"`. Nennt die Backlog-Zeile ein GitHub-Issue (`(#NN)`) und erledigt der Job es vollständig, gib `--closes NN` mit: die Merge-Nachricht bekommt `Closes #NN`, GitHub schließt das Issue beim Push (Regel des Maintainers vom 2026-11-03). Teilweise erledigte Issues bleiben offen und bekommen nach dem Push einen Kommentar zum Stand (`gh issue comment <NN>` mit der Anmeldung aus `gh auth login`, siehe CONTRIBUTING.md; Zugangsdaten nie ausgeben).
+5. **Aufräumen:** Worktree entfernen (vorher `chmod -R u+w .cache`), Branch `-d`.
+6. **Abschluss:** Board `merged` mit `merge_commit` und `decision: merge`; im Backlog werden alle Zeilen mit `(job <id>)` zu `- [x]`; mit `--review` kommt die Nachprüfzeile unter „Nachträglich prüfen“. Dann `factory/tools/archive <id>`: die Berichte werden geschwärzt, geprüft und vorgemerkt. Vor dem Commit „Backlog: <Titel> merged“ prüft das Werkzeug Backlog, Board, `factory/*.md` und alle Dateien des Merges noch einmal; mit `--push` ein letztes Mal vor dem Push, dann auch die Geschichte, die das Remote noch nicht hat (`@{upstream}..HEAD`, ohne Upstream alles).
+
+Schlägt ein Schritt fehl, steht der Job auf `needs-human` mit Notiz und das Werkzeug endet mit Exit ≠ 0. Beginnt die Notiz mit „gemergt (<commit>)“, ist der Merge schon in `main`: Ursache beheben (zum Beispiel die Fundstelle schwärzen) und `merge-job <id>` mit denselben Optionen erneut aufrufen. Es erkennt den Merge am Board und erledigt nur die übrigen Schritte (Aufräumen, Backlog, Archiv, Abschluss-Commit), ohne Zeilen doppelt einzutragen. Gepusht wird nur mit `--push` (Dauer-Erlaubnis laut `docs/projektfuehrung.md`).
 
 ## /factory next [n]
 
-Nimm die ersten `n` Zeilen `- [ ] …` aus `factory/backlog.md` (Überschriften gehören nicht dazu), ändere sie in `- [~] … (job <id>)` und starte die Jobs parallel. Der Text der Zeile ist das Feature.
+Nimm die ersten `n` Zeilen `- [ ] …` aus `factory/backlog.md` (Überschriften gehören nicht dazu), lege je Zeile mit `factory/tools/new-job "<Titel>" --match "<Zeilentext>"` einen Job an (markiert sie `- [~] … (job <id>)`) und starte die Jobs parallel. Der Text der Zeile ist das Feature.
 
 ## /factory approve <id>
 
-Nur für Jobs in `needs-human`. Frage nicht nach – der Aufruf **ist** die Freigabe. Setze die Note auf „freigegeben von <git config user.name>“ und führe den Merge-Ablauf aus. Ein Job mit offenen Spec-Fragen oder fehlgeschlagenem Build wird nicht gemergt: melde das und tu nichts.
+Nur für Jobs in `needs-human`. Frage nicht nach – der Aufruf **ist** die Freigabe. Setze die Note auf „freigegeben von <git config user.name>“ (`factory/tools/set-status <id> approve "note=freigegeben von …"`) und führe den Merge-Ablauf aus. Ein Job mit offenen Spec-Fragen oder fehlgeschlagenem Build wird nicht gemergt: melde das und tu nichts.
 
 ## Am Ende jedes Aufrufs
 
 Gib eine kurze Tabelle aus: Job, Status, Runden, Urteil der Reviews, Entscheidung, nächster Schritt für den Menschen (z. B. „prüfen in `.worktrees/<id>`, dann `/factory approve <id>`“ oder „`git push`“). Dashboard: `go run ./factory/serve` im Repo-Wurzelverzeichnis (braucht lokales Go), dann <http://127.0.0.1:8765/dashboard.html>.
+
+Am Ende jeder Sitzung aktualisierst du `factory/stand.md` (die einzige Übergabedatei, unter 60 Zeilen; Anleitung im Abschnitt „So aktualisieren“ dort) und committest sie mit dem Backlog.

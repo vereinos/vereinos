@@ -1,0 +1,18 @@
+# Security-Review Runde 1
+## Befunde
+1. [niedrig] web/spenden/src/pages/setup.tsx:120-124 (`next`, Schritt `fee`) – Ruft man `/setup?step=2` direkt auf, bevor Vereinsdaten gespeichert sind, schickt Schritt 2 `draftOf(settings)` mit leeren Pflichtfeldern. Der Server lehnt das mit `400 invalid` ab, es werden also keine Daten mit Leerwerten überschrieben. Der `onError` von `save` legt den Fehler aber an `club_name`, und dieses Feld ist in Schritt 2 nicht zu sehen. Die Antwort auf die Beitragsfrage geht dann ohne Rückmeldung verloren. Es ist kein Sicherheitsproblem und keine Datenpanne, die Rückmeldung fehlt nur. → In Schritt `fee` den `400` als `ChangeError` zeigen (oder mit Verweis auf Schritt 1), statt ihn ans unsichtbare Feld zu hängen.
+
+## Ohne Befund geprüft
+- Rechte: `GET`/`PUT /api/setup` laufen über `s.api(route)` mit `RightSetup`. Die Reihenfolge der Prüfungen ist Sitzung (401), dann Origin bei schreibenden Methoden (403), dann Recht (403), dann Content-Type und `MaxBytesReader`. `TestSetupRights` deckt lesen/verwalten/bestaetigen → 403, ohne Sitzung → 401 und fremden Origin → 403 ab, und der Zustand bleibt dabei unverändert. Die Oberfläche blendet nur aus (`may.setup`), der Server prüft.
+- `/vos/setup`: hängt im `vos`-Mux hinter `s.Calls.Wrap` (Aufruf-Token des Kerns) und `vosMethod(GET)` (405 mit `Allow: GET`). Es liest kein `subject`. Die Antwort enthält nur Vertrag, Modul-ID, Zustand und Zähler, keine Texte, URL oder Personendaten. Bei Fehlern kommt `vosFail` → `500 internal` ohne Interna. `conformtest.Setup` mit `Raw` ist im Test.
+- Eingaben: `decode` mit `DisallowUnknownFields`. Ein zweiter JSON-Wert wird abgelehnt, ebenso `null`, eine Zahl, ein fehlendes Feld und `open`, jeweils mit `400 invalid` (Tabellentest). Im Store steht eine Whitelist (`later|dismissed|done`). Das SQL ist parametrisiert, und die Zeitlimits und Größenlimits der bestehenden Middleware gelten.
+- Migration 0006: `STRICT`, `id INTEGER PRIMARY KEY CHECK (id = 1)`, `state` mit CHECK auf die vier Zustände, keine Konto- oder Personenspalte. Die Migration ist rein additiv, und der Test von 0005 mit Spender, Zuwendung und Bestätigung bleibt ohne Verlust. Das Upsert ist idempotent (`WHERE setup.state <> excluded.state`) und läuft in einer Transaktion.
+- Logs und DSGVO: Ein Zustandswechsel schreibt nur die Anfragezeile (Methode, Routenmuster, Status, Dauer), ohne Body. Der Test prüft, dass `dismissed` nicht im Log steht und dass es keinen Audit-Eintrag gibt. Es gibt keine neue Datenart, und `/vos/records`, `/vos/export` und `/vos/erase` brauchen keine Änderung. Den Fortschritt berechnet der Server ohne Kernaufruf. Es gibt keine KI-Aufrufe.
+- Schritt 1 und 2: `settingsInput` schickt immer alle Felder. Schritt 2 sendet `{...draftOf(settings), fee_clause}` aus den gespeicherten (nach `refresh` frischen) Einstellungen, es gibt also kein Überschreiben mit Leerwerten. Unvollständige Daten weist `SettingsInput.Validate` serverseitig ab. Die bestehenden Prüfungen (Rolle beim Kern, Audit `SETTINGS_CHANGED`) bleiben.
+- Schritt 3 und 4: Dafür werden die bestehenden Routen `backup-confirmed` und `POST /api/exemptions` mit ihren Rechten genutzt. Löschen ist im Assistenten ausgeblendet (`canDelete={false}`), auf dem Server ist es weiterhin `RightSetup`.
+- Modulgrenzen und Manifest: `provides.setup` mit Recht `spenden.einrichten`. Es gibt keine neuen `permissions` und keine Kern-Pakete, Docker- oder Fremd-DB-Zugriffe.
+- Lieferkette: keine neuen Abhängigkeiten, weder Go noch npm (`lucide-react` und `SetupWizard` sind schon vorhanden).
+- Härtung: Die Security-Header aus `logged` gelten auch für die neuen Routen. Die Fehlercodes enthalten keine Interna.
+- `go test ./modules/spenden/...` ist grün.
+
+Urteil: OK

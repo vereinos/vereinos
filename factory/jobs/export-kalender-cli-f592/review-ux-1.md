@@ -1,0 +1,15 @@
+# UX-Review Runde 1
+
+## Befunde
+1. [niedrig] `web/app/src/locales/de.json` / `en.json`, Schlüssel `clubExport.download.forbidden.calendar` – Der Text „Dafür fehlt dir die Berechtigung.“ (en: „You lack the permission for this.“) ist unspezifisch, weil die Datenart „Vereinstermine“ laut Spezifikation gar kein eigenes Recht braucht (`rights: []`); der Fall sollte praktisch nie auftreten (nur bei deaktiviertem Konto). Falls er doch auftritt, nennt der Text – anders als bei den übrigen Arten – keinen konkreten Grund. → Text etwas konkreter fassen, z. B. auf „Dein Konto ist nicht aktiv oder du bist nicht angemeldet.“, oder im Kommentar festhalten, dass dies bewusst ein Rückfalltext ohne konkretes Recht ist.
+2. [niedrig] `core/cmd/vos/export.go` CLI-Hilfetexte (`want %s`-Meldungen) – Die Fehlermeldungen bei unbekannter Art/Format/Status/Sprache/Trenner sind klar und nennen gültige Werte (gutes Muster). Einzig bei unbekannter Spalte (`export: unknown column %q for %s: want %s`) wird die ganze Spaltenliste der Art ausgegeben, nicht die noch fehlenden/möglichen – das ist aber Stand der bisherigen Praxis bei `members`/`roles` und insofern konsistent, kein neuer Mangel.
+3. [niedrig] `web/app/src/pages/admin-export.tsx` – `withRequiredColumns` ergänzt beim Wechsel zu `ics` automatisch `title`, `start`, `end`, auch wenn der Nutzer sie zuvor bewusst abgewählt hatte; das ist nutzerfreundlich (kein Fehlerdialog, sondern automatische Korrektur, passend zur Vorgabe „Rückgängig statt Rückfrage“), aber es gibt keinen sichtbaren Hinweis, dass Spalten automatisch wieder angehakt wurden. Der Format-Hinweistext „enthält immer Titel, Beginn und Ende“ (`clubExport.format.ics.hint`) kompensiert das bereits ausreichend für Erstnutzer. Kein Handlungsbedarf, nur zur Kenntnis.
+
+## Einschätzung
+- Assistent: Die neue Art „Vereinstermine“ fügt sich in Schritt 1 ein, „Später“/„Jetzt nicht“ bleiben unverändert (laut Build-Bericht durch vitest abgedeckt). Schritt 2 erhält einen passenden Datenschutz-Hinweis auf Namen in Titel/Ort/Beschreibung. Schritt 3 erklärt iCalendar verständlich und ordnet es Kalender-Apps zu (Thunderbird, Google Kalender, Outlook).
+- CLI: `vos export` hat einen klaren, knappen Hilfetext in derselben Begriffswelt wie die Oberfläche (Artnamen, Formate, Status, Sprache, Trenner); Fehlermeldungen sagen, was zu tun ist (gültige Werte, Hinweis auf `--out` bei XLSX im Terminal, Hinweis auf Teildatei-Löschung bei Abbruch).
+- Reauth-Texte: Die Verallgemeinerung von „diese Änderung“ auf „dieser Befehl“ und von „nothing was changed“ auf „nothing was done“ passt jetzt auch zu einem lesenden Vorgang wie Export (vorher wäre „nichts geändert“ bei einem reinen Download irritierend gewesen).
+- Zustände: leer/lädt/Fehler/ohne Rechte sind für `calendar` wie bei den bestehenden Arten behandelt; „ohne KI“ ist für diese Änderung nicht einschlägig.
+- Doku (`docs/export.md`, `docs/cli.md`, `docs/datenschutz/export.md`, `docs/kalender.md`): verweist konsistent auf die neue Art und das CLI-Kommando, Begriffe stimmen mit der Oberfläche überein.
+
+Urteil: OK

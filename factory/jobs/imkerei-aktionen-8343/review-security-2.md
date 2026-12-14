@@ -1,0 +1,16 @@
+# Security-Review Runde 2
+## Befunde
+Keine.
+
+## Ohne Befund geprüft
+- Befund aus Runde 1 (Verfasser-Wechsel beim PATCH mit unveränderter Liste) ist behoben. `UpdateInspection` (store/inspections.go:436–466) ordnet jede gesendete Aktion über `sameAction` (store/actions.go:111) höchstens einer gespeicherten zu. Verglichen werden nur Art, Notiz und Details. Eine zugeordnete Aktion behält `id` und `created_by_sub`, nur geänderte oder neue Aktionen bekommen den Aufrufer als Verfasser. Gelesene Felder (`ID`, `CreatedBy`, `ApiaryID`, `Role`, Zeitstempel) zählen nicht. Mehrfach vorkommende Aktionen werden einzeln zugeordnet (`kept[i]`). Ein PATCH ohne `actions` behält die geladene Liste und ändert damit nichts. `TestActionAuthor/PATCH with the same actions keeps them` prüft das mit Anna und Bernd (EDITOR): dieselbe Liste, umgedrehte Reihenfolge, ohne `actions`, eine Aktion geändert, eine neu. README ist berichtigt.
+- Rollen/IDOR bei den neuen Zargen-Änderungen: `UpdateAction`/`DeleteAction` laden die Aktion mit `getAction(…, RoleEditor)` über `accessCTE`, eine fremde Aktion ergibt also `ErrNotFound`. `applyFrameDelta` schreibt nur auf `a.HiveID`, das Volk der geprüften Aktion. Über PUT lässt sich das Volk nicht ändern. Für `PUT …/boxes` braucht man ebenfalls EDITOR (`writableHive(RoleEditor)`), Rechte werden also nicht ausgeweitet. Aktionen ohne Durchsicht (`InspectionID == nil`), also auch das Zargen-Protokoll, lassen die Zargen weiter in Ruhe.
+- Transaktionen: Laden, Prüfen, Zargen-Delta, UPDATE/DELETE und Details laufen jeweils in einem `inTx`. Bei einem Fehler, etwa durch `validAction` oder einen `change`-Fehler, wird nichts geschrieben. Das gilt auch für PATCH: Gelöschte Aktionen, das Mitziehen von Volk und Datum, neue Aktionen und `applyFrameDelta(delta+frames)` laufen in derselben Transaktion. Das Delta bleibt begrenzt (`quantity` ±1000, höchstens 50 Aktionen), `applyFrameDelta` hält die Werte zwischen 0 und 1000.
+- PATCH mit Wechsel des Volks: Die Prüfung von Rolle und Halter (`writableHive` und `ownersMatch`) steht weiter vor allen Schreibzugriffen auf Aktionen. Die Rähmchen gehen auf das Volk nach dem PATCH und damit auf denselben Halter, wie es die Spec verlangt.
+- Verfasser bei `PUT /api/actions/{id}`: `CreatedBy` bleibt wie in Runde 1 und wie bei `updateAction` in Stockkarte (Spec). Das ist kein neuer Befund.
+- SQL: Neue Anweisungen (`DELETE FROM actions WHERE id = ?`, `UPDATE actions … WHERE inspection_id = ?`) sind parametrisiert. Details fallen per Kaskade weg, wie in Runde 1.
+- Logs: Der neue Produktivcode loggt nichts. Die Änderungen an `env_test.go` und `log_test.go` betreffen nur Tests. Ausgeblendet werden nur die Uhrzeit und Zahlen nach `duration_ms=`, und diese Werte sind keine personenbezogenen Daten. Die Marker-Prüfung schwächt das nicht ab, die Ursache des sporadischen Fehlschlags (Millisekunden trafen den Marker 913) ist plausibel erklärt.
+- Modulgrenzen und Lieferkette: Es gibt keine neuen Importe außer `reflect` aus der Standardbibliothek und keine neue Abhängigkeit. Kern-Code, `module.json` und Migrationen sind nicht berührt.
+- Tests: Lauf `./scripts/go-run go test -count=1 ./modules/imkerei/...`, alle Pakete grün.
+
+Urteil: OK

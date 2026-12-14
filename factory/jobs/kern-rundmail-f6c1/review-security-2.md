@@ -1,0 +1,15 @@
+# Security-Review Runde 2
+## Befunde
+Keine.
+
+## Ohne Befund geprüft
+- Befund 1 aus Runde 1 (Abmelde-Ratenbegrenzung) ist behoben. `unsubscribe` (core/internal/broadcast/http.go) ruft zuerst `memberOf` auf. Die Länge ist vorher auf 256 begrenzt, der Vergleich läuft mit `hmac.Equal`. Erst danach greift eine Begrenzung. Ungültige Tokens zählen je Client-Adresse, und wenn der Limiter voll ist, werden sie abgelehnt (`openFull=false`, fail-closed). Gültige Tokens zählen nur je Mitglied, nie je Adresse. Viele Abmeldungen über denselben Mailanbieter blockieren sich also nicht mehr gegenseitig. Ist der Mitglieds-Limiter voll, lässt er neue Schlüssel ungezählt durch (`openFull=true`). Ein Angreifer kann ihn ohne Schlüssel nicht füllen, denn als Schlüssel dienen nur Mitglieds-IDs aus gültigen MACs. Der Speicher bleibt bei `maxLimiterKeys` begrenzt.
+- Kein Orakel: Ungültige, fremde, unbekannte und wiederholte Tokens antworten weiter mit `204`. `429` kommt bei ungültigen Tokens nur, wenn eine Adresse mehr als 10 pro Minute sendet. Bei gültigen kommt es nur, wenn ein Mitglied mehr als 10 pro Minute sendet, und dafür braucht man das echte Token. Rückschlüsse auf den MAC sind nicht möglich. Weder Token noch Pfad landen im Log (Fehlerpfad loggt nur `err`). `Object` bleibt idempotent, und `TestUnsubscribe` prüft, dass es trotz Wiederholungen nur einen Prüfeintrag gibt.
+- `RateLimitError` und `fields.limit` geben nur einen von drei festen Codes heraus (`recipients`/`per_day`/`queued`), keine Interna. `errors.Is(…, ErrRateLimited)` bleibt wahr. Die Grenzen prüft `Create` weiterhin in der Schreibtransaktion.
+- Worker (`check` vor und nach `pace`): Widerspruch und Adresse werden unmittelbar vor dem Versand noch einmal gelesen, wenn gewartet wurde. Ein Widerspruch während der Wartezeit wirkt also (`TestPaceSkipsAndRechecks`). Wird übersprungen, entfällt die Wartezeit. Die Grenze von 20 Mails/min bleibt für tatsächlich versandte Mails bestehen.
+- Freigabe für Bereichsrollen (8d276fcf): `ScopedAdminRights` und `SCOPED_ADMIN_RIGHTS` steuern nur, was angezeigt wird: die Kachel der Topbar (`topbar.admin`), `mayAdminister` und `RequireExport orAdminister`, die Kachel und `RequireRight somewhere`. Für die Autorisierung verwendet sie kein Server-Pfad. Die Routen unter `/api/v1/mail/broadcasts` laufen unverändert über `access.AuthorizeScope`. Abteilungen sind nur im Bereich erlaubt, Gruppen und unbekannte IDs geben 404. `List` und `Cancel` gelten nur für eigene Läufe (siehe Runde 1). Die Export-Seite öffnet für so eine Rolle zwar die Oberfläche, die Export-API prüft aber ihr eigenes Recht. Die Topbar ist bei Fehlern im Bereich fail-closed.
+- Merges 2f6c4bc3 und 4ccda1e5: Die Konflikte betreffen nur `main.go` (Struct-Literal, beide Felder behalten) und `docs/rollen.md`. Die Migrationsnummern sind eindeutig (0046 aus main, 0047 aus dem Job). `scope.go` und `access.go` sind ohne Konfliktreste.
+- Lieferkette: keine neue Abhängigkeit (keine Änderung an go.mod, go.sum, package.json oder Lockfiles).
+- Tests `broadcast`, `access`, `topbar` grün.
+
+Urteil: OK

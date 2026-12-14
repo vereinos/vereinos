@@ -1,0 +1,24 @@
+# Entscheidung
+Geprüft: Die Spec ist laut Build und Reviews erfüllt (AK 1–11 maschinell geprüft). AK 12 ist ein Handtest und noch offen. `./scripts/check` ist grün, und zwar kalt ohne Node (frischer Docker-Download, Ergebnis „web: übersprungen“) und mit Node 22/pnpm (17 Go-Pakete, typecheck, vitest 17 + 185). `go test -count=5` und `-count=30 ./core/internal/auth/` waren ebenfalls grün. Alle Urteile der letzten Runde 3 lauten OK: Code, Security, UI und UX. Die ÄNDERUNGEN aus Runde 1 (Security) und Runde 2 (UX) sind behoben.
+Flackernder Test: Ja, es gibt einen. Er stammt aber nicht aus diesem Job. Unter Last (`-count=20 -cpu=1,2,8` parallel zu einem `go test ./core/...`) schlug `TestSetupConcurrentFinishCreatesOneAccount` (`core/internal/auth/auth_test.go:264`) 3 Mal fehl:
+```
+--- FAIL: TestSetupConcurrentFinishCreatesOneAccount (0.01s)
+    auth_test.go:264: statuses = [200 401], want one 200 and one 409
+```
+Auf einem Abzug von `main` (ohne diesen Job) ist der Fehler mit demselben Aufruf ebenso reproduzierbar (3 Fehlschläge). Test und Code stammen aus #5 (`passkey.go` `SetupFinish`), und dieser Job ändert keines von beiden. Ursache ist ein Wettlauf zwischen zwei Setup-Anfragen. Die zweite Anfrage passiert `hasAccount`, bevor die erste festgeschrieben ist. Danach ist der Einmal-Code verbraucht, und `boot.usable` liefert `ErrInvalidCode`, also 401 statt 409. Das Sicherheitsverhalten stimmt trotzdem: Es entsteht genau ein Konto, und die zweite Anfrage wird abgelehnt. Falsch ist nur der Statuscode in diesem Wettlauf. Das ist wahrscheinlich der einmalige Kaltstart-Fehlschlag aus review-code-3.md. Er sollte als eigenes Ticket gegen #5 erfasst werden, nicht in diesem Job.
+Berührt:
+- Zugangsrechte: `core/internal/auth/*` (TOTP, mehrere Passkeys, Sudo-Modus/Reauth, Recovery-Tokens, Sitzungen werden bei der Wiederherstellung gelöscht), `core/cmd/vos-core/recover.go`, `main.go` (Admin-Rolle per `RecoveredHook`), `owner_unix.go`
+- Datenbank-Migration: `core/internal/store/migrations/0006_factors.sql`
+- Neue Abhängigkeit: `rsc.io/qr` (`go.mod`, `go.sum`)
+- Nutzerdaten/DSGVO: `docs/datenschutz/anmeldung.md`
+- Deployment/Backup: neue Datei `<data_dir>/core.key`, die ins Backup gehört (`docs/konfiguration.md`, `core/internal/auth/keys.go`); ist sie falsch angelegt, endet der Start mit Exit 2.
+Begründung: Fachlich ist der Job abnahmereif. Alle Reviews der letzten Runde sind OK, und die Prüfungen sind grün. Der einzige flackernde Test liegt nachweislich schon in `main`. Die Änderung ist aber der Kern der Zugangsrechte. Sie bringt eine Migration, eine neue Abhängigkeit und einen neuen Schlüssel, der gesichert werden muss. Deshalb geht sie zwingend an den Menschen. Dazu kommt AK 12, der Handtest mit echter Authenticator-App, der maschinell nicht prüfbar ist.
+Für den Menschen:
+1. AK 12, Handtest: Eine lokale Instanz mit `public_url=http://localhost:<port>` starten. Unter Einstellungen → Sicherheit → Authenticator-App den QR-Code mit Aegis und mit Google oder Microsoft Authenticator scannen. Prüfen, dass die App den Aussteller `VereinOS (localhost)` anzeigt und dass der erzeugte Code angenommen wird. Danach dasselbe im Dunkelmodus (QR muss hell bleiben). Zum Schluss einmal „Kann nicht scannen?“ mit Abtippen des 4er-gruppierten Geheimnisses.
+2. Sudo-Modus und Sperre: `core/internal/auth/factors.go` (`requireFresh`, `ReauthTOTP`, `TOTPFinish`, `canRemove` in der Transaktion) und `core/internal/auth/totp.go` (`totpLimiter` mit Reservierung, `UPDATE … WHERE last_step < ?`). Prüfen, ob die Liste der „frischen“ Endpunkte in `core/internal/auth/http_factors.go` vollständig ist.
+3. Wiederherstellung: `core/internal/auth/recover.go` (Token nur als SHA-256, 30 min, eine Transaktion: Token löschen, Passkey anlegen, alle Sitzungen löschen) und `core/cmd/vos-core/recover.go` (UID-Prüfung, Link nur auf stdout). Bewusst entscheiden, ob `RecoveredHook` in `core/cmd/vos-core/main.go` die Admin-Rolle vergeben soll, wenn kein Konto admin ist. Das ist eine Rechtevergabe über die CLI und wurde aus dem Security-Review von #5 übernommen. Für den Sonderfall „Hook scheitert nach gespeichertem Passkey“ siehe build.md Runde 1.
+4. `core.key`: `core/internal/auth/keys.go` (O_EXCL/0600, Exit 2) und der Backup-Hinweis in `docs/konfiguration.md`. Prüfen, ob Backup- und Installationsskripte die Datei künftig mitnehmen müssen. Geht der Schlüssel verloren, muss TOTP neu eingerichtet werden.
+5. Migration `core/internal/store/migrations/0006_factors.sql` (bestehende Sitzungen bekommen `verified_at=created_at`, Passkeys `name=''`) und neue Abhängigkeit `rsc.io/qr v0.2.0` (BSD-3, ohne eigene Abhängigkeiten) freigeben.
+6. Datenschutztext `docs/datenschutz/anmeldung.md` gegenlesen.
+7. Optional: ein Ticket für den flackernden Test `TestSetupConcurrentFinishCreatesOneAccount` gegen #5 anlegen (401 statt 409 im Wettlauf). Das blockiert diesen Job nicht.
+Entscheidung: MENSCH

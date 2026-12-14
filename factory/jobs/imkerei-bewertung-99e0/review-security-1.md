@@ -1,0 +1,18 @@
+# Security-Review Runde 1
+## Befunde
+Keine.
+
+## Ohne Befund geprüft
+- Zugriff auf Völker: `fillHives` hat drei Aufrufer, und alle filtern vorher. `Hives` nutzt `accessCTE` und `requireRole` (VIEWER) beim Filter nach Stand. `Hive` nutzt `getHive` mit `accessCTE`. `Export` liest nur Stände mit `owner_sub = :sub`. `statsOf` bekommt nur diese Volk-IDs. Die zweite Abfrage (`observationsOf` mit `json_each`) liest nur IDs von Durchsichten, die die erste Abfrage zu diesen Völkern geliefert hat. Über `hiveScore`, `lastInspectionWarnings` oder die Liste kommen also keine Daten fremder Stände heraus. Die Rechte gelten für den ganzen Stand. Wer ein Volk lesen darf, darf auch alle seine Durchsichten und Beobachtungen lesen. Die Bewertung zeigt daher nichts, was nicht schon lesbar war.
+- Zugriff auf Durchsichten: `inspectionOut` rechnet nur mit Daten, die `getInspection` bzw. `Inspections` bereits über `accessCTE` geladen haben. `TestRoleMatrix` und `score_test.go` sind grün: OWNER, EDITOR und VIEWER sehen die Bewertung, Fremde bekommen `404`.
+- `PATCH`: `UpdateInspection` verlangt weiterhin EDITOR und läuft in einer Transaktion. Die neue Regel in `apply` liest die Art des Stands aus dem Datensatz, der in derselben Transaktion geladen wurde. Ein Client kann sie nicht steuern. Ein `PATCH` mit `observations` ohne `score` setzt nur die Spalten `*_score` dieser einen Durchsicht auf NULL. Das darf ein EDITOR ohnehin.
+- Eingabegrenzen und Robustheit der Rechnung: Beobachtungen sind ganze Zahlen von 0 bis 10 (Skalen) bzw. 0 bis 1000 (Zähler). `score` ist auf 0 bis 10 begrenzt. JSON kennt weder NaN noch Inf. Alle Zwischenwerte bleiben deshalb endlich und klein, höchstens etwa 1000. `round` mit `math/big` kann nicht wegen NaN abstürzen (`SetFloat64` bricht nur bei NaN ab), und `Int64` läuft nicht über. Kein Fall, in dem gespeicherte Daten jede spätere Leseanfrage abstürzen lassen.
+- Ressourcen: Die Zahl der Abfragen hängt nicht von der Zahl der Völker ab (`TestFillHivesQueries`, mit und ohne Zargen). `statsOf` schließt die erste Ergebnismenge vor der zweiten Abfrage, auch in Fehlerpfaden. Bei Transaktionen mit einer Verbindung entsteht so keine Blockade.
+- Injection: Alle Abfragen nutzen Platzhalter. Die ID-Liste geht als JSON-Parameter an `json_each`, nicht als zusammengesetztes SQL.
+- Logs: Neue Log-Aufrufe gibt es nicht. Der Request-Log schreibt Methode, Route, Status und Dauer. Fehler-Logs enthalten nur eingepackte Store-Fehler ohne Werte. Der erweiterte `TestLogsHoldNoPersonalData` prüft berechnete und gespeicherte Werte (456.5, 304.58, 0.75, 4.75) und alle drei Warnungen. Er stellt sicher, dass sie in den Antworten stehen und nicht im Log.
+- DSGVO, `/vos/records`: Der Text der Datenart `inspections` sagt jetzt „Bewertung (nur von Hand gesetzte Werte)“ (de/en), passend zu Speicherung und README. Es werden keine neuen Daten gespeichert. Zweck, Rechtsgrundlage und Löschfrist bleiben gleich. `/vos/export` enthält Beobachtungen und gespeicherte Werte, aus denen sich die abgeleiteten Werte vollständig rechnen lassen (Golden-Dateien `vos-export*` unverändert). `/vos/erase` lässt nichts Abgeleitetes zurück. Keine KI-Aufrufe.
+- Modulgrenzen und Lieferkette: `internal/score` nutzt nur die Standardbibliothek (`math`, `math/big`). Es gibt keine neue Abhängigkeit, keinen Kern-Import, keinen Netz-, Docker- oder Host-Zugriff. Der Diff betrifft nur `modules/imkerei/`. `module.json` ist unverändert.
+- Fehlermeldungen und Härtung: Es gibt keine neuen Fehlertexte mit Interna. Die Antworten auf bestehende Fehler bleiben gleich.
+- Tests: `./scripts/go-run go test -count=1 ./modules/imkerei/...` ist grün.
+
+Urteil: OK

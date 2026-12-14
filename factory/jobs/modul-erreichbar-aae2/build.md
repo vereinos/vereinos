@@ -1,0 +1,99 @@
+# Build: modul-erreichbar-aae2
+
+## Runde 1
+Status: FERTIG
+Commits:
+- 40aaf06 Make installed modules reachable through a relay socket
+- 96798a4 Restore relay sockets after a reboot, keep relay out of limits
+- 73a7958 Do not follow a symlink at a unix upstream
+
+Geändert:
+- **Supervisor**
+  - `supervisor/relay.go` (neu): interner Befehl `relay --listen --to`. Umask 0, Socket `0666`, eine alte Datei ersetzt er nur, wenn sie ein Socket ist (sonst Exit 2). Dial 2 s, Kopieren mit Half-Close, höchstens 64 Verbindungen (die 65. wartet im Backlog). SIGTERM: Listener zu (Socket weg), 5 s Drain, dann werden beide Enden geschlossen. Ins Log kommt nur die Fehlerart (`errKind`), keine Adresse.
+  - `supervisor/relayimage.go` (neu): prüft das eigene Binary (`debug/elf`, `PT_INTERP` → Exit 2 mit `CGO_ENABLED=0`, kein ELF → Exit 2). Import per `docker import` als Tar mit genau einer Datei `/vos-supervisor` (root, `0755`, feste Zeit), Tag `vos-relay:<12 hex sha256>`, vorhandenes Image wird wiederverwendet.
+  - `supervisor/ingress.go` (neu): Dienst `vos_relay` in Compose (gehärtet laut Spec, nur `vos-mod-<id>`, ein Bind-Mount, keine Ports, Label `role=ingress`). Sign-in-Umgebung und Compose-Secret `oidc_client_secret` am Modul. Prüfung `checkSignIn` (Issuer-Basis-URL, gleiches Schema und gleicher Port, Host `<id>-<8>.<issuer-host>`, Secret-Muster). Dazu `<ingress_dir>` (0750, Prüfung wie Socket-Ordner) und `<id>/` (0713), Löschen beim `remove`, Wiederherstellen nach einem Neustart (`restoreRelays`, `ensureRelayDir`).
+  - `supervisor/supervisor.go`: `install` mit `--ingress-dir`, Relay-Prüfung vor Lock und Docker, Secret schreiben bzw. altes löschen, Warten auch auf `vos_relay`, Hinweise mit `/callback` und `unix:<ingress_dir>/<id>/http.sock`. `remove` löscht nach `down` immer `<ingress_dir>/<id>/` und `oidc_client_secret`. `start` legt den Socket-Ordner wieder an. `state.json` hat `ingress` (omitempty). Usage-Text ergänzt.
+  - `supervisor/jobs.go`, `serve.go`: Body 2 KiB, `module_url`/`issuer`/`client_secret` nur zusammen und nur bei install mit `ingress`, `GET /v1/catalog/{id}`, `<ingress_dir>` = `dirname(--socket)/ingress`, beim Start `restoreRelays` im Hintergrund.
+  - `compose.go`: `Compose(m, image, db, *Ingress)`, `tmpfs`/`environment` mit `omitempty` (die goldenen Dateien bleiben byte-gleich). `docker.go`: `ImageImport`, `ComposeUpService`. `state.go`: `hasDBCredentials`, `removeSecretsDir` kennt das Client-Secret. `status.go`: Grenzen und Verbrauch ohne Relay. `socket_*.go`: `checkIngressDir`, `checkOwnerOnly`, `listenRelay`.
+- **Kern**
+  - `oidc/clients.go`: `NewClientSecret`, `SetClientTx` (eigenes Secret in fremder Transaktion, prüft 32 Byte base64url), `RemoveClientWith` (Details im Prüfprotokoll).
+  - `ingress/routes.go`: `SetTx`. `ingress/proxy.go`: unveränderliche `Routes`, `Proxy.Build(mods, prev)` übernimmt unveränderte Module mit Transport und Breaker, `Use(getter)`, `Routes.Retire` (CloseIdleConnections für entfernte), Unix-Upstream nur ohne Symlink.
+  - `roles/roles.go`: Katalog als `atomic.Pointer`, `SetCatalog`.
+  - `topbar`: `ModuleSet`, `Options.Current`. `tiles`, `calendar`, `notify`: `ModuleURLs` ist jetzt ein Getter.
+  - `modules`: `Provisioner`-Schnittstelle, `SignIn`, `Client.CatalogManifest`, Ablauf in `start` (Manifest → Prepare → Job → Register erst nach 202, sonst Abort), `sign_in_failed`, Remove → Unregister, Aufräumen nach fehlgeschlagener Installation (`system/modules`, `requested_by`, genau einmal), `URLs` als Getter.
+  - `cmd/vos-core/modules_reload.go` (neu): gemeinsamer Schnappschuss `{Routen, Topbar, URLs}` und `reloadModules` (Mutex, alles bauen, dann Katalog, dann Schnappschuss tauschen, alte Routen „retiren“). `modules_wiring.go`: `provisioner` (Upstream aus `dirname(supervisor_socket)/ingress/<id>/http.sock`, eine Transaktion für Client und Upstream, Prüfung der Adresse). `main.go` und `*_wiring.go` lesen aus dem Schnappschuss.
+- **Oberfläche:** `admin-modules.tsx` ohne `notReachable`/`removedHint`; Karte mit „Anmeldung nicht eingerichtet“ (Symbol + Text), Hinweis und Knopf „Einrichten“ (`POST install` über `withReauth`, Fehler in einer Live-Region); ohne Recht Hilfe-Link `nach-dem-installieren`. i18n de/en angepasst.
+- **Doku:** `docs/supervisor.md` (Befehle, Schritte von install/remove/start, Abschnitt „Relay“ mit Härtungstabelle, Ordner, Neustart des Servers, Endpunkte, Ablauf im Kern, Namen, Zustandsordner, Integrationstest), `docs/ingress.md` (Betrieb über die Oberfläche, Upstream, Neustart nur nach CLI, kein Symlink), `docs/module-anmeldung.md` (was das Modul bekommt, `/callback`, Grenze Rückweg), `docs/hilfe/{de,en}/module.md` (nur der Absatz „Nach dem Installieren“), `docs/datenschutz/pruefprotokoll.md` und `anmeldung.md` (neue Akteure der Einträge).
+- **Tests:** `relay_test.go`, `ingress_test.go`, `integration_ingress_test.go` (Supervisor), `ingress/reload_test.go`, `modules/provision_test.go`, `cmd/vos-core/modules_provision_test.go`, dazu Ergänzungen in `oidc`, `roles`, `topbar`, Web-Tests. Die Test-Manifeste `imkerei(t)`/`imkereiPG(t)` haben jetzt kein `ingress` mehr, `imkereiIngress`/`imkereiPGIngress` schon (siehe Hinweise).
+
+Prüfungen: ./scripts/check – grün (gofmt, vet, Go-Tests, Manifeste, shellcheck, Web 33 + 69 + 832 vitest). Nach dem letzten Commit lief es ohne `web/node_modules` (aufgeräumt), der Web-Teil war dort übersprungen; seit dem letzten vollständigen Lauf hat sich unter `web/` nichts geändert.
+
+Zusätzlich:
+- `go test -race` (golang:1 mit gcc) für `cmd/vos-core` und `ingress`: grün, auch für `TestReloadModules` (8 Goroutinen fragen den Proxy, während 20-mal neu geladen wird).
+- Integrationstests des Supervisors mit echtem Docker (rootful, Docker 29.1, Compose 2.40) in golang:1 mit eingebundener Docker-CLI und gleichem `TMPDIR`-Pfad: alle `TestIntegration*` grün, darunter der neue `TestIntegrationRelay` (Kriterium 11).
+
+**End-to-end, rootful (Host, `--allow-rootful`):** eigener `vos-supervisor serve` (Socket, Zustand, Test-Katalog im Scratchpad; Socket-Pfad über einen kurzen Symlink `/tmp/vosaae2` auf das Scratchpad wegen `sun_path`), eigener Kern auf 127.0.0.1:8377 mit eigenem `VOS_DATA_DIR`, Testmodul `e2etest` (busybox httpd, `ingress` 3000, `egress: false`). Headless-Chromium aus dem Playwright-Cache über CDP mit virtuellem Passkey:
+- Einrichten → Verwaltung → Module → Modul hinzufügen → Installieren: „E2E-Testmodul ist installiert.“, danach sofort „Öffnen“ auf `http://e2etest-<zufall>.localhost:8377/`, ohne Kern-Neustart; kein „Neustart“-Text auf der Seite. Browser und `curl` zeigen die Seite des Moduls, `/vos/health` am Modul-Host ergibt `404`.
+- Am Host: `ingress` `drwxr-x---`, `<id>` `drwx--x-wx`, Socket `srw-rw-rw-` (Besitzer UID 65532); `curl --unix-socket` erreicht das Modul. Relay: Benutzer 65532, read-only, `cap_drop ALL`, 32 MiB, `pids 32`, nur `vos-mod-e2etest`, ein Mount, keine Ports; Netz `internal=true`. Ein anderer Benutzer (UID 12345 in einem Container) bekommt `Permission denied` schon an `ingress/`. Das Secret steht weder in Logs von Kern und Supervisor noch in `compose.json` oder `docker inspect` des Moduls; die Umgebung hat `VOS_MODULE_URL`, `VOS_OIDC_ISSUER`, `VOS_OIDC_CLIENT_ID`, `VOS_OIDC_CLIENT_SECRET_FILE`.
+- Entfernen (Daten behalten): Container, Netz, `<ingress_dir>/<id>` und `secrets/<id>` weg, Modul-Host antwortet sofort mit `404`.
+- „Einrichten“: Modul per CLI installiert (ohne Anmeldung) → Karte „Anmeldung nicht eingerichtet“ mit Knopf → Klick → Auftrag, Modulcontainer neu erzeugt (neue ID), „Öffnen“ erscheint.
+
+**Rootless, Paket:** `.deb` mit `packaging/build-deb` aus dem Arbeitsstand gebaut, privilegierter `debian:13`-Container mit systemd als PID 1 (rootless Docker, `vfs`), `apt-get install`, die Units unverändert. `core.json`: `addr 0.0.0.0:8378`, `public_url http://localhost:8378` (Port an 127.0.0.1:8378 des Hosts, damit der Browser `*.localhost` erreicht). Testmodul per `docker load` und Katalogeintrag, Drop-in `--no-pull` (das Image gibt es in keiner Registry).
+- **Befund 1:** `RestrictSUIDSGID=` der Unit verbietet `chmod` mit setgid-Bit (`operation not permitted`). Behoben: `<ingress_dir>` bekommt `0750` ohne setgid; die Gruppe `vereinos` kommt weiter beim Anlegen vom Elternordner. Ein `<ingress_dir>` mit `0700` aus einem abgebrochenen Lauf wird wieder auf `0750` gesetzt.
+- Danach dieselbe Oberflächen-Runde wie oben: installiert, „Öffnen“ ohne `systemctl restart vereinos`, Modulseite im Browser, `404` nach dem Entfernen. `vereinos` erreicht den Socket, `nobody` bekommt `Permission denied` (`stat` und `curl`). Cgroup-Grenze des Relays 32 MiB. Der `/run`-Ordner ist im rootlesskit von `dockerd` sichtbar (er existiert vor `vos-docker`), Units musste ich nicht ändern.
+- **Befund 2:** Nach einem Neustart (Container neu gestartet, `/run` leer) startete das Relay nicht („no such file or directory“ am Bind-Mount). Behoben: `serve` legt beim Start die Socket-Ordner wieder an und startet die Relays laufender Module (`compose up -d --no-deps vos_relay`), `start` legt den Ordner ebenfalls an. Geprüft: nach dem Neustart „relay started again“, Socket erreichbar.
+
+Aufgeräumt: eigene Container (`vos-aae2-sd`), Images (`vos-aae2-sd:test`, `vos-relay:*`, `localhost/vos-e2e-aae2`, Zwischen-Image, `debian:13` per Digest), Scratch-Ordner `e2e/` und `deb/`, `/tmp/vosaae2`, `/tmp/vit-aae2`, eigene Prozesse beendet; `web/node_modules`, `core/internal/webui/static` (nur `.gitkeep`), kein `dist/` oder `.cache`. Port 8300, `~/vereinos-daten`, fremde Container und zwei ältere anonyme Volumes anderer Läufe blieben unberührt.
+
+Review-Punkte: – (Runde 1)
+
+Hinweise für Reviewer:
+- **Kriterium 12 (VM)** ist nicht erfüllt: Ich kann keine VM starten. Ersatz ist der Lauf im privilegierten `debian:13`-Container mit Paket (oben), mit dem busybox-Testmodul statt Imkerei (das Image gibt es noch nicht). Die VM-Abnahme bleibt offen.
+- **Abweichung, Grenzen:** Die Übersicht zählt Grenzen und Verbrauch des Relays nicht zum Modul, sonst stünde etwa „von 96 MB“ statt der 64 MB aus dem Katalog. Das Relay gehört zur Plattform wie der Ingress (in `docs/supervisor.md` beschrieben).
+- **Ergänzung, Neustart des Moduls mit neuem Secret:** Ein Bind-Mount behält den alten Inhalt, und Compose erkennt eine geänderte Secret-Datei nicht. Darum trägt das Modul das Label `org.vereinos.sign-in` mit einer Zufallszahl je Secret (nicht aus dem Secret abgeleitet); so erzeugt `compose up` das Modul neu. In der E2E-Runde mit „Einrichten“ geprüft.
+- **Ergänzung, Neustart des Servers:** `restoreRelays` beim Start von `serve` und das Anlegen in `start` stehen nicht in der Spec. Ohne sie ist jedes Modul nach einem Reboot unerreichbar (Befund 2). `restoreRelays` nimmt die Sperrdatei; ein Auftrag genau in dieser Sekunde endet mit `locked`.
+- **Ergänzung, Symlink:** Das Relay darf in `<id>/` schreiben. Damit ein übernommenes Relay den Kern nicht per Symlink auf `supervisor.sock` umleiten kann, prüft der Dialer des Ingress vor jeder Verbindung `Lstat` auf einen Socket. Ein Restrisiko bleibt (TOCTOU), es setzt Codeausführung im Relay voraus. Für CLI-Upstreams heißt das: kein Symlink am Socket-Pfad (in `docs/ingress.md`).
+- **setgid:** Wegen `RestrictSUIDSGID=` hat `<ingress_dir>` kein setgid-Bit. `<id>/` gehört deshalb der Gruppe `vereinos-supervisor`; der Kern geht über das x-Bit für andere hindurch (`0713`). Die Wirkung ist dieselbe wie in der Spec, die Begründung steht in `docs/supervisor.md`.
+- **Teilzustand:** Nach einer fehlgeschlagenen Transaktion (`sign_in_failed`) lösche ich die eben angelegte Adresse wieder (`Abort`, wie bei `busy`). Ein erneutes Installieren bekommt dann eine neue Adresse, und das Modul wird mit neuer Umgebung neu erzeugt.
+- **Kriterium 11 „kein Mount“:** Ohne Anmeldung hat das Modul keinen Mount. Mit Anmeldung bindet Compose genau die Datei `oidc_client_secret` ein (read-only, wie `db_password`).
+- **Test-Manifeste:** `imkerei(t)`/`imkereiPG(t)` haben kein `ingress` mehr. So belegen die unveränderten goldenen Dateien „Module ohne ingress byte-gleich wie bisher“, und die vielen bestehenden Tests brauchen kein Relay. Die Ingress-Wege prüfen eigene Tests.
+- **Getter:** `tiles`/`calendar`/`notify` nehmen `ModuleURLs` als Funktion. `calendar.New` und `notify.New` lehnen eine ungültige Adresse deshalb nicht mehr ab, sie ignorieren sie (Test angepasst). Die Adressen kommen ohnehin aus `ingress.ModuleURL`.
+- **Rechte-Katalog:** Passt ein Katalogmodul nicht in den Rechte-Katalog, verwirft `fittingModules` beim Neuladen nur dessen Rechte und warnt, wie beim Start. Eine Ablehnung vor dem Auftrag habe ich nicht eingebaut, weil die Spec dafür keinen Code vorsieht.
+- **Race-Test:** `./scripts/check` läuft in golang:1-alpine ohne gcc, also ohne `-race`. Ich habe `-race` getrennt in golang:1 laufen lassen.
+- `TestRelayLimitsConnections` dauert gut 5 s, weil er auch den Drain nach SIGTERM mit offenen Verbindungen prüft.
+- Der Supervisor loggt beim `remove` auch für Aufträge des Kerns weiter den Hinweis auf `vos-core oidc-client remove`. Das ist harmlos, aber im Log von `serve` überflüssig.
+
+**Vorschlag für `docs/architektur.md`, Abschnitt 2** (nicht geändert, bitte prüfen): Statt „der Kern hängt im Netz `vos-core`“ etwa so: „Der Kern erreicht die Oberfläche eines Moduls nicht über ein Docker-Netz, sondern über einen Unix-Socket je Modul (`/run/vereinos-supervisor/ingress/<id>/http.sock`). Der Supervisor startet dafür im Compose-Projekt des Moduls einen kleinen Relay-Dienst aus seinem eigenen Programm, der nur im Netz des Moduls hängt und keinen Port veröffentlicht. Den Zugriff regeln Dateirechte (Gruppe des Kerns), den Pfad leitet der Kern selbst aus der Modul-ID ab. Der Rückweg vom Modul zum Kern folgt.“
+
+## Merge mit main
+Status: FERTIG
+Commits: a7412ab Merge main into factory/modul-erreichbar-aae2
+Konflikte:
+- core/internal/supervisor/supervisor.go (Usage): beide Seiten vereint – `remove` mit `--ingress-dir` und Hinweis auf Relay-Socket/Client-Secret (Branch), `backup create <id>|--all` (main). Der Befehlsverteiler selbst war konfliktfrei; `relay` und `backup` stehen beide drin, die `--all`-Flag-Zeile aus main ist erhalten.
+- docs/supervisor.md (Befehlsübersicht): ebenso `remove … --ingress-dir` und `backup create <id>|--all`.
+Semantische Prüfung:
+- `backup create --all` geht über die Modulzustände in `<dir>/modules/`; das Relay `vos_relay` ist ein Dienst im Compose-Projekt des Moduls, kein eigenes Modul und keine Datenbank – es wird weder mitgezählt noch angefasst. `dbReady` prüft nur `vos-db-<id>-postgres`. Restore hält nur den Dienst `<id>` an; `startModule` legt den Relay-Ordner an und wartet auf `vos_relay` (stand schon im Branch). `vos-supervisor-backup.service` braucht `/run/vereinos-supervisor` nicht.
+- docs/hilfe/{de,en}/module.md „Modul entfernen“: Der Satz „Anmeldung und Adresse bleiben im Kern eingetragen, bis du sie mit `vos-core oidc-client remove`/`ingress remove` entfernst“ widersprach dem Verhalten dieses Branches (Kern löscht Client, Adresse und Route nach `202`). Ersetzt durch: VereinOS löscht Anmeldung und Adresse selbst, eine Neuinstallation bekommt eine neue Adresse. Hinweis von main auf `vos-supervisor-backup` bleibt. Beide Dateien 59 Zeilen (≤ 60).
+Prüfungen: ./scripts/check – grün (Go inkl. supervisor, docs/hilfe, packaging; Web typecheck + vitest 836/69/33 Tests)
+Hinweise für Reviewer: nur die beiden Konfliktstellen und der eine Hilfe-Satz (de/en) sind eigene Änderungen des Merges.
+
+## Runde 2
+Status: FERTIG
+Commits: 23af72d Drop a rekeyed client after a failed job, refuse ingress requests
+Geändert:
+- `core/internal/supervisor/serve.go`: `fromCore` – `serveAPI` antwortet nur auf Host `supervisor` ohne `X-Forwarded-Proto`/`X-Forwarded-Host` (auch leer gesetzt zählt), sonst `403 not_for_supervisor`; gilt für alle Pfade, auch `GET`.
+- `core/internal/supervisor/supervisor.go`: Hinweis `vos-core oidc-client remove <id>` (stdout und slog) aus `removeModule` in den CLI-Befehl `remove` verschoben; Aufträge von `serve` loggen ihn nicht mehr.
+- `core/internal/modules/manage.go`: `pendingJob.rekeyed` (der Kern hat für den Auftrag ein neues Secret gespeichert). `cleanUpFailedInstall` entfernt Client und Adresse dann auch, wenn der Supervisor das Modul weiter führt oder nicht antwortet.
+- Tests: `TestServeRefusesIngressRequests` (fremder Host, `localhost`, `supervisor:80`, X-Forwarded-*, auch GET → 403, kein Auftrag, kein Docker-Aufruf), `TestServeJobInstallAndRemove` (kein `oidc-client remove` im Log von serve; `TestRemove` prüft den Hinweis der CLI weiter), `TestManageFailedInstallCleansUp` (Tabelle um neues Secret/kein Sign-in/Register gescheitert/Supervisor unbekannt erweitert), `TestModulesFailedInstallCleansUp` (Ende umgedreht: „Einrichten“ mit `update_not_supported` → kein Client, Übersicht `managed: true`, `sign_in: false`, keine `url`).
+- Doku: `docs/hilfe/{de,en}/module.md` („Anmeldung einrichten“ hinter „Nach dem Installieren“ verschoben, verweist auf „Einrichten“, Kartentext „Anmeldung nicht eingerichtet“, CLI nur noch für Module ohne Oberfläche, IP-Adresse oder Betrieb ohne Oberfläche; beide 59 Zeilen, alle Anker bleiben). `docs/supervisor.md` (Host-Prüfung, Hinweis nur bei `remove`, Teilzustand mit neuem Secret, curl-Beispiel `http://supervisor/…`), `docs/installation.md` (curl-Beispiel mit Host).
+Prüfungen: ./scripts/check – grün (gofmt, vet, Go-Tests, Manifeste, shellcheck, Web typecheck + vitest 33/69/836, mit frischem `pnpm install` unter Node 22).
+Review-Punkte:
+- UX 1 [mittel]: behoben. Abschnitt `#anmeldung` umgestellt und direkt hinter `#nach-dem-installieren` gesetzt (die Hilfe prüft keine Reihenfolge). Der CLI-Weg mit Neustart steht nur noch für die Fälle, in denen der Kern nichts einrichtet (kein `ingress`, `public_url` mit IP) oder ohne Verwaltungsoberfläche.
+- UX 2 [niedrig]: behoben. Der Hinweis kommt nur noch vom CLI-Befehl `remove`. Im Auftrag ging die stdout-Zeile schon vorher nach `io.Discard`.
+- Security 1 [niedrig]: Teil (a) behoben. Der Kern setzt den Host selbst: `modules/client.go` (`http://supervisor/v1/modules`) und `modules/jobs.go` (`http://supervisor/v1/catalog`, `…/v1/jobs`). Er setzt keine X-Forwarded-Header. Der Ingress setzt beide Header immer (`proxy.go`, `rewrite`) und behält den Host des Besuchers. Teil (b) (`O_PATH`/`SO_PEERCRED` im Dialer) war als optional markiert und wurde nicht umgesetzt.
+- Funktionaler Hinweis (Security): behoben über „korrekt als nicht eingerichtet anzeigen“. Den vorherigen Client stelle ich bewusst nicht wieder her: Ob das weiterlaufende Modul das neue Secret hat, hängt davon ab, wo der Auftrag scheiterte. Vor `writeSignIn` hat es das alte Secret, nach `compose up` vielleicht das neue. Der Kern sieht nur den Code. Beim häufigen Fall „Einrichten“ gab es vorher keinen Client, das Entfernen stellt also genau den alten Zustand her. Ein Auftrag ohne neues Secret (kein Sign-in oder gescheitertes `Register`) verhält sich wie bisher.
+Hinweise für Reviewer:
+- Die Host-Prüfung gilt auch für `GET`. Wer den Socket von Hand mit `curl` abfragt, braucht `http://supervisor/…` (Doku angepasst). Andere Aufrufer des Sockets gibt es im Repo nicht (Paket, Skripte, Integrationstests geprüft).
+- Wie bisher findet das Aufräumen erst statt, wenn jemand `GET /api/v1/modules/jobs` aufruft (die Oberfläche tut das nach dem Auftrag). Bis dahin zeigt die Karte `sign_in: true`.
+- Nebenbefund außerhalb des Umfangs: Für ein verwaltetes Modul ohne `ingress` zeigt die Karte auch „Einrichten“. Der Auftrag richtet dort aber keine Anmeldung ein (Spec: Module ohne `ingress` nicht im Umfang). Die Hilfe schickt diesen Fall jetzt ins Terminal. Den Knopf dort auszublenden wäre eine eigene kleine Änderung.
+- Aufgeräumt: `web/node_modules`, kein Build-Ergebnis, kein `.cache`. Eigene Container oder Prozesse sind nicht entstanden, nur die kurzlebigen `go-run`-Container mit `--rm`.

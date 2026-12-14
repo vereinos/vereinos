@@ -1,0 +1,21 @@
+# Code-Review Runde 2
+Prüfungen: ./scripts/check – grün (selbst ausgeführt, "all checks passed"; im Worktree-Stand sind keine unversionierten Änderungen übrig).
+
+Geprüft: Commit 39141aec gegen review-code-1, review-security-1, review-ux-1, review-ui-1 und build.md "Runde 2".
+
+## Befunde
+1. [niedrig] web/spenden/src/pages/import.tsx:168, :296, :222 – Die neuen Blöcke (`{wide ? (` mit `<div className="overflow-x-auto">`, die Hülle um die Vorschautabelle, der `onClick` des Abbrechen-Knopfs) sind nicht eingerückt bzw. von Hand umbrochen. Dasselbe gilt für `donors.tsx` (Hülle um die Tabelle) und den `useChange`-Aufruf in `donor-dialog.tsx` (Update). Die Prüfung greift nicht (kein Prettier im check), es ist reine Optik. → Beim nächsten Anfassen mit dem Formatierer der Oberfläche glätten.
+2. [niedrig] web/spenden/public/vorlage-spenden.csv – Die Vorlage ist von keinem Test gegen den Parser abgesichert. Ich habe sie von Hand durch `importcsv.Parse` laufen lassen: 2 Zeilen, keine Fehler, Überweisung/bar und Mitgliedsnummer/Externer werden richtig erkannt. Ändert sich die Kopfzeile des Parsers, würde die Vorlage still veralten. Der Web-Test prüft nur den Link mit `download`. → Optional ein kleiner Go-Test im Paket `importcsv`, der die Datei liest und `Parse` ohne Fehler erwartet.
+3. [niedrig] web/spenden/src/import.test.tsx (neuer Test) – Der Wettlauftest wartet auf `await first` bei einer Datei, deren Lesen hängt. Das funktioniert nur, weil `choose` im Helfer nicht abgewartet wird. Der Test ist dadurch etwas fragil gegenüber Änderungen am Helfer. → Kein Handlungsbedarf, nur im Blick behalten.
+
+## Bewertung der Nacharbeit
+- security 1 (gcTime 0): `useChange(…, { forget: true })` setzt `gcTime: 0` und ist an beiden Stellen (Anlegen, Ändern) gesetzt. Der Mitgliedsfall (`createMemberDonor`) trägt keine Anschrift, bekommt die Option aber ebenfalls; das schadet nicht. Die Tests prüfen jetzt `state.variables` im Mutation-Cache auf die getippte Straße und warten, bis sie verschwunden ist. Das prüft Verhalten, nicht Implementierung. Laut build.md scheitert der Test ohne die Korrektur.
+- code 1 (veraltete Base64-Ergebnisse): Der Zähler `choice` wird in `clear` erhöht und nach dem `await` verglichen. Auch das Abbrechen während des Lesens verwirft das Ergebnis. `clear(true)` lässt das Eingabefeld bei neuer Wahl unberührt, sonst würde die Dateiauswahl selbst geleert. Der Test lässt die ältere Datei langsam lesen, wählt eine zweite und prüft, dass die Vorschau die zweite sendet. Ohne die Korrektur würde die ältere gewinnen. Die Überschreitung von 1 MiB setzt weiter nur Fehler und Eingabe.
+- CSV-Vorlage: Datei liegt in `public/`, wird vom webui als Datei mit `no-cache` ausgeliefert (kein Fallback auf die Shell, keine Reservierung). Inhalt ist erfunden (Mitgliedsnummer 1001, "Erika Beispiel"), keine echten Daten, und läuft fehlerfrei durch den Parser (siehe Befund 2). Der Link hat `download`, Zielgröße `min-h-12`, Fokusring.
+- code 2 (Image-Test): laut build.md gelaufen, PASS. code 3: in der Hilfe erwähnt.
+- UX: Hinweise unter beiden R11-Fragen (Dialog und Import) und unter `fee_clause` mit Hilfe-Link `#mitgliedsbeitrag`. Die Fragen selbst bleiben wörtlich. `YesNo` verknüpft den Hinweis per `aria-describedby` zusammen mit dem Fehler. `hilfe_test.go` verlangt den neuen Anker, und der Anker ist laut grünem check in beiden Sprachen vorhanden. ux 7 und 9 sind begründet nicht übernommen (Spec-Wortlaut bzw. keine Vorbelegung), das ist nachvollziehbar.
+- README-Abgleich: Nur der Eintrag zum Backup-Häkchen ist geändert und als S4a-Abweichung nach Review ux-1 kenntlich gemacht. Er stimmt mit de/en.json und mit dem angepassten i18n-Test überein (kein `core.key`, Hinweis auf die Administration). Die R11-Fragen, der Haftungshinweis, die `fee_clause`-Frage und die Notice-Texte sind unverändert und wörtlich (i18n-Test).
+- Keine Regression: Das Aufräumen von `clear` bleibt für Abbrechen und Übernahme erhalten, Karten und Tabellen der Spaltenübersicht, der Spendertabelle und der Vorschau haben jetzt Hüllen oder Kartenansicht (ui 1–3, 5). Hinweis "Einrichtung unvollständig" über gefüllter Liste nutzt dieselbe Bedingung `incomplete` wie die leere Liste.
+- Konventionen: Englisch in Code und Kommentaren, Doku deutsch, keine neue Abhängigkeit.
+
+Urteil: OK

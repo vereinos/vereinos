@@ -1,0 +1,15 @@
+# Code-Review Runde 1
+Prüfungen: ./scripts/check – grün
+## Befunde
+1. [niedrig] modules/finanzen/internal/store/purge.go (Kommentar an PurgeRecords) – Der Satz „…the carry corrections and the marks of cash box closings whose entry lies in the year past retain_until, by the earlier of the day of the" ist durch die Ergänzung unförmig lang umbrochen → Absatz neu umbrechen.
+2. [niedrig] 0013_cash_box_closings.sql (Nachtragen) – Stornos mit dem festen Text als Grund werden nicht nachgetragen. Vertretbar: Es sind nur konstruierte Testdaten (finanzen ist unveröffentlicht), und der Insert-Trigger lässt sich nicht umgehen. Der Builder dokumentiert es → kein Handlungsbedarf.
+3. [niedrig] cashboxclosing_test.go, „open year" – Der Ersatztest ist aussagekräftig (late gleich, Marken auf beiden Hälften, Hash gleich bei eingesetzter alter changes-Liste). Er ersetzt Hash-Gleichheit nur für `changes`. Das ist richtig, weil Umbenennen/Reaktivieren selbst ACCOUNT_CHANGED schreibt → kein Handlungsbedarf.
+
+## Beurteilung der Punkte
+- Migration: SQL korrekt. Das Nachtragen kopiert id, account_id, booked_on, created_at und retain_until aus der Buchung. Es verlangt TRANSFER_OUT, MANUAL, `transfer_pair_id IS NOT NULL`, `reverses_id IS NULL` und Konto CASH. Damit erfüllt jede nachgetragene Zeile alle Bedingungen des Insert-Triggers und kann ihn nicht abbrechen. `entry_id` ist PK, es gibt keine Doppelungen. Der Test läuft über den Stand 0012 mit Altfall und mit einem Jahr ohne Schließung.
+- Trigger: Der Insert-Trigger lässt genau die TRANSFER_OUT-Hälfte zu. Das UPDATE wird immer abgewiesen. DELETE geht erst ab `retain_until < heute`. Der Fristlauf löscht die Zeilen vor den Buchungen, mit der Bedingung wie bei `carry_corrections`. Der FK ist dadurch eingehalten. Beide Hälften tragen dasselbe `retain_until` und liegen im selben Jahr.
+- audits.go: Die Hälften werden über `transfer_pair_id` gematcht, und zwar über EXISTS, daher keine Zeilenvervielfachung. Die Fakten enthalten keine Kontonamen und kein `active`. Auf anderem Weg ändert ein Umbenennen den Hash eines abgeschlossenen Jahres nicht. Die einzige Änderung ist die `changes`-Zeile, und die liegt nach dem letzten Abschluss, also außerhalb von `auditWindow`. Der alte Weg (Text = Name, active = 0) war die einzige Ursache und ist weg. Jahre ohne Schließung behalten `omitempty` und damit denselben Hash.
+- (1) Die Aussage des Builders stimmt: Im offenen Jahr hat `changes` kein Ende, und `PatchAccount` schreibt selbst ACCOUNT_CHANGED. AK 1 ist dort wörtlich nicht erfüllbar. Prüfentwürfe gibt es nur für abgeschlossene Jahre, dort ist der Hash exakt gleich und der Entwurf unterschreibbar. Dass die Spec das offene Jahr einschloss, ist ein Spec-Mangel, kein Mangel des Codes.
+- (2) Die Lücke beim Nachtragen ist vertretbar (siehe Befund 2).
+- Go-Skips: In ./scripts/check ist der Skip `TestImage` bekannt. Ein Lauf mit `go test -v` über Modul und Kern zeigt außerdem Integrationstests, die ohne Umgebung überspringen (Terminal, Backup, Relay, SSH, Catalog). Diese liegen nicht im Diff. Im Paket finanzen ist nichts übersprungen worden, das ich gesehen habe.
+Urteil: OK

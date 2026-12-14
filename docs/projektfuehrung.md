@@ -1,6 +1,6 @@
 # Projektführung
 
-Wer VereinOS führt, wer was entscheiden darf und wie eine neue Sitzung (Mensch oder Claude) den Stand findet. Die Seite ist für Menschen geschrieben, die das Projekt übernehmen, mitführen oder prüfen wollen. Stand: 2026-12-14.
+Wer VereinOS führt, wer was entscheiden darf und wie eine neue Sitzung (Mensch oder Claude) den Stand findet. Die Seite ist für Menschen geschrieben, die das Projekt übernehmen, mitführen oder prüfen wollen. Stand: 2026-12-14. Den Tagesstand der Arbeit zeigt [`factory/stand.md`](../factory/stand.md).
 
 ## Rollen
 
@@ -33,7 +33,11 @@ Claude bereitet vor und fragt. Ausgeführt wird nur nach einem Ja des Maintainer
 - **Weniger Releases:** erst nach großen Etappen, damit der Maintainer lange testen kann.
 - **Fabrik:** höchstens 3 Nacharbeitsrunden, danach entscheidet der Maintainer. Reviewer immer: Sicherheit und Code. Oberfläche und Bedienung, wenn `web/`, die Kommandozeile oder die Hilfe betroffen sind.
 - **Texte für Vereine:** einfach, kurze Sätze, keine Serverbefehle in der Oberfläche. Wörter: Funktion (nicht Rolle), Zugang (nicht Konto), Administration. Ton nach außen: offen, ermutigend, einfach, sehr sicher, günstig.
-- **Entscheidungen** gehören gebündelt zum Anklicken vorgelegt, nicht als Textliste. Nur Wichtiges wird gefragt.
+- **Entscheidungen** gehören gebündelt zum Anklicken vorgelegt, nicht als Textliste. Nur Wichtiges wird gefragt. Offene Entscheidungen stehen nummeriert als E1, E2, … in [`factory/stand.md`](../factory/stand.md).
+- **Detailfragen** entscheidet Claude selbst nach der eigenen Empfehlung und nennt die Wahl im Bericht. Der Maintainer kann sie dort zurückdrehen.
+- **Release-Umfang zuerst:** Vor jedem Job prüft Claude, ob er zum Umfang des nächsten Releases gehört. „Später“-Ideen aus Specs und niedrige Review-Befunde kommen nicht automatisch ins Backlog (Ideen nach [`factory/ideen.md`](../factory/ideen.md), Kleinkram behebt der Builder im selben Job). Den Backlog-Schnitt (zwingend, später, raus) wiederholt Claude von selbst etwa alle 8–10 Merges und meldet das Ergebnis.
+- **Anleitungen** sind aus Sicht der Person vor dem Bildschirm geschrieben (zum Beispiel an der Konsole des Mietservers), nicht für Betreiber. Zu jedem Befehl gehört die Ausgabe, die man erwarten darf.
+- **Community Store:** keine zentrale Freigabe von Anbietern. Die Administration trägt Anbieter selbst im Browser ein; gegen fehlerhafte Module schützt der Rückbau auf die vorige Version.
 - Commit-Nachrichten und Code auf Englisch, Dokumentation auf Deutsch.
 
 ## Eine neue Sitzung beginnt hier
@@ -42,12 +46,13 @@ Reihenfolge:
 
 1. [`CLAUDE.md`](../CLAUDE.md): Befehle, Aufbau, Konventionen.
 2. Diese Seite.
-3. [`architektur.md`](architektur.md) und [`versionen.md`](versionen.md).
-4. [`factory/backlog.md`](../factory/backlog.md): oben die offenen Einrichtungsschritte und den Abschnitt „Nachträglich prüfen“, darunter die Aufträge.
-5. [`factory/ideen.md`](../factory/ideen.md): Ideen, die noch nicht beschlossen sind.
-6. `git log --oneline -20` und `git status`: aktueller Stand.
+3. [`factory/stand.md`](../factory/stand.md): wo das Projekt steht, was läuft, was offen ist und was der Maintainer entscheiden muss. Die einzige Übergabedatei; der Orchestrator pflegt sie am Ende jeder Sitzung.
+4. [`architektur.md`](architektur.md) und [`versionen.md`](versionen.md).
+5. [`factory/backlog.md`](../factory/backlog.md): oben die offenen Einrichtungsschritte und den Abschnitt „Nachträglich prüfen“, darunter die Aufträge.
+6. [`factory/ideen.md`](../factory/ideen.md): Ideen, die noch nicht beschlossen sind.
+7. `git log --oneline -20` und `git status`: aktueller Stand.
 
-`factory/board.json` und `factory/jobs/` liegen nur lokal beim Maintainer, nicht in Git. Der Stand der laufenden Aufträge steht deshalb zusätzlich im Backlog.
+`factory/board.json` und die Berichte der Jobs unter `factory/jobs/` stehen in Git: Beim Merge archiviert `factory/tools/merge-job` sie geschwärzt (Spec, Bau, Entscheidung und je Prüfung die letzte Runde). Was gerade läuft, steht auf dem Board und im Backlog. Die Werkzeuge der Fabrik liegen unter `factory/tools/` ([`factory/README.md`](../factory/README.md), Abschnitt „Werkzeuge“).
 
 ## Regelmäßige Arbeit
 

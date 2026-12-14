@@ -1,0 +1,47 @@
+## Runde 1
+Status: FERTIG
+Commits: 83b5ba9 Add Debian package, release build and install script
+Geändert:
+- `scripts/release` (neu): baut den Release (Oberfläche in node:22, Programme in golang:1.27, .deb und lintian in debian:13, alle per Digest gepinnt) aus `git archive HEAD` nach `dist/<v>/`; prüft Version, sauberen Git-Stand, passendes Tag und `index.html`.
+- `packaging/build-deb` (neu): baut das .deb nur mit `dpkg-deb --root-owner-group` (läuft als normaler Benutzer), Zeitstempel aus `SOURCE_DATE_EPOCH`, Installed-Size aus Dateigrößen statt `du`, xz mit einem Thread; Katalogpfad steht nur hier.
+- `packaging/systemd/{vos-core,vos-supervisor,vos-docker}.service` (neu): Units laut Spec mit Härtung; Abweichung bei `vos-docker` siehe unten.
+- `packaging/sysusers.conf`, `packaging/tmpfiles.conf` (neu): Benutzer und Ordner laut Spec.
+- `packaging/maintscripts/{postinst,prerm,postrm}` (neu): sysusers, tmpfiles, subuid/subgid, erste `core.json`, Units über `deb-systemd-helper`/`deb-systemd-invoke`; purge löscht nichts und nennt die Reste.
+- `packaging/install.sh` (neu): Prüfungen vor jeder Änderung (Exit 2), Installation, Abschalten des systemweiten Docker, `--domain`, Ausgabe von DNS-Einträgen, URL und Einmal-Code.
+- `packaging/lintian-overrides` (neu): begründete Ausnahmen für `lintian --suppress-tags-from-file`.
+- `scripts/check`: shellcheck über alle Shell-Skripte (lokal, sonst gepinntes Image `koalaman/shellcheck:v0.11.0`, ohne beides übersprungen, z. B. in der CI im golang-Container).
+- `docs/installation.md` (neu): Laien-Ablauf, Prüfsumme (mit Grenze ohne Signatur), Paketinhalt, Dienste und `systemd-analyze security`-Werte, Update, Entfernen/purge, Fehlersuche, Test/Produktion, Release-Build, Abnahmeprotokoll.
+- `docs/tls.md`, `docs/konfiguration.md`: „Paket setzt ACME“ korrigiert (erst `install.sh --domain`), fertige Unit verlinkt.
+- `docs/supervisor.md`: Abschnitt rootless Docker im Paket (vos-docker, User-Manager, Modul-Installation als `vereinos-supervisor`), Hinweis im Socket-Abschnitt.
+- `docs/ingress.md`: Dienstname `vereinos` statt „Unit folgt“.
+- `CLAUDE.md`: `./scripts/release` und `packaging/` ergänzt. `README.md`: kurzer Abschnitt Installation.
+
+Prüfungen: ./scripts/check – grün (gofmt, vet, Tests, Manifeste, shellcheck per Docker; Web-Schritt übersprungen, keine Änderung an web/).
+Weitere Prüfungen (alle auf dem Endstand 83b5ba9 bzw. denselben Packaging-Dateien):
+- `scripts/release 2026.10.0` dreimal: zweimal mit gemeinsamem Go-Cache, einmal mit leerem Go-Cache, jedes Mal gleiche `SHA256SUMS` (amd64 `dfc8b19a…`, arm64 `90ed5741…`). lintian ohne Fehler/Warnungen (mit den zwei Ausnahmen unten). arm64-Programme sind aarch64-ELF.
+- Abbrüche: unsauberer Git-Stand, `2026.13.0`, `v2026.10.0` (Exit 2), fehlende `index.html` (mit Docker-Attrappe nachgestellt) – jeweils klare Meldung, Exit ≠ 0.
+- `dpkg-deb -c`: genau die Dateien aus „Umfang“, root:root, Programme 0755, Rest 0644/0755.
+- `systemd-analyze verify` für alle drei Units ohne Meldung; `security --offline=true`: vos-core 1,5 OK, vos-supervisor 1,1 OK, vos-docker 9,2 UNSAFE (erwartet, in der Doku begründet).
+- In `debian:13` mit systemd als PID 1 (privilegierter Container): Akzeptanzkriterien 5–10 durchgespielt, Einzelheiten im Abschnitt „Abnahme“ von `docs/installation.md` – u. a. Benutzer ohne Zusatzgruppen, subuid/subgid, Ordnerrechte, `core.json` nur mit `supervisor_socket`, `vos version` = 2026.10.0, Socket 0660 `vereinos-supervisor:vereinos` (Unit und Handstart), `curl --unix-socket` als `vereinos` ja, als `nobody` nein, Einmal-Code im Journal, `GET /` liefert die Oberfläche, Re-Install/`--reinstall`/`dpkg-reconfigure` lassen geänderte `core.json` stehen, Update 2026.10.0 → 2026.10.1 startet vos-core und vos-supervisor neu, purge lässt alles stehen, `install.sh` Exit 2 auf Debian 12 / falscher und fehlender Prüfsumme / Port 80 belegt / `--domain https://x` / andere Domain als gesetzt; mit `--domain` stehen `public_url` und `tls: acme` in `core.json`, zweiter Lauf ändert nichts und startet nichts neu.
+- Rootless Docker im Container: `docker info` zeigt `rootless` und Cgroup-Treiber `systemd`; `vos-supervisor install` eines busybox-Testmoduls (64 MB, 0,5 CPU) → im Container `memory.max` 67108864, `cpu.max` 50000 100000; `serve` (gehärtete Unit) liefert Verbrauch und Grenzen; nach Neustart des Containers laufen alle drei Dienste und das Modul wieder.
+
+Review-Punkte: – (Runde 1)
+
+Abweichungen von der Spec, mit Begründung:
+1. **`vos-docker.service` ohne `Delegate=`, stattdessen User-Manager.** Im Test ignoriert rootless Docker 26.1 (Debian) jede Speicher- und CPU-Grenze, solange es keinen User-Manager gibt: mit dem Standardtreiber `systemd` fehlt der Sitzungsbus („NanoCPUs can not be set“), mit `native.cgroupdriver=cgroupfs` meldet dockerd „Running in rootless-mode without cgroups. Systemd is required“ – auch mit delegierter Cgroup des Systemdienstes. Lösung: `ExecStartPre=+… systemctl start user@<uid>.service` (UID zur Laufzeit, sysusers vergibt sie dynamisch; `%U` ergibt bei System-Units 0) und `DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/<uid>/bus` für dockerd; dafür `dbus-user-session` in `Depends`. Kein Linger (`loginctl enable-linger` wird nicht gesetzt), aber eben ein User-Manager – die Spec-Formulierung „ohne User-Manager“ ließ sich mit Akzeptanzkriterium 11 (Grenzen) nicht vereinbaren. `Delegate=` habe ich weggelassen, weil es nachweislich nichts bewirkt (die Container liegen in der Cgroup von `user@<uid>.service`). Der Maintainer sollte das bestätigen.
+2. **lintian-Fehler `statically-linked-binary` unterdrückt.** Spec erlaubt nur begründete Warnungen. lintian erkennt Go-Programme nur über `Built-Using: golang-*` aus Debians eigenen golang-Quellpaketen; das wäre hier falsch (Go kommt aus dem gepinnten golang-Image). Begründung steht in `packaging/lintian-overrides`. Zweite Ausnahme: `no-manual-page` (Warnung).
+3. **Overrides nicht im Paket.** Die Ausnahmen liegen in `packaging/lintian-overrides` und gehen per `--suppress-tags-from-file` an lintian, statt als `/usr/share/lintian/overrides/vereinos` ins Paket: So zeigt `dpkg-deb -c` genau die Dateien aus „Umfang“ (Kriterium 3).
+4. **`init-system-helpers (>= 1.66)`** statt unversioniert: lintian-Fehler `depends-on-essential-package-without-using-version` (Paket ist essential).
+5. **Update startet `vos-docker` nicht neu**, nur `try-restart vos-supervisor vos-core`: Ein Neustart von dockerd hält alle Module an; das soll nicht bei jedem Kern-Update passieren. In `docs/installation.md` und `docs/supervisor.md` steht, wann man `systemctl restart vos-docker` braucht.
+6. **`prerm remove` stoppt, deaktiviert wird nach debhelper-Muster in `postrm`** (`deb-systemd-helper mask` bei remove, `purge`/`unmask` bei purge) statt `disable` in prerm: Sonst blieben die Dienste nach `remove` + erneutem `install` abgeschaltet (`was-enabled` wäre falsch). `prerm` hält zusätzlich den User-Manager von `vereinos-supervisor` an.
+7. **`ReadWritePaths=-/var/backups/vereinos/{core,modules}`** mit `-`: Fehlt der Ordner (von Hand gelöscht), scheitert die Sicherung, nicht der Start des Dienstes. `/run/vereinos-supervisor` ist für den Supervisor ebenfalls in `ReadWritePaths`, weil `ProtectSystem=strict` sonst `/run` sperrt. Zusätzlich zur Spec: `SystemCallFilter=~@privileged @resources` (beim Supervisor danach wieder `@chown` für `--socket-group`), `ProtectProc=invisible`, `ProcSubset=pid`, `RestrictRealtime`, `RemoveIPC`, `KeyringMode=private`.
+8. **Kriterium 11 (VM) offen.** Ich kann keine VM starten. Stattdessen derselbe Ablauf im privilegierten debian:13-Container mit systemd (Speichertreiber dort nur `vfs`); das Protokoll steht in `docs/installation.md`, die VM-Abnahme ist dort als „offen“ vermerkt (overlay2, echtes Let's-Encrypt-Zertifikat).
+9. **Maintainer-Feld** `VereinOS <oerm@noreply.codeberg.org>` (die Git-Adresse des Projekts); bitte bestätigen oder ändern (eine Stelle in `packaging/build-deb`).
+
+Hinweise für Reviewer:
+- `install.sh` fragt die Abschaltung des systemweiten Docker **vor** der Installation (Teil der Prüfungen), damit „nichts ändern vor bestandenen Prüfungen“ gilt; Container erkennt es an `/var/lib/docker/containers`, ohne den Daemon anzusprechen (ein `docker ps` würde ihn über `docker.socket` starten).
+- `install.sh` liest den Einmal-Code nur aus dem Journal des aktuellen Laufs von `vos-core` (`_SYSTEMD_INVOCATION_ID`) und hört früher auf, wenn „vos-core listening“ ohne Code erscheint (Administration existiert).
+- Release baut aus `git archive HEAD`, nie aus dem Checkout; der Go-Cache wird geteilt, beeinflusst das Ergebnis aber nicht (mit leerem Cache geprüft).
+- Keine automatisierten Tests für die Shell-Skripte außer shellcheck: Die Abläufe brauchen root, systemd und Docker; sie sind wie oben in Containern geprüft.
+- Nicht angefasst, als Folge zu klären: Die eingebaute Hilfe `docs/hilfe/{de,en}/module.md` nennt noch den Benutzer `vos-supervisor` und die Schritte von Hand (eingebettet in vos-core; Bereich von modul-installieren-katalog-77a1). Der Kommentar in `core/internal/version/version.go` zeigt `-X …=v2026.10.0` mit `v`, der Release setzt die Version ohne `v` (Kommentar, kein Go-Code geändert). Backlog „apt install vos“ → „vereinos“ ist Sache des Orchestrators.
+- Aufgeräumt: eigene Container und Images (Testbild, debian:13, shellcheck, Tags node:22/golang:1.27) entfernt, `dist/` gelöscht, kein node_modules, `core/internal/webui/static` nur `.gitkeep`.

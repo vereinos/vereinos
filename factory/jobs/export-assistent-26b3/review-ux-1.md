@@ -1,0 +1,15 @@
+# UX-Review Runde 1
+
+## Befunde
+1. [niedrig] `web/app/src/pages/admin-export.tsx` Schritt 2 (Spalten) – Der Hinweistext (`clubExport.columns.hint`) erklärt nur, dass jede Spalte personenbezogen ist, sagt aber nicht, dass die Spaltenauswahl bei vCard (Schritt 3) ignoriert wird. Wer zuerst Spalten wählt und erst danach vCard wählt, merkt das erst in der Zusammenfassung von Schritt 3. → Kurzer Zusatzsatz im Hinweis von Schritt 2, z. B. „Für vCard zählt nur der Name.“
+2. [niedrig] `web/app/src/pages/admin-export.tsx` Schritt 1 (Datenart) – Es gibt nur eine wählbare Option („Mitgliederliste“), als Radiogruppe mit einem Eintrag dargestellt; das wirkt wie ein überflüssiger Klick für „Weiter“. Durch den Hinweistext „Weitere Datenarten folgen“ ist der Grund aber nachvollziehbar, daher nur niedrige Einstufung.
+3. [niedrig] `web/app/src/pages/admin-export.tsx` – Zusammenfassung in Schritt 3 verwendet Komma-Aufzählung ohne Formatangabe der Spaltennamen (nur Anzahl: „3 Spalten“); Nutzer sehen vor dem Download nicht, welche Spalten konkret gewählt wurden, nur die Zahl. Für Vorstände, die selten im System sind, wäre eine knappe Aufzählung der Spaltennamen (oder ein Link zurück zu Schritt 2) hilfreich, ist aber über „Zurück“ ohnehin erreichbar.
+
+## Einschätzung
+- Assistent: Alle drei Schritte haben „Zurück“ (außer Schritt 1), „Weiter“/„Herunterladen“, „Später“ und „Jetzt nicht“ wie gefordert. „Später“ speichert über `PUT /wizard` und führt zur Startseite, wo die Schreibtisch-Karte „Export fortsetzen“ erscheint; „Weiter“ auf der Karte öffnet Schritt und Auswahl wieder (`getWizard`). „Jetzt nicht“ löscht den Stand (`DELETE /wizard`), führt in die Verwaltung und zeigt dauerhaft den Hinweis, wo der Export zu finden ist (`clubExport.skipHint`, `clubExport.dismissedDone`). Entspricht der Spec und dem CLAUDE.md-Grundsatz „Später/Jetzt nicht“.
+- Ablauf: Drei kurze Schritte, sinnvolle Vorauswahl (Vorname, Nachname, Status; `id` nicht vorausgewählt), Validierung „mindestens eine Spalte“ mit klarer Fehlermeldung direkt am Feld (`aria-describedby`), Trennzeichen sinnvoll nach Sprache vorbelegt (`;` bei de). Reauth-Dialog nur bei Bedarf, Abbruch lässt den Assistenten unverändert stehen (kein Datenverlust, kein Rückfrage-Dialog nötig). „Weiter“-Fokus wandert auf neue Überschrift je Schritt (gut für Screenreader).
+- Texte: Klar, ohne Fachjargon („für Tabellenkalkulation“, „für Adressbücher, nur Namen“), Fehlermeldungen sagen was zu tun ist (z. B. „Dafür fehlt dir die Berechtigung ‚Mitglieder lesen‘“, „Prüfe Spalten und Format“). Alle Texte über i18n in `locales/de.json` und `en.json`, konsistente Terminologie mit bestehendem `dataExport`-Muster.
+- CLI: Kein CLI-Teil in diesem Umfang (laut Spec „Später“), daher nicht betroffen.
+- Zustände: Leer (kein gespeicherter Stand → keine Karte auf dem Schreibtisch), Lädt (`clubExport.loading`), Fehler mit „Erneut versuchen“, ohne Rechte (`Forbidden`-Komponente), ohne frische Sitzung (Reauth-Dialog) sind alle abgedeckt. „Ohne KI“ ist für dieses Feature nicht relevant.
+
+Urteil: OK

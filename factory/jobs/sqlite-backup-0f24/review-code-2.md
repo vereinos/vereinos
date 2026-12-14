@@ -1,0 +1,22 @@
+# Code-Review Runde 2
+Prüfungen: ./scripts/check – grün
+
+## Befunde
+
+Keine. Alle Befunde aus Runde 1 (Code 1 mittel, Code 2/3 niedrig, Security 1/2 niedrig) sind behoben bzw. wie begründet unverändert geblieben; Nachprüfung im Diff von Commit `6e9e861` bestätigt das:
+
+- **Code 1 (mittel, `TestCLICopyArguments`/„compose create“):** behoben. `c.UpTimeout = 10 * time.Second` steht jetzt vor `ComposeCreate`, wie bei `TestCLIParsesOutput`. Mehrfach mit `-race` grün (`go test -race -short -count=5`, `-race -count=3` ohne `-short`, dazu `-race -short -count=10 -run 'TestCLICopyArguments|TestSQLiteBackupStopMark|TestServeRestartsModulesLeftStopped|TestSQLiteRestoreFailsBeforeChange|TestSQLiteRestoreBeforeBackupDirectory|TestRemoveClearsStopMark'`, alle im Image `golang:1`, `CGO_ENABLED=1`) – kein Flattern mehr.
+- **Stopp-Markierung (Lebenszyklus):** `backup-tmp/stopped-<id>` (`0600`) wird in `backupVolume` nur beim Übergang „läuft → wird angehalten“ geschrieben (vor `stopService`) und erst nach erfolgreichem Neustart gelöscht (`startAgain`/`clearStopMark`); scheitert der Neustart, bleibt sie absichtlich für den nächsten Lauf. `restartIfLeftStopped`/`restartLeftStopped` lesen sie bei `create`/`--all` (vor dem eigentlichen Backup, unter der schon gehaltenen Modul-Sperre) und bei `serve`-Start (eigene Sperre, vor `restoreRelays`, nicht blockierend bei belegter Sperre). `stop` und `remove` löschen die Markierung, ein absichtlich angehaltenes Modul bleibt also aus und wird nicht fälschlich wieder gestartet. Geprüft im Code (`backup_sqlite.go`, `serve.go`, `supervisor.go`) und in den Tests `TestSQLiteBackupStopMark` (alle vier Fälle: Neustart, „lief schon wieder“, Neustart scheitert, administrativ angehalten), `TestServeRestartsModulesLeftStopped` (inkl. Markierung eines nicht mehr installierten Moduls) und `TestRemoveClearsStopMark`; `removeStaleDumps` fasst die Markierung nicht an (eigenes Muster `stopped-`, getrennt von `dump-*`/`volume-*`).
+- **Restore-Fehlerzweig (Code 2):** `restoreVolume` liest die Markierung vor dem Löschen und entscheidet danach, ob ein Fehler bei `compose down` das Modul wieder startet (`wasRunning`) oder nicht („the module was stopped before and stays stopped“). Die Markierung wird vor `ComposeDown` gelöscht, ein hart abgebrochener Restore nach dem Entfernen des Volumes startet also nie mit leeren Daten. Beide neuen Fälle sind in `TestSQLiteRestoreFailsBeforeChange` abgedeckt (Kopie scheitert bzw. `compose down` scheitert, jeweils mit vorher angehaltenem Modul).
+- **Löschhinweis bei abweichendem `--out-dir` (Security 2):** `backupTarget.rotated` vergleicht den tatsächlichen Zielordner mit dem, den `create` ohne `--out-dir` nutzen würde (`VOS_BACKUP_DIR` bzw. `/var/backups/vereinos/modules`); nur dann verspricht die Ausgabe Rotation nach `--keep-days`, sonst den Löschhinweis. Getestet in `TestSQLiteRestoreBeforeBackupDirectory` (drei Fälle: anderer Ordner, `VOS_BACKUP_DIR` ohne `--out-dir`, `--out-dir` gleich `VOS_BACKUP_DIR`). Doku (`docs/backup.md`, `docs/datenschutz/backup.md`) entsprechend eingeschränkt.
+
+Ein einziger kleiner Randfall ohne Praxisrelevanz, nur zur Sichtbarkeit (kein Änderungsbedarf): Schlägt in `restoreVolume` bereits `stopMarked` selbst mit einem I/O-Fehler fehl (nicht „Datei fehlt“, sondern z. B. ein `Lstat`-Fehler), wird `wasRunning` als `false` behandelt, obwohl unbekannt ist, ob das Modul vorher lief – der Fehlerzweig startet es dann nicht neu. Das Zeitfenster ist extrem klein (derselbe `backup-tmp`-Ordner wurde Sekunden vorher für das Vorher-Backup erfolgreich gelesen) und die Richtung ist die vorsichtigere (kein automatischer Start bei Unsicherheit, passend zum übrigen „vorsichtshalber“-Muster in diesem Code).
+
+## Prüfungen
+- `./scripts/check` (gofmt, vet, alle Go-Tests, Modul-Manifeste, shellcheck) – grün.
+- `go test -race -short -count=5 ./core/internal/supervisor/...` im Image `golang:1` (Debian, `CGO_ENABLED=1`, `--rm`) – grün.
+- `go test -race -count=3 ./core/internal/supervisor/...` (ohne `-short`, Integrationstests im Container ohne Docker übersprungen) – grün.
+- `go test -race -short -count=10 -run 'TestCLICopyArguments|TestSQLiteBackupStopMark|TestServeRestartsModulesLeftStopped|TestSQLiteRestoreFailsBeforeChange|TestSQLiteRestoreBeforeBackupDirectory|TestRemoveClearsStopMark'` – grün, kein Flattern.
+- Keine Docker-Container/-Objekte übrig (`--rm`, nur Test-Fakes, kein echter Docker-Daemon-Zugriff).
+
+Urteil: OK

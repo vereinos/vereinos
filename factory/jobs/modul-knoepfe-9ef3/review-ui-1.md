@@ -1,0 +1,15 @@
+# UI-Review Runde 1
+
+## Befunde
+1. [niedrig] `web/app/src/pages/admin-modules.tsx:744` – Inline-Hilfelinks neben dem Sperrgrund sind laut browsercheck-Hinweis unter 48 px Zielgröße (`a.rounded-small.text-primary`, 266×17 px bzw. 236×17 px bei 360 px Breite). Betrifft ein bestehendes Muster (`HelpLink`), nicht neu durch diese Änderung eingeführt → bei Gelegenheit die Tippfläche von `HelpLink` insgesamt vergrößern (eigenes Ticket, nicht Teil dieses Jobs).
+2. [niedrig] axe meldet „color-contrast (ungeprüft)“ für `p[data-question="stop"]` im `ModuleActionDialog` (alle vier Varianten hell/dunkel/mobil/Desktop). Der Text erbt `text-on-surface` vom `Dialog`-Rahmen wie auch der Einleitungstext in `RemoveModuleDialog` – bestehendes, tokenbasiertes Muster, kein eigenständiger Befund dieser Änderung; axe kann die Farbe nur nicht automatisch auflösen.
+
+## Prüfung
+- **Material 3 / Tokens:** `admin-modules.tsx` und `module-dialogs.tsx` verwenden durchgehend Tokens (`bg-surface-container*`, `text-on-surface*`, `bg-error-container`, `bg-secondary-container`, `opacity-38` für gesperrt, `wrapButtonClass`). Keine festen Farbwerte, keine Inline-Styles außer der dynamischen Breite der Speicher-Fortschrittsbalken (`style={{ width: ... }}`, berechneter Prozentwert, kein Farbwert – bestehendes Muster). Neuer Dialog `ModuleActionDialog` baut auf der vorhandenen `Dialog`-Komponente auf wie `RemoveModuleDialog`, keine Neuerfindung.
+- **Responsiv:** Browsercheck 360 px und Desktop für `core/module-aktionen` grün (4/4) im zweiten Lauf, erster Lauf zeigte nur den im build.md dokumentierten, bereits behobenen Timeout (`force`-Klick bei `aria-disabled`). Desktop nutzt die Karten im Grid (`medium:grid-cols-2`) sinnvoll; Knöpfe umbrechen (`flex flex-wrap`), Sperrgrund und Hilfelink stehen darunter. Keine horizontale Rolle in den Screenshots.
+- **Hell/Dunkel:** Beide Themen in Screenshots geprüft (Übersicht, Rückfrage, Fortschritt, Ergebnis), Kontrast und Zustand klar erkennbar, s. Befund 2 zur axe-Unsicherheit.
+- **Barrierefreiheit:** Gesperrte Knöpfe bleiben fokussierbar (`aria-disabled` statt `disabled`), Grund per `aria-describedby` verknüpft und zusätzlich als Text sichtbar (keine reine Farbinformation); Knopfgruppe hat `aria-label`; Fehler mit `aria-live="assertive"`, Ergebnis mit `aria-live="polite"`; Fokus wandert nach Auftragsstart zur Fortschrittsanzeige (`progressRef`), nach Dialogschluss zurück zum auslösenden Element (`Dialog`-Komponente). Zustände zusätzlich mit Icon und Text, nicht nur Farbe (`STATE_CLASSES` + `STATE_ICONS`).
+- **PWA:** Keine externen Schriften/CDNs in den geänderten Dateien, nur `lucide-react` (bereits Projektabhängigkeit) und eigene UI-Komponenten.
+- **Sprachen:** Neue Schlüssel für de/en vollständig und parallel angelegt (`modules.actions.*`, `stopDialog`, `backupDialog`, `backupAllDialog`, `locked.*`, `jobCodes.no_recipients`); Karten und Dialoge nutzen `wrap-anywhere`/`flex-wrap`, längere deutsche Texte (z. B. „Alle Module sichern“-Dialogtext) brechen laut Screenshots nicht aus dem Layout.
+
+Urteil: OK

@@ -1,0 +1,14 @@
+# UX-Review Runde 1
+
+## Befunde
+1. [niedrig] `web/app/src/pages/admin-export.tsx` (Schritt 1) – Ohne geladene Rechte (`grants.state !== 'ready'`) zeigt die Liste bewusst alle drei Arten, obwohl der Download danach ggf. mit „Dafür fehlt dir die Berechtigung …“ scheitert. Das ist dokumentiert und abgesichert (Kern prüft jeden Download), aber ein kurzer Ladezustand vor der Rechteprüfung (z. B. Radios erst zeigen, wenn `grants.state === 'ready'`) würde unnötige Fehlversuche für Kassierer/Vorstände vermeiden, die selten im System sind. Kein Blocker.
+2. [niedrig] `docs/export.md` / Oberfläche – Der Hinweistext zu Rollenzuordnungen ist inhaltlich korrekt und klar („zeigen, wer welche Funktion im Verein hat“), aber recht lang für mobile Bildschirme (360 px). Da `./scripts/browsercheck --core` laut Build-Protokoll grün ist, ist das nur ein stilistischer Hinweis, kein Problem.
+
+## Prüfung im Einzelnen
+- **Assistent:** Drei Schritte wie bisher, „Zurück“/„Weiter“/„Später“/„Jetzt nicht“ auf jedem Schritt vorhanden (`admin-export.tsx`, Zeilen ~370–396). „Später“ merkt Datenart, Schritt und Auswahl je Konto; die Schreibtisch-Karte „Export fortsetzen“ erscheint nur, wenn das Konto noch die Rechte der gespeicherten Art hat – sonst startet der Assistent sauber neu (dokumentiert in `docs/export.md`, Abschnitt „Bedienung“, und in `build.md` als Testfall AK 9). „Jetzt nicht“ löscht den Stand und verweist auf „Verwaltung → Export“.
+- **Ablauf:** Artwechsel in Schritt 1 setzt automatisch die sinnvolle Vorauswahl der neuen Art (`withKind`) und wechselt ein nicht mehr passendes Format (vCard) automatisch zu XLSX – keine Nachfrage nötig, nichts muss doppelt eingegeben werden. XLSX steht als neuer Standard an erster Stelle, wie gefordert („für Excel und LibreOffice“). Der Statusfilter erscheint nur bei der Mitgliederliste, bei Rollen/Zuordnungen sinnvoll ausgeblendet statt grau/deaktiviert angezeigt.
+- **Texte:** Alle neuen Texte (Datenarten, Spalten, Hinweise, Fehlermeldungen je Art, Formaterklärung XLSX) liegen vollständig in `de.json` und `en.json`, inhaltlich parallel, ohne Fachjargon; „Rollenzuordnungen sind personenbezogene Daten“ wird in Schritt 2 klar benannt, „Rollen nennen keine Personen“ ebenso. Fehlermeldungen benennen das fehlende Recht konkret je Art (`error.forbidden.<art>`), das hilft Ehrenamtlichen beim nächsten Schritt (Admin bitten). Spaltenbezeichnungen sind verständlich (z. B. „Eingebaut (true oder false)“ statt reinem Technikbegriff).
+- **CLI:** Nicht betroffen in dieser Runde (laut Spec „Später“: CLI `vos export` folgt in Teil b-ii).
+- **Zustände:** Leer/Lade/Fehler-Zustände der Seite unverändert aus Teil a übernommen und funktionieren weiter; „ohne Rechte“ wird durch Routen-Guard (`RequireRight anyOf={EXPORT_RIGHTS}`) und zusätzlich serverseitig je Download geprüft; „ohne KI“ nicht relevant (kein KI-Bezug in diesem Feature).
+
+Urteil: OK

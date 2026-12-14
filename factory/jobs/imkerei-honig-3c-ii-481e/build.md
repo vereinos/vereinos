@@ -1,0 +1,22 @@
+## Runde 1
+Status: FERTIG
+Commits: 30a3346 imkerei: honey labels, trace print and CSV; lot of a harvest for keeper · bc4713b imkerei: honey surface with lots, filling, labels and finished goods
+Geändert:
+- `modules/imkerei/internal/api/harvests.go`: `honeyLotId`/`honeyLotNumber` nur bei `Harvest.Role == OWNER` (`harvestLot`), neu `inLot` für alle; gilt für Liste, Einzelabruf und alle schreibenden Antworten (die Store-Methoden lesen die Rolle dort schon über `s.Harvest`).
+- `internal/api/honeyprint.go` (neu): Routen `…/labels`, `…/trace/print`, `…/trace/csv` (Parameterprüfung, Abfüllung muss zur Charge gehören → 404, Betriebsdaten der eigenen Person), in `server.go` mit `apiRight(RightWrite, …)`.
+- `internal/ui/honeylabels.go` + `honeylabels.css` (neu): Etiketten-Vorlage R1–R3, Formate 70x37/70x42/63x38/105x74, Leerfelder, Ziffernhöhe w2/w3/w4/w6, de/en-Katalog, Hinweise nur am Bildschirm; `styleCSP`/`renderStyled` jetzt gemeinsam mit dem Bestandsbuch (`medicinerecord.go` nutzt sie).
+- `internal/ui/honeytrace.go` + `honeytrace.css` (neu): Rückverfolgung als Druckseite und CSV (BOM, CRLF, `csvText`, Spalte Art, Zeile je Volk × Behandlung / Bestätigung / Abfüllung, Dateiname über `mime.FormatMediaType`).
+- Go-Tests: `honeyprint_test.go` (AK 1–4), `honey_test.go` (AK 5 Rollen der drei Routen, Logs), `harvestlot_internal_test.go`, `ui/honeylabels_test.go`; Version in `mcptool_test.go`.
+- Oberfläche `web/imkerei/src`: `pages/honey/` (Seite `/honey` mit Einführung „Später“/„Jetzt nicht“, Charge anlegen, Chargen-Seite mit Konflikt-Bestätigung, Abfüllen, Etiketten, Rückverfolgung, Glasarten), `lib/honey.ts` (Auswahl, Vorschau, Label-URL, localStorage für Format und Einführung, Fehlertexte), `types/honey.ts`, Hooks und API-Client; Navigation „Honig“ (`drop`, nur mit Schreibrecht); Ernte: „Als Charge einlagern“ nur Halterin, `inLot` statt `honeyLotId`; Lager: Kategorie `HONEY` „Fertigware“ (nicht anlegbar, Lose mit Bestand/MHD, Buchen nur Verbrauch/Korrektur mit Los-Auswahl), Bewegungsart `PRODUCTION` benannt.
+- Tests: `honey.test.tsx` (AK 6–11), `honey-online.test.ts` (Quelltext: kein POST …/fillings außer `lib/api.ts`, save/queue/sync/offline kennen Honig nicht; alle Honig-Textschlüssel in de+en), `lib/honey.test.ts`; angepasst nav/app-nav/inventory/harvests-Tests, `no-fixed-colors.test.ts` (lib/honey.ts darf localStorage – nur Format und Einführung, keine Serverdaten).
+- Browserprüfung: neuer Ablauf `web/e2e/flows/imkerei/honig.spec.ts` (Lager → Glasart → Ernte → Als Charge einlagern → Abfüllen → Etiketten-Seite im neuen Tab → Rückverfolgung/CSV → Fertigware buchen); `grundablauf.spec.ts` kennt „Honig“ unter „Mehr“.
+- Doku: README (Stand 3c-ii, Menü, Tabelle `/honey`, `/honey/lots/:id`, `/honey/jar-types`, `/inventory`, Ernten `inLot`, Abschnitt „Druck und CSV“ mit Warnhinweis R1–R3, API-Tabelle), `docs/datenschutz/imkerei.md` (Satz zur Losnummer an der Ernte ersetzt); `module.json` 2026.11.12. `packaging/module-images.json` hat keinen imkerei-Eintrag – nichts zu entfernen.
+Prüfungen: ./scripts/check – grün (`# skipped 0`, Web-Typen und -Tests liefen); ./scripts/browsercheck – grün, 92/92 Ablauf × Projekt, 120 Tests (nur Hinweise „axe ungeprüft“ bei Dialogen); `--flow honig` einzeln ebenfalls grün.
+Review-Punkte: – (Runde 1)
+Hinweise für Reviewer:
+- Manuell offen (AK 12): Etikettenbogen 70x37 in Chrome mit „Ränder: keine“ drucken und Passung prüfen – konnte ich nicht ohne Drucker prüfen. Die Bogenmaße stammen 1:1 aus Stockkarte `label-formats.ts`; die Ziffernhöhen als pt-Größen wie Stockkarte (9/13/17/24 pt).
+- Etiketten-Inhalt ist eine Vorlage nach ungeprüften Annahmen R1–R3 (Kommentar in `honeylabels.go`, Hinweis auf der Seite, im Dialog und in der README).
+- `origin`: fehlt der Parameter → „Deutschland“/„Germany“; leer übergeben → keine Ursprungszeile (wie Stockkarte). `filling` ist Pflicht (400), eine fremde Abfüllung 404. Prüfreihenfolge: Parameter zuerst (400), dann Charge/Abfüllung (404).
+- Die Einführung auf `/honey` erscheint nur ohne jede Charge; „Später“ blendet bis zum nächsten Besuch (Komponentenzustand), „Jetzt nicht“ dauerhaft (`localStorage` `imkerei.honey-intro`).
+- `pnpm install --offline` im Worktree ausgeführt (nur `web/node_modules`, nicht in Git), damit `./scripts/check` die Oberfläche prüft.
+- Locale-Änderungen sind additiv (neue Schlüssel `honey.*`, `nav.honey`, `inventory.*HONEY*`, `harvest.actions.toLot/inSomeLot`); mögliche Merge-Berührung mit gastkonten-5b in `lib/nav.ts`, `app-nav.test.tsx`, `nav.test.ts` und `grundablauf.spec.ts` (je eine Zeile „Honig“).

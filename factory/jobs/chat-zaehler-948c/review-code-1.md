@@ -1,0 +1,31 @@
+# Code-Review Runde 1
+Prüfungen: ./scripts/check – grün (gofmt, vet, Go-Tests, Manifeste, shellcheck, web: typecheck und vitest nach `pnpm install --frozen-lockfile` im Worktree). Zusätzlich `go test -race -count=1` in `golang:1` mit `CGO_ENABLED=1` für `core/internal/counters`, `core/internal/topbar`, `core/internal/oidc`, `core/cmd/vos-core` und `modules/chat/...` – grün.
+
+Geprüft: Diff `main...HEAD` (46 Dateien), Spec, Build-Bericht, CLAUDE.md.
+
+## Akzeptanzkriterien
+1. Manifest: `validateCounters` (Berechtigung, nicht leer, kein Doppel, nur `chat`), Tabellentest `manifest/counters_test.go` mit denselben Fällen gegen Go und Schema (`TestSchemaMatchesCounters`, Schema-Vergleich kann `allOf`); `./scripts/check` validiert `modules/chat/module.json`. Erfüllt.
+2. `oidc.ErrCounterTaken` in `SetClientTx` (gleiche Transaktion, vor dem Schreiben), unverpackt durch `SetClient`; Tests `TestSetClientCounterTaken` (B scheitert, A erneut ist Upsert und behält Zeilen, Cascade beim Entfernen) und `TestOIDCClientSetCounterTaken` (`exitConfig`, Hinweis). Supervisor-Pfad läuft über dieselbe `SetClientTx`. Erfüllt.
+3. `POST /api/v1/module/counters`: 401/403/415/413 und alle Feldfehler (0 und 501 Einträge, Duplikat, −1 und 1 000 001, `inbox`) mit „danach nichts gespeichert“ in `TestModuleEndpointAccess`/`TestModuleEndpointValidation`; 413 schließt die Verbindung auch hinter dem Floor (`TestModuleTooLargeCloses`). Erfüllt.
+4. 500 gemischte Einträge, `202 {}` byteweise gleich, nur eigenes aktives Konto gespeichert, genau ein Floor-Schlaf (`pacetest.Recorder`), kein Floor vor der Anmeldung; Subjects einmal je Konto und Aufruf (`TestModuleSubjectsOnce`); Fehltreffer nehmen die Schreibsperre wie Treffer (`TestModuleMissWaitsForWriteLock`). Erfüllt.
+5. Lebenszyklus (0 löscht, 7 Tage, Ablauf liest 0, Purge, Cascade Konto und Client) in `TestModuleLifecycle`; Purge-Job `counters` in `purgeJobs` und `TestPurgeJobs`. Migration 0027: FK mit Cascade auf `accounts` und `oidc_clients`, CHECKs, PK, Index, STRICT; `foreign_keys` ist im Store an. Erfüllt.
+6. Leiste: `topbar.ErrHidden` ohne Log (`TestCounterHidden`), `TestCounter` (ohne Zeile 0+URL, mit Zeile Zahl, ohne Sicht/Adresse/Schlüssel/Berechtigung/Modul verborgen, erstes Modul in Registrierreihenfolge) und durch den echten Handler `TestCountersWiringHidden`/`TestCountersWiring`. Erfüllt.
+7. Log-Puffer in Kern (`TestModuleReportMixed`, `TestCountersWiring`) und Chat (`TestRetryAndPause`, `cmd/vos-chat TestCounters`) ohne Kennung, Konto-ID, Zahl, Secret, Kern-URL. Erfüllt.
+8. `UnreadTotals`: 2+3=5, nach Stummschalten 2, eigene und gelöschte zählen nicht, Kennung ohne Mitgliedschaft 0, Blöcke zu 500, Deckel (`TestUnreadTotals`, `TestUnreadTotalsCap`). Regel ist dieselbe Unterabfrage wie in `Conversations`. Erfüllt.
+9. Reporter: zehn Touches ein Aufruf mit Endsumme, ohne Änderung keiner, Lesen → 0, 1200 → 500/500/200, 503 Wiederholung im nächsten Takt, 429 mit Retry-After, Netzfehler bleibt vorgemerkt, 400 verworfen und einmal je Stunde geloggt, 403 eine Stunde Pause mit genau einem Log-Eintrag, voller Durchlauf beim Start/24 h/`Full`/Überlauf, Close verwirft; `POST …/messages` blockiert nicht bei hängendem Kern (`TestCounterNeverBlocks`), Close dauert höchstens 2×CallTimeout. Alle `Touch`-Aufrufer aus der Spec in `TestCounterTouches`; Retention ruft `Full` nach Löschungen (`retention_test.go`). Erfüllt.
+10. `./scripts/check` grün.
+11. Von Hand nicht ausgeführt (laufender Kern auf 8300 ist tabu; vom Bauer begründet). Der Weg ist durch `TestCountersWiring` (Kern) und `TestCounters` in `cmd/vos-chat` (Modul) abgedeckt; der Rest (`web/topbar`) ist unverändert.
+
+Die bewusste Abweichung (Erase touched zusätzlich die Mitglieder der Gespräche mit Nachrichten der gelöschten Person) ist richtig: Ohne sie stünde deren Summe bis zum nächsten vollen Durchlauf zu hoch; sie kostet keine neuen Daten.
+
+## Befunde
+1. [niedrig] modules/chat/internal/counter/counter.go:226 und :260 – Beim Herunterfahren während eines laufenden Takts (`Close` bricht `r.ctx` ab, `UnreadTotals`/`AccountSubjects` liefern `context canceled`) landet ein `ERROR counter: unread totals` bzw. `counter: full run` im Log, obwohl nichts kaputt ist. → Vor dem Loggen `ctx.Err() != nil` prüfen und still zurückkehren (wie `call` es mit `stopped` tut).
+2. [niedrig] modules/chat/internal/counter/counter.go:283 – `confirmed` behält Kennungen gelöschter Konten (Erase) für die Laufzeit des Prozesses. Begrenzt durch die Zahl je gesehener Konten, also unkritisch. → Im vollen Durchlauf `confirmed` auf die Kennungen aus `accounts` zurücksetzen (die Nullen stehen ohnehin im Durchlauf).
+3. [niedrig] modules/chat/internal/counter/counter.go:414 – `retryAfter` liest nur die Sekundenform von `Retry-After`; ein HTTP-Datum (RFC 9110 erlaubt beides) ergibt 0 und damit Wiederholung im nächsten Takt. Der Kern sendet derzeit kein `Retry-After`, der Deckel von 1 min greift sonst. → Optional `http.ParseTime` als zweiten Weg; sonst so lassen.
+4. [niedrig] core/internal/counters/module.go:160 – `resolve` ruft `visible` je Treffer auf; bei einem Modul mit `provides.rights` sind das bis zu 500 Rechte-Abfragen je Aufruf (beim Chat ohne `rights` keine). → Sicht je Konto innerhalb des Aufrufs in einer Map merken, wenn der Chat einmal `rights` bekommt.
+5. [niedrig] core/internal/counters/module.go:175–222 – `clientForLog`, `decodeJSON`, `writeError`, `writeJSON` sowie `visible`/`subjects` sind Kopien aus `core/internal/tiles`. Entspricht dem Vorbild der Spec und dem Muster des Repos (Pakete ohne Querbezug); mit einem dritten Nutzer lohnt ein kleines gemeinsames Hilfspaket. → Jetzt nichts ändern.
+6. [niedrig] Akzeptanzkriterium 11 (zwei Konten, Leiste zeigt 1 und nach dem Lesen 0) ist nicht von Hand ausgeführt. → Vor dem Merge einmal lokal nach README „Lokal ausprobieren“ durchspielen; die README weist richtig auf das Neuinstallieren nach dem Update auf 2026.10.4 hin.
+
+Keine Befunde zu Korrektheit, Stabilität oder Konventionen: Der Kern ruft das Modul nie auf; `Touch` nimmt nur unter Mutex eine Notiz; jeder Kern-Aufruf hat 5 s Zeitlimit; Fehler sind mit `%w` eingepackt; Code und Kommentare auf Englisch, Doku auf Deutsch; keine neue Abhängigkeit.
+
+Urteil: OK

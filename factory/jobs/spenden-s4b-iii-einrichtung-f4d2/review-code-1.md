@@ -1,0 +1,13 @@
+# Code-Review Runde 1
+Prüfungen: ./scripts/check – grün (selbst gelaufen, nach der letzten Änderung an hooks.ts; "all checks passed")
+## Befunde
+1. [niedrig] modules/spenden/internal/api/server.go:190-194 – Der Kommentar über `routes` ist durch die Ergänzung unregelmäßig umbrochen (eine überlange Zeile "(reading its state too) spenden.einrichten, entering and importing donors and donations") → neu umbrechen.
+2. [niedrig] web/spenden/src/pages/setup.tsx (`next`, Schritt "fee") – Bei einer Antwort sendet der Schritt `PUT /api/settings` mit den gespeicherten Vereinsdaten aus `settings`. Wurden die Vereinsdaten in Schritt 1 gespeichert und `settings` ist noch nicht neu geladen, gehen alte Werte zurück. `refresh()` wartet auf die Neuladung (Promise.all über invalidateQueries) und `Wizard` bekommt neue Props, deshalb praktisch kein Fehler. Optional: Es fehlt ein Test für genau diese Reihenfolge (Schritt 1 ändern, dann Schritt 2 beantworten).
+3. [niedrig] Build-Hinweis – Der Weg Kern-Karte → Assistent ist im Browserablauf nicht geprüft (AK 11 nennt ihn). Die Begründung (kein echter Kern im Testbild) ist nachvollziehbar. Abweichung bitte im Backlog oder in den Notes festhalten.
+## Prüfung der Schwerpunkte
+- vos-setup.v1: `internal/api/setup.go` und `internal/store/setup.go` stimmen mit beitraege B4b-ii überein. Die Antwort enthält keine Texte und keine URL, `/vos/setup` ist über `vosMethod(GET)` mit 405 und `Allow: GET` abgesichert, der Aufruf-Token wird über `Calls.Wrap` geprüft. `conformtest.Setup` mit `Raw` ist im Test vorhanden.
+- Schrittberechnung: Alle vier Schritte kommen aus Settings und Bescheid-Status ohne Kernaufruf. `exemption.Status` bekommt `s.Today()`, also den Tag in Europe/Berlin. Dafür gibt es einen Tageswechsel-Test. Der Status `expiring` zählt als gültig, `missing` und `expired` nicht. Das entspricht der Spec.
+- `PutSetupState` läuft in einer Transaktion, ist idempotent (`updated_at` ändert sich bei gleichem Zustand nicht) und die CHECK-Constraints in der Migration sind richtig. Die Migration enthält keine personenbezogenen Daten.
+- Wiederverwendung: `ClubFields`, `FeeClause`, `BackupBox` und `Exemptions` werden aus `settings.tsx` exportiert und nicht kopiert. Der Assistent sperrt während eines Aufrufs alle Knöpfe und Felder. Die Rechteprüfung steht serverseitig in `routes()`, die Oberfläche blendet nur aus.
+- Tests: AK 1–11 sind durch Go-Tests (Store, Migration von 0005, API, Rechte/Origin, Konformität), vitest (`setup.test.tsx`, `rights.test.tsx`, `i18n.test.tsx`), den Test in `internal/webui` und den Browserablauf abgedeckt. Die Tests prüfen Verhalten. AK 12 wurde wie vorgegeben nicht bewertet.
+Urteil: OK

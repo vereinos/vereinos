@@ -1,0 +1,17 @@
+# Security-Review Runde 1
+## Befunde
+1. [niedrig] web/imkerei/src/pages/apiary-list.tsx:119 – `showMap` hängt nur am URL-Parameter `?ansicht=karte`. Damit lädt nicht nur „Zurück“ nach dem Klick die Karte, sondern auch ein fremder Link oder Lesezeichen (z. B. ein in einer Vereinsnachricht geteilter Link `https://imkerei…/apiaries?ansicht=karte`). Dann sieht der Kachel-Host IP-Adresse und die ungefähren Orte aller sichtbaren Stände des Kontos, ohne dass das Konto in dieser Sitzung auf „Karte“ geklickt hat. Die Spec lässt die „Rückkehr per Historie/URL nach diesem Klick“ ausdrücklich zu, README und Verarbeitungsverzeichnis beschreiben es. Der Befund blockiert deshalb nicht. → Optional härten: Beim Klick zusätzlich einen Marker im History-State setzen (`setParams(…, { replace: true, state: { map: true } })`) und `showMap` nur bei Parameter **und** `location.state?.map` setzen. „Zurück“ und Neuladen behalten den State, ein fremder Link oder ein neuer Tab nicht. Ohne State: Umschalter auf „Karte“ zeigen, aber erst nach Klick laden.
+
+## Ohne Befund geprüft
+- Laden erst nach Klick: Ohne `?ansicht=karte` wird `ApiariesMap`/`MapSurface` nicht gemountet, also kein `import('leaflet')` und keine Kachel-Anfrage. Die E2E-Prüfung stellt sicher, dass vor „Karte“ 0 Anfragen an den Kachel-Host gehen. Kein Vorab-Laden, kein Hintergrundabruf. Die Ansichtswahl liegt nur in der URL (kein `localStorage`, nichts im Offline-Schnappschuss), App-intern verlinkt nichts auf `?ansicht=karte` (`start_url` ist `/apiaries`).
+- Offline/abgeschaltet: Die Offline-Liste kehrt vor dem Umschalter zurück. `switchable` verlangt `useOnline()`, `me.map !== null` und mindestens einen platzierten Stand. Geht das Netz weg, wird die Karte ausgehängt.
+- Stand-Namen nie als HTML: `title` über die Leaflet-Option (Leaflet setzt sie als DOM-Eigenschaft), `aria-label` über `setAttribute` (i18n mit `escapeValue: false` ist hier unkritisch, weil es ein Attribut ist und kein HTML). Das `divIcon`-HTML ist das feste `PIN`-SVG ohne Namen. Keine Popups und keine Tooltips. `attributionHtml` maskiert den Text aus der Konfiguration (unverändert). Vitest deckt einen Namen mit `<b>` ab.
+- Navigation: `navigate(\`/apiaries/${a.id}\`)` führt nur auf eine eigene Route des React Routers mit absolutem Pfadpräfix, ein Sprung auf einen fremden Origin ist nicht möglich. Die ID kommt aus `GET /api/apiaries`.
+- Zugriff: keine neue API und keine Go-Logik. Die Karte zeigt genau die Stände, die `GET /api/apiaries` dem Konto ohnehin liefert (eigene und geteilte). Die Rechteprüfung bleibt auf dem Server.
+- `/vos/records` `map-tiles`: Zweck, Kategorien und Empfänger sind de/en um die Übersichtskarte ergänzt („Ort … aller sichtbaren Stände“). Speicherung bleibt `browser`, Löschfrist unverändert. `vos_test.go` prüft Zweck und Kategorien in beiden Sprachen. Das Modul bleibt bei `"egress": false`.
+- Kachel-Ebene: weiterhin `referrerPolicy: 'strict-origin'` (nur der Origin geht mit, die E2E-Prüfung kontrolliert den Referer), `cspTileLayer` ohne `data:`-GIF, `maxZoom` 19. Der OSM-Host ist eine Entscheidung des Maintainers.
+- Event-Handler: Der `keydown`-Listener hängt am Marker-Element und verschwindet mit `m.remove()`. Ein Refetch ersetzt die Marker, die Handler sammeln sich nicht an. `MapSurface` räumt die Karte beim Aushängen auf.
+- Lieferkette: keine neue Abhängigkeit (Leaflet 1.9.4 ist aus 2h-i schon vorhanden), keine Migration.
+- Logs/Geheimnisse: keine neuen Logs, keine Schlüssel. Die E2E-Daten nutzen Testnamen und den Testkern-Host.
+
+Urteil: OK

@@ -1,0 +1,17 @@
+# Security-Review Runde 1
+## Befunde
+Keine.
+
+## Ohne Befund geprüft
+- dataexport (`core/internal/dataexport/export.go`): `dataexport.completed` wird vor dem sichtbaren `ready`/`failed` geschrieben, außerhalb von `m.mu`. „Inzwischen gelöscht“ wird vor und nach dem Schreiben geprüft. Ein Download (`Open`) ist erst nach dem gesetzten Status möglich, die Reihenfolge im Prüfprotokoll ist also wie der echte Ablauf. Wird während des Schreibens gelöscht, kommt `completed` ohne sichtbaren Status, und die Dateien werden entfernt. Diese Reihenfolge „gelöscht vor completed“ gab es schon vorher, sie ist keine Verschlechterung. Bei `failed` werden die Dateien vor dem Eintrag entfernt. `uncountLocked` greift weiter nur bei einem noch vorhandenen Job, wie bisher. Das Log enthält die Job-ID, keine Person.
+- Manifest `provides.notifications`: `Validate` prüft die Namen jetzt wie `provides.mail` (validLabel mit Cf, nur de/en). `ParseInstalled` toleriert alte Namen: Fremdsprachen werden weggelassen, ein ungültiger de/en-Name wird durch die Art ersetzt (die Art ist per Pattern ein gültiges Label). Fehlende oder leere Namen lehnt es weiter ab wie vorher. Gemeldet wird nur der Feldname, nicht der Inhalt. Alle gespeicherten Manifeste in Kern und Supervisor laufen über `ParseInstalled`. `Parse` gilt nur für Install, Update und Katalog. Dort ist die Verschärfung gewollt, und sie öffnet nichts. `vos module validate modules/*/module.json` ist grün (beitraege, chat, imkerei).
+- Schema: Die Bedingung `provides.notifications` → `core.notifications.send` entspricht `validateNotifications` (manifest.go:786). `additionalProperties:false`, `uniqueItems` und das Label über `$defs/label` mit `$ref` sind strenger, Go bleibt maßgeblich, und die Ausnahmen sind dokumentiert.
+- modsetup-Cache: `e.mod` wird nur unter `c.mu` gesetzt und gelesen (`list`, `start`, `run`). Die Schleifenvariable ist je Iteration eigen (Go ≥ 1.22). Der Upstream kommt weiter aus `module_ingress` je Modul-ID, der Aufruf geht über `modcall` mit `Module: m.ID`. Es gibt also keinen Hostwechsel zu fremden Modulen. Die Karten-URL und `setup.right` stammen im Schreibtisch aus der frischen Liste. Ein Fehler in `HasRight` blendet nur die Karte dieses Moduls aus (fail closed je Modul) und loggt nur `module=<id>`, keine Konto-ID.
+- Fehlerarten: `backupstatus.errKind` mit `*net.DNSError` → `unreachable`. In `syshealth.errKind` gilt ein bloßes Errno nicht mehr als `network`, ECONNREFUSED wird vorher als `unreachable` erkannt. Im Log stehen nur feste Codes, ohne Host oder Pfad.
+- `purpose_items`: Das Feld füllt nur der Kern (`WithMailKinds`). `vos-records.v2` hat `additionalProperties:false`, ein Modul kann es also nicht einschleusen. Die Inhalte kommen aus gültigen Manifest-Labels (Modulname, Mailarten). In Markdown läuft jedes Element durch `escape` (Zeilenumbrüche, `|`, `<`, `[`, Backtick, `#` am Anfang). In der Oberfläche setzt React sie als Text, ohne `dangerouslySetInnerHTML`. Ein eigener PDF-Renderer im Kern ist nicht betroffen. Der Export (`records.Core`) bleibt ohne das Feld.
+- CLI-Hinweis, Hilfetexte und `docs/backup.md`: reine Texte. Die Adressprüfung für die Kopie außer Haus ist unverändert.
+- Browser-Abläufe: Das Testmodul gibt es nur per `page.route`. `allow.ts` erlaubt keinen neuen 401. Es gibt keine Geheimnisse im Diff.
+- Lieferkette: keine neue Abhängigkeit. Es gibt keine Migration und nichts unter `modules/`.
+- Tests gelaufen: `go test` für dataexport, manifest, modsetup, records, ropa, syshealth, backupstatus, cmd/vos und cmd/vos-core sind grün.
+
+Urteil: OK

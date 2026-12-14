@@ -1,0 +1,26 @@
+# Code-Review Runde 2
+Prüfungen: ./scripts/check – grün (im Worktree `.worktrees/chat-modul-05ce`, inkl. `modules/chat`). Zusätzlich `go test -race -count=1 ./modules/chat/...` in `golang:1` (Debian, `CGO_ENABLED=1`, Wegwerf-Container `--rm`) – grün, alle Pakete.
+
+## Befunde
+
+1. [niedrig] `modules/chat/internal/retention/retention.go:32-38` – `store.Purge` läuft außerhalb von `Hub.InOrder`; nur das anschließende `Forget()` ist durch den Mutex geschützt. Zwischen dem Commit der Löschung und dem Aufruf von `Forget()` liegt ein sehr kurzes Zeitfenster (keine I/O dazwischen, nur ein Feldvergleich und der Erwerb des `order`-Mutex), in dem ein genau in diesem Moment wiederverbindender Client aus dem noch ungeleerten Puffer theoretisch einen inzwischen gelöschten Text als Replay bekäme. Entspricht der im Build-Bericht dokumentierten bewussten Abweichung („Löschfrist nimmt InOrder nur für Forget(), nicht für die Batches“) und ist angesichts der Größe des Fensters vernachlässigbar – nur zur Kenntnis, keine Änderung nötig.
+2. [niedrig] `modules/chat/internal/vostoken/*`, `modules/chat/internal/store/store.go` – unverändert gegenüber Runde 1: bewusste Dopplung von `core/internal/{modcall,jws,store}` wegen der Go-`internal`-Regel, Folgejob „SDK: Verträge für die Pflicht-Endpunkte“ bereits im Backlog. Keine Änderung in diesem Job nötig.
+
+## Prüfung des hoch-Befunds aus Runde 1
+Behoben. `modules/chat/internal/api/api.go` hat das Feld `pub sync.Mutex` entfernt; alle 9 schreibenden Handler (`createDirect`, `createGroup`, `updateGroup`, `addMember`, `removeMember`, `postMessage`, `editMessage`, `deleteMessage`, `markRead`) führen Store-Aufruf und `hub.Publish` jetzt innerhalb von `Hub.InOrder(fn)` aus und schreiben die HTTP-Antwort (`writeJSON`/`WriteHeader`) erst danach, außerhalb der Sperre. `Hub.InOrder` (`modules/chat/internal/events/events.go:119-127`) hält nur einen eigenen `order`-Mutex, der ausdrücklich nichts Netzwerk-Blockierendes umschließen soll. `TestStuckClientDoesNotBlockWrites` (`modules/chat/internal/api/api_test.go`) deckt das für jede der 9 Routen einzeln ab: Antwort von Subject a hängt an einem absichtlich nicht lesenden `ResponseWriter`, währenddessen muss ein Schreiben von Subject b in 5 s durchgehen – lief grün, auch mit `-race`. Erase (`modules/chat/internal/vos/vos.go:104-125`) läuft ebenfalls vollständig innerhalb von `InOrder` (Store-Erase, Disconnect, Forget, Publish), die Antwort kommt danach.
+
+## Reihenfolge der Ereignisse
+`InOrder` serialisiert Commit und Publish aller Schreiber (API-Handler, Erase, retention-Forget) durch einen einzigen Mutex, sodass die vergebenen Sequenznummern (`<boot>.<seq>`) exakt der Commit-Reihenfolge folgen – die einzige Schreib-Connection der DB serialisiert ohnehin, `InOrder` stellt zusätzlich sicher, dass kein zweiter Publish zwischen Commit und Publish eines anderen Schreibers einschiebt. Bearbeiten und Löschen rufen `Forget()` vor dem eigenen `Publish`, sodass wer bis unmittelbar davor verbunden war, noch `message.updated`/`message.deleted` bekommt statt `reset` (durch `TestReplayAfterEditAndDelete` und `events_test.go:TestForget` belegt, inkl. Grenzfälle „genau am Forget“ und „danach“).
+
+## Byte-Grenze
+`Hub.keep` (`events.go:141-153`) begrenzt den Puffer zusätzlich zur Anzahl (1024) auf `BufferBytes` (Standard 8 MiB), mit einer Schätzung `measure()` (`len(typ)+len(data)+128` plus `16+len(subject)` je Empfänger). Rechnerisch geprüft: Ein einzelnes, die Grenze überschreitendes Ereignis wird nach dem Anfügen sofort wieder verworfen (Zähler korrekt auf 0 zurückgeführt), ohne Zustellung an bereits offene Streams zu beeinträchtigen (die läuft vor der Pufferung unabhängig über die Kanäle). `TestBufferBytes` publiziert 1024 Ereignisse an eine 1000-köpfige Gruppe, prüft nach jedem Publish `BufferedBytes() <= limit` und misst zusätzlich den echten Heap-Zuwachs (`<= 3×limit`) – damit ist die Schätzung nicht nur rechnerisch, sondern auch am tatsächlichen Speicher abgesichert, und sowohl der zu alte Fall als auch der älteste noch gehaltene Fall werden am Rand getestet.
+
+## Tests
+- `TestStuckClientDoesNotBlockWrites`, `TestReplayAfterEditAndDelete` (api), `TestForget`, `TestBufferBytes` (events), `TestOnceAndRun` erweitert um Puffer-Leerung (retention), `TestExportAndErase` erweitert um zwei Sitzungen/Lesezeiger/Streams vor und nach Erase (vos), `TestFlowAndLogs` erweitert um zwei Browser derselben Person (main) – alle verhaltensorientiert (HTTP-Antworten, SSE-Payloads, Byte-Suche), keine Tests, die nur Implementierungsdetails spiegeln.
+- Gegenprobe im Build-Bericht (neue Tests schlagen mit dem alten `api.go` aus Runde 1 fehl) ist plausibel und zeigt, dass der Test den Fehler tatsächlich gefangen hätte.
+- `go test -race -count=1 ./modules/chat/...` lief bei mir ebenfalls grün (Debian-Image, `CGO_ENABLED=1`, Container mit `--rm`), alle neuen nebenläufigen Tests inklusive.
+
+## Konventionen
+`gofmt`/`go vet` grün über `./scripts/check`; keine neue Abhängigkeit; Kommentare erklären das Warum (z. B. `InOrder`-Doku „Nothing slow belongs inside“); Doku (`README.md`, `docs/datenschutz/chat.md`) wurde konsistent mit den Code-Änderungen aktualisiert (Puffergrenzen, Export-Inhalt, sofortige Abmeldung bei Erase, `umask 077`).
+
+Urteil: OK

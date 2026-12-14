@@ -1,0 +1,16 @@
+# UI-Review Runde 1
+
+Geprüft: `git -C WT diff main...HEAD -- web/chat` (Menü „Optionen zum Gespräch“/Stummschalten, Glocke-aus in Liste und Kopf, gedämpftes Ungelesen-Abzeichen, Liveregion, verallgemeinertes `Menu`). `pnpm test` in `web/chat` ist grün (11 Dateien, 143 Tests).
+
+## Befunde
+1. [niedrig] `web/chat/src/components/menu.tsx:29-34,56-71` – `Menu` ist jetzt für beliebig viele Einträge gebaut (`items: MenuItem[]`), hat aber weiterhin keine Pfeiltasten-Navigation/Roving-Tabindex zwischen Menüpunkten (nur Tab/Escape). Beide aktuellen Verwendungen (`ListMenu`, Gesprächs-Menü) haben nur je einen Eintrag, daher derzeit unschädlich – bei einem dritten Menüpunkt in einer künftigen Runde bitte Pfeiltasten gemäß ARIA-Menu-Pattern nachziehen.
+
+## Einzelprüfung
+- **Material 3:** Alle neuen Klassen nutzen vorhandene Tokens (`bg-surface-container-highest`, `text-on-surface-variant`, `bg-primary`/`text-on-primary`, `rounded-extra-small`, `size-5`, `size-12` über `Button size="icon"`). Keine Hex-Werte, kein `rgb()`, kein `style=` (per grep geprüft). Das gedämpfte Abzeichen nutzt wie gefordert ein Token statt einer festen Farbe. `Menu` ersetzt die vorherige Einzelzweck-Komponente durch eine wiederverwendbare Variante statt Neubau.
+- **Responsiv:** `h2` im Kopf bekam `min-w-0` dazu (zusätzlich zu `truncate`), damit der Titel trotz neuem Glocke-Icon und Menü-Knopf schrumpfen kann, ohne horizontal zu scrollen. Alle neuen Icons sind `shrink-0`, der Spacer (`ms-auto`) schiebt den Menü-Knopf ans Ende, ohne feste Breiten zu erzwingen. Bedienelemente bleiben bei `size="icon"` (48 px). In der Liste ist der Titel-/Zeit-Block `min-w-0 flex-1`, Icon und Abzeichen `shrink-0` – kein Umbruch-/Scroll-Risiko bei 360 px oder langen Übersetzungen („Stummschaltung aufheben“, „Keine Hinweise mehr zu diesem Gespräch“ nur in der `sr-only`-Liveregion, beeinflusst also kein Layout).
+- **Hell/Dunkel:** Ausschließlich semantische Tokens (`on-surface-variant`, `surface-container-highest`, `primary`/`on-primary`), die bereits für beide Themen definiert sind; keine neuen, ungeprüften Farbkombinationen außerhalb des bestehenden Tokensystems.
+- **Barrierefreiheit:** Menü ist per Tastatur bedienbar (Button → Enter/Space öffnet, Escape schließt und fokussiert den Knopf zurück, Klick außerhalb schließt, Fokus nach Auswahl zurück auf den Menü-Knopf – auch im Test `mute.test.tsx` geprüft). Status „stummgeschaltet“ wird nicht nur über Farbe vermittelt: Glocke-aus-Icon mit `role="img"` und zugänglichem Namen „Stummgeschaltet“/„Muted“ in Liste und Kopf, zusätzlich verliert der Titel in der Liste die Fettung. Die Liveregion (`role="status"`, `sr-only`) bestätigt Umschalten und Fehlerfall mit eigenem Text je Gespräch. Menü-Knopf im Verlauf trägt einen eigenen Namen („Optionen zum Gespräch“), der sich vom Listenmenü unterscheidet.
+- **PWA:** Keine neuen externen Schriften/CDNs. Das Schließen/Neuöffnen der `EventSource` bei verborgenem/sichtbarem Tab zeigt während des Neuladens den vorhandenen `role="status"`-Ladehinweis, kein neues Offline-Problem erkennbar.
+- **Sprachen:** Nur de/en im Modul vorhanden (konsistent mit dem Rest von `web/chat`); die längsten neuen Texte brechen durch `truncate`/`min-w-0`/`shrink-0` das Layout nicht.
+
+Urteil: OK

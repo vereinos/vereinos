@@ -1,0 +1,20 @@
+# Security-Review Runde 1
+## Befunde
+1. [niedrig] web/spenden/src/components/donor-dialog.tsx:63 und :169 – Anlegen und Ändern eines Externen laufen über `useChange` (= `useMutation`). Die eingegebene volle Anschrift (Straße, PLZ, Ort) bleibt als `state.variables` im Mutation-Cache. `create.reset()` und `update.reset()` lösen nur den Observer, die Mutation bleibt bis `gcTime` (Standard 5 min) im Arbeitsspeicher der Seite. Das ist keine Persistenz und auch nicht die protokollierte Anschrift aus `…/address`, steht aber gegen die Linie „volle Anschrift nie im Query-/Mutation-Cache“, die `import.tsx` und `address-dialog.tsx` bewusst einhalten. Der Test `donors.test.tsx:164` prüft nur `m.state.data`, nicht `m.state.variables`. → `gcTime: 0` für diese beiden Mutationen setzen (z. B. als Option von `useChange`) oder sie wie den Import mit lokalem Zustand und `api.*` direkt aufrufen. Den Test um `state.variables` erweitern.
+
+## Ohne Befund geprüft
+- Zugriff: Die Oberfläche blendet nur aus, alle Routen behalten ihre Rechteprüfung auf dem Server (`/api/members` RightManage, `/api/donors/{id}/address` RightConfirm, server.go:201/207). `GET /api/me` hängt an `spenden.lesen` und gibt nur `rights`, `coreUrl` und `today` zurück, kein Subject und keinen Namen. `TestMe` prüft 401, 403 und genau drei Felder.
+- Schreibende Anfragen laufen nur über `lib/api.ts` (`fetch` same-origin, `credentials: same-origin`), der Server prüft den Origin wie bisher. Die Pfad-IDs sind mit `encodeURIComponent` kodiert.
+- Volle Anschrift: Sie wird nur in `address-dialog.tsx` geladen, nach dem Hinweis auf die Protokollierung, ohne react-query und nur im Zustand des Dialogs. Beim Schließen wird der Zustand geleert. Die Listen zeigen nur PLZ und Ort, und beim Ändern bleibt die Straße maskiert.
+- Importdatei und ihr Base64 liegen nur im `useState` von `import.tsx`. Nach Übernahme oder Abbruch leert `clear()` sie, auch das `<input type=file>`. Kein Cache, keine URL, kein Storage. Das Limit von 1 MiB wird vor dem Lesen geprüft.
+- `localStorage` wird nicht genutzt, `sessionStorage` nur für den Zeitstempel gegen Anmeldeschleifen. Kein `console.*`. URLs enthalten nur die Donor-ID und das Jahr, dazu `Referrer-Policy: same-origin` auf der Shell.
+- Die Mitgliedernamen kommen live und nur mit `spenden.verwalten` (`enabled`), `gcTime: 0`. Spender und Zuwendungen haben ebenfalls `gcTime: 0`. Es gibt keinen Persister.
+- webui: Bis auf die Kommentare und die entfernten Style-Hashes ist es identisch mit beitraege. Die CSP lässt nur `'self'` und das Kern-Origin zu, kein `unsafe-inline` und `frame-ancestors 'none'`. Die Shell ist `no-store`, `assets/` ist immutable. `/api`, `/vos`, `/login`, `/callback` und `/logout` liefern nie die Shell, Dotfiles sind verborgen, `path.Clean` verhindert Traversal, und `nosniff` ist gesetzt. Andere Methoden als GET und HEAD bekommen 404.
+- Service Worker: identisch mit beitraege. Nur GET, gleicher Origin und die Pfade der Shell bzw. des Builds. Server-Pfade und POST bleiben unberührt (`sw.test.ts`).
+- Dockerfile: Die Web-Stufe ist per Digest gepinnt und nutzt `--frozen-lockfile`. Der Build des Hosts wird verworfen (`rm -rf static`). Das Ergebnis ist weiter `FROM scratch` mit `/out/data` 0700. `LICENSE-3RD-PARTY` und SBOM enthalten die npm-Pakete.
+- Lieferkette: Im Lockfile gibt es nur den neuen Importer `spenden` mit denselben gepinnten Versionen wie beitraege, kein neues Paket.
+- browsercheck: Der Datenschlüssel ist zufällig (`/dev/urandom`, 32 Byte) und liegt im `mktemp -d`-Ordner (0700), den der Trap löscht. Er wird read-only eingehängt, ohne Restore-Markierung. Der Container läuft als 65532 mit `--read-only`, `--cap-drop ALL` und `no-new-privileges`.
+- Fehlertexte: Die UI zeigt eigene Texte je Code, nie den Text des Servers. `ui_not_built` und `not_found` geben keine Interna preis.
+- Ein Go- bzw. vitest-Lauf war im Review nicht möglich, weil die Freigabe verweigert wurde. Grundlage sind der Code und der Bericht in build.md (check grün).
+
+Urteil: OK

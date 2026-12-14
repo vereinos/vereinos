@@ -1,0 +1,17 @@
+# Security-Review Runde 2
+## Befunde
+Keine.
+
+## Ohne Befund geprüft
+- Befund 1 aus Runde 1 (Schreibfrist) ist behoben. `uploadAttachment` setzt die Lesefrist auf 5 min und die Schreibfrist auf 5 min + 30 s (attachments.go:264-266). Beides passiert erst nach Sitzung, Recht `write`, Origin, Slot (höchstens 2 je `sub`), Zielprüfung und Freiplatzprüfung. Unangemeldete oder fremde Anfragen bekommen das längere Fenster also nicht. Bei der nächsten Anfrage auf derselben Keep-Alive-Verbindung setzt `net/http` die Fristen in `readRequest` neu, im Leerlauf gilt `IdleTimeout`. Das Fenster reicht nicht über die Upload-Anfrage hinaus und bleibt unter der Ingress-Grenze von 10 min. Durch `statusWriter.Unwrap` erreicht `http.NewResponseController` die Verbindung tatsächlich. Das gilt auch bei doppelter Hülle (`logged` und `apiWith`), weil `ResponseController` die Unwrap-Kette durchläuft. Es gibt keine weiteren Typzusicherungen auf den `ResponseWriter`, die die Hülle brechen würde. `TestAttachmentSlowUpload` belegt das mit einem echten Server und einem Timeout von 200 ms.
+- Befund 2 aus Runde 1 (Metadaten PNG/WebP) ist behoben. `StripPNG` verwirft `eXIf`, `tEXt`, `zTXt`, `iTXt` (XMP) und `tIME` an jeder Stelle, auch nach IDAT, sowie alles nach IEND. Ohne IEND gilt die Datei als kaputt. `StripWebP` verwirft `EXIF` und `XMP ` an jeder Stelle, löscht die Kennzeichen im ersten VP8X und verwirft alles nach dem RIFF-Container. `/vos/records`, README und `docs/datenschutz/imkerei.md` sind nachgezogen.
+- Parser, Grenzen und Überläufe: PNG-Länge ≤ 2^31-1, WebP-Länge `uint32` in `int64` gerechnet, `8+padded > rest` wird vor dem Kopieren geprüft. `rest` ist gerade und ≥ 8, die Polsterung steckt in `padded`. VP8X mit `n = 1` oder `n = 0` ist korrekt behandelt (`padded--` nur bei `n > 0`). Jede Schleifenrunde verbraucht mindestens 8 bzw. 12 Bytes, eine Endlosschleife gibt es nicht. Gelesen wird streamend über `bufio` mit 32 KiB. Eine angegebene Riesenlänge läuft in `limitReader` und ergibt `ErrTooLarge` nach 10 MB, ohne Allokation nach angegebener Länge. Der Rest nach dem Bildende zählt gegen das Limit. Kurze Eingaben und Fehler beim Schreiben werden getrennt (`shortAs`).
+- `WriteAt`: Die RIFF-Größe `kept` ist ≤ der Eingangsgröße und passt in `uint32`. Sie wird nach dem `Flush` auf Offset 4 geschrieben. Der Hash wird bei WebP erst danach aus der Datei gebildet (`cw` schreibt bei WebP nur in die Datei, nicht in `h`, deshalb wird nichts doppelt gehasht). Die Größe stimmt mit `cw.n` überein. `countingWriter.WriteAt` meldet Fehler als `WriteError`.
+- Zusätzlich gefuzzt (Kopien von png.go/webp.go im Scratchpad, je 30–40 s, etwa 14–18 Mio. Ausführungen): keine Panik, keine Hänger. Jede akzeptierte Ausgabe enthält keinen Metadaten-Chunk und kein Exif/XMP-Kennzeichen in VP8X, und die RIFF-Größe ist gleich Dateilänge − 8.
+- Bei einem Fehler wird die Temp-Datei weiterhin über `fail` entfernt, das gilt auch für die neuen Seek- und Lesefehler.
+- `collectFiles` läuft nur bei einem Status < 400. Ein gescheiterter Schreibvorgang hat zurückgerollt und legt keine neuen `attachment_orphans` an. Rückstände aus der persistenten Tabelle räumt der stündliche `purgeHolds` → `CollectFiles` sowie `Sweep` beim Start. Es bleiben also keine Dateien dauerhaft verwaist.
+- `validName` vergleicht jetzt korrekt mit U+2028/U+2029 (vorher Literalzeichen).
+- Lieferkette: keine neue Abhängigkeit.
+- `./scripts/go-run go test ./modules/imkerei/...` ist grün.
+
+Urteil: OK

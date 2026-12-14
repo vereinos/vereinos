@@ -1,0 +1,15 @@
+# UI-Review Runde 1
+
+## Befunde
+1. [niedrig] `web/imkerei/src/pages/batch/batch-new.tsx:712-716` – Das Kontrollkästchen je Volk ist 20×20 px (`size-5`), kleiner als die 48-px-Zielgröße; das umschließende `<label>` ist aber 48 px hoch (`min-h-12`) und komplett anklickbar, wie im bestehenden Durchsicht-Formular. Browserprüfung stuft das als Hinweis, kein Fehler, ein bekanntes Muster (siehe `build.md`). Kein Änderungsbedarf, nur zur Kenntnis.
+2. [niedrig] Full-Page-Screenshot `mobile-*/15-sammel-durchsicht-volk-2.png` zeigt die untere Navigationsleiste mitten im Formular. Das ist ein Artefakt der Scroll-Stitching-Technik der Screenshot-Automation (gleiches Bild bei `10-schnellkontrolle.png`, also schon vor dieser Änderung so), keine echte Überlappung im Browser. Kein Befund an der Änderung selbst.
+
+## Prüfung im Einzelnen
+- **Material 3:** Alle neuen Seiten (`batch-new.tsx`, `batch-inspect.tsx`, `batch-section.tsx`) nutzen ausschließlich Tokens/Klassen aus `web/ui` bzw. die im Projekt üblichen Tailwind-Token-Klassen (`text-title-medium`, `bg-surface-container-low`, `text-on-surface-variant`, `accent-primary` usw.), keine festen Hex-Farben oder Inline-Styles gefunden. Komponenten (`Button`, `Badge`, `Alert`, `ConfirmDialog`, `Field`, `PageHeader`, `InspectionForm`) werden wiederverwendet statt neu gebaut; `ConfirmDialog` bekommt sauber ein neues `offlineOk`-Flag statt einer Kopie.
+- **Responsiv:** Screenshots mobil (360–393 px Breite) und Desktop für Anlegen/Durchsehen/Abschluss zeigen kein horizontales Scrollen, Buttons und Listen brechen um (`flex-wrap`, `break-words`, `min-w-0`). ↑/↓-Knöpfe sind als `size="icon"`-Buttons ausreichend groß. Desktop nutzt die Breite sinnvoll (Formular bleibt lesbar, keine übermäßige Zeilenlänge).
+- **Hell/Dunkel:** Screenshots in allen vier Kombinationen (Desktop/Mobil × Hell/Dunkel) zeigen durchgehend passende Kontraste, Felder, Badges und Buttons passen sich korrekt an; keine hartkodierten Farben, die im Dunkelmodus falsch wirken.
+- **Barrierefreiheit:** Fortschritt und Meldungen laufen über `role="status"`/`aria-live`-Verhalten (`announcement`-Text im Status-Block), Fokus geht beim Volkswechsel auf die Volk-Überschrift (`nameRef`, `tabIndex={-1}`, `focus-visible:outline-none`), analog bei der Abschluss-Seite. `ConfirmDialog` behält Fokus auf „Abbrechen“ und native `<dialog>`-Semantik. Checkboxen stecken in `<label>`, `fieldset`/`legend` mit `aria-describedby` für den Hilfetext. Lücke: keine Informationen, die nur über Farbe vermittelt werden (z. B. „Fällig“-Badge hat zusätzlich Text). Soweit aus Diff und Screenshots erkennbar, unauffällig.
+- **PWA:** Keine neuen externen Schriften/CDNs im Diff; `vos.check`/CSP laut Build-Bericht grün, Browserprüfung bestätigt CSP ohne Fremdhost.
+- **Sprachen:** Texte in `de.json`/`en.json` sind vollständig ergänzt; lange deutsche Sätze (z. B. `batch.roundOrBatch`, `batch.laterText`) stehen in Containern mit `break-words`/`flex-wrap`, keine festen Breiten oder `nowrap`, die bei Finnisch/anderen Schriften umbrechen würden.
+
+Urteil: OK

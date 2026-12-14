@@ -15,6 +15,8 @@ VereinOS: Open-Source-Plattform für Vereine in Europa. Schlanker Go-Kern, viele
 ./scripts/go-run go run ./core/cmd/vos-core          # Kern starten (127.0.0.1:8300, VOS_ADDR ändert das); mit lokalem Go: go run -buildvcs=true … zeigt den Commit als Version (dev+<commit>)
 ./scripts/go-run go run ./core/cmd/vos module validate modules/*/module.json
 go run ./factory/serve              # Fabrik-Dashboard auf http://127.0.0.1:8765/dashboard.html
+factory/tools/new-job "<Titel>"     # Fabrik-Job anlegen; dazu set-status, merge-job, archive (factory/README.md, „Werkzeuge“)
+./scripts/go-run go run ./factory/tools/fab scan    # Fabrik-Dateien auf Geheimes und Privates prüfen (Teil von ./scripts/check)
 ./scripts/browsercheck              # Modul-Oberfläche im Browser prüfen (nur Docker): 360 px/Desktop, hell/dunkel, CSP, Konsole, axe; Exit 0/1/2, Bericht in .cache/browsercheck/ (docs/browserpruefung.md)
 ./scripts/browsercheck --core       # dasselbe für die Kern-Seiten am echten vos-core (Einrichtung mit Passkey eines virtuellen Authenticators)
 ./scripts/release 2026.10.0         # Release bauen (nur Docker): .deb für amd64/arm64, install.sh, SHA256SUMS in dist/<version>/ (docs/installation.md)
@@ -28,6 +30,8 @@ cd web && pnpm test                 # vitest; pnpm typecheck für TypeScript
 ```
 
 Läuft auf Linux, macOS und Windows (Git Bash). Einrichtung je System: `CONTRIBUTING.md`. Offene Einrichtungsschritte stehen oben in `factory/backlog.md`.
+
+Neue Sitzung: zuerst `docs/projektfuehrung.md`, dann `factory/stand.md` lesen (Stand, offene Punkte, Entscheidungen).
 
 ## Aufbau
 
@@ -51,7 +55,7 @@ packaging/             Debian-Paket, systemd-Units, install.sh
 
 ## Zusammenarbeit
 
-- Features laufen über die Softwarefabrik: `/factory <feature>` (siehe `factory/README.md`). Jeder Job hat Branch `factory/<id>` und Worktree `.worktrees/<id>`.
+- Features laufen über die Softwarefabrik: `/factory <feature>` (siehe `factory/README.md`). Jeder Job hat Branch `factory/<id>` und Worktree `.worktrees/<id>`. `factory/board.json` und die Job-Berichte kommen beim Merge geschwärzt in Git; `factory/scan-private.txt` nie.
 - Kleine Korrekturen ohne Fabrik: eigener Branch, `./scripts/check`, Pull Request auf GitHub.
 - **Nie pushen ohne ausdrückliche Bitte.** Kein `--force` auf `main`.
 - Geheimnisse (Schlüssel, Passwörter, `.env`) nie lesen, ausgeben oder committen.

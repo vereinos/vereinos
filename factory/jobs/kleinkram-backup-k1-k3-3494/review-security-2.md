@@ -1,0 +1,20 @@
+# Security-Review Runde 2
+## Befunde
+Keine.
+
+## Ohne Befund geprüft
+- Befund 1 aus Runde 1 (127.0.0.53 mit allen Ports offen): erledigt. Es gibt kein `IPAddressAllow=` mehr. Loopback ist in der Unit offen, aber jede HTTPS-Verbindung von `setup` und `push` läuft über `offsiteClientOptions = {CheckAddress: offsite.CheckPublicAddress}` (core/cmd/vos-core/offsite.go:52, genutzt in :148 und :249). `NewClient` setzt daraus `net.Dialer.Control` (webdav.go:215-217). Control läuft für jede einzelne Zieladresse nach der Namensauflösung und vor `connect`, bei Happy Eyeballs also für jeden Versuch. Ein Rebinding auf 127.0.0.0/8, ::1, 0.0.0.0 oder ::ffff:127.x endet deshalb mit `address_refused`. PROPFIND, GET, PUT und DELETE teilen sich einen Transport und Dialer, es gibt keinen Pfad daran vorbei. Die Namensauflösung selbst nutzt den DefaultResolver ohne diesen Control-Hook, darum funktioniert ein lokaler Resolver weiter. `TestOffsiteRefusesLocalTarget` testet mit den Produktionsoptionen: setup und push gegen 127.0.0.1 enden mit `address_refused` und schicken 0 Anfragen an den Fake.
+- Befund 2 aus Runde 1 (lokale Resolver, LXC): erledigt. Ohne Loopback-Sperre in der Unit brauchen unbound, dnsmasq und Pi-hole keinen Drop-in. Der LXC-Fall ohne BPF steht in docs/backup.md, und dort greift die Prüfung im Dienst trotzdem.
+- Befund 3 aus Runde 1 (Audit): erledigt. `backup.offsite_request_failed` hat denselben Akteur, dasselbe Ziel und dieselben Details, auch im Fall Pending. Scheitert das zweite Audit, wird nur `kind` geloggt, die Antwort bleibt 409 bzw. 500 ohne Interna. Es kommen weder URL noch Benutzer in die Details. `TestOffsiteRequestWriteFails` und `TestOffsiteStaleRequest` sind grün.
+- Weiterleitungen: `CheckRedirect` gibt `http.ErrUseLastResponse` zurück, der Client folgt also keiner Weiterleitung. Würde er doch folgen, liefe jede neue Verbindung trotzdem über denselben Dialer mit Control.
+- Proxy-Umgebungsvariablen: Der Transport setzt `Proxy: nil` ausdrücklich, `HTTPS_PROXY`, `HTTP_PROXY` und `ALL_PROXY` haben also keine Wirkung. Damit gibt es weder einen Umweg an CheckAddress vorbei noch einen Proxy, der das Passwort mitliest.
+- IPv6-Zonen: `netip.ParseAddrPort` nimmt `[fe80::1%eth0]:443` an, und `IsLinkLocalUnicast` lehnt die Adresse ab. Eine Adresse, die sich nicht parsen lässt, wird ebenfalls abgelehnt (control, webdav.go:180-186). Gesperrt bleibt das zusätzlich in der Unit (`link-local`).
+- IPv4-gemappte Adressen: Vor der Prüfung läuft `Unmap()`. Die Tabellentests decken gemapptes 127.0.0.1, 169.254.169.254, 0.0.0.0 und 224.0.0.1 ab, die abgelehnt werden, und gemapptes [geschwärzt], das erlaubt ist.
+- NAT64 (64:ff9b::/96): Solche Adressen leitet der Kernel an das NAT64-Gateway und nicht an das lokale Loopback. Laut RFC 6052 dürfen Translatoren nicht in 127/8 übersetzen. Einen Weg zu lokalen Diensten dieses Hosts sehe ich hier nicht. IPv4-kompatible Adressen (::7f00:1) leitet Linux ohne sit-Tunnel nicht auf Loopback.
+- Bekannte und hingenommene Grenze, unverändert seit Runde 1: Eigene Nicht-Loopback-Adressen des Hosts (LAN-IP, docker0) sind erreichbar, weil private Netze gewollt erlaubt sind. Die Wirkung bleibt gering: Es geht nur HTTPS mit Zertifikatsprüfung gegen den Zielnamen, ohne Weiterleitungen, und die Zugangsdaten gehen nur an den eingerichteten Host.
+- Test im Browser: `backupstatus` setzt bei nil weiterhin `CheckPublicAddress` (handler.go:123). Außer den beiden Stellen oben ruft niemand `offsite.NewClient` auf.
+- Unit, check-units und packaging_test: `IPAddressDeny=link-local multicast` wird erwartet, `IPAddressAllow=` ist verboten. `go test` für offsite, backupstatus, cmd/vos-core und packaging ist grün.
+- Oberfläche und Locales: Es sind nur Texte und die Bedingung für den Passwort-Hinweis geändert. Es wird kein Passwort gespeichert, auch nicht im Web Storage.
+- Lieferkette: keine neuen Abhängigkeiten. DSGVO: keine neuen personenbezogenen Daten, und die Audit-Details enthalten keine URL und keinen Benutzer.
+
+Urteil: OK

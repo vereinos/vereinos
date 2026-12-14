@@ -1,0 +1,15 @@
+# Security-Review Runde 2
+## Befunde
+Keine.
+
+## Ohne Befund geprüft
+- Befund 1 aus Runde 1 (mittel, stilles Löschen beim Rückgängig) ist behoben. `returnQueenOnUndo` (modules/imkerei/internal/store/queens.go) holt jetzt jede Königin zurück, die per `SPLIT` von der Mutter in die Tochter kam und noch `hive_id = daughter` hat. Der Status ist dabei egal, und das läuft vor `DELETE FROM hives`. Die Menge ist genau die, die `undoConflict` (split.go) vom Grund `queens` ausnimmt (gleiche Unterabfrage über `queen_events`). Darum fällt keine Königin ohne Konflikthinweis unter die Kaskade. Andere Königinnen in der Tochter ergeben weiter `queens` und brauchen damit `force` und OWNER. `REPLACED` wird nur bei aktueller Königin und aktueller Königin in der Mutter gesetzt, also kein Verstoß gegen den partiellen UNIQUE-Index. Alles läuft in derselben Transaktion. Den nachgestellten Fall deckt `TestQueenSplitUndoKeepsQueen` ab: EDITOR ohne `force`, Status UNKNOWN/DEAD/REPLACED/VIRGIN und Mutter neu beweiselt → 200, die Königin bleibt mit vollem Verlauf erhalten.
+- Befund 2 aus Runde 1 (niedrig, Linie/Notiz im Volksverlauf) ist behoben. `HiveQueenHistory` leert `line`/`notes`, wenn eine Königin ohne Volk ist (`HiveID == nil`) oder in einem Volk, das der Leser nicht erreicht (`Role == ""`). Ausgenommen ist nur die Halterin (`ownerSub == actor.Sub`). Ein Konto mit `SharesOnly` ist nie ausgenommen. Das Leeren passiert, bevor `HiveID` für unerreichbare Völker auf `nil` gesetzt wird, die Reihenfolge stimmt also. README und Test (`TestQueenRights`: VIEWER bekommt `null`, die Halterin den Klartext) sind angepasst. Die Ereignisse bleiben auf dieses Volk beschränkt. Namen und IDs anderer Völker gibt es weiter nur bei Zugriff (`queenEvents`).
+- Die Prüfung von `owner_sub` beim Ableger ist da. `moveQueenOnSplit` vergleicht die Halterin der Königin mit `keeperOf(daughter)` in der Transaktion. Bei Abweichung kommt `ErrQueenOtherOwner`, das zu 403 mit fester Meldung ohne Werte wird, und die Transaktion wird zurückgerollt (`TestQueenSplitOtherKeeper`: keine Tochter angelegt). Die Prüfung gilt auch ohne `queenId`.
+- `queenOnlyColumns` liest nur aus `queens` und kommt nur bei Lesen als Modul vor (`currentQueens` mit festen Volks-IDs, `ownQueens` für Export nach `owner_sub`). Dabei werden keine Rechte umgangen, und es fließen weder Linie noch Notiz in `activeQueen`.
+- Oberfläche: `eventText` zeigt nur Felder, die der Server schon gefiltert hat (`fromHiveName`/`toHiveName` nur bei Zugriff, Status der Königin). React escapt die Namen in i18n-Interpolation. Das Zukunftsdatum ist nur eine Hilfe im Client, der Server prüft wie bisher.
+- SQL bleibt parametrisiert (benannte Parameter). Es gibt keine neuen Logausgaben und keine Fehlermeldungen mit Werten.
+- Lieferkette: keine neuen Abhängigkeiten (go.mod/go.sum, package.json und Lockfiles unverändert). In `module.json` ändert sich nur die Version, keine neuen Rechte.
+- Tests: `go test ./modules/imkerei/...` grün, die Königin-Tests mit `-count=1` erneut grün.
+
+Urteil: OK

@@ -1,0 +1,22 @@
+# Code-Review Runde 1
+Prüfungen: ./scripts/check – grün (selbst gelaufen auf dem Endstand 72eedb95: „✓ all checks passed“, „# skipped 0“). Der volle Browsercheck ist nicht Teil dieses Reviews; der Orchestrator lässt ihn vor dem Merge laufen (Druckfoto im dunklen Projekt neu ansehen).
+
+## Geprüft, ohne Befund
+- **API-Vertrag:** Felder in `types.ts` stimmen mit `store/reserves.go` überein (`has_moves`, `hints`, `reversed_by`, `reverses_id`, `reason`, `funds_cents`, `totals`, `planned_year`). Die Fehlercodes `reserve_negative`, `move_reversed`, `reserve_has_moves`, `is_reversal` kommen als 409 aus `api/server.go`. Grenzen 80/500/200/200 und `MAX_CENTS` (100_000_000_000) stimmen mit dem Server überein. Das Hinweisjahr `m.year + 2` entspricht `late()`.
+- **Fake-Server:** Er bildet den echten Server nach: Reihenfolge Validierung → 404 → Restore → Jahr → Tagesgrenze → `reserve_negative`, `confirm` fehlt → `unconfirmed`, `year_not_found` bei der Liste. Die Antwortform bei POST (nur `id`) weicht ab, die Seite liest sie nicht, sondern lädt neu. Das ist vertretbar.
+- **`useReserves` mit `gcTime: 0`:** Passt zur Spec (Freitexte, keine Ablage). `invalidateQueries` trifft aktive Abfragen. Die Seite hängt mit `key={year}` am Jahr, ein Wechsel lädt sauber neu. Vertretbar.
+- **409-Ablauf:** Der Dialog schließt, Liste und Übersicht laden neu, der Fehlertext bleibt als `pageError` stehen. Andere Fehler bleiben im Dialog. Ein doppeltes Senden verhindert `sending.current`.
+- **Auflösung:** Die Prüfung gegen `closing` (Stand beim Öffnen des Dialogs) ist nur clientseitig, der Server bleibt maßgeblich (`reserve_negative` wird behandelt). Geldbeträge laufen als ganze Cent über `parseOpening`/`parseEuro`, ohne Fließkomma bei der Summe.
+- **`errors.ts`:** Die bestehenden Kontexte bleiben unverändert, es kommt nur `'reserve'` hinzu. Die Texte `invalid_reserve`, `is_reversal_reserve` und `restore_unconfirmed_reserve` sind in de und en vorhanden.
+- **Druck-CSS:** Die Regeln an `data-print-reserves` ersetzen nur das Gerüst um `#main`, wie beim Haushaltsplan. Die E2E-Prüfung stellt hell/weiß/schwarz und Überlauf 0 sicher.
+- **`vite.config.ts`:** `server.fs.allow` bekommt nur `docs/hilfe` dazu. Das sind öffentliche Hilfetexte, nur zum Lesen im Test, ohne Nebenwirkung für den Build.
+- **Hilfe:** de und en haben je 50 Zeilen mit allen fünf Ankern, `hilfe_test.go` enthält Anker und Zusammenfassung „Reserves“. `finanzen.md` und `finanzen-haushalt.md` haben schon 60 Zeilen, daher mit Recht kein Verweis.
+- **Abgleich mit main:** Main steht auf 2026.11.47 (F4d-i). Die Modulversion ist 2026.11.48, das Änderungsverzeichnis läuft 45 → 46 → 47 → 48 lückenlos, die Oberfläche steht in Abschnitt 15 vor Abschnitt 16 (Vier-Augen).
+- **E2E `ruecklagen.spec.ts`:** Der Leerzustand kommt über `page.route` mit geleerter echter Antwort. Der Body wird in `page.evaluate` ganz gelesen, es gibt kein `route.fetch`, und die Route wird vor dem Weiterarbeiten wieder entfernt. Die Namen sind je Projekt und Lauf eindeutig (`slot` + Zeitsuffix), das Gegeneintrag-Ende prüft nur die eigene Karte. Das ist robust gegen Projektreihenfolge und Wiederholung. Nur `test.setTimeout(180_000)` ist erhöht. Das entspricht dem Umfang des Ablaufs, vergleichbar mit den anderen Abläufen, kein verstecktes Warten. Die Ergänzungen in `teilkasse-lesen.spec.ts` und `teilkasse.spec.ts` decken AK 9 ab.
+
+## Befunde
+1. [niedrig] web/finanzen/src/components/reserve-move-dialog.tsx:42-43 – `today` kommt aus `useMe().data?.today ?? ''` und füllt das Tagesfeld nur beim ersten Rendern. Wäre `me` beim Öffnen noch nicht geladen, stünde `day` leer, und das Feld bliebe es auch nach dem Laden (nur Fehler „Tag ungültig“, kein Datenverlust). Im Alltag ist `me` aus dem Layout schon da → optional: Tag beim Absenden bei leerem Feld auf `today` setzen oder den Dialog erst mit geladenem `me` öffnen.
+2. [niedrig] web/e2e/flows/finanzen/ruecklagen.spec.ts:166, teilkasse-lesen.spec.ts:149 – Die Regex `/^(Zuführung|Auflösung|Gegeneintrag|Rücklage .* löschen)/` ist fest auf Deutsch, die übrigen Prüfungen nutzen `t(...)`. Läuft nur, solange die Oberfläche deutsch ist (der Rest der E2E-Suite nimmt das auch an) → optional: aus den `t(...)`-Texten bauen.
+3. [niedrig] Die Rücklagen aus E2E-Läufen bleiben stehen, wenn sie Bewegungen haben (nur die zweite wird gelöscht). Mit jedem Lauf wächst die Liste der gemeinsamen Datenbank um eine Rücklage, was die Testdatenbank ohnehin bei jedem Lauf neu anlegt → keine Änderung nötig.
+
+Urteil: OK

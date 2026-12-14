@@ -1,0 +1,12 @@
+# Security-Review Runde 2
+## Befunde
+Keine.
+
+## Ohne Befund geprüft
+- Befund 1 aus Runde 1 (gesperrter Zugang): `PersonRights` bekommt `locked={disabled}`. Der Katalog-Effekt bricht bei `locked` ab (`if (locked) return;`), Laden, Fehler und `RightsBody` sind mit `!locked` abgeschirmt. Stattdessen steht „Mit gesperrtem Zugang darf <Name> nichts.“ (`people.rights.locked`). Damit gibt es keine Häkchen und keine „Nicht:“-Liste mehr für ein Konto, dem der Kern nichts gewährt. Der Test prüft nach dem Sperren den Satz und, dass kein `[data-right-sentence]` erscheint.
+- Befund 1 aus Runde 1 (ausgetretenes Mitglied): `hasLeft(leftOn, today) = !!leftOn && leftOn <= today` ist die genaue Umkehrung von `eligibleMember` im Kern (`m.left_on IS NULL OR m.left_on > ?`, core/internal/roles/groups.go:125, gilt über `eligibleScoped` für `Scope()`). Bei `left` bekommt `personRights` `scoped: []`, die Geltungsbereich-Funktionen zählen also weder bei den Häkchen noch bei „Nicht:“. Am Chip steht „wirkt nicht mehr (ausgetreten)“. Direkte und Gruppen-Funktionen bleiben unverändert: Gruppenrollen filtert der Kern schon in `groupRolesOf`, direkte Rollen beschränkt `eligibleMember` dort nicht.
+- `hasLeft` rechnet mit der Gerätezeit (`today()` aus der lokalen Zeit), der Kern mit der Serverzeit (`s.today()`). Abweichen kann das nur am Tag des Austritts um Mitternacht bei unterschiedlichen Zeitzonen. Es betrifft nur die Anzeige, keine Zugriffsentscheidung. `member_left_on` liefert der Kern nur mit `core.accounts.read`, und die Seite zeigt den Bereich ohnehin nur mit diesem Recht. Ohne das Datum gilt `left = false` wie bisher.
+- Tests: `hasLeft` ist tabellengetrieben (fehlend, gestern, heute, morgen). Ein Seitentest deckt ein Konto mit `member_left_on: '2020-01-01'` ab: Chip-Hinweis vorhanden, keine `data-reason="scoped"` und kein Geltungsbereichs-Grund in „Was darf …?“. Die vitest-Läufe für `person-rights`, `person-access`, `member-groups`, `role-origins` und `member-access` sind mit 73/73 grün.
+- Weitere Nacharbeit: `withoutAccess`/`onNoAccess` ändert nur einen Hinweistext im Gruppen-Dialog. `useGroupRoles` zeigt bei Fehlern jetzt einen allgemeinen Fehlertext (`people.groups.loadError`) mit „Erneut versuchen“, ohne Interna. Der Abruf bleibt bei `GET /groups/{id}` mit den bestehenden Rechteprüfungen. Die übrigen Änderungen betreffen Klassen, Texte und Hilfe-Dokumentation. Es gibt keine neuen Endpunkte, Abhängigkeiten, Speicherorte oder Logs.
+
+Urteil: OK

@@ -1,0 +1,14 @@
+# Security-Review Runde 1
+## Befunde
+Keine.
+## Ohne Befund geprüft
+- Zugriff: `GET /api/years/{year}/overview.html` ist in `server.go` mit `RightRead` (`finanzen.lesen`) eingetragen, so wie `overview`/`report`. Die Prüfung läuft auf dem Server über die vorhandene Routen-Tabelle; der Test prüft `403 forbidden` ohne das Recht. Jahr und Fehler kommen aus der gemeinsamen Hilfsfunktion `s.overview`, `400`/`404` sind getestet. Neue IDOR-Fläche gibt es nicht, weil die Daten des Vereins schon vorher über `overview` lesbar waren (Teilkassen-Sperre ist wie in der Spec F3b vorbehalten).
+- Escaping: Die Seite nutzt nur `html/template`. Alle Werte (Kostenstellen-, Bereichs-, Kontonamen, Kettenkopf, Hinweise) laufen durch Aktionen. Das Attribut `class="light {{.Class}}"` hat nur Werte aus `limits`-Konstanten und wird ebenfalls escaped. Kostenstelle `<script>` ist im Test escaped. Das CSS wird als Literal in die Vorlage gesetzt und enthält weder `{{` noch Kommentare, die `html/template` entfernen würde.
+- CSP/Style-Hash: `StyleSource` wird aus dem eingebetteten `report.css` berechnet. Beide Seiten betten genau dieses CSS ein, und die Tests (printout_test.go:102 für den Bericht, overview_test.go:61–68 und api/overview_test.go:305–309 an der echten Route) hashen das gerenderte `<style>`. Im Web ist kein Hash fest eingetragen. Die CSP ist `default-src 'none'; style-src 'sha256-…'`: kein Skript, kein Formular, keine externen Quellen.
+- Header: `writePage` ist gemeinsam für Bericht und Übersicht und setzt Content-Type, CSP und `Referrer-Policy: no-referrer`. `no-store` und `nosniff` kommen wie bisher aus der Middleware; der Routentest prüft alle fünf Header. Die Fehler gehen über `s.fail` ohne Interna.
+- CSV: Die neuen Spalten `Anfangsbestand`/`Endbestand` enthalten nur `csvAmount` (Zahl mit Dezimalkomma, ggf. `-`), also keinen freien Text. Für Tabellenprogramme sind negative Zahlen wie bei `Überschuss` Zahlen und keine Formeln. Textspalten bleiben über `csvText` gegen Formeln geschützt, der Test ist grün.
+- Datensparsamkeit/DSGVO: Auf der Seite stehen keine Personen, Buchungstexte, Belegnummern, Einzelbuchungen oder Kategorien. Der Test prüft das mit Namen, Texten und Belegnummern aus den Testdaten. Es gibt keinen neuen Datenbestand und keine neue Frist. Der Log-Test der Route prüft, dass keine Beträge, Namen oder Kettenköpfe im Log stehen.
+- `sharePercent`: Es teilt durch `limit/100` bei `limit ≥ 100`. Dadurch gibt es keinen Überlauf und keine Division durch null, auch nicht bei `MaxInt64`.
+- `limits.Lights`: Der Umbau ändert nur die Lesbarkeit, das Verhalten bleibt gleich. Der Tabellentest war vor dem Umbau grün, `limits_test.go` ist unverändert.
+- Modulgrenzen/Lieferkette: Es gibt keine neue Abhängigkeit, keinen Zugriff auf Kern-Pakete und keine Migration. `go test ./modules/finanzen/...` ist grün.
+Urteil: OK

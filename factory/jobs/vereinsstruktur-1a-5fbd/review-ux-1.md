@@ -1,0 +1,12 @@
+# UX-Review Runde 1
+
+Teil 1a ist bewusst Kern-only (Datenbank, Dienst, API); keine Oberfläche, kein Assistent, kein Export/Import – das kommt mit 1b. Geprüft wurden die nutzersichtbaren Texte, die in diesem Job entstehen: das neue Recht (`web/app/src/locales`, `core/internal/i18n/locales`), die Auskunft-Abschnitte (Go-i18n de/en, Golden-Bericht), Fehlercodes/Feldnamen der API aus Nutzersicht sowie `docs/abteilungen.md` und `docs/datenschutz/abteilungen.md`.
+
+## Befunde
+
+1. [niedrig] `docs/rollen.md`, Zeile zu `core.departments.write` – Der Satz verlinkt „siehe [Abteilungen](datenschutz/abteilungen.md)“ auf die Datenschutz-Seite, obwohl es um die Funktion (Abteilungen/Beitragsarten verwalten) geht; alle anderen Rechte in der Tabelle verlinken auf die Funktionsdoku (z. B. `supervisor.md#terminal`, `mcp.md`, `stand.md`). → Zusätzlich oder statt dessen auf `abteilungen.md` (Funktionsdoku) verlinken, damit Leser nicht in der Datenschutz-Seite nach der Bedienung suchen.
+2. [niedrig] `core/internal/i18n/locales/{de,en}.json`, Abschnittsname `department_memberships` im Auskunft-Bericht – Überschrift lautet „Kern: Abteilungen“, die Mengenangabe darunter „Zugehörigkeiten zu Abteilungen“ (en: „Core: departments“ / „memberships in departments“). Das ist verständlich, weicht aber leicht vom sonstigen Muster ab, bei dem Überschrift und Mengentext dasselbe Nomen teilen (z. B. „Kern: Zähler der oberen Leiste“ / „Zähler“). Kein Verständnisproblem, nur zur Kenntnis für 1b, falls die Oberfläche denselben Schlüssel für eine Navigationsbeschriftung wiederverwendet.
+
+Die API-Fehlercodes (`cycle`, `too_deep`, `in_use`, `after_department_start` usw.) sind technische Codes ohne Oberflächentext – für 1a angemessen, da es noch keine Oberfläche gibt, die sie in Menschentext übersetzt; `docs/abteilungen.md` erklärt jeden Code in klarer, jargonarmer Sprache für Entwickler:innen der Oberfläche in 1b. Das neue Recht `core.departments.write` ist in de/en vorhanden, im selben Ton wie die übrigen Rechte („nur für Vorstand und Administration empfohlen“). Die Auskunft- und Verarbeitungsverzeichnis-Texte (`records.go`, `docs/datenschutz/abteilungen.md`) sind für Laien nachvollziehbar formuliert, benennen den Art.-9-Sonderfall (z. B. „Rehasport“) verständlich und ohne unnötigen Jargon. Assistent, „Später“/„Jetzt nicht“ und sonstige Bedienung sind laut Spec erst Teil 1b und entsprechend hier nicht vorhanden – kein Fehlen in dieser Runde.
+
+Urteil: OK

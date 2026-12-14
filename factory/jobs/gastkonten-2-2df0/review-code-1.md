@@ -1,0 +1,10 @@
+# Code-Review Runde 1
+Prüfungen: ./scripts/check – gemischt: `go test ./...` bricht wegen `set -eu` an `TestLifecycle/host_leaves_today` ab (bekannter externer Fehler, Fix kommt mit rollen-vorschlaege-9d69, hier nicht zu werten), daher lief das Skript nicht bis zum Ende durch. Ich habe die restlichen Schritte einzeln nachgeholt: `gofmt`/`vet`/Go-Tests (sonst grün) ✓, `go run ./scripts/i18ncheck …` Exit 0 ✓, `module validate` nicht erneut nötig (keine Modul-Änderung), `pnpm typecheck` (alle Pakete „Done“) ✓, `pnpm test` (app 72/72 Dateien, 1812/1812 Tests; chat, imkerei, topbar, ui ebenfalls grün) ✓. In Summe: grün bis auf den bekannten, ausgenommenen Fehler.
+
+## Befunde
+1. [niedrig] `web/app/src/lib/guests.ts:290-307` – `loadChoice`/`saveChoice` benutzen `localStorage` für die Wahl „Später“/„Jetzt nicht“ je Konto-ID; das ist laut Spec zulässig (nur Konto-ID und Wahl, kein Token), aber es fehlt ein Kommentar, warum keine serverseitige Ablage nötig ist (nur Komfort, keine Berechtigungsentscheidung). Rein kosmetisch, kein Blocker.
+2. [niedrig] `docs/datenschutz/gaeste.md` und `recover.go` – Pfadangaben wurden wie gefordert angepasst (*Konto → Meine Helfer*, *Mein Gastzugang → Meine Gastgeber*, *Verwaltung → Verein*); inhaltlich unverändert, passt zur Spec.
+
+Stichprobe der sicherheitsrelevanten Stellen (Token nur im Speicher, kein Auto-Accept, Freigabeliste per Mock-Test, `X-Robots-Tag: noindex`, fail-closed bei `/me`-Fehlern) ergab keine Abweichungen von Spec Abschnitt „Sicherheit & Datenschutz“. `guest-accept.tsx` sperrt `accept`/`acceptAsSignedIn` korrekt per `inFlight`-Ref gegen Doppelklick (AK2), `share-link.tsx` und `my-helpers.tsx` setzen AK8/AK9 wie beschrieben um, `accounts.tsx`/`admin-club.tsx` erfüllen AK11, der Go-Teil (`webui.go`, `webui_test.go`) erfüllt AK12 mit eigenem Test. Der Build-Bericht ist detailliert und die Testabdeckung (37 Fälle in `guests.test.tsx`, inkl. Mock, der unerwartete Aufrufe außerhalb der Gast-Freigabeliste festhält) deckt die Akzeptanzkriterien 1–11 ab.
+
+Urteil: OK

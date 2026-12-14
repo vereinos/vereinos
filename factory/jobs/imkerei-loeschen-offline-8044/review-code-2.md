@@ -1,0 +1,11 @@
+# Code-Review Runde 2
+Prüfungen: ./scripts/check – grün
+
+## Befunde
+1. [niedrig] `web/imkerei/src/lib/queue.ts:303-373` – `queueDelete` und `undoDelete` prüfen `ownEntries()` jetzt zuerst, bevor irgendetwas unter der Sperre verändert wird; das schließt die in Runde 1 offene Lücke (Befund „Security 1“), dass ein wartender Eintrag einer fremden Person ohne Netz verworfen oder im Namen der anderen Person gelöscht werden konnte. Keine Änderung nötig, nur zur Dokumentation geprüft.
+2. [niedrig] `web/imkerei/src/api/hooks.ts:505-563` (`useDeleteMarks`) – Wie im Hinweis für Reviewer von Runde 2 selbst benannt, zeigt die Marke „wird gelöscht“ bei fremdem `meta.account` ohne vorherigen 412 weiterhin eine fremde wartende Löschung an; das war schon vor Runde 2 so und ist nicht Teil dieses Befundes, aber als Randfall nicht vollständig geschlossen. Keine Änderung verlangt, da außerhalb des Umfangs dieser Runde und bereits in Runde 1 vorhanden.
+3. [niedrig] `modules/imkerei/README.md` / `docs/browserpruefung.md` – Dokumentation wirkt konsistent mit dem neuen Verhalten (`foreign`, `deleteUnanswered`). Keine Beanstandung.
+
+Geprüft wurden gezielt die Korrekturen aus Runde 2: `queue.ts` (`ownEntries()`-Prüfung in `queueDelete`/`undoDelete`, kein Verwerfen eines gesendeten `inspection.create` mit `attempts > 0`), `hooks.ts` (`useDeleteInspection` zählt nur eigene `edit:<id>`-Einträge, `'foreign'` löst weder `syncNow` noch `forgetInspection` aus), `inspection-detail.tsx` (Hinweistexte bei `foreign` und `deleteUnanswered`, gesperrter Knopf mit Begründung und Link zu `/queue`) sowie die zugehörigen i18n-Einträge (de/en) und die 9 neuen Tests in `delete-offline.test.tsx` (je ein Fremd-Fall für Änderung, Create, wartende Löschung und `undoDelete`, sowie das gesendete Create ohne Antwort). Die Logik folgt konsequent der Spec-Vorgabe „Rechte prüft der Server vor jeder Vorbedingung“ bzw. hier „Kontobindung vor jeder Änderung an der Warteschlange“. Mit Netz läuft die Löschung bewusst direkt am Server statt über die fremde Warteschlange – nachvollziehbar begründet im build.md, da sie dann mit den eigenen Rechten und `ifUpdatedAt` läuft und die fremde Änderung für ihre Besitzerin erhalten bleibt (trifft später regulär auf 409/404). Keine toten Codepfade, keine neuen Abhängigkeiten, keine Polling-Schleifen eingeführt.
+
+Urteil: OK

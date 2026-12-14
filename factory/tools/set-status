@@ -1,0 +1,10 @@
+#!/bin/sh
+# Sets the status of a factory job on the board.
+# Usage: factory/tools/set-status <id> <status> [round=N] [reviews.<lens>=ok|changes|skip|null] [note=…] [decision=merge|human|null]
+# Works from the main checkout and from any worktree.
+set -eu
+[ $# -ge 2 ] || { echo "Aufruf: factory/tools/set-status <id> <status> [round=N] [reviews.<lens>=v] [note=…] [decision=…]" >&2; exit 2; }
+ROOT=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")
+cd "$ROOT"
+fab() { if [ -n "${VOS_FAB:-}" ]; then "$VOS_FAB" "$@"; else ./scripts/go-run go run ./factory/tools/fab "$@"; fi; }
+fab board set "$@"

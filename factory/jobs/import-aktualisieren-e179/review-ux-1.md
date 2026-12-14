@@ -1,0 +1,15 @@
+# UX-Review Runde 1
+
+## Befunde
+1. [niedrig] `web/app/src/pages/admin-import.tsx` (Zeile mit `aria-describedby`) – Für die ID-Spalte gibt es einen Hinweistext (`idHint`), aber verglichen mit den KI-Vorschlag-Hinweisen fehlt ein optisches Signal, dass das Feld „nur zum Aktualisieren“ gedacht ist, wenn man die Zuordnung überfliegt. Kein Blocker, da der Hinweistext inhaltlich ausreicht. → Keine Änderung nötig, nur als Beobachtung notiert.
+2. [niedrig] CLI-Hilfetext (`core/cmd/vos/main.go`) – „rows with the id of a member change it“ ist im laufenden Fließtext der Optionsliste etwas knapp; Kassierer, die die CLI selten nutzen, lesen eher `docs/cli.md`. Da dort (siehe `docs/cli.md`) die Formulierung ausführlicher und klar ist, kein Änderungsbedarf.
+
+## Würdigung der zentralen Punkte
+- **Assistent/„Später“/„Jetzt nicht“:** unverändert vom bestehenden Mechanismus übernommen (`web/app/src/lib/club-import.ts`, Kommentar oben im File bestätigt: Stand merkt nur Schritt/Trennzeichen/Zuordnung, nie die Datei; Schreibtisch-Karte „Import fortsetzen“ bzw. „Jetzt nicht“ unverändert). Die neue ID-Zuordnung reiht sich als normales Feld ein, keine Störung des Flusses.
+- **Ablauf:** Weiterhin drei Schritte, keine doppelte Eingabe. Das Verhalten „Importieren“ jetzt auch bei reinen Änderungen (`previewAllowsImport`) ist sinnvoll und verhindert unnötige Blockaden. Die Bestätigung zeigt jetzt konkrete Zahlen („Dieser Import: 0 neu, 25 geändert.“), das ist eine gute Konkretisierung vor einer sensiblen Aktion.
+- **Texte:** Alle neuen Strings sind in de/en 1:1 gepflegt (`locales/de.json`/`en.json`), keine fehlenden Keys gefunden. Die Fehlertexte für `already_left`, `cancel_leave`, `invalid_id`, `duplicate_member`, `last_admin`, `leaveForbidden` sind klar, ohne Fachjargon, und sagen jeweils, was zu tun ist (z. B. „bei Rückkehr neu aufnehmen“, „nur in der Mitgliederliste“, „bitte eine Person aus der Verwaltung“). Die Formulierung zu unbekannten IDs nennt den sensiblen Fall (gelöschte Person) behutsam und ohne Unterstellung, mit klarem Hinweis zum Prüfen.
+- **CLI:** `vos import members --help`/Usage und `docs/cli.md` verwenden dieselben Begriffe wie die Oberfläche (neu/geändert/unverändert/vorhanden/mit Fehlern; „Imported: N created, U updated, M skipped“ entspricht „geändert“ in der UI). Werte/Zellinhalte werden weiterhin nicht ausgegeben, auch die Änderungsliste zeigt nur Zeile+Feld ohne Werte – konsistent mit dem Datenschutz-Anspruch.
+- **Zustände:** Leer („nothing“ jetzt korrekt auch bei „nichts geändert“), Fehler (invalid rows, digest_mismatch inkl. neuer Ursache „Mitgliederliste geändert“), ohne Rechte (403 bei Austritt unterschieden von genereller `forbidden`-Meldung mit eigenem Text `leaveForbidden`), `409 last_admin` eigener verständlicher Text. Ladezustand unverändert. „Ohne KI“ nicht betroffen, da KI-Vorschlag nur das neue Zielfeld `id` zusätzlich kennt (keine UI-Änderung nötig).
+- Keine harten Befunde (hoch/mittel) gefunden; die Umsetzung deckt die in der Spec verlangten Assistenten-, Text- und CLI-Anforderungen sauber ab.
+
+Urteil: OK

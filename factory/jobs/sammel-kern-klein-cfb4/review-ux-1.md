@@ -1,0 +1,15 @@
+# UX-Review Runde 1
+
+## Befunde
+1. [niedrig] `core/cmd/vos-core/modulehealth.go` – Die Hilfe bei `-h`/`--help` geht auf `env.stderr`, während andere Unterbefehle (`auditverify.go`, `inboxverify.go`, `backup.go`, `tls.go` usw.) sie auf `env.stdout` schreiben. Das war schon vor diesem Job so und ist laut Spec „Nicht im Umfang“ (Hilfe-Ausgabe vereinheitlichen) – nur zur Kenntnis, kein neuer Befund dieser Runde.
+2. [niedrig] `docs/konfiguration.md` – Der neue Absatz zum Einlösen nach eingetragenem Austritt nennt zuerst die Folge, dann erst den Ausweg; das ist in Ordnung, aber der Satz ist mit drei Nebensätzen recht lang für eine Doku, die auch von weniger technischen Betreibern gelesen wird. Nicht blockierend, nur als Anregung für eine spätere Kürzung.
+
+## Einschätzung
+- **CLI-Hilfe:** Die Regel ist jetzt für `vos-core` konsistent mit `vos` und `vos-supervisor` (`isFlagHelp`), die Umstellung ist rein mechanisch und ändert an keiner Stelle den sichtbaren Hilfetext selbst – nur `help` wird nach einem Unterbefehl zum gewöhnlichen Argument statt zur Hilfe. Die Fehlermeldungen bei unbekanntem Unterbefehl/Modul bleiben wie gewohnt auf stderr mit Exit 2, Betreiber bekommen keine neue, verwirrende Meldung. CONTRIBUTING.md wurde mit dem Beispiel `vos-core module-health help` ergänzt und bleibt für Mitwirkende verständlich.
+- **Knopf „Austritt zurücknehmen“:** Das Verhalten entspricht der Spec: Während die Konten-/Einladungsabfrage lädt (`hasAccount === undefined`), ist der Knopf `aria-disabled`, ein Klick öffnet keine Rückfrage, und der Fokus bleibt erhalten (durch Test abgesichert: `document.activeElement === button` nach Klick während des Ladens). Nach dem Laden wird der Knopf sofort bedienbar und die Rückfrage zeigt den passenden Text (mit Konto: `cancelTextAccount`; ohne Recht oder bei Fehler: neutraler `cancelText`, kein „Konto“ im Text). Das ist für ehrenamtliche Vorstände am Handy ein sinnvoller, nicht überraschender Zustand – kein Doppelklick-Risiko, keine Rückfrage mit falschem/fehlendem Text. Keine neuen i18n-Schlüssel nötig, wie in der Spec vorgesehen.
+- **Wiederherstellung bei eingetragenem Austritt:** Die Person kann sich trotzdem anmelden (kein harter Fehler beim Einlösen), bekommt aber kein `admin` – das ist für die betroffene Person nachvollziehbar und die Log-Warnung nennt korrekt keine personenbezogenen Daten. Die Doku (`docs/rollen.md`, `docs/datenschutz/anmeldung.md`, `docs/konfiguration.md`) erklärt den neuen Fall jeweils an der passenden Stelle mit dem Ausweg (`vos-core recover --account <id>`), sodass ein Betreiber im Fehlerfall weiß, was zu tun ist.
+- **Texte:** Keine neuen Oberflächentexte, keine neuen i18n-Schlüssel – die bestehenden `members.leave.cancelText`/`cancelTextAccount` werden unverändert weiterverwendet, nur der Zeitpunkt ihrer Anzeige ist jetzt korrekt an den Ladezustand gekoppelt.
+- **Zustände:** Laden, Fehler (403/500) und „kein Recht“ (hidden) sind für den Knopf und die Rückfrage durch die neuen Tests abgedeckt; „ohne KI“ ist hier nicht einschlägig.
+
+Urteil: OK
+

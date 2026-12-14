@@ -1,0 +1,9 @@
+# UX-Review Runde 1
+## Befunde
+1. [niedrig] `locales/de.json`/`en.json` `transport.*.confirmation_required` (Zeilen 3071, 3122) – sagen noch „gebunden“/„bound“, während Rollenseite und Hilfe jetzt „verbinden“ sagen; derselbe Vorgang hat zwei Wörter. Bewusst ausgenommen (paralleler Transport-Job) → nach dessen Merge als Nachzügler auf „verbunden“/„connected“ umstellen, im Backlog vermerken.
+2. [niedrig] `docs/rollen.md` und API sagen weiter „binden/lösen“, Oberfläche und Hilfe „verbinden/trennen“ – für Menschen ohne Folgen, im Doc ausdrücklich erklärt → belassen.
+3. [niedrig] `admin-group.tsx` Umbenennen – ohne `listGroups` kann ein vergebener Key vorgeschlagen werden; Kern meldet `key: exists` am Feld. Vertretbar, solange die Feldmeldung klar sagt, was zu tun ist (anderen Schlüssel wählen) → Text von `key.exists` prüfen.
+4. [niedrig] `reach-confirm-dialog.tsx` – sensible Rechte erscheinen über die Kurzform des Rechts (`rightShortKey`); sicherstellen, dass das dieselben Klartext-Namen wie im Rollen-Editor sind, sonst für ältere Kassierer fremd → bei Gelegenheit prüfen.
+
+Positiv: Wörter „Verbinden/Trennen“ sind in de und en durchgängig (Knöpfe, Dialogtitel „Gruppe trennen?“, Hinweise, Fehlermeldungen, Hilfeseiten de/en); kein „Binden/Lösen“ mehr in den Rollen-/Gruppen-Abschnitten (die „Verknüpfung lösen“ bei Anmeldewegen ist ein anderer Vorgang). Der Gruppen-Assistent schlägt das Kürzel aus dem Namen vor und folgt Änderungen; der Name bleibt aus der History. „Unbekannte Rolle“/„Unknown role“ statt roher ID, über i18n. „über Gruppe <Link>“ als ein übersetzbarer Satz. Der Bestätigungsdialog nennt Reichweite und sensible Rechte aus der Kern-Antwort (ohne Rechte-Absatz, wenn keine kommen). Fehler-Retry hat `type="button"`. Keine neuen Assistenten, daher „Später/Jetzt nicht“ nicht berührt. Zustände leer/Fehler/ohne Recht („noRead“) bedacht.
+Urteil: OK

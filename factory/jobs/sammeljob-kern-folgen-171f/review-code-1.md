@@ -1,0 +1,19 @@
+# Code-Review Runde 1
+Prüfungen: ./scripts/check – nicht ausgeführt (laut Auftrag); laut build.md lokal grün inkl. `-race` für die betroffenen Pakete.
+
+## Befunde
+(keine)
+
+Anmerkungen ohne Einfluss auf das Urteil, bereits in build.md als bekannte Abweichungen genannt:
+- `refusalLog.note` nimmt `Swap(0)` statt `Load`+`Add(-n)`. Das ist strenger als die Spec-Formulierung, aber atomar und verliert laut AK 6 (geprüft mit `-race`) keine Zählung; der beschriebene Randfall (zweiter CAS-Gewinner < 10 s später bekommt `n=0` und schreibt keine Zeile) ändert die Summe nicht.
+- AK 8: `grep -n "sha256\|BasicCredentials" core/internal/memberdir core/internal/roledir` trifft noch in `memberdir_test.go`/`roledir_test.go`, weil diese Tests den ETag selbst nachrechnen (von AK 9 so verlangt: Handler-Tests bleiben unverändert). Im Produktionscode (`memberdir.go`, `roledir.go`) kein Treffer – geprüft, passt.
+- `served`-Debug-Log steht nach `WriteJSON`/`WriteHeader` statt davor; Felder und Inhalt unverändert, Reihenfolge der Log-Zeile relativ zur Antwort ist kein beobachtbares Verhalten für Aufrufer.
+
+## Durchsicht
+- **Teil 1 (CLI):** `vos members add` jetzt mit Fortsetzungszeile wie `vos import members`; `TestUsageWidth` deckt AK 1 (Runenzahl ≤ 80) ab, bestehende Hilfe-Tests unverändert. `errStandForbidden` greift gezielt nur bei `403 forbidden` nach dem 503-Fall, alle anderen Codes (`reauth_required`, `forbidden_origin`, andere Befehle) laufen weiter über `describe()` – `TestStandShowRefusals` deckt alle vier Fälle ab (AK 2, 3). Die Meldung nennt nur Rechte, die schon öffentlich in Hilfe/Doku stehen (Datenschutz-Vorgabe erfüllt). `docs/cli.md`/`docs/stand.md` konsistent ergänzt.
+- **Teil 2 (Ingress):** `refusalLog` ist lock-, timer- und goroutinefrei (zwei `atomic.Int64`), genau wie gefordert; Speicher ist fest (zwei Zähler je Modul, kein Map je Client). `note()` ist korrekt: Erste Abweisung sofort (`last==0`), danach genau ein CAS-Gewinner je Intervall, Zähler wird atomar zurückgesetzt. `TestRefusalLogThrottles`/`TestRefusalLogInterval` prüfen die 10-s-Grenze exakt (AK 4), `TestRefusalLogSeparate` trennt Modul×Grund (AK 5), `TestRefusalLogConcurrent` läuft unter `-race` und prüft die Summe aus gemeldeten und verbleibenden Abweisungen (AK 6). `TestActiveLimits`/`TestStreamLimits` bleiben grün und prüfen jetzt zusätzlich die reale Log-Zeile über HTTP, 503/Retry-After/Breaker-Verhalten unverändert (AK 7). Log-Meldung, Felder und das neue `refused` entsprechen der Spec; keine Pfade/Adressen/Cookies im Log. `docs/ingress.md` konsistent ergänzt, inkl. Hinweis auf Verlust nicht ausgegebener Zählungen bei Neuaufbau/Neustart.
+- **Teil 3 (moduledir):** `Authorize`, `WriteJSON`, `WriteError`, `noneMatch`, `clientForLog` sauber ausgegliedert; `memberdir.Clients`/`roledir.Clients` sind Typ-Aliase, `*_wiring.go` bleibt unverändert nutzbar (nicht separat geprüft, aber kein Treffer bei Diff). Reihenfolge Rückkanal→Methode→Client→Recht→Query ist erhalten (404 vor 401). `moduledir_test.go` deckt alle Zweige von `Authorize` inkl. Log-Texte ab, testet, dass ungültige Eingaben (z. B. `Bad ID\n`, Passwort) nie ins Log gelangen. Pfadprüfung, `no-store`, `list()` und das modul-eigene `served`-Debug-Log bleiben wie vorgesehen in `memberdir`/`roledir`. Bestehende Handler-Tests bis auf das erwartete Entfernen von `TestNoneMatch` unverändert (AK 9).
+- **Einfachheit/Stabilität:** Keine neuen Abhängigkeiten, Standardbibliothek genutzt (`sync/atomic`, `crypto/sha256`). Kein Polling, keine unbegrenzten Strukturen. Modulfehler bleiben lokal (Drosselung je Modul, kein geteilter Zustand über Module hinweg außer dem gemeinsamen `moduledir`-Code, der zustandslos ist).
+- **Konventionen:** Kommentare erklären das Warum (z. B. Swap statt Load+Add, Reihenfolge 404 vor 401); Code/Kommentare auf Englisch, Doku auf Deutsch; Tabellen-Tests neben dem Code.
+
+Urteil: OK
