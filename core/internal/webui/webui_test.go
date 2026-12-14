@@ -26,6 +26,7 @@ func builtFS() fstest.MapFS {
 		"sdk/nav.v1.js":        {Data: []byte("customElements.define('vos-nav', X)")},
 		"sw.js":                {Data: []byte("self.addEventListener('push', f)")},
 		"manifest.webmanifest": {Data: []byte(`{"name":"VereinOS"}`)},
+		"icon-192.png":         {Data: []byte("\x89PNG\r\n\x1a\n")},
 	}
 }
 
@@ -56,6 +57,7 @@ func TestHandler(t *testing.T) {
 		// manifest has its own type (docs/benachrichtigungen.md#push).
 		{"service worker", http.MethodGet, "/sw.js", builtFS(), 200, "text/javascript", "no-cache", "addEventListener"},
 		{"web app manifest", http.MethodGet, "/manifest.webmanifest", builtFS(), 200, "application/manifest+json", "no-cache", "VereinOS"},
+		{"app icon is revalidated", http.MethodGet, "/icon-192.png", builtFS(), 200, "image/png", "no-cache", "PNG"},
 		{"other file is revalidated", http.MethodGet, "/robots.txt", builtFS(), 200, "text/plain", "no-cache", "User-agent"},
 		{"spa route", http.MethodGet, "/mitglieder", builtFS(), 200, "text/html", "no-store", `<div id="root">`},
 		{"nested spa route", http.MethodGet, "/mitglieder/42/bearbeiten", builtFS(), 200, "text/html", "no-store", `<div id="root">`},
@@ -200,17 +202,29 @@ func TestServiceWorkerSourceHasNoFetchHandler(t *testing.T) {
 		t.Fatal(err)
 	}
 	var m struct {
-		Name     string `json:"name"`
-		Display  string `json:"display"`
-		StartURL string `json:"start_url"`
-		Icons    []struct {
-			Src, Type string
-		} `json:"icons"`
+		Name     string                                       `json:"name"`
+		Display  string                                       `json:"display"`
+		StartURL string                                       `json:"start_url"`
+		Icons    []struct{ Src, Sizes, Type, Purpose string } `json:"icons"`
 	}
 	if err := json.Unmarshal(manifest, &m); err != nil {
 		t.Fatal(err)
 	}
-	if m.Name != "VereinOS" || m.Display != "standalone" || m.StartURL != "/" || len(m.Icons) != 1 || m.Icons[0].Type != "image/svg+xml" {
+	if m.Name != "VereinOS" || m.Display != "standalone" || m.StartURL != "/" {
 		t.Errorf("manifest %+v", m)
+	}
+	want := []struct{ Src, Sizes, Type, Purpose string }{
+		{"/icon.svg", "any", "image/svg+xml", "any"},
+		{"/icon-192.png", "192x192", "image/png", "any"},
+		{"/icon-512.png", "512x512", "image/png", "any"},
+		{"/icon-maskable-512.png", "512x512", "image/png", "maskable"},
+	}
+	if len(m.Icons) != len(want) {
+		t.Fatalf("manifest has %d icons, want %d: %+v", len(m.Icons), len(want), m.Icons)
+	}
+	for i, w := range want {
+		if m.Icons[i] != w {
+			t.Errorf("icon %d = %+v, want %+v", i, m.Icons[i], w)
+		}
 	}
 }

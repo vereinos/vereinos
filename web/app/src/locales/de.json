@@ -1,6 +1,7 @@
 {
   "app": {
-    "name": "VereinOS"
+    "name": "VereinOS",
+    "logoAlt": "Logo von VereinOS"
   },
   "shell": {
     "skipToContent": "Zum Inhalt springen"

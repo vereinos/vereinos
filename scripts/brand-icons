@@ -1,0 +1,64 @@
+#!/bin/sh
+# Builds the icons of VereinOS from docs/marke/symbol.svg, with Docker as the
+# only tool (Debian packages librsvg2-bin, inkscape and optipng in a pinned
+# image). For every web UI with a manifest (web/*/public/manifest.webmanifest):
+# icon.svg (a copy of the symbol), icon-192.png, icon-512.png,
+# icon-maskable-512.png and apple-touch-icon.png (180x180, without alpha).
+# Also the repository preview: docs/marke/vorschau-quelle.svg becomes
+# vorschau.svg (text as paths) and vorschau.png (1280x640).
+# The results belong in Git; a second run on the same state changes nothing.
+#
+# Usage: scripts/brand-icons
+set -eu
+
+# Same image as scripts/release; update it on purpose only.
+DEBIAN_IMAGE=docker.io/library/debian:13@sha256:4c25275446ca371766b8b093c696782eabce06263fccacb8d5d813b3dc44b308
+
+die() {
+	echo "brand-icons: $*" >&2
+	exit 1
+}
+
+command -v docker >/dev/null 2>&1 ||
+	die "Docker is needed to build the icons (nothing else); install Docker and run it again"
+docker info >/dev/null 2>&1 ||
+	die "Docker is installed but not running (docker info fails); start Docker and run it again"
+cd "$(dirname "$0")/.."
+[ -f docs/marke/symbol.svg ] || die "docs/marke/symbol.svg is missing"
+
+# Git Bash on Windows: keep /src paths as they are and hand Docker a Windows path.
+export MSYS_NO_PATHCONV=1
+src=$(pwd -W 2>/dev/null || pwd)
+# Root only for apt-get; the files are written as the calling user.
+uid=0
+gid=0
+case "$(uname -s)" in
+	Linux* | Darwin*) uid=$(id -u) gid=$(id -g) ;;
+esac
+
+docker run --rm -v "$src:/src" -w /src -e VOS_UID="$uid" -e VOS_GID="$gid" "$DEBIAN_IMAGE" sh -euc '
+	export DEBIAN_FRONTEND=noninteractive
+	apt-get update -qq
+	apt-get install -y -qq --no-install-recommends librsvg2-bin inkscape optipng fonts-dejavu-core >/dev/null
+	HOME=/tmp setpriv --reuid="$VOS_UID" --regid="$VOS_GID" --clear-groups sh -euc '\''
+		# png <svg> <width> <height> <png>
+		png() {
+			rsvg-convert -w "$2" -h "$3" -o "$4" "$1"
+			# Lossless; drops the alpha channel of opaque images and all metadata.
+			optipng -quiet -o2 -strip all "$4"
+		}
+		for manifest in web/*/public/manifest.webmanifest; do
+			public=${manifest%/manifest.webmanifest}
+			echo "→ $public"
+			cp docs/marke/symbol.svg "$public/icon.svg"
+			png docs/marke/symbol.svg 192 192 "$public/icon-192.png"
+			png docs/marke/symbol.svg 512 512 "$public/icon-512.png"
+			png docs/marke/symbol.svg 512 512 "$public/icon-maskable-512.png"
+			png docs/marke/symbol.svg 180 180 "$public/apple-touch-icon.png"
+		done
+		echo "→ docs/marke/vorschau.svg, vorschau.png"
+		inkscape --export-text-to-path --export-plain-svg --export-filename=/tmp/vorschau.svg docs/marke/vorschau-quelle.svg 2>/dev/null
+		cp /tmp/vorschau.svg docs/marke/vorschau.svg
+		png docs/marke/vorschau.svg 1280 640 docs/marke/vorschau.png
+	'\''
+'

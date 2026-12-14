@@ -781,7 +781,7 @@ describe('sw.js', () => {
     const w = loadWorker();
     await fire(w.listeners.push, { data: { json: () => ({ title: 'Neues Dokument im Postfach', url: '/postfach/x', tag: 'n-1', text: 'nie' }) } });
     expect(w.shown).toEqual([
-      { title: 'Neues Dokument im Postfach', options: { icon: '/icon.svg', tag: 'n-1', data: { url: 'https://verein.example/postfach/x' } } },
+      { title: 'Neues Dokument im Postfach', options: { icon: '/icon-192.png', tag: 'n-1', data: { url: 'https://verein.example/postfach/x' } } },
     ]);
   });
 

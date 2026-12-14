@@ -167,7 +167,7 @@ Nach 24 Stunden wird ein Push verworfen, ebenso ohne Senden, wenn die Benachrich
 - `DELETE /api/v1/notifications/push/devices/{id}` → `204`; fremdes oder unbekanntes Gerät `404`.
 - `DELETE /api/v1/notifications/push/devices` → `204`: alle Geräte des Kontos („Überall abmelden“).
 
-**Oberfläche:** `web/app/public/sw.js` kennt nur `push`, `notificationclick` und `pushsubscriptionchange`, **keinen `fetch`-Handler und keinen Cache**; Links öffnet er nur mit `http(s)`; Mitteilungen tragen `icon: /icon.svg` (auf Android zeigt das System bis zu PNG-Symbolen das des Browsers, `badge` fehlt deshalb). Bei `pushsubscriptionchange` meldet er das neue Abo mit `replaces` und kündigt es bei `404`. `manifest.webmanifest` (Name „VereinOS“, `display: standalone`, `theme_color`, `background_color`, SVG-Symbol) liefert der Kern als `application/manifest+json`, `sw.js` mit `no-cache`.
+**Oberfläche:** `web/app/public/sw.js` kennt nur `push`, `notificationclick` und `pushsubscriptionchange`, **keinen `fetch`-Handler und keinen Cache**; Links öffnet er nur mit `http(s)`; Mitteilungen tragen `icon: /icon-192.png` (PNG, weil Android in Mitteilungen kein SVG zeigt; `badge` fehlt bisher). Bei `pushsubscriptionchange` meldet er das neue Abo mit `replaces` und kündigt es bei `404`. `manifest.webmanifest` (Name „VereinOS“, `display: standalone`, `theme_color`, `background_color`, Symbole als SVG und PNG, eines davon `maskable`, siehe `docs/marke/README.md`) liefert der Kern als `application/manifest+json`, `sw.js` mit `no-cache`.
 
 Datenschutz: [Verarbeitungsverzeichnis Push](datenschutz/push.md).
 

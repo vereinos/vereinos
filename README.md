@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/marke/logo-dunkel.svg">
+    <img src="docs/marke/logo.svg" width="120" alt="Logo von VereinOS: weißes V als Mensch mit erhobenen Armen, goldener Stern als Kopf, auf blauem Grund">
+  </picture>
+</p>
+
 # VereinOS
 
 Open-Source-Plattform für Vereine in Europa: ein schlanker, stabiler Kern und viele kleine Module, die man je nach Verein zuschaltet – vom Sportverein bis zum Imkerverein. Läuft auf dem eigenen Debian-Server, im Browser und als App auf dem Handy (PWA), in allen EU-Sprachen, DSGVO-konform von Anfang an.
