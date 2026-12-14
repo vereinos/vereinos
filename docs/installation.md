@@ -22,9 +22,9 @@ Diese Anleitung gilt für Release **2026.12.4**. Was erst mit dem nächsten Rele
 
 ## Schritt für Schritt
 
-**So geht es mit 2026.12.4.** Zwei Blöcke auf dem Server, nacheinander, jeweils am Stück einfügen.
+**So geht es mit 2026.12.4.** Drei Schritte auf dem Server, nacheinander in derselben Sitzung.
 
-Die Blöcke sind zum Einfügen gedacht, nicht zum Abtippen. Kann man in der Konsole des Anbieters (VNC, Webkonsole im Browser) nichts einfügen, verbindet man sich vom eigenen Rechner per SSH mit dem Server, dort geht Einfügen: in einem Terminal (Windows: PowerShell) `ssh root@<adresse-des-servers>`, mit der Adresse und dem Zugang, die der Anbieter für den Server nennt.
+Die Blöcke sind zum Einfügen gedacht, nicht zum Abtippen. Kann man in der Konsole des Anbieters (VNC, Webkonsole im Browser) nichts einfügen, verbindet man sich vom eigenen Rechner per SSH mit dem Server, dort geht Einfügen: in einem Terminal (Windows: PowerShell) zum Beispiel `ssh root@203.0.113.10`. Statt `203.0.113.10` die Adresse des Servers aus der Willkommens-Mail oder dem Kundenbereich des Anbieters nehmen. Lässt der Server root per SSH nicht herein (ein frisches Debian erlaubt das nur mit Schlüssel), den Benutzer nehmen, den der Anbieter nennt, oder zuerst in der Konsole des Anbieters einen Zugang anlegen wie unter „Ohne Domain“ (bei [Was `install.sh` tut](#was-installsh-tut)) beschrieben, für die Installation mit `adduser verein sudo` dazu; dann `ssh verein@203.0.113.10` und die Befehle mit `sudo` davor.
 
 **1. Benötigte Programme installieren.** Der Server braucht für die Installation `curl`, `ssh-keygen`, `ss` und `sudo`; ein frisches, minimales Debian 13 hat sie nicht immer. Als root einfügen:
 
@@ -34,15 +34,22 @@ apt-get update && apt-get install -y curl ca-certificates openssh-client iproute
 
 Als normaler Benutzer mit `sudo` davor: `sudo apt-get update && sudo apt-get install -y …`.
 
-**2. Installieren.** Als root oder als normaler Benutzer mit `sudo`. **Vor dem Einfügen** die erste Zeile ändern: statt `DEINE-DOMAIN.TLD` die eigene Domain, z. B. `domain=verein.example` (in 2026.12.4 fragt `install.sh` nicht danach). Bleibt `DEINE-DOMAIN.TLD` stehen, hört der Block gleich auf, ohne etwas zu laden. Wer erst ohne Domain testen will, schreibt `domain=` (leer); dann ist VereinOS nur über einen SSH-Tunnel erreichbar (siehe „Ohne Domain“ unter [Was `install.sh` tut](#was-installsh-tut)). Auf arm64-Servern auch die dritte Zeile ändern: `arch=arm64`.
+**2a. Domain angeben.** In 2026.12.4 fragt `install.sh` nicht nach der Domain; sie kommt aus einer eigenen Zeile. Diese eine Zeile eintippen oder einfügen, `verein.example` durch die eigene Domain ersetzen (das Beispiel ist keine echte Adresse) und Enter drücken:
 
 ```sh
-domain=DEINE-DOMAIN.TLD   # HIER die eigene Domain eintragen, z. B. verein.example
+domain=verein.example
+```
+
+Wer erst ohne Domain testen will, gibt `domain=` ein (nichts dahinter) und Enter; dann ist VereinOS nur über einen SSH-Tunnel erreichbar (siehe „Ohne Domain“ unter [Was `install.sh` tut](#was-installsh-tut)).
+
+**2b. Installieren.** Danach in derselben Sitzung diesen Block einfügen, als root oder als normaler Benutzer mit `sudo`. Den Block am Stück einfügen, er läuft dann von selbst. Er nimmt die Domain aus 2a; fehlt die Zeile, hört er gleich auf, ohne etwas zu laden, und sagt, was zu tun ist. Auf arm64-Servern vorher auch `arch=arm64` eingeben und Enter, oder den Block in einem Textprogramm (Editor, Notepad) ändern und dann einfügen.
+
+```sh
 v=2026.12.4
-arch=amd64   # auf arm64-Servern: arm64 (dpkg --print-architecture zeigt es)
+[ -n "${arch:-}" ] || arch=amd64   # arm64-Server: vorher arch=arm64 eingeben (dpkg --print-architecture zeigt es)
 (
 set -e   # in den Klammern: beim ersten Fehler aufhören, die Shell bleibt offen
-case $domain in DEINE-DOMAIN.TLD) echo "Zuerst in der ersten Zeile die eigene Domain eintragen." >&2; exit 2 ;; esac
+case ${domain-NICHT-GESETZT} in NICHT-GESETZT | DEINE-DOMAIN.TLD) echo "Gib zuerst eine Zeile domain=deine-domain.de ein (ohne Domain: domain=), drück Enter und füge den Block dann noch einmal ein." >&2; exit 2 ;; esac
 mkdir vereinos-$v   # frischer Ordner je Version; gibt es ihn schon, endet der Block hier
 cd vereinos-$v
 base=https://codeberg.org/oerm/vereinos/releases/download/v$v
@@ -63,7 +70,9 @@ sudo sh install.sh --deb $deb --domain "$domain"
 
 **Die Frage nach Docker.** Nach den Downloads und Prüfungen fragt `install.sh` von 2026.12.4 auf Englisch, ob es den systemweiten Docker abschalten darf: „VereinOS runs its own rootless Docker and switches off the system-wide Docker daemon (docker.service). Continue? [y/N]“. VereinOS bringt ein eigenes, abgesichertes Docker mit. Mit `y` und Enter antworten. Enter allein heißt hier „nein“ und bricht ab, ohne etwas zu ändern; dann den Block noch einmal einfügen (vorher `rm -r vereinos-2026.12.4`).
 
-Den Block am Stück einfügen. In den Klammern bricht `set -e` beim ersten Fehler ab, und `install.sh` startet nur, wenn alle Downloads geklappt haben, die Signatur gültig ist (`Good "vereinos-release" signature for release@vereinos`) und `install.sh` und das Paket zu ihrer Prüfsumme passen (je eine Zeile `OK`). Scheitert ein Schritt, steht die Fehlermeldung darüber, und es wurde nichts installiert. `curl -f` speichert eine Fehlerseite (z. B. 404) nicht als Datei, sondern bricht ab. Die Klammern sorgen dafür, dass nur dieser Block endet, nicht die SSH-Sitzung.
+**Nur installieren?** Dann reicht es, bis hierher zu lesen: Das Skript nennt am Ende die DNS-Einträge, die Adresse der Einrichtung und den Einmal-Code, danach geht es im Browser weiter. Der Rest der Seite erklärt, warum der Block so genau prüft, Einzelheiten und das nächste Release.
+
+In den Klammern bricht `set -e` beim ersten Fehler ab, und `install.sh` startet nur, wenn alle Downloads geklappt haben, die Signatur gültig ist (`Good "vereinos-release" signature for release@vereinos`) und `install.sh` und das Paket zu ihrer Prüfsumme passen (je eine Zeile `OK`). Scheitert ein Schritt, steht die Fehlermeldung darüber, und es wurde nichts installiert. `curl -f` speichert eine Fehlerseite (z. B. 404) nicht als Datei, sondern bricht ab. Die Klammern sorgen dafür, dass nur dieser Block endet, nicht die SSH-Sitzung.
 
 Warum so genau:
 
@@ -81,8 +90,6 @@ SHA256:Y5a25cbBI8cWEgqUt4rG6qW1/uMIYf9FIVVLKOgzcxE
 Derselbe Fingerabdruck steht in [`SECURITY.md`](../SECURITY.md#release-signatur) und als Kommentar in [`packaging/allowed_signers`](../packaging/allowed_signers).
 
 > **Was Prüfsumme und Signatur schützen:** Die Prüfsumme erkennt kaputte oder abgebrochene Downloads. Die Signatur erkennt außerdem einen ausgetauschten Download: Wer nur die Release-Dateien ändern kann (Server, Spiegel, Zwischenstation), kann keine gültige Signatur erzeugen, denn der private Schlüssel liegt nur beim Maintainer. **Vertrauensanker** ist `allowed_signers` im Git-Repository (mit Historie und Review), nicht eine Datei neben dem Download. Ehrlich gesagt kommen beide hier von Codeberg: Wer das Konto des Maintainers oder Codeberg selbst übernimmt, könnte auch `allowed_signers` ändern. Dagegen hilft nur der Abgleich des Fingerabdrucks über einen zweiten Weg, etwa einen älteren Klon des Repositorys (`git log -p packaging/allowed_signers`) oder eine Nachfrage beim Maintainer. Ein geänderter Schlüssel kommt nur per Pull Request und wird in den Release-Notizen genannt.
-
-**Nur installieren?** Dann reicht es, bis hierher zu lesen: Das Skript nennt am Ende die DNS-Einträge, die Adresse der Einrichtung und den Einmal-Code, danach geht es im Browser weiter. Der Rest der Seite erklärt Einzelheiten und das nächste Release.
 
 ## Kurzer Weg
 

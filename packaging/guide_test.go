@@ -97,23 +97,32 @@ func TestInstallGuide(t *testing.T) {
 		oldDeb  = "vereinos_" + old + "_amd64.deb"
 		signers = "https://codeberg.org/oerm/vereinos/raw/tag/v" + version + "/packaging/allowed_signers"
 	)
+	// The domain is set by a line of its own before the block (step 2a).
 	install := guideBlock(t, string(data), "## Schritt für Schritt", version)
-	domainLine := regexp.MustCompile(`(?m)^domain=DEINE-DOMAIN\.TLD( .*)?$`)
-	if n := len(domainLine.FindAllString(install, -1)); n != 1 {
-		t.Fatalf("install block has %d lines domain=DEINE-DOMAIN.TLD, want 1", n)
+	if regexp.MustCompile(`(?m)^domain=`).MatchString(install) {
+		t.Fatal("the install block sets domain itself; it must come from the line before (step 2a)")
+	}
+	if !strings.Contains(string(data), "```sh\ndomain=verein.example\n```") {
+		t.Fatal("step 2a with domain=verein.example is missing")
 	}
 	blocks := []struct {
 		name, block string
 		sudo        string // "" means it must never install
 	}{
-		{"install", domainLine.ReplaceAllString(install, "domain=verein.example"), "sh install.sh --deb " + deb + " --domain verein.example"},
-		// Pasted without filling in the domain: stops before downloading.
-		{"install, domain not filled in", install, ""},
+		{"install", "domain=verein.example\n" + install, "sh install.sh --deb " + deb + " --domain verein.example"},
+		{"install without domain", "domain=\n" + install, "sh install.sh --deb " + deb + " --domain "},
+		// Pasted without step 2a: stops before downloading.
+		{"install, domain not set", install, ""},
+		{"install, domain placeholder", "domain=DEINE-DOMAIN.TLD\n" + install, ""},
 		{"update", guideBlock(t, string(data), "## Update", version), "apt-get install ./" + deb},
 	}
 
 	tmp := t.TempDir()
-	env := append(os.Environ(), "HOME="+tmp, "SSH_AUTH_SOCK=", "LC_ALL=C")
+	// domain and arch must not come from the environment of the test.
+	env := slices.DeleteFunc(os.Environ(), func(kv string) bool {
+		return strings.HasPrefix(kv, "domain=") || strings.HasPrefix(kv, "arch=")
+	})
+	env = append(env, "HOME="+tmp, "SSH_AUTH_SOCK=", "LC_ALL=C")
 	newKey := func(name string) (key, pub string) {
 		key = filepath.Join(tmp, name)
 		out, err := exec.Command("ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", name, "-f", key).CombinedOutput()
