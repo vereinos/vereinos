@@ -2,10 +2,10 @@
 
 VereinOS kommt als Debian-Paket `vereinos` (amd64, arm64) mit einem Installationsskript `install.sh`. Der Ablauf für Laien:
 
-1. **Server bestellen:** ein VPS mit Debian 13, mindestens 2 GB Arbeitsspeicher, dazu eine eigene Domain (z. B. `verein.example`).
-2. **Einen Befehl eingeben:** in der Konsole des Servers den Befehl unter [Kurzer Weg](#kurzer-weg). Er lädt VereinOS, prüft Signatur und Prüfsummen und startet die Installation. Sie fragt nach der Internetadresse (Domain) und richtet alles ein.
-3. **DNS eintragen:** Am Ende nennt das Skript zwei Einträge für den Anbieter der Domain. Es prüft sie und sagt, ob sie stimmen.
-4. **Browser:** `https://verein.example/einrichten` öffnen und den Einmal-Code eingeben, den das Skript am Ende zeigt.
+1. **Server bestellen:** ein VPS mit Debian 13, mindestens 2 GB Arbeitsspeicher, dazu eine eigene Domain.
+2. **Einen Befehl eingeben:** in der Konsole des Servers den Befehl unter [Kurzer Weg](#kurzer-weg). Er lädt VereinOS, prüft Signatur und Prüfsummen und startet die Installation. Sie fragt nach der Internetadresse (Domain) und richtet alles ein. Lass das Fenster danach offen: Am Ende stehen dort die DNS-Einträge und der Einmal-Code.
+3. **DNS eintragen:** Die zwei Einträge, die das Skript nennt, legst du beim Anbieter deiner Domain an (in dessen Kundenbereich, meist unter „DNS“). Das Skript prüft sie und sagt, ob sie stimmen. Neue Einträge brauchen oft einige Minuten; Enter prüft noch einmal.
+4. **Browser:** `https://verein.example/einrichten` öffnen und den Einmal-Code aus dem Fenster eingeben. `verein.example` steht hier und auf der ganzen Seite für deine eigene Domain.
 
 Wer jeden Download mit eigenen Befehlen prüfen will, nimmt statt Schritt 2 den [ausführlichen Weg](#selbst-prüfen-ausführlicher-weg). Er macht dasselbe, nur Schritt für Schritt.
 
@@ -13,12 +13,19 @@ Daten löscht das Paket nie, auch nicht beim Entfernen. Kein Dienst läuft als r
 
 ## Voraussetzungen
 
-- Debian 13 (trixie), amd64 oder arm64, mit systemd. Ein frischer Server ist am besten. Docker darf noch keine Container haben. VereinOS holt sich die Zertifikate selbst und braucht dafür Port 80 und 443; läuft dort schon Apache oder nginx, siehe [Hinter Apache oder nginx](#hinter-apache-oder-nginx).
-- Zugang als root, in der Konsole des Anbieters oder per SSH (oder ein Benutzer mit `sudo`).
+- **Ein Server mit Debian 13** und mindestens 2 GB Arbeitsspeicher, am besten frisch bestellt, ohne andere Programme darauf.
+- **Eine eigene Domain** (Internetadresse wie `verein.de`), bei der du zwei DNS-Einträge anlegen kannst. Zum Ausprobieren geht es auch ohne Domain; dann erreichst du VereinOS nur über einen Tunnel von deinem Rechner aus (siehe „Ohne Domain“ unter [Was `install.sh` tut](#was-installsh-tut)). Für den echten Betrieb braucht der Verein eine Domain, sie lässt sich auch später noch einrichten.
+- **Zugang als Administrator:** „root“ ist der Hauptbenutzer des Servers, der alles darf. Du meldest dich als root an (in der Webkonsole des Anbieters oder per SSH) oder als Benutzer, der Befehle mit `sudo` als root ausführen darf.
+
+### Technische Voraussetzungen
+
+Ein frisch bestellter Debian-13-Server erfüllt sie in aller Regel; `install.sh` prüft sie selbst und sagt, was fehlt.
+
+- Debian 13 (trixie), amd64 oder arm64, mit systemd als PID 1.
+- cgroup v2 und unprivilegierte User-Namespaces (bei Debian 13 Standard), für rootless Docker. Manche Container-Server (OpenVZ, LXC) erlauben das nicht; dann eine virtuelle Maschine (KVM) bestellen.
+- Ein vorhandener systemweiter Docker darf keine Container haben.
+- Port 80 und 443: VereinOS holt sich die Zertifikate selbst und braucht die Ports dafür. Läuft dort schon Apache oder nginx, siehe [Hinter Apache oder nginx](#hinter-apache-oder-nginx).
 - Die Programme `curl`, `ssh-keygen` (Paket `openssh-client`), `ss` (Paket `iproute2`) und `sudo`. Ein frisches, minimales Debian 13 hat sie nicht immer. Beim kurzen Weg installiert `get.sh` fehlende Prüfwerkzeuge selbst; beim ausführlichen Weg tut das der erste Block.
-- Mindestens 2 GB Arbeitsspeicher (bei weniger warnt das Skript).
-- cgroup v2 und unprivilegierte User-Namespaces (bei Debian 13 Standard), für rootless Docker.
-- Eine Domain, bei der man zwei DNS-Einträge anlegen kann. Ohne Domain läuft VereinOS nur auf dem Server selbst (Zugriff über einen SSH-Tunnel, siehe unten).
 
 ## Kurzer Weg
 
@@ -30,38 +37,52 @@ curl -fsSL https://github.com/vereinos/vereinos/releases/download/v2026.12.5/get
 
 `2026.12.5` ist die Version. Gibt es unter [Releases](https://github.com/vereinos/vereinos/releases) schon eine neuere, nimm deren Nummer.
 
-Meldet der Server `curl: not found`, gib zuerst `apt-get update && apt-get install -y curl` ein und danach den Befehl noch einmal. Bist du nicht als root, sondern als normaler Benutzer angemeldet, lautet das Ende `| sudo sh`.
+Meldet der Server `curl: not found`, gib zuerst `apt-get update && apt-get install -y curl` ein und danach den Befehl noch einmal. Bist du nicht als root, sondern als normaler Benutzer angemeldet, lautet das Ende `| sudo sh`. Meldet der Server dann `sudo: not found`, melde dich als root an (in der Konsole des Anbieters oder mit `su -`) und nimm den Befehl ohne `sudo`.
 
-**Was du siehst.** Zuerst Zeilen mit `→`: Der Befehl lädt die Dateien und prüft Signatur und Prüfsummen. Dann nennt er den Fingerabdruck des Release-Schlüssels (`signed by the release key SHA256:…`) und startet die Installation. Sie stellt die Fragen unten und zeigt am Ende die nächsten Schritte: die DNS-Einträge, die Adresse `https://<domain>/einrichten` und den Einmal-Code. Schlägt eine Prüfung fehl, endet alles mit „Nothing was changed.“ (Es wurde nichts geändert.); die [Fehlersuche](#fehlersuche) sagt, was zu tun ist.
+**Was du siehst.** Die Meldungen erscheinen je nach Einstellung des Servers auf Deutsch oder auf Englisch; hier steht jeweils das Englische mit der deutschen Bedeutung.
 
-Der Befehl ist mit Absicht kurz, damit man ihn auch an einer Konsole ohne Einfügen (VNC im Browser des Anbieters) abtippen kann. Wer einfügen kann, nimmt besser die gehärtete Fassung: Sie lädt nur über https mit TLS 1.2 oder neuer, auch wenn eine Weiterleitung auf `http://` zeigt.
+- Zuerst Zeilen mit `→`: Der Befehl lädt die Dateien (`download`, „lade“) und prüft Signatur und Prüfsummen (`check signature and checksums`).
+- Dann `signed by the release key SHA256:…` („signiert mit dem Release-Schlüssel“): Die Dateien sind echt. Danach startet die Installation.
+- Die Installation stellt die [Fragen im Terminal](#fragen-im-terminal) und zeigt am Ende die nächsten Schritte: die DNS-Einträge, die Adresse `https://verein.example/einrichten` (mit deiner Domain) und den Einmal-Code.
 
-```sh
-curl -fsSL --proto '=https' --tlsv1.2 https://github.com/vereinos/vereinos/releases/download/v2026.12.5/get.sh | sh
-```
+**Fertig ist es, wenn am Ende die Adresse und der Einmal-Code stehen.** Lass das Fenster offen und mach im Browser weiter (Schritt 3 und 4 [oben](#installation-auf-debian-13)). Der Code gilt 60 Minuten.
 
-**Fragen im Terminal** (auch beim ausführlichen Weg). Ohne Optionen fragt `install.sh` im Terminal, nur was es braucht, und sagt bei jeder Frage, was Enter bedeutet:
+**Wenn etwas nicht klappt.** Steht am Ende `Nothing was changed.` („Es wurde nichts geändert.“), hat eine Prüfung nicht gepasst und das Skript hat aufgehört, bevor es etwas am Server verändert hat; kaputt ist nichts. Die Zeile darüber sagt, was nicht gepasst hat. Schreib sie ab, schau in die [Fehlersuche](#fehlersuche) und gib den Befehl noch einmal ein, wenn die Ursache behoben ist. Das geht gefahrlos: `get.sh` lädt jedes Mal in einen neuen Ordner und räumt ihn am Ende weg, und `install.sh` lässt, was schon eingerichtet ist. Das gilt auch, wenn die Verbindung zum Server mitten in der Installation abbricht: neu anmelden und den Befehl noch einmal eingeben. Meldet er dann `dpkg was interrupted`, zuerst `dpkg --configure -a` eingeben. Kommst du nicht weiter, schreib an **kontakt@vereinos.org** (ohne Passwörter oder den Einmal-Code).
+
+### Fragen im Terminal
+
+Auch beim ausführlichen Weg. Ohne Optionen fragt `install.sh` im Terminal, nur was es braucht, und sagt bei jeder Frage, was Enter bedeutet:
 
 - **Internetadresse (Domain):** „Unter welcher Internetadresse (Domain) soll VereinOS erreichbar sein, z. B. verein.example? Sie muss dir gehören (z. B. bei einem Domain-Anbieter gekauft). Leer lassen, wenn du erst testen willst:“. Gib nur den Namen ein, etwa `verein.de`. Ein vorangestelltes `https://` oder `http://` und ein `/` am Ende entfernt das Skript selbst. Bei `www.verein.example` fragt es nach, ob `verein.example` gemeint ist (Enter = ja), denn die Module laufen unter `*.<domain>`. Eine ungültige Eingabe erklärt es und fragt noch einmal, höchstens dreimal; danach geht es ohne Domain weiter.
 - **Webserver auf Port 80/443:** nur mit Domain und nur, wenn dort schon ein Webserver läuft; Standard ist „nein“, siehe [Hinter Apache oder nginx](#hinter-apache-oder-nginx).
 - **Vorhandenes Docker:** nur wenn auf dem Server schon ein Docker läuft: „Abschalten und weitermachen? [J/n]“ (Enter, j, ja, y, yes = ja; n, nein, no = Abbruch ohne Änderung). VereinOS bringt ein eigenes, abgesichertes Docker mit. Auf einem frischen Server kommt Docker erst mit dem Paket und wird gleich wieder abgeschaltet; dann fragt das Skript nicht.
 - **DNS-Einträge:** Stimmen sie noch nicht, „Enter = noch einmal prüfen, w = weiter“. Neue Einträge brauchen beim Anbieter oft einige Minuten.
 
-Die Fragen kommen über das Terminal (`/dev/tty`), nicht über die Pipe; deshalb klappen sie auch bei `curl … | sh`. Ohne Terminal (etwa aus einem Skript) fragt das Skript nichts und wartet nicht. Optionen gibt es weiterhin, angehängt mit `sh -s --`, z. B. `… | sh -s -- --domain verein.example -y`: `--domain` beantwortet die erste Frage, `-y` (`--yes`) überspringt die Frage nach der Domain und schaltet Docker ohne Rückfrage ab, `-p` (`--proxy`) richtet VereinOS ohne Rückfrage hinter Apache oder nginx ein (nur mit Domain; ohne Domain wirkt es nicht).
+### Für Technik-Interessierte
+
+**Gehärtete Fassung.** Der Befehl oben ist mit Absicht kurz, damit man ihn auch an einer Konsole ohne Einfügen (VNC im Browser des Anbieters) abtippen kann. Wer einfügen kann, kann stattdessen diese Fassung nehmen: Sie lädt nur über https mit TLS 1.2 oder neuer, auch wenn eine Weiterleitung auf `http://` zeigt.
+
+```sh
+curl -fsSL --proto '=https' --tlsv1.2 https://github.com/vereinos/vereinos/releases/download/v2026.12.5/get.sh | sh
+```
+
+**Optionen.** Die Fragen kommen über das Terminal (`/dev/tty`), nicht über die Pipe; deshalb klappen sie auch bei `curl … | sh`. Ohne Terminal (etwa aus einem Skript) fragt das Skript nichts und wartet nicht. Optionen gibt es weiterhin, angehängt mit `sh -s --`, z. B. `… | sh -s -- --domain verein.example -y`: `--domain` beantwortet die erste Frage, `-y` (`--yes`) überspringt die Frage nach der Domain und schaltet Docker ohne Rückfrage ab, `-p` (`--proxy`) richtet VereinOS ohne Rückfrage hinter Apache oder nginx ein (nur mit Domain; ohne Domain wirkt es nicht).
 
 **Sprache:** Deutsch, wenn die erste gesetzte der Variablen `LC_ALL`, `LC_MESSAGES` und `LANG` mit `de` beginnt (etwa `LANG=de_DE.UTF-8`), sonst Englisch. Die Variablen wählen nur den Text, nie eine Adresse, Version oder einen Schlüssel.
 
-[`get.sh`](../packaging/get.sh) macht dieselben Prüfungen wie der Block unter [Selbst prüfen](#selbst-prüfen-ausführlicher-weg) und ändert bis dahin nichts am Server, außer der Nachinstallation fehlender Prüfwerkzeuge:
+**Was `get.sh` tut.** [`get.sh`](../packaging/get.sh) macht dieselben Prüfungen wie der Block unter [Selbst prüfen](#selbst-prüfen-ausführlicher-weg) und ändert bis dahin nichts am Server, außer der Nachinstallation fehlender Prüfwerkzeuge:
 
 - prüft, dass es als root läuft, dass `sha256sum`, `dpkg` und `mktemp` da sind und die Architektur amd64 oder arm64 ist;
 - installiert mit `apt-get`, was zum Prüfen fehlt: `openssh-client` (für `ssh-keygen`, OpenSSH 8.1 oder neuer), `curl` und `ca-certificates`. Das ist die einzige Änderung am Server vor der Signaturprüfung; auf einem minimalen Debian fehlt `ssh-keygen`;
 - lädt in einen frischen, nur für root lesbaren Ordner `install.sh`, das Paket, `SHA256SUMS`, `SHA256SUMS.sig` und `allowed_signers` vom Git-Tag der Version, nur per https;
 - prüft die Signatur und je Datei ihre Zeile in `SHA256SUMS` und zeigt den Fingerabdruck des Release-Schlüssels. `get.sh` gleicht ihn nicht selbst ab und `install.sh` startet ohne Pause; wer ihn vergleichen will, findet ihn unter [Signatur prüfen](#signatur-prüfen) (dort mit Hinweis auf widerrufene Schlüssel);
-- startet erst dann `install.sh` (mit `--domain`, `--yes` und `--proxy`, falls angegeben; die Fragen stellt `install.sh`) und löscht den Ordner am Ende.
+- startet erst dann `install.sh` (mit `--domain`, `--yes` und `--proxy`, falls angegeben; die Fragen stellt `install.sh`) und löscht den Ordner am Ende, auch nach einem Abbruch.
 
 Die Version ist in `get.sh` fest eingebaut, ebenso die Adressen und woher der Schlüssel kommt; es gibt keine Option, sie zu ändern. Schlägt eine Prüfung fehl, endet `get.sh` mit Exit-Code 2 und „Nothing was changed.“ (bzw. „Nothing was changed apart from installing …“, wenn es vorher Werkzeuge nachinstalliert hat; auf Deutsch „Es wurde nichts geändert.“); sonst gibt es den Exit-Code von `install.sh` weiter. Wer mag, lädt `get.sh` erst herunter und prüft es wie im Block unter [Selbst prüfen](#selbst-prüfen-ausführlicher-weg) (`get.sh` steht in der signierten `SHA256SUMS`), bevor er es mit `sudo sh get.sh` startet.
 
-> **Was der kurze Weg weniger schützt:** Beim kurzen Weg läuft `get.sh` selbst ungeprüft. Seine Prüfungen schützen gegen kaputte und uneinheitliche Downloads, gegen ausgetauschte Release-Dateien aber nur, solange `get.sh` selbst echt ist. Vertraut wird damit TLS, GitHub und dem Konto des Maintainers: Wer Release-Dateien austauschen kann, kann auch `get.sh` austauschen. Außerdem installiert `get.sh` fehlende Werkzeuge per `apt-get` schon vor der Signaturprüfung (aus den Debian-Quellen des Servers, die `apt` selbst prüft). `get.sh` prüft nicht, ob der Release-Schlüssel inzwischen widerrufen ist ([`SECURITY.md`](../SECURITY.md#schlüsselwechsel-und-widerruf)): Es nimmt `allowed_signers` vom Tag der eingebauten Version, und ein alter Tag behält die Schlüssel von damals, auch einen später widerrufenen. Der ausführliche Weg unter [Selbst prüfen](#selbst-prüfen-ausführlicher-weg) prüft mit eigenen Befehlen und erlaubt den Abgleich des Fingerabdrucks und des Widerrufs über einen zweiten Weg; er bleibt der sicherere.
+#### Was der kurze Weg weniger schützt
+
+Beim kurzen Weg läuft `get.sh` selbst ungeprüft. Seine Prüfungen schützen gegen kaputte und uneinheitliche Downloads, gegen ausgetauschte Release-Dateien aber nur, solange `get.sh` selbst echt ist. Vertraut wird damit TLS, GitHub und dem Konto des Maintainers: Wer Release-Dateien austauschen kann, kann auch `get.sh` austauschen. Außerdem installiert `get.sh` fehlende Werkzeuge per `apt-get` schon vor der Signaturprüfung (aus den Debian-Quellen des Servers, die `apt` selbst prüft). `get.sh` prüft nicht, ob der Release-Schlüssel inzwischen widerrufen ist ([`SECURITY.md`](../SECURITY.md#schlüsselwechsel-und-widerruf)): Es nimmt `allowed_signers` vom Tag der eingebauten Version, und ein alter Tag behält die Schlüssel von damals, auch einen später widerrufenen. Der ausführliche Weg unter [Selbst prüfen](#selbst-prüfen-ausführlicher-weg) prüft mit eigenen Befehlen und erlaubt den Abgleich des Fingerabdrucks und des Widerrufs über einen zweiten Weg; er bleibt der sicherere.
 
 ## Selbst prüfen (ausführlicher Weg)
 
@@ -106,7 +127,7 @@ sudo sh install.sh --deb $deb
 )
 ```
 
-**Was du siehst.** Erst den Fortschritt der Downloads, dann `Good "vereinos-release" signature for release@vereinos with ED25519 key SHA256:…` und zweimal eine Zeile mit `OK` (für `install.sh` und das Paket). Danach startet `install.sh` und stellt dieselben [Fragen im Terminal](#kurzer-weg) wie beim kurzen Weg, zuerst die nach der Internetadresse (Domain). Am Ende nennt es die DNS-Einträge, die Adresse der Einrichtung und den Einmal-Code.
+**Was du siehst.** Erst den Fortschritt der Downloads, dann `Good "vereinos-release" signature for release@vereinos with ED25519 key SHA256:…` und zweimal eine Zeile mit `OK` (für `install.sh` und das Paket). Danach startet `install.sh` und stellt dieselben [Fragen im Terminal](#fragen-im-terminal) wie beim kurzen Weg, zuerst die nach der Internetadresse (Domain). Am Ende nennt es die DNS-Einträge, die Adresse der Einrichtung und den Einmal-Code.
 
 Endet der Block mit `File exists`, liegt ein früherer Versuch noch da: `rm -r vereinos-2026.12.5` eingeben (mit der Version aus der ersten Zeile), dann den Block noch einmal einfügen.
 
@@ -137,7 +158,7 @@ Derselbe Fingerabdruck steht in [`SECURITY.md`](../SECURITY.md#release-signatur)
 
 Aufruf: `sudo sh install.sh --deb <datei> [--domain verein.example] [--proxy] [--yes]`
 
-Ohne `--domain` und ohne `--yes` fragt das Skript im Terminal nach der Internetadresse (siehe [Kurzer Weg](#kurzer-weg), „Fragen im Terminal“); läuft schon eine Installation mit `https://`-Adresse, nimmt es diese ohne Frage.
+Ohne `--domain` und ohne `--yes` fragt das Skript im Terminal nach der Internetadresse (siehe [Fragen im Terminal](#fragen-im-terminal)); läuft schon eine Installation mit `https://`-Adresse, nimmt es diese ohne Frage.
 
 **Zuerst nur prüfen.** Schlägt eine Prüfung fehl, endet das Skript mit Exit-Code 2 und der Meldung „Nothing was changed.“; am Server hat sich dann nichts geändert:
 
