@@ -102,18 +102,19 @@ func TestInstallGuide(t *testing.T) {
 	if regexp.MustCompile(`(?m)^domain=`).MatchString(install) {
 		t.Fatal("the install block sets domain itself; it must come from the line before (step 2a)")
 	}
-	if !strings.Contains(string(data), "```sh\ndomain=verein.example\n```") {
-		t.Fatal("step 2a with domain=verein.example is missing")
+	if !strings.Contains(string(data), "```sh\ndomain=meinverein.de\n```") {
+		t.Fatal("step 2a with domain=meinverein.de is missing")
 	}
 	blocks := []struct {
 		name, block string
 		sudo        string // "" means it must never install
 	}{
-		{"install", "domain=verein.example\n" + install, "sh install.sh --deb " + deb + " --domain verein.example"},
+		{"install", "domain=verein.test-domain.de\n" + install, "sh install.sh --deb " + deb + " --domain verein.test-domain.de"},
 		{"install without domain", "domain=\n" + install, "sh install.sh --deb " + deb + " --domain "},
 		// Pasted without step 2a: stops before downloading.
 		{"install, domain not set", install, ""},
 		{"install, domain placeholder", "domain=DEINE-DOMAIN.TLD\n" + install, ""},
+		{"install, example domain", "domain=verein.example\n" + install, ""},
 		{"update", guideBlock(t, string(data), "## Update", version), "apt-get install ./" + deb},
 	}
 

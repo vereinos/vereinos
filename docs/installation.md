@@ -24,7 +24,9 @@ Diese Anleitung gilt für Release **2026.12.4**. Was erst mit dem nächsten Rele
 
 **So geht es mit 2026.12.4.** Drei Schritte auf dem Server, nacheinander in derselben Sitzung.
 
-Die Blöcke sind zum Einfügen gedacht, nicht zum Abtippen. Kann man in der Konsole des Anbieters (VNC, Webkonsole im Browser) nichts einfügen, verbindet man sich vom eigenen Rechner per SSH mit dem Server, dort geht Einfügen: in einem Terminal (Windows: PowerShell) zum Beispiel `ssh root@203.0.113.10`. Statt `203.0.113.10` die Adresse des Servers aus der Willkommens-Mail oder dem Kundenbereich des Anbieters nehmen. Lässt der Server root per SSH nicht herein (ein frisches Debian erlaubt das nur mit Schlüssel), den Benutzer nehmen, den der Anbieter nennt, oder zuerst in der Konsole des Anbieters einen Zugang anlegen wie unter „Ohne Domain“ (bei [Was `install.sh` tut](#was-installsh-tut)) beschrieben, für die Installation mit `adduser verein sudo` dazu; dann `ssh verein@203.0.113.10` und die Befehle mit `sudo` davor.
+Die Blöcke sind zum Einfügen gedacht, nicht zum Abtippen. Kann man in der Konsole des Anbieters (VNC, Webkonsole im Browser) nichts einfügen, verbindet man sich vom eigenen Rechner per SSH mit dem Server, dort geht Einfügen: in einem Terminal (Windows: PowerShell) zum Beispiel `ssh root@203.0.113.10`. Statt `203.0.113.10` die Adresse des Servers aus der Willkommens-Mail oder dem Kundenbereich des Anbieters nehmen.
+
+Nur falls der Server root per SSH nicht hereinlässt (ein frisches Debian erlaubt das nur mit Schlüssel): den Benutzer nehmen, den der Anbieter nennt, oder zuerst in der Konsole des Anbieters einen Zugang anlegen wie unter „Ohne Domain“ (bei [Was `install.sh` tut](#was-installsh-tut)) beschrieben, für die Installation mit `adduser verein sudo` dazu; dann `ssh verein@203.0.113.10` und die Befehle mit `sudo` davor.
 
 **1. Benötigte Programme installieren.** Der Server braucht für die Installation `curl`, `ssh-keygen`, `ss` und `sudo`; ein frisches, minimales Debian 13 hat sie nicht immer. Als root einfügen:
 
@@ -34,22 +36,24 @@ apt-get update && apt-get install -y curl ca-certificates openssh-client iproute
 
 Als normaler Benutzer mit `sudo` davor: `sudo apt-get update && sudo apt-get install -y …`.
 
-**2a. Domain angeben.** In 2026.12.4 fragt `install.sh` nicht nach der Domain; sie kommt aus einer eigenen Zeile. Diese eine Zeile eintippen oder einfügen, `verein.example` durch die eigene Domain ersetzen (das Beispiel ist keine echte Adresse) und Enter drücken:
+**2a. Domain angeben.** In 2026.12.4 fragt `install.sh` nicht nach der Domain; sie kommt aus einer eigenen Zeile. Diese eine Zeile eintippen oder einfügen, `meinverein.de` durch die eigene Domain ersetzen (nur der Name, ohne `https://` und ohne `/`) und Enter drücken:
 
 ```sh
-domain=verein.example
+domain=meinverein.de
 ```
 
 Wer erst ohne Domain testen will, gibt `domain=` ein (nichts dahinter) und Enter; dann ist VereinOS nur über einen SSH-Tunnel erreichbar (siehe „Ohne Domain“ unter [Was `install.sh` tut](#was-installsh-tut)).
 
-**2b. Installieren.** Danach in derselben Sitzung diesen Block einfügen, als root oder als normaler Benutzer mit `sudo`. Den Block am Stück einfügen, er läuft dann von selbst. Er nimmt die Domain aus 2a; fehlt die Zeile, hört er gleich auf, ohne etwas zu laden, und sagt, was zu tun ist. Auf arm64-Servern vorher auch `arch=arm64` eingeben und Enter, oder den Block in einem Textprogramm (Editor, Notepad) ändern und dann einfügen.
+**2b. Installieren.** Danach in derselben Sitzung diesen Block einfügen, als root oder als normaler Benutzer mit `sudo`. Den Block am Stück einfügen, er läuft dann von selbst. Er nimmt die Domain aus 2a; fehlt die Zeile oder steht dort noch ein Beispiel (`DEINE-DOMAIN.TLD`, eine Adresse auf `.example`), hört er gleich auf, ohne etwas zu laden, und sagt, was zu tun ist.
+
+Auf einem ARM-Server vorher auch `arch=arm64` eingeben und Enter. Im Zweifel zeigt `uname -m` es an: `aarch64` heißt ARM; bei `x86_64` nichts weiter eingeben.
 
 ```sh
 v=2026.12.4
-[ -n "${arch:-}" ] || arch=amd64   # arm64-Server: vorher arch=arm64 eingeben (dpkg --print-architecture zeigt es)
+[ -n "${arch:-}" ] || arch=amd64   # ARM-Server: vorher arch=arm64 eingeben
 (
 set -e   # in den Klammern: beim ersten Fehler aufhören, die Shell bleibt offen
-case ${domain-NICHT-GESETZT} in NICHT-GESETZT | DEINE-DOMAIN.TLD) echo "Gib zuerst eine Zeile domain=deine-domain.de ein (ohne Domain: domain=), drück Enter und füge den Block dann noch einmal ein." >&2; exit 2 ;; esac
+case ${domain-NICHT-GESETZT} in NICHT-GESETZT | DEINE-DOMAIN.TLD | *.example) echo "Gib zuerst eine Zeile domain=deine-domain.de mit deiner eigenen Domain ein (verein.example ist nur ein Beispiel; ohne Domain: domain=), drück Enter und füge den Block dann noch einmal ein." >&2; exit 2 ;; esac
 mkdir vereinos-$v   # frischer Ordner je Version; gibt es ihn schon, endet der Block hier
 cd vereinos-$v
 base=https://codeberg.org/oerm/vereinos/releases/download/v$v
@@ -69,6 +73,8 @@ sudo sh install.sh --deb $deb --domain "$domain"
 ```
 
 **Die Frage nach Docker.** Nach den Downloads und Prüfungen fragt `install.sh` von 2026.12.4 auf Englisch, ob es den systemweiten Docker abschalten darf: „VereinOS runs its own rootless Docker and switches off the system-wide Docker daemon (docker.service). Continue? [y/N]“. VereinOS bringt ein eigenes, abgesichertes Docker mit. Mit `y` und Enter antworten. Enter allein heißt hier „nein“ und bricht ab, ohne etwas zu ändern; dann den Block noch einmal einfügen (vorher `rm -r vereinos-2026.12.4`).
+
+Endet der Block mit `File exists`, liegt ein früherer Versuch noch da: `rm -r vereinos-2026.12.4` eingeben, dann den Block noch einmal einfügen.
 
 **Nur installieren?** Dann reicht es, bis hierher zu lesen: Das Skript nennt am Ende die DNS-Einträge, die Adresse der Einrichtung und den Einmal-Code, danach geht es im Browser weiter. Der Rest der Seite erklärt, warum der Block so genau prüft, Einzelheiten und das nächste Release.
 
