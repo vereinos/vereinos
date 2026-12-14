@@ -2,7 +2,7 @@
 
 ## Ein Problem melden oder etwas vorschlagen
 
-Du hast einen Fehler gefunden, eine Frage oder einen Wunsch? Dafür brauchst du keinen Code. Lege ein [Issue auf GitHub](https://github.com/vereinos/vereinos/issues) an: Das ist eine öffentliche Meldung im Projekt, für Fehler, Fragen oder Wünsche. Dafür brauchst du ein kostenloses GitHub-Konto. Ohne Konto schreibst du eine E-Mail an **vereinos@proton.me**. Sicherheitslücken meldest du nur per E-Mail an diese Adresse und nie öffentlich, siehe [`SECURITY.md`](SECURITY.md).
+Du hast einen Fehler gefunden, eine Frage oder einen Wunsch? Dafür brauchst du keinen Code. Lege ein [Issue auf GitHub](https://github.com/vereinos/vereinos/issues) an: Das ist eine öffentliche Meldung im Projekt, für Fehler, Fragen oder Wünsche. Dafür brauchst du ein kostenloses GitHub-Konto. Ohne Konto schreibst du eine E-Mail an **kontakt@vereinos.org**. Sicherheitslücken meldest du nur per E-Mail an diese Adresse und nie öffentlich, siehe [`SECURITY.md`](SECURITY.md).
 
 ## Beitragen
 
