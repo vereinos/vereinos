@@ -44,7 +44,7 @@ Die Version ist in `get.sh` fest eingebaut, ebenso die Adressen und woher der Sc
 
 ## Schritt für Schritt
 
-Auf dem Server, als normaler Benutzer mit `sudo` (oder als root ohne `sudo`). `<version>` ist die Version des Release, z. B. `2026.12.3`; bei arm64-Servern `arch=arm64` setzen.
+Auf dem Server, als normaler Benutzer mit `sudo` (oder als root ohne `sudo`). `<version>` ist die Version des Release, z. B. `2026.12.4`; bei arm64-Servern `arch=arm64` setzen.
 
 Auf einem frischen, minimalen Debian 13 als root fehlen `curl`, `ssh-keygen` und `sudo`: vorher `apt-get update && apt-get install -y curl openssh-client` ausführen und in der letzten Zeile des Blocks `sudo` weglassen (`sh install.sh …`).
 
