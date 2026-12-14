@@ -27,6 +27,9 @@ case $id in ''|-*|*/*|*' '*) usage ;; esac
 tools=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")
 cd "$ROOT"
+# Always the list of this checkout, whatever the caller's environment says.
+VOS_SCAN_PRIVATE="$ROOT/factory/scan-private.txt"
+export VOS_SCAN_PRIVATE
 # The worktree goes away during the merge: prefer the archive tool of main.
 archive="$ROOT/factory/tools/archive"
 [ -f "$archive" ] || archive="$tools/archive"
@@ -38,6 +41,27 @@ fail() {
 }
 nl='
 '
+hist=""
+trap '[ -z "$hist" ] || rm -f "$hist"' EXIT
+
+# scan_history <range>: what a merge or push publishes is every commit, not
+# only the end state: patches, messages, author lines and file names of the
+# range go through the private terms. The file lies in .cache of ROOT, so
+# fab also reads it when it runs in the Go image.
+scan_history() {
+  mkdir -p .cache
+  hist=$(mktemp .cache/fab-history.XXXXXX)
+  git log -p --format='%an %ae%n%B' "$@" > "$hist" &&
+    git log --format= --name-only "$@" >> "$hist" &&
+    fab scan --private-only "$hist" >/dev/null
+  rc=$?
+  rm -f "$hist"; hist=""
+  return "$rc"
+}
+history_hint() {
+  echo "merge-job: Ein privater Begriff steht in der Geschichte ($1): in einem Commit, einer Commit-Nachricht oder einem Dateinamen." >&2
+  echo "merge-job: Nur den Job-Branch vor dem Merge neu schreiben (im Worktree z. B. git rebase -i main, die Stelle in jedem Commit entfernen); main nie umschreiben." >&2
+}
 
 # scan_main <base>: the factory files of main get the full scan, every file
 # changed since <base> the private terms (code holds made-up test data that
@@ -93,7 +117,9 @@ else
   # 4. Private terms in what the branch brings and in the backlog of main,
   # before anything is merged.
   wt_factory=$(git -C "$WT" ls-files -- 'factory/*.md' factory/board.json | grep -v '^factory/jobs/' | sed "s|^|$WT/|" || true)
-  wt_changed=$(git -C "$WT" diff --name-only --diff-filter=d main...HEAD -- . ':!factory/jobs' | sed "s|^|$WT/|")
+  # Not in a pipe, so a failing git diff stops here (set -e).
+  wt_diff=$(git -C "$WT" diff --name-only --diff-filter=d main...HEAD -- . ':!factory/jobs')
+  wt_changed=$(printf '%s\n' "$wt_diff" | sed -e '/^$/d' -e "s|^|$WT/|")
   # shellcheck disable=SC2086 # one path per line, IFS is newline
   if ! (
     IFS=$nl; set -f
@@ -101,6 +127,10 @@ else
       { [ -z "$wt_changed" ] || fab scan --private-only $wt_changed >/dev/null; }
   ); then
     fail "Treffer der Prüfung auf Privates im Branch oder im Backlog (fab scan)"
+  fi
+  if ! scan_history "main..factory/$id"; then
+    history_hint "main..factory/$id"
+    fail "Treffer der Prüfung auf Privates in der Geschichte des Branches (fab scan)"
   fi
 
   # 5. Merge.
@@ -139,6 +169,10 @@ else
 fi
 sh "$archive" "$id" || fail "gemergt ($commit), Archiv fehlgeschlagen"
 scan_main "$base" || fail "gemergt ($commit), Treffer der Prüfung auf Privates vor dem Abschluss-Commit (fab scan)"
+if ! scan_history "$base..HEAD"; then
+  history_hint "$base..HEAD"
+  fail "gemergt ($commit), Treffer der Prüfung auf Privates in der Geschichte vor dem Abschluss-Commit (fab scan)"
+fi
 git add factory/backlog.md factory/board.json
 if ! git diff --cached --quiet; then
   git commit -q -m "Backlog: $title merged" || fail "gemergt ($commit), Abschluss-Commit fehlgeschlagen"
@@ -146,7 +180,16 @@ fi
 echo "merge-job: $id gemergt als $commit" >&2
 
 if [ "$push" = 1 ]; then
-  upstream=$(git rev-parse --verify --quiet '@{upstream}' || echo "$base")
+  # Everything the remote does not have yet; without an upstream all of it.
+  if upstream=$(git rev-parse --verify --quiet '@{upstream}'); then
+    range="$upstream..HEAD"
+  else
+    upstream=$base; range=HEAD
+  fi
   scan_main "$upstream" || fail "gemergt ($commit), nicht gepusht: Treffer der Prüfung auf Privates (fab scan)"
+  if ! scan_history "$range"; then
+    history_hint "$range"
+    fail "gemergt ($commit), nicht gepusht: Treffer der Prüfung auf Privates in der Geschichte (fab scan)"
+  fi
   git push || { echo "merge-job: Push fehlgeschlagen, lokal ist alles erledigt" >&2; exit 1; }
 fi

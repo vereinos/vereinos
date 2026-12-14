@@ -30,6 +30,8 @@ const usage = `Aufruf (im Wurzelverzeichnis des Repos):
   fab id "<Titel>"
   fab select --all | <id>…
   fab scan [--redact] [--require-private] [--private-only] [Pfade]
+
+Exit: 0 ok, 1 Treffer (scan) oder keine passende Zeile (backlog start), 2 Fehler.
 `
 
 // usageError makes run exit with 2 and print the usage.
@@ -42,14 +44,15 @@ func main() {
 }
 
 // run executes one command and returns the exit code: 0 ok, 1 findings
-// or a refused change, 2 wrong use or an error reading or writing files.
+// (scan) or no matching backlog line (backlog start), 2 everything else:
+// wrong use, a refused change, an error reading or writing files. new-job
+// relies on 1 meaning only "no line".
 func run(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
 		fmt.Fprint(stderr, usage)
 		return 2
 	}
 	var err error
-	code := 1
 	switch args[0] {
 	case "board":
 		err = cmdBoard(args[1:], stdout)
@@ -82,7 +85,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 	var ue usageError
 	if errors.As(err, &ue) {
 		fmt.Fprint(stderr, usage)
-		code = 2
 	}
-	return code
+	if errors.Is(err, errNoLine) {
+		return 1
+	}
+	return 2
 }

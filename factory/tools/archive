@@ -19,6 +19,9 @@ if [ "$all" = 1 ]; then [ -z "$ids" ] || usage; else [ -n "$ids" ] || usage; fi
 
 ROOT=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")
 cd "$ROOT"
+# Always the list of this checkout, whatever the caller's environment says.
+VOS_SCAN_PRIVATE="$ROOT/factory/scan-private.txt"
+export VOS_SCAN_PRIVATE
 fab() { if [ -n "${VOS_FAB:-}" ]; then "$VOS_FAB" "$@"; else ./scripts/go-run go run ./factory/tools/fab "$@"; fi; }
 
 if [ "$all" = 1 ]; then

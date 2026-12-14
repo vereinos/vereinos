@@ -65,7 +65,7 @@ func TestToolsFlow(t *testing.T) {
 		git(t, env, root, "init", "-q", "-b", "main")
 		git(t, env, root, "add", ".")
 		git(t, env, root, "commit", "-q", "-m", "start")
-		if err := os.WriteFile(filepath.Join(root, "factory/scan-private.txt"), []byte("erika beispiel\n"), 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(root, "factory/scan-private.txt"), []byte("erika beispiel\nnebelhorn-lab\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}
 		return root
@@ -98,6 +98,13 @@ func TestToolsFlow(t *testing.T) {
 			t.Fatal(err)
 		}
 		return 0
+	}
+	withRemote := func(t *testing.T, root string) string {
+		remote := filepath.Join(t.TempDir(), "remote.git")
+		git(t, env, root, "init", "-q", "--bare", remote)
+		git(t, env, root, "remote", "add", "origin", remote)
+		git(t, env, root, "push", "-q", "-u", "origin", "main")
+		return remote
 	}
 	newJob := func(t *testing.T, root string) (id, wt string) {
 		id = tool(t, root, true, "new-job", "CSV-Export für Mitglieder", "--match", "als CSV")
@@ -265,12 +272,99 @@ func TestToolsFlow(t *testing.T) {
 		})
 	}
 
+	// What a merge and a push publish is the history of the branch, not
+	// only its end state.
+	for _, tc := range []struct {
+		name    string
+		commits func(t *testing.T, wt string)
+	}{
+		{"private term in an intermediate commit", func(t *testing.T, wt string) {
+			write(t, filepath.Join(wt, "feature/notes.txt"), "getestet auf nebelhorn-lab\n")
+			git(t, env, wt, "add", ".")
+			git(t, env, wt, "commit", "-q", "-m", "add notes")
+			write(t, filepath.Join(wt, "feature/notes.txt"), "getestet auf der Test-VM\n")
+			git(t, env, wt, "commit", "-q", "-am", "neutral wording")
+		}},
+		{"private term in a commit message", func(t *testing.T, wt string) {
+			write(t, filepath.Join(wt, "feature/notes.txt"), "harmlos\n")
+			git(t, env, wt, "add", ".")
+			git(t, env, wt, "commit", "-q", "-m", "Add notes (tested on Nebelhorn-Lab)")
+		}},
+		{"private term in a file name", func(t *testing.T, wt string) {
+			write(t, filepath.Join(wt, "docs/setup-nebelhorn-lab.md"), "harmlos\n")
+			git(t, env, wt, "add", ".")
+			git(t, env, wt, "commit", "-q", "-m", "add setup page")
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := setup(t)
+			remote := withRemote(t, root)
+			id, wt := newJob(t, root)
+			tc.commits(t, wt)
+			head := git(t, env, root, "rev-parse", "HEAD")
+			cmd := exec.Command("sh", filepath.Join(tools, "merge-job"), id, "--push")
+			cmd.Dir, cmd.Env = root, env
+			out, err := cmd.CombinedOutput()
+			if err == nil {
+				t.Fatalf("merge-job passed:\n%s", out)
+			}
+			if !strings.Contains(string(out), "nie umschreiben") {
+				t.Errorf("no hint how to clean the history:\n%s", out)
+			}
+			if git(t, env, root, "rev-parse", "HEAD") != head || git(t, env, remote, "rev-parse", "main") != head {
+				t.Error("main moved or was pushed")
+			}
+			if job := boardJob(t, root, id); job["status"] != "needs-human" || !strings.Contains(job["note"].(string), "Geschichte") {
+				t.Errorf("board job = %v", job)
+			}
+			if entries, _ := os.ReadDir(filepath.Join(root, ".cache")); len(entries) != 0 {
+				t.Errorf("temporary files left: %v", entries)
+			}
+		})
+	}
+
+	// The caller's VOS_SCAN_PRIVATE does not replace the list of ROOT.
+	t.Run("caller's private list is ignored", func(t *testing.T) {
+		root := setup(t)
+		decoy := filepath.Join(t.TempDir(), "decoy.txt")
+		write(t, decoy, "nichts-passendes\n")
+		id, wt := newJob(t, root)
+		write(t, filepath.Join(wt, "factory/notiz.md"), "Gesprochen mit Erika Beispiel\n")
+		git(t, env, wt, "add", ".")
+		git(t, env, wt, "commit", "-q", "-m", "note")
+		head := git(t, env, root, "rev-parse", "HEAD")
+		cmd := exec.Command("sh", filepath.Join(tools, "merge-job"), id)
+		cmd.Dir = root
+		cmd.Env = append(append([]string(nil), env...), "VOS_SCAN_PRIVATE="+decoy)
+		if out, err := cmd.CombinedOutput(); err == nil {
+			t.Fatalf("merge-job passed with the caller's list:\n%s", out)
+		}
+		if git(t, env, root, "rev-parse", "HEAD") != head {
+			t.Error("main moved")
+		}
+	})
+
+	t.Run("new-job stops on a backlog error", func(t *testing.T) {
+		root := setup(t)
+		backlog := filepath.Join(root, "factory/backlog.md")
+		if err := os.Remove(backlog); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Mkdir(backlog, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		tool(t, root, false, "new-job", "CSV-Export für Mitglieder", "--match", "als CSV")
+		if br := git(t, env, root, "branch", "--list", "factory/*"); br != "" {
+			t.Errorf("branch left: %s", br)
+		}
+		if _, err := os.Stat(filepath.Join(root, "factory/board.json")); !os.IsNotExist(err) {
+			t.Error("board entry written although the backlog failed")
+		}
+	})
+
 	t.Run("push", func(t *testing.T) {
 		root := setup(t)
-		remote := filepath.Join(t.TempDir(), "remote.git")
-		git(t, env, root, "init", "-q", "--bare", remote)
-		git(t, env, root, "remote", "add", "origin", remote)
-		git(t, env, root, "push", "-q", "-u", "origin", "main")
+		remote := withRemote(t, root)
 		id, _ := newJob(t, root)
 		tool(t, root, true, "merge-job", id, "--push")
 		if got, want := git(t, env, remote, "rev-parse", "main"), git(t, env, root, "rev-parse", "HEAD"); got != want {
@@ -399,4 +493,14 @@ func boardJob(t *testing.T, root, id string) map[string]any {
 	}
 	t.Fatalf("job %s not on the board", id)
 	return nil
+}
+
+func write(t *testing.T, path, content string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
 }
