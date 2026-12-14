@@ -106,6 +106,8 @@ func TestGetShText(t *testing.T) {
 	prefixes := []string{
 		"https://codeberg.org/oerm/vereinos/releases/download/v",
 		"https://codeberg.org/oerm/vereinos/raw/tag/v",
+		// Only shown as help, never downloaded.
+		"https://codeberg.org/oerm/vereinos/src/tag/v",
 	}
 	for _, url := range regexp.MustCompile(`[a-z][a-z0-9+.-]*://[^\s"']*`).FindAllString(script, -1) {
 		if !slices.ContainsFunc(prefixes, func(p string) bool { return strings.HasPrefix(url, p) }) {
@@ -332,7 +334,7 @@ func TestGetSh(t *testing.T) {
 			r := good()
 			r.key = foreign
 			return r
-		}, exit: 2, curl: true},
+		}, exit: 2, curl: true, output: "This is not your fault: wait a while and run the command again. If it stays, report it as a security problem. Help: https://codeberg.org/oerm/vereinos/src/tag/v" + version + "/docs/installation.md#fehlersuche"},
 		{name: "no SHA256SUMS.sig", release: func() served {
 			r := good()
 			r.key = ""
@@ -362,7 +364,7 @@ func TestGetSh(t *testing.T) {
 			r := good()
 			delete(r.files, deb("amd64"))
 			return r
-		}, exit: 2, curl: true},
+		}, exit: 2, curl: true, output: "Check that the server reaches the internet (ping -c 1 codeberg.org) and run the command again."},
 		{name: "not root", uid: "1000", exit: 2},
 		{name: "architecture i386", arch: "i386", exit: 2},
 		{name: "unknown option", args: []string{"--version", "2026.1.0"}, exit: 2},
@@ -501,7 +503,7 @@ func TestGetSh(t *testing.T) {
 					t.Errorf("curl ran:\n%s\noutput:\n%s", urls, out)
 				}
 				want := "Nothing was changed."
-				if tt.output != "" {
+				if len(tt.env) > 0 {
 					want = tt.output
 				}
 				if tt.aptFail {

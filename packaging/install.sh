@@ -41,11 +41,11 @@ Aufruf: sudo sh install.sh --deb <vereinos_<version>_<arch>.deb> [--domain <doma
 
   --deb <datei>      das Paket; SHA256SUMS muss daneben liegen (vorher die
                      Signatur prüfen, siehe docs/installation.md)
-  --domain <domain>  z. B. verein.example: setzt public_url https://<domain>
-                     und tls acme (Zertifikate von Let's Encrypt); ohne fragt
-                     das Skript im Terminal
+  --domain <domain>  die Internetadresse (Domain), z. B. verein.example: setzt
+                     public_url https://<domain> und tls acme (Zertifikate von
+                     Let's Encrypt); ohne fragt das Skript im Terminal
   --proxy, -p        belegt Apache oder nginx schon Port 80/443: VereinOS
-                     dahinter einrichten, ohne zu fragen
+                     dahinter einrichten, ohne zu fragen (nur mit Domain)
   --yes, -y          nicht fragen (keine Domain-Frage, den systemweiten
                      Docker ohne Rückfrage abschalten)
 EOF
@@ -55,11 +55,12 @@ usage: sudo sh install.sh --deb <vereinos_<version>_<arch>.deb> [--domain <domai
 
   --deb <file>       the package; SHA256SUMS must lie next to it (verify its
                      signature first, see docs/installation.md)
-  --domain <domain>  e.g. verein.example: sets public_url https://<domain> and
-                     tls acme (certificates from Let's Encrypt); without it
-                     the script asks on the terminal
+  --domain <domain>  the web address (domain), e.g. verein.example: sets
+                     public_url https://<domain> and tls acme (certificates
+                     from Let's Encrypt); without it the script asks on the
+                     terminal
   --proxy, -p        when Apache or nginx uses port 80/443 already: set up
-                     VereinOS behind it without asking
+                     VereinOS behind it without asking (only with a domain)
   --yes, -y          do not ask (no question for the domain, switch off the
                      system-wide Docker without asking)
 EOF
@@ -108,13 +109,20 @@ ask() {
 	read -r answer <&3 || return 1
 }
 
-# confirm <en> <de>: a question with yes as default (Enter); 0 yes, 1 no or
-# end of input.
+# confirm <y|n> <en> <de>: a yes/no question, Enter gives the default;
+# 0 yes, 1 no or end of input.
 confirm() {
+	default=$1
+	shift
 	while :; do
-		ask "$1 [Y/n]" "$2 [J/n]" || return 1
+		if [ "$default" = y ]; then
+			ask "$1 [Y/n]" "$2 [J/n]" || return 1
+		else
+			ask "$1 [y/N]" "$2 [j/N]" || return 1
+		fi
+		[ -n "$answer" ] || answer=$default
 		case $answer in
-		'' | j | J | ja | Ja | JA | y | Y | yes | Yes | YES) return 0 ;;
+		j | J | ja | Ja | JA | y | Y | yes | Yes | YES) return 0 ;;
 		n | N | nein | Nein | NEIN | no | No | NO) return 1 ;;
 		esac
 		say 'Please answer y (yes) or n (no).' 'Bitte antworte mit j (ja) oder n (nein).' >&2
@@ -143,6 +151,16 @@ domain_problem() {
 	esac
 	msg "$(shown "$1") is not a domain such as verein.example (no https://, no path, no IP address)" \
 		"$(shown "$1") ist keine Domain wie verein.example (ohne https://, ohne Pfad, keine IP-Adresse)"
+}
+
+# typed_domain <text>: an answer to the question for the domain, without
+# http:// or https:// in front and / at the end, which people often type.
+typed_domain() {
+	d=$(normalize_domain "$1")
+	d=${d#http://}
+	d=${d#https://}
+	d=${d%/}
+	normalize_domain "$d"
 }
 
 # core_get <key>: the value in the configuration of an installed vos-core.
@@ -183,14 +201,17 @@ deb_arch=$(dpkg-deb --field "$deb" Architecture)
 [ "$deb_arch" = "$arch" ] || fail "$(msg "$deb is for $deb_arch, this server is $arch: download vereinos_*_$arch.deb" "$deb ist für $deb_arch, dieser Server ist $arch: lade vereinos_*_$arch.deb")"
 deb_version=$(dpkg-deb --field "$deb" Version)
 
+# What cheap container servers (LXC, OpenVZ) lack; the fix is another kind of server.
+server_type=$(msg "This depends on the type of server: order a virtual machine (KVM) with Debian 13 at your provider, not a container." \
+	"Das liegt am Server-Typ: Bestelle beim Anbieter eine virtuelle Maschine (KVM) mit Debian 13, keinen Container.")
 [ "$(cat /proc/1/comm 2>/dev/null)" = systemd ] && [ -d /run/systemd/system ] ||
-	fail "$(msg "systemd is not running as PID 1 (containers without systemd are not supported)" "systemd läuft nicht als PID 1 (Container ohne systemd gehen nicht)")"
+	fail "$(msg "systemd is not running as PID 1 (containers without systemd are not supported)." "systemd läuft nicht als PID 1 (Container ohne systemd gehen nicht).") $server_type"
 [ "$(stat -fc %T /sys/fs/cgroup)" = cgroup2fs ] ||
-	fail "$(msg "the server does not use cgroup v2, which rootless Docker needs for module limits" "der Server nutzt kein cgroup v2, das rootless Docker für die Grenzen der Module braucht")"
+	fail "$(msg "the server does not use cgroup v2, which rootless Docker needs for module limits." "der Server nutzt kein cgroup v2, das rootless Docker für die Grenzen der Module braucht.") $server_type"
 userns=$(cat /proc/sys/user/max_user_namespaces 2>/dev/null || echo 0)
-[ "$userns" -gt 0 ] || fail "$(msg "user namespaces are off (user.max_user_namespaces = 0); rootless Docker needs them" "User-Namespaces sind aus (user.max_user_namespaces = 0); rootless Docker braucht sie")"
+[ "$userns" -gt 0 ] || fail "$(msg "user namespaces are off (user.max_user_namespaces = 0); rootless Docker needs them." "User-Namespaces sind aus (user.max_user_namespaces = 0); rootless Docker braucht sie.") $server_type"
 if [ -r /proc/sys/kernel/unprivileged_userns_clone ] && [ "$(cat /proc/sys/kernel/unprivileged_userns_clone)" != 1 ]; then
-	fail "$(msg "unprivileged user namespaces are off (kernel.unprivileged_userns_clone = 0); rootless Docker needs them" "unprivilegierte User-Namespaces sind aus (kernel.unprivileged_userns_clone = 0); rootless Docker braucht sie")"
+	fail "$(msg "unprivileged user namespaces are off (kernel.unprivileged_userns_clone = 0); rootless Docker needs them." "unprivilegierte User-Namespaces sind aus (kernel.unprivileged_userns_clone = 0); rootless Docker braucht sie.") $server_type"
 fi
 command -v ss >/dev/null 2>&1 || fail "$(msg "ss is missing: apt-get install iproute2" "ss fehlt: apt-get install iproute2")"
 
@@ -198,30 +219,38 @@ command -v ss >/dev/null 2>&1 || fail "$(msg "ss is missing: apt-get install ipr
 # A second run keeps the https address set before without asking.
 if [ -z "$domain" ] && ! $yes && $tty_ok; then
 	current=$(core_get public_url)
-	case $current in
-	https://*)
-		domain=${current#https://}
-		say "VereinOS uses the web address $(shown "$domain") already." "VereinOS nutzt schon die Internetadresse $(shown "$domain")."
-		;;
-	*)
+	case $current in https://*) [ -n "$(domain_problem "${current#https://}")" ] || domain=${current#https://} ;; esac
+	if [ -n "$domain" ]; then
+		say "VereinOS uses the web address $domain already." "VereinOS nutzt schon die Internetadresse $domain."
+	else
 		tries=0
 		while [ $tries -lt 3 ]; do
 			tries=$((tries + 1))
-			ask "Which web address should VereinOS use, e.g. club.example? Leave empty to test first:" \
-				"Unter welcher Internetadresse soll VereinOS erreichbar sein, z. B. verein.example? Leer lassen, wenn du erst testen willst:" || answer=""
+			ask "Which web address (domain) should VereinOS use, e.g. club.example? It must be yours (bought from a domain provider). Leave empty to test first:" \
+				"Unter welcher Internetadresse (Domain) soll VereinOS erreichbar sein, z. B. verein.example? Sie muss dir gehören (z. B. bei einem Domain-Anbieter gekauft). Leer lassen, wenn du erst testen willst:" || answer=""
 			[ -n "$answer" ] || break
-			candidate=$(normalize_domain "$answer")
+			candidate=$(typed_domain "$answer")
 			problem=$(domain_problem "$candidate")
-			if [ -z "$problem" ]; then
-				domain=$candidate
-				break
+			if [ -n "$problem" ]; then
+				printf '%s\n' "$problem" >&2
+				say "Type it once more, or press Enter without text to set it up later." "Tipp sie noch einmal, oder drück Enter ohne Text, um sie später einzurichten." >&2
+				continue
 			fi
-			printf '%s\n' "$problem" >&2
+			# www.<domain> would put the modules under *.www.<domain>.
+			case $candidate in
+			www.*.*)
+				if confirm y "VereinOS uses the address without www. Did you mean ${candidate#www.}?" \
+					"VereinOS nutzt die Adresse ohne www. Meinst du ${candidate#www.}?"; then
+					candidate=${candidate#www.}
+				fi
+				;;
+			esac
+			domain=$candidate
+			break
 		done
 		[ -n "$domain" ] || [ -z "$answer" ] ||
 			say "Continuing without a web address; you can set it up later." "Es geht ohne Internetadresse weiter; du kannst sie später einrichten." >&2
-		;;
-	esac
+	fi
 fi
 
 if [ -n "$domain" ]; then
@@ -231,7 +260,8 @@ if [ -n "$domain" ]; then
 	current=$(core_get public_url)
 	case $current in
 	'' | "https://$domain" | http://localhost* | http://*.localhost | http://*.localhost:*) ;;
-	*) fail "public_url is already $current; change it in the administration (Domain) or with: sudo vos-core config set public_url https://$domain" ;;
+	*) fail "$(msg "public_url is already $current: VereinOS has another web address. Change it in the administration (Administration → Club → Domain and certificates), or with: sudo vos-core config set public_url https://$domain" \
+		"public_url ist schon $current: VereinOS hat schon eine andere Internetadresse. Ändere sie in der Verwaltung (Verwaltung → Verein → Domain und Zertifikate) oder mit: sudo vos-core config set public_url https://$domain")" ;;
 	esac
 fi
 
@@ -256,16 +286,26 @@ elif [ -n "$busy" ]; then
 			"Hinweis: Port $busy benutzt schon $who. Ohne Internetadresse macht das nichts: VereinOS lauscht dann nur auf diesem Server (127.0.0.1:8300)."
 	elif [ "$(core_get public_url)" = "https://$domain" ] && [ "$(core_get tls)" = off ] && [ "$(core_get trusted_proxies)" = "127.0.0.1,::1" ]; then
 		proxy_mode=true
-	elif $tty_ok; then
-		if confirm "Port $busy is used by $who already. VereinOS can run behind $who (reverse proxy): $who takes the requests and passes them on. For that you add a few lines to its configuration afterwards. Set it up like this?" \
-			"Port $busy benutzt schon $who. VereinOS kann hinter $who laufen: $who nimmt die Anfragen an und reicht sie weiter (Reverse-Proxy). Dafür musst du danach ein paar Zeilen in seine Konfiguration einfügen. So einrichten?"; then
-			proxy_mode=true
-		else
-			fail "$(msg "cancelled: port $busy is used by $who" "abgebrochen: Port $busy benutzt schon $who")"
-		fi
 	else
-		fail "$(msg "port $busy is used by $who already. VereinOS can run behind it (reverse proxy): start the command in a console to answer the question, or add -p. Show which program: ss -ltnp" \
-			"Port $busy benutzt schon $who. VereinOS kann dahinter laufen (Reverse-Proxy): starte den Befehl in einer Konsole, um die Frage zu beantworten, oder hänge -p an. Welches Programm: ss -ltnp")"
+		# What to do instead: a fresh server, or switch the program off.
+		if [ -n "$prog" ]; then
+			instead=$(msg "VereinOS needs ports 80 and 443 for itself: use a fresh server, or switch off $prog (systemctl stop $prog, then systemctl disable $prog) and run the command again." \
+				"VereinOS braucht Port 80 und 443 für sich: Nimm einen frischen Server, oder schalte $prog ab (systemctl stop $prog, dann systemctl disable $prog) und starte den Befehl noch einmal.")
+		else
+			instead=$(msg "VereinOS needs ports 80 and 443 for itself: use a fresh server, or switch off the program (ss -ltnp shows it) and run the command again." \
+				"VereinOS braucht Port 80 und 443 für sich: Nimm einen frischen Server, oder schalte das Programm ab (ss -ltnp zeigt es) und starte den Befehl noch einmal.")
+		fi
+		if $tty_ok; then
+			if confirm n "Port $busy is used by $who already. VereinOS can run behind $who (reverse proxy), but that is work for someone who knows $who: you need certificates for $domain and *.$domain (wildcard), copy a prepared file into the configuration of $who and reload it. Without that knowledge a fresh server is simpler. Set up VereinOS behind $who?" \
+				"Port $busy benutzt schon $who. VereinOS kann hinter $who laufen (Reverse-Proxy), aber das ist Arbeit für jemanden, der sich mit $who auskennt: Du brauchst Zertifikate für $domain und *.$domain (Wildcard), kopierst eine vorbereitete Datei in die Konfiguration von $who und lädst sie neu. Ohne diese Kenntnisse ist ein frischer Server einfacher. VereinOS hinter $who einrichten?"; then
+				proxy_mode=true
+			else
+				fail "$(msg "cancelled." "abgebrochen.") $instead"
+			fi
+		else
+			fail "$(msg "port $busy is used by $who already. VereinOS can run behind it (reverse proxy): start the command in a console to answer the question, or add -p." \
+				"Port $busy benutzt schon $who. VereinOS kann dahinter laufen (Reverse-Proxy): Starte den Befehl in einer Konsole, um die Frage zu beantworten, oder hänge -p an.") $instead"
+		fi
 	fi
 fi
 
@@ -273,21 +313,32 @@ fi
 # own rootless Docker (vos-docker) and switches the other one off. Only on a
 # server without containers: they would stop.
 docker_off=false
+has_containers=$(msg "the system-wide Docker daemon has containers. VereinOS needs a server of its own; use a fresh server or remove the containers first (docker ps -a shows them)" \
+	"der systemweite Docker hat Container. VereinOS braucht einen eigenen Server; nimm einen frischen Server oder entferne erst die Container (docker ps -a zeigt sie)")
 if [ -d /var/lib/docker/containers ] && [ -n "$(ls -A /var/lib/docker/containers 2>/dev/null)" ]; then
-	fail "$(msg "the system-wide Docker daemon has containers (/var/lib/docker/containers). VereinOS needs a server of its own; use a fresh server or remove the containers first" \
-		"der systemweite Docker hat Container (/var/lib/docker/containers). VereinOS braucht einen eigenen Server; nimm einen frischen Server oder entferne erst die Container")"
+	fail "$has_containers"
 fi
-if ! systemctl -q is-enabled docker.service docker.socket 2>/dev/null &&
-	! systemctl -q is-active docker.service docker.socket 2>/dev/null &&
-	dpkg-query -W -f='${Status}' docker.io 2>/dev/null | grep -q 'install ok installed'; then
+docker_running=false
+if systemctl -q is-enabled docker.service docker.socket 2>/dev/null || systemctl -q is-active docker.service docker.socket 2>/dev/null; then
+	docker_running=true
+	# Also containers outside /var/lib/docker (data-root in /etc/docker/daemon.json).
+	if command -v docker >/dev/null 2>&1 && [ -n "$(docker ps -aq 2>/dev/null | head -n 1)" ]; then
+		fail "$has_containers"
+	fi
+fi
+if ! $docker_running && dpkg-query -W -f='${Status}' docker.io 2>/dev/null | grep -q 'install ok installed'; then
 	: # installed and switched off already
+elif ! $docker_running; then
+	# A fresh server: docker.io comes with the package and is switched off
+	# right after, nothing to ask.
+	docker_off=true
 else
 	docker_off=true
 	if ! $yes; then
 		$tty_ok || fail "$(msg "Docker is set up on this server already. VereinOS brings its own, secured Docker and switches off the existing one. Without keyboard input I cannot ask: start the command in a console or add -y." \
 			"Auf diesem Server ist schon Docker eingerichtet. VereinOS bringt ein eigenes, abgesichertes Docker mit und schaltet das vorhandene ab. Ohne Bildschirm-Eingabe kann ich nicht fragen: starte den Befehl in einer Konsole oder hänge -y an.")"
-		confirm "Docker is set up on this server already. VereinOS brings its own, secured Docker and switches off the existing one. No programs run in it, nothing is lost. Switch it off and go on?" \
-			"Auf diesem Server ist schon Docker eingerichtet. VereinOS bringt ein eigenes, abgesichertes Docker mit und schaltet das vorhandene ab. Darin laufen keine Programme, es geht nichts verloren. Abschalten und weitermachen?" ||
+		confirm y "Docker is set up on this server already. VereinOS brings its own, secured Docker and switches off the existing one. There are no containers in it (checked), nothing is lost. Switch it off and go on?" \
+			"Auf diesem Server ist schon Docker eingerichtet. VereinOS bringt ein eigenes, abgesichertes Docker mit und schaltet das vorhandene ab. Darin laufen keine Container (geprüft), es geht nichts verloren. Abschalten und weitermachen?" ||
 			fail "$(msg cancelled abgebrochen)"
 	fi
 fi
@@ -296,7 +347,7 @@ mem_kb=$(awk '/^MemTotal:/ { print $2 }' /proc/meminfo)
 # A "2 GB" server shows a bit less than 2 GiB.
 [ "$mem_kb" -ge 1900000 ] || warn "$(msg "only $((mem_kb / 1024)) MB RAM; VereinOS with modules needs about 2 GB" "nur $((mem_kb / 1024)) MB Arbeitsspeicher; VereinOS mit Modulen braucht etwa 2 GB")"
 if [ "$(timedatectl show -p NTPSynchronized --value 2>/dev/null)" != yes ]; then
-	warn "$(msg "the clock is not synchronized (timedatectl); passkeys and certificates need the right time" "die Uhr ist nicht synchronisiert (timedatectl); Passkeys und Zertifikate brauchen die richtige Zeit")"
+	warn "$(msg "the clock is not synchronized; passkeys and certificates need the right time. Switch on the time sync with: timedatectl set-ntp true" "die Uhr ist nicht synchronisiert; Passkeys und Zertifikate brauchen die richtige Zeit. Zeitabgleich einschalten mit: timedatectl set-ntp true")"
 fi
 
 # --- Install ---
@@ -306,13 +357,22 @@ export DEBIAN_FRONTEND=noninteractive
 # postinst then leaves the hint about the system-wide Docker to this script.
 export VOS_INSTALL_SH=1
 # Without the terminal on descriptor 3: debconf in maintainer scripts uses it.
-apt-get update -q >/dev/null 3<&- || { echo "install.sh: apt-get update failed" >&2; exit 1; }
-apt-get install -y -q "$deb" 3<&- || { echo "install.sh: apt-get install failed" >&2; exit 1; }
+# stepfail <en> <de>: a step failed after changes began (exit 1).
+stepfail() {
+	printf 'install.sh: %s\n' "$(msg "$1" "$2")" >&2
+	exit 1
+}
+apt-get update -q >/dev/null 3<&- ||
+	stepfail "apt-get update failed: check that the server reaches the internet (ping -c 1 deb.debian.org), then run the command again." \
+		"apt-get update ist fehlgeschlagen: Prüfe, ob der Server ins Internet kommt (ping -c 1 deb.debian.org), dann starte den Befehl noch einmal."
+apt-get install -y -q "$deb" 3<&- ||
+	stepfail "apt-get install failed (the reason is above). Run the command again; what is set up already stays." \
+		"apt-get install ist fehlgeschlagen (der Grund steht darüber). Starte den Befehl noch einmal; was schon eingerichtet ist, bleibt."
 
 if $docker_off; then
 	if [ -n "$(ls -A /var/lib/docker/containers 2>/dev/null)" ]; then
-		echo "install.sh: the system-wide Docker daemon has containers now; left it running" >&2
-		exit 1
+		stepfail "the system-wide Docker daemon has containers now; it keeps running. VereinOS is installed, but needs a server of its own." \
+			"der systemweite Docker hat jetzt Container; er läuft weiter. VereinOS ist installiert, braucht aber einen eigenen Server."
 	fi
 	step "$(msg "Switching off the system-wide Docker daemon (docker.service)" "Schalte den systemweiten Docker ab (docker.service)")"
 	systemctl disable --now docker.socket docker.service >/dev/null 2>&1 || true
@@ -347,7 +407,9 @@ if [ -n "$domain" ]; then
 		set_config tls acme
 	fi
 	if $changed; then
-		systemctl restart vos-core.service || { echo "install.sh: restarting vos-core failed, see: journalctl -u vos-core" >&2; exit 1; }
+		systemctl restart vos-core.service ||
+			stepfail "restarting vos-core failed; the reason shows: journalctl -u vos-core" \
+				"der Neustart von vos-core ist fehlgeschlagen; den Grund zeigt: journalctl -u vos-core"
 	fi
 fi
 
@@ -357,7 +419,7 @@ nginx_snippet() {
 	cat <<EOF
 # VereinOS behind nginx: copy into /etc/nginx/sites-available/vereinos,
 # link it into /etc/nginx/sites-enabled/, then: nginx -t && systemctl reload nginx
-# The certificate comes from nginx (e.g. certbot); for *.$domain a wildcard
+# The certificates come from you (e.g. certbot); for *.$domain a wildcard
 # certificate or one per module ($GUIDE/ingress.md#zertifikate).
 server {
     listen 80;
@@ -372,13 +434,17 @@ server {
     server_name $domain *.$domain;
     ssl_certificate     /etc/letsencrypt/live/$domain/fullchain.pem;
     ssl_certificate_key /etc/letsencrypt/live/$domain/privkey.pem;
-    # The limits are set by VereinOS.
+    # As VereinOS itself with tls acme: browsers keep to https.
+    add_header Strict-Transport-Security "max-age=31536000" always;
+    # No limit here, VereinOS sets the limits: nginx passes the body on
+    # while it comes in instead of storing it on disk first.
     client_max_body_size 0;
 
     location / {
         proxy_pass http://127.0.0.1:8300;
         proxy_set_header Host \$host;
         proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+        proxy_request_buffering off;
         # Event streams (e.g. the chat) without delay.
         proxy_buffering off;
     }
@@ -387,10 +453,10 @@ EOF
 }
 apache_snippet() {
 	cat <<EOF
-# VereinOS behind Apache: first a2enmod proxy proxy_http ssl rewrite, then copy
-# into /etc/apache2/sites-available/vereinos.conf, a2ensite vereinos,
+# VereinOS behind Apache: first a2enmod proxy proxy_http ssl rewrite headers,
+# then copy into /etc/apache2/sites-available/vereinos.conf, a2ensite vereinos,
 # apache2ctl configtest && systemctl reload apache2
-# The certificate comes from Apache (e.g. certbot); for *.$domain a wildcard
+# The certificates come from you (e.g. certbot); for *.$domain a wildcard
 # certificate or one per module ($GUIDE/ingress.md#zertifikate).
 <VirtualHost *:80>
     ServerName $domain
@@ -405,7 +471,9 @@ apache_snippet() {
     SSLEngine on
     SSLCertificateFile    /etc/letsencrypt/live/$domain/fullchain.pem
     SSLCertificateKeyFile /etc/letsencrypt/live/$domain/privkey.pem
-    # The limits are set by VereinOS.
+    # As VereinOS itself with tls acme: browsers keep to https.
+    Header always set Strict-Transport-Security "max-age=31536000"
+    # No limit here, VereinOS sets the limits (mod_proxy passes the body on).
     LimitRequestBody 0
     ProxyPreserveHost On
     ProxyPass        / http://127.0.0.1:8300/
@@ -501,16 +569,18 @@ if [ -n "$domain" ]; then
 	done
 	$found || say "  (no public address found on the interfaces; use the address your provider shows)" \
 		"  (keine öffentliche Adresse auf den Netzwerkschnittstellen; nimm die Adresse, die dein Anbieter zeigt)"
+	say "  Type A = address with dots (IPv4), type AAAA = with colons (IPv6): enter every line." \
+		"  Typ A = Adresse mit Punkten (IPv4), Typ AAAA = mit Doppelpunkten (IPv6): trag jede Zeile ein."
 	say "  Ports 80 and 443 (TCP) must be open, also in the firewall of the provider." \
 		"  Port 80 und 443 (TCP) müssen offen sein, auch in der Firewall des Anbieters."
 	echo
-	say "Checking the DNS records with the resolver of this server:" "Prüfe die DNS-Einträge mit dem Resolver dieses Servers:"
+	say "Checking whether the records are known on the internet yet:" "Prüfe, ob die Einträge schon im Internet bekannt sind:"
 	while :; do
 		dns=0
 		check_dns || dns=$?
 		if [ "$dns" -ne 1 ] || ! $tty_ok; then break; fi
-		ask "Enter the records at your domain provider now. Enter = check again, w = go on (this can take a few minutes)" \
-			"Trag die Einträge jetzt beim Anbieter deiner Domain ein. Enter = noch einmal prüfen, w = weiter (das kann einige Minuten dauern)" || break
+		ask "Enter the records at your domain provider now (see above). Enter = check again, w = go on (this can take a few minutes)" \
+			"Trag die Einträge jetzt beim Anbieter deiner Domain ein (siehe oben). Enter = noch einmal prüfen, w = weiter (das kann einige Minuten dauern)" || break
 		case $answer in w | W | weiter | Weiter) break ;; esac
 	done
 	[ "$dns" -ne 2 ] || say "  (cannot check: getent is missing)" "  (Prüfung nicht möglich: getent fehlt)"
@@ -519,25 +589,36 @@ else
 	url="http://localhost:8300/einrichten"
 	server=$(public_addrs 4 | head -n 1)
 	[ -n "$server" ] || server=$(public_addrs 6 | head -n 1)
-	[ -n "$server" ] || server=$(msg "<server>" "<Server>")
+	[ -n "$server" ] || server=$(msg "YOUR-SERVER-ADDRESS" "DEINE-SERVER-ADRESSE")
 	echo
-	say "No domain yet. Set it up later in the administration (Administration → Club →" \
-		"Noch keine Domain. Richte sie später in der Verwaltung ein (Verwaltung → Verein →"
-	say "Domain and certificates, with the DNS records), or start the same command again:" \
-		"Domain und Zertifikate, mit den DNS-Einträgen), oder starte denselben Befehl noch einmal:"
-	say "it asks for the web address." "er fragt nach der Internetadresse."
+	say "No web address (domain) yet. Recommended: set one up, then VereinOS works in every" \
+		"Noch keine Internetadresse (Domain). Empfohlen: Richte eine ein, dann geht VereinOS in jedem"
+	say "browser. Start the same command again, or later in the administration" \
+		"Browser. Starte denselben Befehl noch einmal, oder später in der Verwaltung"
+	say "(Administration → Club → Domain and certificates)." \
+		"(Verwaltung → Verein → Domain und Zertifikate)."
 	echo
-	say "Until then VereinOS can be reached on this server only. Your own computer gets" \
-		"Bis dahin ist VereinOS nur auf diesem Server erreichbar. Dein eigener Rechner kommt"
-	say "there through a secure connection (SSH tunnel). On your own computer (not here), type:" \
-		"über eine sichere Verbindung (SSH-Tunnel) heran. Auf deinem eigenen Rechner (nicht hier) eingeben:"
+	say "To test without a domain: VereinOS can be reached on this server only. Your own" \
+		"Zum Testen ohne Domain: VereinOS ist nur auf diesem Server erreichbar. Dein eigener"
+	say "computer gets there through a secure connection (SSH tunnel). On your own computer" \
+		"Rechner kommt über eine sichere Verbindung (SSH-Tunnel) heran. Auf deinem eigenen Rechner"
+	say "(not here), type in a terminal (Windows: PowerShell):" \
+		"(nicht hier) in einem Terminal eingeben (Windows: PowerShell):"
 	echo "  ssh -L 8300:localhost:8300 root@$server"
+	[ "$server" != "$(msg "YOUR-SERVER-ADDRESS" "DEINE-SERVER-ADRESSE")" ] ||
+		say "  (the address your provider shows for the server)" "  (die Adresse, die dein Anbieter für den Server zeigt)"
 	say "and, while it stays open, open in the browser there: $url" \
 		"und, solange er offen bleibt, dort im Browser öffnen: $url"
-	say "Note: a passkey only works for the address it was created under. If you want to use" \
-		"Hinweis: Ein Passkey gilt nur für die Adresse, unter der er angelegt wurde. Wer VereinOS"
-	say "VereinOS for good, better set up the domain first (start the same command again)." \
-		"dauerhaft nutzt, richtet besser zuerst die Domain ein (denselben Befehl noch einmal starten)."
+	say "Is the login as root refused? A fresh Debian lets root in over SSH with a key only." \
+		"Wird die Anmeldung als root abgelehnt? Ein frisches Debian lässt root über SSH nur mit Schlüssel herein."
+	say "Then create a user here (adduser verein) and type verein@ instead of root@." \
+		"Dann leg hier einen Benutzer an (adduser verein) und tippe verein@ statt root@."
+	say "Note: a passkey (sign-in without a password, by fingerprint, face or security key)" \
+		"Hinweis: Ein Passkey (Anmeldung ohne Passwort, mit Fingerabdruck, Gesicht oder Sicherheitsschlüssel)"
+	say "only works for the address it was created under: one made under localhost does not" \
+		"gilt nur für die Adresse, unter der er angelegt wurde: Einer für localhost geht später"
+	say "work under your domain later. For good use, set up the domain first." \
+		"unter deiner Domain nicht. Für den Dauerbetrieb richte zuerst die Domain ein."
 fi
 
 # The code is in the journal of the current run of vos-core only.
@@ -564,17 +645,26 @@ if [ -n "$domain" ]; then
 	[ "$dns" -eq 0 ] || next "$(msg "Enter the DNS records above at your domain provider (they may take a while to work)." \
 		"Trag die DNS-Einträge von oben beim Anbieter deiner Domain ein (bis sie wirken, kann es etwas dauern).")"
 	if [ -n "$snippets" ]; then
-		next "$(msg "Add these lines to the configuration of ${prog:-your web server} and reload it (file:$snippets):" \
-			"Füge diese Zeilen in die Konfiguration von ${prog:-deinem Webserver} ein und lade ihn neu (Datei:$snippets):")"
+		next "$(msg "Set up ${prog:-your web server}: first get the certificates for $domain and *.$domain (e.g. with certbot; the" \
+			"Richte ${prog:-deinen Webserver} ein: Besorge zuerst die Zertifikate für $domain und *.$domain (z. B. mit certbot; das")"
+		say "   wildcard needs a DNS record: $GUIDE/ingress.md#zertifikate). Then copy the prepared file and reload:" \
+			"   Wildcard braucht einen DNS-Eintrag: $GUIDE/ingress.md#zertifikate). Dann die vorbereitete Datei kopieren und neu laden:"
 		for file in $snippets; do
-			echo
-			sed 's/^/    /' "$file"
+			case $file in
+			*/nginx.conf)
+				echo "     cp $file /etc/nginx/sites-available/vereinos"
+				echo "     ln -s /etc/nginx/sites-available/vereinos /etc/nginx/sites-enabled/"
+				echo "     nginx -t && systemctl reload nginx"
+				;;
+			*)
+				echo "     a2enmod proxy proxy_http ssl rewrite headers"
+				echo "     cp $file /etc/apache2/sites-available/vereinos.conf"
+				echo "     a2ensite vereinos"
+				echo "     apache2ctl configtest && systemctl reload apache2"
+				;;
+			esac
+			say "   Show the file: cat $file" "   Datei ansehen: cat $file"
 		done
-		echo
-		say "   ${prog:-The web server} gets the certificate itself (e.g. with certbot). The modules run under" \
-			"   ${prog:-Der Webserver} besorgt das Zertifikat selbst (z. B. mit certbot). Die Module laufen unter"
-		say "   *.$domain and need a wildcard certificate or one each: $GUIDE/ingress.md#zertifikate" \
-			"   *.$domain und brauchen ein Wildcard-Zertifikat oder je eines: $GUIDE/ingress.md#zertifikate"
 	fi
 	next "$(msg "Open in the browser: $url" "Öffne im Browser: $url")"
 else
@@ -588,7 +678,7 @@ else
 	say "   See: sudo journalctl -u vos-core   (a restart gives a new code while there is no administrator)" \
 		"   Siehe: sudo journalctl -u vos-core   (ein Neustart gibt einen neuen Code, solange es keine Administration gibt)"
 fi
-next "$(msg "Backups run every night as soon as there is a key. Create it with" "Backups laufen jede Nacht, sobald es einen Schlüssel gibt. Leg ihn an mit")"
-echo "     sudo vos-core backup keygen"
-say "   and keep the identity it prints off this server (password manager, paper)." \
-	"   und bewahre die Identität, die er zeigt, außerhalb des Servers auf (Passwort-Manager, Papier)."
+# shellcheck disable=SC1111 # German quotation marks in the text
+next "$(msg "Later, in peace: set up backups in the browser (Administration → Backup, \"Set up backup\")." \
+	"Später, in Ruhe: Richte im Browser die Backups ein (Verwaltung → Backup, „Backup einrichten“).")"
+say "   Until then the server backs up nothing." "   Bis dahin sichert der Server nichts."

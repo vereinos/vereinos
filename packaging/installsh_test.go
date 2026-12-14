@@ -23,7 +23,8 @@ var installStubs = map[string]string{
 	"dpkg":        `echo amd64`,
 	"dpkg-deb":    `case $3 in Package) echo vereinos ;; Architecture) echo amd64 ;; Version) echo 2026.12.5 ;; esac`,
 	"stat":        `echo cgroup2fs`,
-	"dpkg-query":  `printf 'install ok installed'`,
+	"dpkg-query":  `[ -n "${VOS_TEST_NO_DOCKER_IO:-}" ] || printf 'install ok installed'`,
+	"docker":      `[ "$1" != ps ] || printf '%s' "${VOS_TEST_DOCKER_PS:-}"`,
 	"timedatectl": `echo yes`,
 	"sleep":       `exit 0`,
 	"nginx":       `echo "nginx $*" >>"$VOS_TEST_LOG"`,
@@ -89,9 +90,12 @@ type installRun struct {
 	ss443   string
 	dns     string // addresses of the domain for getent, rounds split by |
 	dnsWild *string
-	docker  bool              // the system-wide Docker is active
-	config  map[string]string // vos-core is installed with these values
-	noIP    bool              // no public address on the interfaces
+	docker  bool // the system-wide Docker is active
+	// noDockerIO: docker.io is not installed (a fresh server).
+	noDockerIO bool
+	dockerPS   string            // containers docker ps -aq shows
+	config     map[string]string // vos-core is installed with these values
+	noIP       bool              // no public address on the interfaces
 }
 
 type installResult struct {
@@ -195,6 +199,10 @@ func prepareInstallSh(t *testing.T, run installRun) (script string, env []string
 	if run.docker {
 		env = append(env, "VOS_TEST_DOCKER=1")
 	}
+	if run.noDockerIO {
+		env = append(env, "VOS_TEST_NO_DOCKER_IO=1")
+	}
+	env = append(env, "VOS_TEST_DOCKER_PS="+run.dockerPS)
 	if run.noIP {
 		env = append(env, "VOS_TEST_NOIP=1")
 	}
@@ -255,7 +263,9 @@ func wantIn(t *testing.T, out string, want, not []string) {
 }
 
 const (
-	domainQuestion = "Which web address should VereinOS use, e.g. club.example? Leave empty to test first:"
+	domainQuestion = "Which web address (domain) should VereinOS use, e.g. club.example? It must be yours (bought from a domain provider). Leave empty to test first:"
+	noDomain       = "No web address (domain) yet."
+	proxyQuestion  = "Set up VereinOS behind nginx? [y/N]"
 	dnsQuestion    = "Enter = check again, w = go on"
 	nginxOn443     = `LISTEN 0      511          0.0.0.0:443       0.0.0.0:*    users:(("nginx",pid=812,fd=6),("nginx",pid=811,fd=6))`
 	apacheOn80     = `LISTEN 0      511                *:80              *:*    users:(("apache2",pid=901,fd=4))`
@@ -284,18 +294,24 @@ func TestInstallShDomainQuestion(t *testing.T) {
 		asked         int
 		want, not     []string
 	}{
-		{name: "empty answer", answers: "\n", asked: 1, want: []string{"No domain yet"}},
-		{name: "end of input", answers: "", asked: 1, want: []string{"No domain yet"}},
+		{name: "empty answer", answers: "\n", asked: 1, want: []string{noDomain}},
+		{name: "end of input", answers: "", asked: 1, want: []string{noDomain}},
 		{name: "valid", answers: "verein.example\n", sets: wantSets, asked: 1},
 		{name: "upper case and dot", answers: "  Verein.Example.  \n", sets: wantSets, asked: 1},
-		{name: "two invalid, then valid", answers: "https://verein.example/\nverein example\nverein.example\n", sets: wantSets, asked: 3,
-			want: []string{"https://verein.example/ is not a domain such as verein.example", "is not a domain such as"}},
-		{name: "three invalid", answers: "https://verein.example\nlocalhost\n1.2.3\nverein.example\n", asked: 3,
-			want: []string{"localhost gets no certificate", "Continuing without a web address", "No domain yet"}},
+		{name: "two invalid, then valid", answers: "verein example\nverein.example/mitglieder\nverein.example\n", sets: wantSets, asked: 3,
+			want: []string{"verein?example is not a domain such as verein.example", "verein.example/mitglieder is not a domain",
+				"Type it once more, or press Enter without text to set it up later."}},
+		{name: "https:// and / removed", answers: "HTTPS://Verein.Example/\n", sets: wantSets, asked: 1},
+		{name: "www: did you mean", answers: "www.verein.example\n\n", sets: wantSets, asked: 1,
+			want: []string{"VereinOS uses the address without www. Did you mean verein.example? [Y/n]"}},
+		{name: "www kept", answers: "http://www.verein.example\nn\n", asked: 1, sets: []string{
+			"vos-core config set public_url https://www.verein.example", "vos-core config set tls acme"}},
+		{name: "three invalid", answers: "verein\nlocalhost\n1.2.3\nverein.example\n", asked: 3,
+			want: []string{"localhost gets no certificate", "Continuing without a web address", noDomain}},
 		{name: "control characters are not shown", answers: "\x1b[31mred\n\n", asked: 2, not: []string{"\x1b[31m"}},
 		{name: "--domain is not asked", answers: "other.example\n", args: []string{"--domain", "verein.example"}, sets: wantSets},
-		{name: "-y is not asked", answers: "verein.example\n", args: []string{"-y"}, want: []string{"No domain yet"}},
-		{name: "--yes is not asked", answers: "verein.example\n", args: []string{"--yes"}, want: []string{"No domain yet"}},
+		{name: "-y is not asked", answers: "verein.example\n", args: []string{"-y"}, want: []string{noDomain}},
+		{name: "--yes is not asked", answers: "verein.example\n", args: []string{"--yes"}, want: []string{noDomain}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r := runInstallSh(t, installRun{args: tc.args, answers: ptr(tc.answers)})
@@ -313,6 +329,23 @@ func TestInstallShDomainQuestion(t *testing.T) {
 	}
 }
 
+// TestInstallShSecondRunURL checks a second run with a terminal: an https
+// public_url that is a plain domain is taken without asking, one with a port
+// is asked for instead of failing.
+func TestInstallShSecondRunURL(t *testing.T) {
+	needSh(t)
+	r := runInstallSh(t, installRun{answers: ptr("\n"), config: map[string]string{"public_url": "https://verein.example", "tls": "acme"}})
+	if r.code != 0 {
+		t.Fatalf("exit %d\n%s", r.code, r.out)
+	}
+	wantIn(t, r.out, []string{"VereinOS uses the web address verein.example already."}, []string{domainQuestion})
+	r = runInstallSh(t, installRun{answers: ptr("\n"), config: map[string]string{"public_url": "https://verein.example:8443"}})
+	if r.code != 0 {
+		t.Fatalf("exit %d\n%s", r.code, r.out)
+	}
+	wantIn(t, r.out, []string{domainQuestion}, []string{"is not a domain"})
+}
+
 // TestInstallShNoTerminal runs install.sh with the real /dev/tty but no
 // controlling terminal: it asks nothing and does not wait.
 func TestInstallShNoTerminal(t *testing.T) {
@@ -321,7 +354,7 @@ func TestInstallShNoTerminal(t *testing.T) {
 	if r.code != 0 {
 		t.Fatalf("exit %d\n%s", r.code, r.out)
 	}
-	wantIn(t, r.out, []string{"No domain yet"}, []string{domainQuestion, "[Y/n]"})
+	wantIn(t, r.out, []string{noDomain}, []string{domainQuestion, "[Y/n]"})
 	if sets := r.configSets(); len(sets) != 0 {
 		t.Errorf("config set %q without a domain", sets)
 	}
@@ -347,11 +380,12 @@ func TestInstallShLanguage(t *testing.T) {
 				t.Fatalf("exit %d\n%s", r.code, r.out)
 			}
 			german := []string{
-				"Unter welcher Internetadresse soll VereinOS erreichbar sein, z. B. verein.example? Leer lassen, wenn du erst testen willst:",
-				"Noch keine Domain", "Auf deinem eigenen Rechner (nicht hier) eingeben:", "Nächste Schritte:",
+				"Unter welcher Internetadresse (Domain) soll VereinOS erreichbar sein, z. B. verein.example? Sie muss dir gehören (z. B. bei einem Domain-Anbieter gekauft). Leer lassen, wenn du erst testen willst:",
+				"Noch keine Internetadresse (Domain).", "(nicht hier) in einem Terminal eingeben (Windows: PowerShell):", "Nächste Schritte:",
+				"Später, in Ruhe: Richte im Browser die Backups ein (Verwaltung → Backup, „Backup einrichten“).",
 				"Gib diesen Einmal-Code ein (60 Minuten gültig, einmal): ABCD-EFGH",
 			}
-			english := []string{domainQuestion, "No domain yet", "On your own computer (not here), type:", "Next steps:"}
+			english := []string{domainQuestion, noDomain, "(not here), type in a terminal (Windows: PowerShell):", "Next steps:"}
 			if tc.de {
 				wantIn(t, r.out, german, english)
 			} else {
@@ -409,29 +443,41 @@ func TestInstallShProxy(t *testing.T) {
 		noRestart     bool     // vos-core keeps running
 	}{
 		{name: "no", run: installRun{args: domain, answers: ptr("n\n"), ss443: nginxOn443}, exit: 2, asked: true,
-			want: []string{"Port 443 is used by nginx already. VereinOS can run behind nginx", "Nothing was changed."}},
+			want: []string{"Port 443 is used by nginx already. VereinOS can run behind nginx (reverse proxy), but that is work for someone who knows nginx",
+				"you need certificates for verein.example and *.verein.example (wildcard)",
+				"install.sh: cancelled. VereinOS needs ports 80 and 443 for itself: use a fresh server, or switch off nginx (systemctl stop nginx, then systemctl disable nginx) and run the command again.",
+				"Nothing was changed."}},
+		{name: "Enter is no", run: installRun{args: domain, answers: ptr("\n"), ss443: nginxOn443}, exit: 2, asked: true,
+			want: []string{"cancelled. VereinOS needs ports 80 and 443"}},
 		{name: "end of input", run: installRun{args: domain, answers: ptr(""), ss443: nginxOn443}, exit: 2, asked: true,
 			want: []string{"Nothing was changed."}},
 		{name: "yes", run: installRun{args: domain, answers: ptr("j\n"), ss443: nginxOn443}, sets: proxySets, files: []string{"nginx.conf"}, asked: true,
-			want: []string{"Add these lines to the configuration of nginx and reload it", "server_name verein.example *.verein.example",
-				"gets the certificate itself", "ingress.md#zertifikate", "Open in the browser: https://verein.example/einrichten"}},
-		{name: "Enter", run: installRun{args: domain, answers: ptr("\n"), ss443: nginxOn443}, sets: proxySets, files: []string{"nginx.conf"}, asked: true},
+			want: []string{"Set up nginx: first get the certificates for verein.example and *.verein.example", "ingress.md#zertifikate",
+				"/webserver/nginx.conf /etc/nginx/sites-available/vereinos\n", "     nginx -t && systemctl reload nginx\n",
+				"Show the file: cat ", "Open in the browser: https://verein.example/einrichten"},
+			// The lines are in the file only: the one-time code stays on the screen.
+			not: []string{"server_name", "proxy_pass"}},
 		{name: "--proxy without terminal", run: installRun{args: append([]string{"--proxy"}, domain...), ss443: nginxOn443},
 			sets: proxySets, files: []string{"nginx.conf"},
 			nginx: []string{"proxy_set_header Host $host;", "server_name verein.example *.verein.example;",
 				"proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;", "client_max_body_size 0;",
 				"proxy_pass http://127.0.0.1:8300;", "ssl_certificate     /etc/letsencrypt/live/verein.example/fullchain.pem;",
-				"listen [::]:443 ssl;", "return 301 https://$host$request_uri;"}},
+				"listen [::]:443 ssl;", "return 301 https://$host$request_uri;", "proxy_request_buffering off;",
+				`add_header Strict-Transport-Security "max-age=31536000" always;`}},
 		{name: "-p without terminal", run: installRun{args: append([]string{"-p"}, domain...), ss443: nginxOn443}, sets: proxySets, files: []string{"nginx.conf"}},
 		{name: "no terminal, no --proxy", run: installRun{args: domain, ss443: nginxOn443}, exit: 2,
-			want: []string{"port 443 is used by nginx already", "add -p", "Nothing was changed."}},
+			want: []string{"port 443 is used by nginx already", "add -p", "use a fresh server, or switch off nginx", "Nothing was changed."}},
+		{name: "unknown program, no", run: installRun{args: domain, answers: ptr("n\n"), ss80: "LISTEN 0 4096 *:80 *:*"}, exit: 2,
+			want: []string{"Port 80 is used by another program already", "switch off the program (ss -ltnp shows it)"}},
 		{name: "-y does not answer it", run: installRun{args: append([]string{"-y"}, domain...), ss443: nginxOn443}, exit: 2,
 			want: []string{"add -p"}},
+		{name: "-p without domain only a hint", run: installRun{args: []string{"-p"}, ss443: nginxOn443},
+			want: []string{"Note: port 443 is used by nginx."}},
 		{name: "without domain only a hint", run: installRun{answers: ptr("\n"), ss443: nginxOn443},
-			want: []string{"Note: port 443 is used by nginx. Without a web address this does not matter", "No domain yet"}},
+			want: []string{"Note: port 443 is used by nginx. Without a web address this does not matter", noDomain}},
 		{name: "apache", run: installRun{args: domain, answers: ptr("ja\n"), ss80: apacheOn80}, sets: proxySets, files: []string{"apache.conf"}, asked: true,
-			want: []string{"Port 80 is used by apache2 already"},
-			apache: []string{"ProxyPreserveHost On", "ServerAlias *.verein.example", "ServerName verein.example", "a2enmod proxy proxy_http ssl",
+			want: []string{"Port 80 is used by apache2 already", "     a2enmod proxy proxy_http ssl rewrite headers\n", "/webserver/apache.conf /etc/apache2/sites-available/vereinos.conf\n"},
+			apache: []string{"ProxyPreserveHost On", "ServerAlias *.verein.example", "ServerName verein.example", "a2enmod proxy proxy_http ssl rewrite headers", `Header always set Strict-Transport-Security "max-age=31536000"`,
 				"ProxyPass        / http://127.0.0.1:8300/", "ProxyPassReverse / http://127.0.0.1:8300/", "LimitRequestBody 0",
 				"SSLCertificateFile    /etc/letsencrypt/live/verein.example/fullchain.pem"}},
 		{name: "both ports, unknown program", run: installRun{args: append([]string{"-p"}, domain...), ss80: "LISTEN 0 4096 *:80 *:*", ss443: "LISTEN 0 4096 *:443 *:*"},
@@ -458,7 +504,7 @@ func TestInstallShProxy(t *testing.T) {
 			if bad := foreignServiceCalls(r.calls); len(bad) != 0 {
 				t.Errorf("touches a foreign service: %q", bad)
 			}
-			if asked := strings.Contains(r.out, "Set it up like this? [Y/n]"); asked != tc.asked {
+			if asked := strings.Contains(r.out, proxyQuestion) || strings.Contains(r.out, "Set up VereinOS behind apache2? [y/N]"); asked != tc.asked {
 				t.Errorf("asked %v, want %v\n%s", asked, tc.asked, r.out)
 			}
 			if tc.exit == 2 && slices.ContainsFunc(r.calls, func(c string) bool { return strings.HasPrefix(c, "apt-get") }) {
@@ -498,7 +544,7 @@ func TestInstallShProxy(t *testing.T) {
 // system-wide Docker: yes is the default, no ends with exit 2.
 func TestInstallShDocker(t *testing.T) {
 	needSh(t)
-	const question = "Docker is set up on this server already. VereinOS brings its own, secured Docker and switches off the existing one. No programs run in it, nothing is lost. Switch it off and go on? [Y/n]"
+	const question = "Docker is set up on this server already. VereinOS brings its own, secured Docker and switches off the existing one. There are no containers in it (checked), nothing is lost. Switch it off and go on? [Y/n]"
 	off := "systemctl disable --now docker.socket docker.service"
 	for _, tc := range []struct {
 		name    string
@@ -507,8 +553,13 @@ func TestInstallShDocker(t *testing.T) {
 		exit    int
 		asked   int
 		want    []string
+		fresh   bool   // docker.io is not installed and not running
+		ps      string // containers outside /var/lib/docker
 	}{
 		{name: "Enter", answers: ptr("\n\n"), asked: 1},
+		{name: "fresh server, nothing to ask", fresh: true},
+		{name: "containers outside the default data-root", answers: ptr("\n\n"), ps: "4f2a9c1e0b7d\n", exit: 2,
+			want: []string{"the system-wide Docker daemon has containers", "docker ps -a shows them"}},
 		{name: "j", answers: ptr("\nj\n"), asked: 1},
 		{name: "yes", answers: ptr("\nyes\n"), asked: 1},
 		{name: "n", answers: ptr("\nn\n"), exit: 2, asked: 1, want: []string{"install.sh: cancelled", "Nothing was changed."}},
@@ -519,7 +570,7 @@ func TestInstallShDocker(t *testing.T) {
 		{name: "no terminal, -y", args: []string{"-y"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			r := runInstallSh(t, installRun{answers: tc.answers, args: tc.args, docker: true})
+			r := runInstallSh(t, installRun{answers: tc.answers, args: tc.args, docker: !tc.fresh, noDockerIO: tc.fresh, dockerPS: tc.ps})
 			if r.code != tc.exit {
 				t.Fatalf("exit %d, want %d\n%s", r.code, tc.exit, r.out)
 			}
@@ -566,7 +617,7 @@ func TestInstallShDNS(t *testing.T) {
 			want: []string{row("verein.example", "→ 198.51.100.1"), "no public address found on the interfaces"}},
 		{name: "German", run: installRun{args: domain, dns: "198.51.100.1", env: []string{"LC_ALL=", "LANG=de_DE.UTF-8"}, answers: ptr("w\n")}, asked: 0,
 			want: []string{row("verein.example", "zeigt auf eine andere Adresse (198.51.100.1)"),
-				"Trag die Einträge jetzt beim Anbieter deiner Domain ein. Enter = noch einmal prüfen, w = weiter (das kann einige Minuten dauern)"}},
+				"Trag die Einträge jetzt beim Anbieter deiner Domain ein (siehe oben). Enter = noch einmal prüfen, w = weiter (das kann einige Minuten dauern)"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r := runInstallSh(t, tc.run)
@@ -598,16 +649,19 @@ func TestInstallShNextSteps(t *testing.T) {
 		{"with domain", installRun{args: []string{"--domain", "verein.example"}},
 			[]string{"DNS records at your domain provider", "verein.example               A     203.0.113.7", "*.verein.example",
 				"Open in the browser: https://verein.example/einrichten", "Enter this one-time code (valid 60 minutes, once): ABCD-EFGH",
-				"sudo vos-core backup keygen"},
-			[]string{"<your domain>", "ssh -L", "localhost:8300"}},
+				"Type A = address with dots (IPv4), type AAAA = with colons (IPv6)",
+				`Later, in peace: set up backups in the browser (Administration → Backup, "Set up backup").`},
+			[]string{"<your domain>", "ssh -L", "localhost:8300", "keygen"}},
 		{"without domain", installRun{},
-			[]string{"No domain yet", "Club →\nDomain and certificates", "On your own computer (not here), type:\n  ssh -L 8300:localhost:8300 root@203.0.113.7\n",
-				"http://localhost:8300/einrichten", "a passkey only works for the address it was created under",
-				"set up the domain first (start the same command again)", "Enter this one-time code (valid 60 minutes, once): ABCD-EFGH",
-				"sudo vos-core backup keygen"},
-			[]string{"<your domain>", "DNS records at"}},
+			[]string{noDomain, "Start the same command again", "(Administration → Club → Domain and certificates)",
+				"(not here), type in a terminal (Windows: PowerShell):\n  ssh -L 8300:localhost:8300 root@203.0.113.7\n",
+				"http://localhost:8300/einrichten", "Then create a user here (adduser verein) and type verein@ instead of root@.",
+				"a passkey (sign-in without a password, by fingerprint, face or security key)",
+				"For good use, set up the domain first.", "Enter this one-time code (valid 60 minutes, once): ABCD-EFGH",
+				"set up backups in the browser"},
+			[]string{"<your domain>", "DNS records at", "<server>", "keygen"}},
 		{"without domain and address", installRun{noIP: true},
-			[]string{"ssh -L 8300:localhost:8300 root@<server>\n"}, nil},
+			[]string{"ssh -L 8300:localhost:8300 root@YOUR-SERVER-ADDRESS\n", "(the address your provider shows for the server)"}, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			r := runInstallSh(t, tc.run)
@@ -728,7 +782,7 @@ func TestInstallShTerminal(t *testing.T) {
 	if !slices.Equal(r.configSets(), wantSets) {
 		t.Errorf("config set %q, want %q\n%s", r.configSets(), wantSets, r.out)
 	}
-	wantIn(t, r.out, []string{domainQuestion, "is not a domain such as", "Set it up like this? [Y/n]", "Switch it off and go on? [Y/n]",
+	wantIn(t, r.out, []string{domainQuestion, "is not a domain such as", proxyQuestion, "Switch it off and go on? [Y/n]",
 		"Open in the browser: https://verein.example/einrichten"}, nil)
 	if !slices.Contains(r.calls, "systemctl disable --now docker.socket docker.service") {
 		t.Errorf("Docker not switched off: %q", r.calls)

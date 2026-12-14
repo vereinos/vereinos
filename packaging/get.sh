@@ -32,6 +32,8 @@ VOS_VERSION=@VERSION@
 
 tmp=""
 installed=""
+# Help for people at the console of the server: an address, not a file.
+HELP=https://codeberg.org/oerm/vereinos/src/tag/v$VOS_VERSION/docs/installation.md#fehlersuche
 
 case ${LC_ALL:-${LC_MESSAGES:-${LANG:-}}} in de*) de=true ;; *) de=false ;; esac
 
@@ -50,15 +52,31 @@ fail() {
 }
 
 usage() {
+	if $de; then
+		cat >&2 <<'EOF'
+Aufruf: curl -fsSL https://codeberg.org/oerm/vereinos/releases/download/v<version>/get.sh | sh
+  oder: curl … | sh -s -- [--domain <domain>] [--proxy] [--yes]
+        (als root; als anderer Benutzer "| sudo sh")
+
+  --domain <domain>  die Internetadresse (Domain), z. B. verein.example; ohne
+                     fragt install.sh im Terminal, leer heißt: später
+  --proxy, -p        an install.sh: belegt Apache oder nginx Port 80/443,
+                     VereinOS dahinter einrichten, ohne zu fragen (nur mit Domain)
+  --yes, -y          an install.sh: nichts fragen, den systemweiten Docker
+                     ohne Rückfrage abschalten
+EOF
+		return
+	fi
 	cat >&2 <<'EOF'
 usage: curl -fsSL https://codeberg.org/oerm/vereinos/releases/download/v<version>/get.sh | sh
    or: curl … | sh -s -- [--domain <domain>] [--proxy] [--yes]
        (as root; as another user "| sudo sh")
 
-  --domain <domain>  e.g. verein.example; without it install.sh asks on the
-                     terminal, empty means: set the domain later
+  --domain <domain>  the web address (domain), e.g. verein.example; without it
+                     install.sh asks on the terminal, empty means: later
   --proxy, -p        passed to install.sh: when Apache or nginx uses port
-                     80/443, set up VereinOS behind it without asking
+                     80/443, set up VereinOS behind it without asking (only
+                     with a domain)
   --yes, -y          passed to install.sh: ask nothing, switch off the
                      system-wide Docker without asking
 EOF
@@ -71,14 +89,21 @@ have_tty() {
 
 fetch() {
 	curl -fsSL --proto =https --tlsv1.2 -o "$1" "$2" ||
-		fail "$(msg "could not download $2" "konnte $2 nicht laden")"
+		fail "$(msg "could not download $2. Check that the server reaches the internet (ping -c 1 codeberg.org) and run the command again. Help: $HELP" \
+			"konnte $2 nicht laden. Prüfe, ob der Server ins Internet kommt (ping -c 1 codeberg.org), und starte den Befehl noch einmal. Hilfe: $HELP")"
+}
+
+# not_your_fault: what to do when a check of the download fails.
+not_your_fault() {
+	msg "This is not your fault: wait a while and run the command again. If it stays, report it as a security problem. Help: $HELP" \
+		"Das ist kein Fehler von dir: Warte eine Weile und starte den Befehl noch einmal. Bleibt es dabei, melde es als Sicherheitsproblem. Hilfe: $HELP"
 }
 
 # check_sum <file>: the line of <file> in SHA256SUMS, and only that one.
 check_sum() {
 	grep "  $1\$" SHA256SUMS | sha256sum -c - ||
-		fail "$(msg "$1 does not match its line in SHA256SUMS (or has none): do not install, see docs/installation.md, Fehlersuche" \
-			"$1 passt nicht zu seiner Zeile in SHA256SUMS (oder hat keine): nicht installieren, siehe docs/installation.md, Fehlersuche")"
+		fail "$(msg "$1 does not match its line in SHA256SUMS (or has none): do not install. $(not_your_fault)" \
+			"$1 passt nicht zu seiner Zeile in SHA256SUMS (oder hat keine): nicht installieren. $(not_your_fault)")"
 }
 
 main() {
@@ -172,8 +197,8 @@ main() {
 	echo "→ $(msg "check signature and checksums" "prüfe Signatur und Prüfsummen")"
 	if ! verified=$(ssh-keygen -Y verify -f allowed_signers -I release@vereinos -n vereinos-release -s SHA256SUMS.sig <SHA256SUMS 2>&1); then
 		printf '%s\n' "$verified" >&2
-		fail "$(msg "the signature of SHA256SUMS is not valid: do not install, see docs/installation.md, Fehlersuche" \
-			"die Signatur von SHA256SUMS ist nicht gültig: nicht installieren, siehe docs/installation.md, Fehlersuche")"
+		fail "$(msg "the signature of SHA256SUMS is not valid: do not install. $(not_your_fault)" \
+			"die Signatur von SHA256SUMS ist nicht gültig: nicht installieren. $(not_your_fault)")"
 	fi
 	fingerprint=$(printf '%s\n' "$verified" | grep -o 'SHA256:[A-Za-z0-9+/=]*' | head -n 1)
 	say "  signed by the release key $fingerprint (docs/installation.md names it)" \
