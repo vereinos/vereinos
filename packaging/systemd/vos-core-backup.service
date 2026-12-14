@@ -1,6 +1,6 @@
 [Unit]
 Description=VereinOS backup of the core (encrypted, nightly)
-Documentation=https://codeberg.org/oerm/vereinos/src/branch/main/docs/backup.md
+Documentation=https://github.com/vereinos/vereinos/blob/main/docs/backup.md
 # Started by vos-core-backup.timer; by hand: systemctl start vos-core-backup
 
 [Service]

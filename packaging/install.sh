@@ -26,7 +26,7 @@ PORTS="80 443"
 CODE_WAIT=30
 WEBSERVER_DIR=/etc/vereinos/webserver
 CONFIG=/etc/vereinos/core.json
-GUIDE=https://codeberg.org/oerm/vereinos/src/branch/main/docs
+GUIDE=https://github.com/vereinos/vereinos/blob/main/docs
 
 case ${LC_ALL:-${LC_MESSAGES:-${LANG:-}}} in de*) de=true ;; *) de=false ;; esac
 

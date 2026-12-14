@@ -1,6 +1,6 @@
 [Unit]
 Description=VereinOS copy of the backups off-site (WebDAV, nightly)
-Documentation=https://codeberg.org/oerm/vereinos/src/branch/main/docs/backup.md
+Documentation=https://github.com/vereinos/vereinos/blob/main/docs/backup.md
 # Started by vos-backup-offsite.timer; by hand: systemctl start vos-backup-offsite
 After=network-online.target vos-core-backup.service vos-supervisor-backup.service
 Wants=network-online.target

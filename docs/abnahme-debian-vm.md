@@ -252,4 +252,4 @@ Automatische Tests prüfen das Backup vor dem Update ([Installation, Update](ins
 
 ## Protokoll
 
-In den Release-Notizen festhalten: Datum, Anbieter oder Hypervisor, Architektur, Kernel, Ergebnis je Schritt (OK oder Meldung), Werte aus `docker info` und `systemd-analyze security`. Fehler als Codeberg-Issue mit Schritt und Meldung.
+In den Release-Notizen festhalten: Datum, Anbieter oder Hypervisor, Architektur, Kernel, Ergebnis je Schritt (OK oder Meldung), Werte aus `docker info` und `systemd-analyze security`. Fehler als GitHub-Issue mit Schritt und Meldung.

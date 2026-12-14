@@ -12,7 +12,7 @@ Vorbild ist die Anleitung von Home Assistant für eigene Add-on-Repositories: Ei
 - Jedes Modul hat die Pflicht-Endpunkte `/vos/health`, `/vos/export`, `/vos/erase` und `/vos/records` ([Pflicht-Endpunkte](../sdk/pflicht-endpunkte.md)). Ohne sie kann ein Verein Auskunft und Löschung nach DSGVO nicht erfüllen.
 - Datenschutz im Modul: Personenbezogene Daten gehören nie in Logs. Jede Datenart nennt Zweck und Löschfrist über `/vos/records`. Vor Aufrufen einer KI werden Daten pseudonymisiert. Im Manifest stehen nur die `permissions`, die das Modul wirklich braucht: Vereine stimmen jedem Recht zu, und wenige Rechte sind leichter zu vertreten ([Pflicht-Endpunkte](../sdk/pflicht-endpunkte.md), [Architektur](architektur.md)).
 - Werkzeuge: Docker mit `buildx` (für Images für amd64 und arm64; `rewrite-timestamp` braucht BuildKit 0.13 oder neuer), OpenSSH 8.2 oder neuer (`ssh-keygen -Y`), ein Webserver mit öffentlicher `https`-Adresse und eine Container-Registry, aus der Vereine ohne Anmeldung ziehen können.
-- Ein Checkout des VereinOS-Repositorys (`git clone https://codeberg.org/oerm/vereinos.git`) mit Go oder Docker, denn `vos module validate` läuft daraus über `./scripts/go-run`.
+- Ein Checkout des VereinOS-Repositorys (`git clone https://github.com/vereinos/vereinos.git`) mit Go oder Docker, denn `vos module validate` läuft daraus über `./scripts/go-run`.
 
 ## Manifest schreiben und prüfen {#manifest}
 

@@ -26,7 +26,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 root=$(dirname "$here")
 # The module catalog: the only place that names this path.
 catalog=/usr/share/vereinos/catalog
-maintainer="VereinOS <oerm@noreply.codeberg.org>"
+maintainer="VereinOS <kontakt@vereinos.org>"
 # busybox-static: the supervisor copies /bin/busybox into the image of the
 # terminal (docs/supervisor.md, "Terminal"), so its updates come from Debian.
 # procps: /bin/kill for ExecReload of vos-docker.service (not Essential).
@@ -71,8 +71,8 @@ install -d -m 0755 "$doc"
 	cat <<EOF
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
 Upstream-Name: VereinOS
-Upstream-Contact: https://codeberg.org/oerm/vereinos
-Source: https://codeberg.org/oerm/vereinos
+Upstream-Contact: https://github.com/vereinos/vereinos
+Source: https://github.com/vereinos/vereinos
 
 Files: *
 Copyright: 2026 VereinOS contributors
@@ -102,7 +102,7 @@ cat >"$work/changelog" <<EOF
 vereinos ($version) unstable; urgency=medium
 
   * Release $version, notes at
-    https://codeberg.org/oerm/vereinos/releases/tag/v$version
+    https://github.com/vereinos/vereinos/releases/tag/v$version
 
  -- $maintainer  $date
 EOF
@@ -128,7 +128,7 @@ Installed-Size: $size
 Depends: $depends
 Section: admin
 Priority: optional
-Homepage: https://codeberg.org/oerm/vereinos
+Homepage: https://github.com/vereinos/vereinos
 Description: platform for clubs and associations
  VereinOS runs the administration of a club on its own Debian server: a
  small core (vos-core) with members, roles, calendar and inbox, modules as

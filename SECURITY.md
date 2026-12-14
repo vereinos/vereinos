@@ -2,7 +2,7 @@
 
 ## Lücken melden
 
-Bitte **nicht** als öffentliches Issue. Stattdessen eine E-Mail an **vereinos@proton.me**.
+Bitte **nicht** als öffentliches Issue. Stattdessen eine E-Mail an **kontakt@vereinos.org**.
 
 Hilfreich: betroffene Version, Schritte zum Nachstellen, mögliche Auswirkung.
 

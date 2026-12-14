@@ -93,7 +93,7 @@ func TestGetShRelease(t *testing.T) {
 	}
 }
 
-// TestGetShText checks get.sh as text: no address but the two Codeberg
+// TestGetShText checks get.sh as text: no address but the three GitHub
 // prefixes, and no variable it does not set itself, so nothing from the
 // environment chooses an address, version or key. The only exceptions are
 // LC_ALL, LC_MESSAGES and LANG: they choose the language of the texts.
@@ -104,10 +104,10 @@ func TestGetShText(t *testing.T) {
 	}
 	script := string(data)
 	prefixes := []string{
-		"https://codeberg.org/oerm/vereinos/releases/download/v",
-		"https://codeberg.org/oerm/vereinos/raw/tag/v",
+		"https://github.com/vereinos/vereinos/releases/download/v",
+		"https://raw.githubusercontent.com/vereinos/vereinos/v",
 		// Only shown as help, never downloaded.
-		"https://codeberg.org/oerm/vereinos/src/tag/v",
+		"https://github.com/vereinos/vereinos/blob/v",
 	}
 	for _, url := range regexp.MustCompile(`[a-z][a-z0-9+.-]*://[^\s"']*`).FindAllString(script, -1) {
 		if !slices.ContainsFunc(prefixes, func(p string) bool { return strings.HasPrefix(url, p) }) {
@@ -177,7 +177,7 @@ func TestGetSh(t *testing.T) {
 	needTools(t, "sh", "sed", "setsid", "ssh-keygen", "sha256sum", "grep", "mktemp")
 	const (
 		version = "2026.12.5"
-		signers = "https://codeberg.org/oerm/vereinos/raw/tag/v" + version + "/packaging/allowed_signers"
+		signers = "https://raw.githubusercontent.com/vereinos/vereinos/v" + version + "/packaging/allowed_signers"
 	)
 	getSh := buildGetSh(t, version)
 	tmpl, err := filepath.Abs("get.sh")
@@ -334,7 +334,7 @@ func TestGetSh(t *testing.T) {
 			r := good()
 			r.key = foreign
 			return r
-		}, exit: 2, curl: true, output: "This is not your fault: wait a while and run the command again. If it stays, report it as a security problem. Help: https://codeberg.org/oerm/vereinos/src/tag/v" + version + "/docs/installation.md#fehlersuche"},
+		}, exit: 2, curl: true, output: "This is not your fault: wait a while and run the command again. If it stays, report it as a security problem. Help: https://github.com/vereinos/vereinos/blob/v" + version + "/docs/installation.md#fehlersuche"},
 		{name: "no SHA256SUMS.sig", release: func() served {
 			r := good()
 			r.key = ""
@@ -364,7 +364,7 @@ func TestGetSh(t *testing.T) {
 			r := good()
 			delete(r.files, deb("amd64"))
 			return r
-		}, exit: 2, curl: true, output: "Check that the server reaches the internet (ping -c 1 codeberg.org) and run the command again."},
+		}, exit: 2, curl: true, output: "Check that the server reaches the internet (ping -c 1 github.com) and run the command again."},
 		{name: "not root", uid: "1000", exit: 2},
 		{name: "architecture i386", arch: "i386", exit: 2},
 		{name: "unknown option", args: []string{"--version", "2026.1.0"}, exit: 2},

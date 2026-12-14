@@ -1,6 +1,6 @@
 [Unit]
 Description=VereinOS core update (signed package, automatic rollback)
-Documentation=https://codeberg.org/oerm/vereinos/src/branch/main/docs/installation.md#update
+Documentation=https://github.com/vereinos/vereinos/blob/main/docs/installation.md#update
 # Started by vos-core-upgrade.path only. No maintainer script stops or
 # restarts it: during an update the running (old) program finishes the
 # update and, if needed, the rollback.

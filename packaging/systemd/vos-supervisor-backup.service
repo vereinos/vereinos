@@ -1,6 +1,6 @@
 [Unit]
 Description=VereinOS backup of the module databases (encrypted, nightly)
-Documentation=https://codeberg.org/oerm/vereinos/src/branch/main/docs/backup.md
+Documentation=https://github.com/vereinos/vereinos/blob/main/docs/backup.md
 # Started by vos-supervisor-backup.timer. Never starts Docker for a
 # backup: if vos-docker is not running, the run fails visibly.
 Requisite=vos-docker.service

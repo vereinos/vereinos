@@ -1,6 +1,6 @@
 [Unit]
 Description=VereinOS supervisor (state of the modules for vos-core)
-Documentation=https://codeberg.org/oerm/vereinos/src/branch/main/docs/supervisor.md
+Documentation=https://github.com/vereinos/vereinos/blob/main/docs/supervisor.md
 Requires=vos-docker.service
 After=vos-docker.service
 

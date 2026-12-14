@@ -1,6 +1,6 @@
 [Unit]
 Description=VereinOS core update: waits for a request of vos-core or an interrupted update
-Documentation=https://codeberg.org/oerm/vereinos/src/branch/main/docs/installation.md#update
+Documentation=https://github.com/vereinos/vereinos/blob/main/docs/installation.md#update
 
 [Path]
 # vos-core writes request.json after a person released the update; inflight

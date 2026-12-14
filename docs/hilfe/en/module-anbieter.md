@@ -50,4 +50,4 @@ Without this step the install fails with the note that the module or its data be
 
 ## Offering modules yourself {#anbieten}
 
-If you want to offer modules to clubs yourself, for example as a service provider, the guide [Offering modules](https://codeberg.org/oerm/vereinos/src/branch/main/docs/module-anbieten.md) (German) has all steps from the manifest to the signed catalog. Clubs then add you as described above under [Adding a publisher](#abonnieren).
+If you want to offer modules to clubs yourself, for example as a service provider, the guide [Offering modules](https://github.com/vereinos/vereinos/blob/main/docs/module-anbieten.md) (German) has all steps from the manifest to the signed catalog. Clubs then add you as described above under [Adding a publisher](#abonnieren).

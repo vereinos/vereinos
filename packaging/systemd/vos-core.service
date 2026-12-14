@@ -1,6 +1,6 @@
 [Unit]
 Description=VereinOS core
-Documentation=https://codeberg.org/oerm/vereinos/src/branch/main/docs/installation.md
+Documentation=https://github.com/vereinos/vereinos/blob/main/docs/installation.md
 After=network-online.target
 Wants=network-online.target
 

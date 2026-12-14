@@ -1,12 +1,18 @@
 # Mitmachen
 
+## Ein Problem melden oder etwas vorschlagen
+
+Du hast einen Fehler gefunden, eine Frage oder einen Wunsch? Dafür brauchst du keinen Code. Lege ein [Issue auf GitHub](https://github.com/vereinos/vereinos/issues) an: Das ist eine öffentliche Meldung im Projekt, für Fehler, Fragen oder Wünsche. Dafür brauchst du ein kostenloses GitHub-Konto. Ohne Konto schreibst du eine E-Mail an **kontakt@vereinos.org**. Sicherheitslücken meldest du nur per E-Mail an diese Adresse und nie öffentlich, siehe [`SECURITY.md`](SECURITY.md).
+
 ## Beitragen
 
-1. **Issue:** Vorhandene Issues auf [Codeberg](https://codeberg.org/oerm/vereinos/issues) lesen; für einen Fehler oder eine größere Änderung zuerst ein Issue anlegen und abstimmen.
-2. **Forken** auf Codeberg, den eigenen Fork klonen und einen Branch anlegen (`git switch -c <thema>`).
+Der Rest dieser Seite richtet sich an Menschen, die am Code oder an der Doku mitarbeiten.
+
+1. **Issue:** Vorhandene Issues auf [GitHub](https://github.com/vereinos/vereinos/issues) lesen; für einen Fehler oder eine größere Änderung zuerst ein Issue anlegen und abstimmen.
+2. **Forken** auf GitHub, den eigenen Fork klonen und einen Branch anlegen (`git switch -c <thema>`).
 3. **Bauen und prüfen:** Einrichtung siehe [Arbeitsumgebung](#arbeitsumgebung); vor jedem Commit muss `./scripts/check` grün sein.
 4. **Committen:** Commit-Nachrichten, Code und Kommentare auf Englisch, Dokumentation unter `docs/` auf Deutsch (alle Konventionen, für Menschen wie für Claude Code: [`CLAUDE.md`](CLAUDE.md), Abschnitt „Konventionen“).
-5. **Pull Request** gegen `main` auf Codeberg, mit Verweis auf das Issue.
+5. **Pull Request** (ein Änderungsvorschlag am Code) gegen `main` auf GitHub, mit Verweis auf das Issue.
 
 Beiträge stehen unter der [EUPL-1.2](LICENSE), der Lizenz des Projekts. Sicherheitslücken nicht als Issue oder Pull Request, sondern wie in [`SECURITY.md`](SECURITY.md) beschrieben melden. Claude Code ist erlaubt, aber nicht nötig; wie der Maintainer damit arbeitet, steht unter [Maintainer und Softwarefabrik](#maintainer-und-softwarefabrik).
 
@@ -37,17 +43,17 @@ Claude Code nutzt unter Windows die Git Bash; die Skripte unter `scripts/` laufe
 2. Git einrichten (einmalig, in Git Bash):
    ```sh
    git config --global user.name "<name>"
-   git config --global user.email "<name>@noreply.codeberg.org"
+   git config --global user.email "<id>+<name>@users.noreply.github.com"
    git config --global core.longpaths true
    ```
-3. SSH-Schlüssel für diesen Rechner anlegen und den Inhalt von `~/.ssh/id_ed25519.pub` auf Codeberg unter *Einstellungen → SSH-/GPG-Schlüssel* eintragen:
+3. SSH-Schlüssel für diesen Rechner anlegen und den Inhalt von `~/.ssh/id_ed25519.pub` auf GitHub unter *Settings → SSH and GPG keys* eintragen:
    ```sh
    ssh-keygen -t ed25519 -C "windows-pc"
-   ssh -T git@codeberg.org
+   ssh -T git@github.com
    ```
 4. Klonen – **nicht** in einen OneDrive-Ordner (Dateisperren, lange Pfade bei Worktrees):
    ```sh
-   mkdir -p ~/code && cd ~/code && git clone git@codeberg.org:oerm/vereinos.git && cd vereinos
+   mkdir -p ~/code && cd ~/code && git clone git@github.com:vereinos/vereinos.git && cd vereinos
    ./scripts/check
    ```
    Mit Oberfläche (danach prüft `./scripts/check` auch sie):
@@ -68,10 +74,7 @@ Claude Code nutzt unter Windows die Git Bash; die Skripte unter `scripts/` laufe
    ```
    Nach `git pull` oder einem Merge: Oberfläche neu bauen und den Kern neu starten (Strg+C, dann `go run` erneut); neue Migrationen laufen beim Start. Mit `-buildvcs=true` zeigt der Kern auf der Startseite und unter `/vos/health` den Stand als `dev+<commit>` (`.dirty` bei nicht committeten Änderungen); ohne das Flag steht dort nur `dev`.
 5. In der Claude-App (Code) den Ordner `C:\Users\<name>\code\vereinos` öffnen.
-6. Codeberg-Token (optional, für Issues/Wiki per API): Datei `%USERPROFILE%\.config\codeberg-token` anlegen, Token hineinkopieren, dann in PowerShell als Benutzervariable setzen und Claude neu starten:
-   ```powershell
-   [Environment]::SetEnvironmentVariable("CODEBERG_TOKEN", (Get-Content "$env:USERPROFILE\.config\codeberg-token" -Raw).Trim(), "User")
-   ```
+6. GitHub-CLI (optional, für Issues und Pull Requests aus der Kommandozeile): `winget install --id GitHub.cli -e`, dann `gh auth login` und Claude neu starten. Die Anmeldung legt `gh` selbst ab; ein Token gehört nicht in Dateien im Repository.
 
 Alternative: WSL 2 mit Ubuntu – dann gilt alles wie unter Linux.
 
@@ -127,12 +130,12 @@ Aufräumen: beide Fenster mit Strg+C beenden, `docker image rm localhost/vos-hal
 
 ### Auf einem zweiten Rechner weiterarbeiten
 
-Alles, was zählt, liegt in Git: Code, Doku, `factory/backlog.md` (was als Nächstes kommt) und die Codeberg-Issues. Nicht mit umzieht:
+Alles, was zählt, liegt in Git: Code, Doku, `factory/backlog.md` (was als Nächstes kommt) und die GitHub-Issues. Nicht mit umzieht:
 
 - **Fabrik-Zustand** (`factory/board.json`, `factory/jobs/`, `.worktrees/`): lokal je Rechner. Laufende Jobs vor dem Wechsel mergen oder ihren Branch pushen; die Fabrik startet auf dem neuen Rechner mit leerem Board.
 - **Kern-Daten** (`VOS_DATA_DIR` mit Datenbank und `core.key`): jede Entwicklungsinstanz richtet sich selbst ein. Nie zwischen Rechnern kopieren.
 - **Claude-Gedächtnis und Verlauf:** gehören zum Rechner. Eine neue Sitzung liest `CLAUDE.md` und `factory/backlog.md` – Entscheidungen deshalb immer dort oder in `docs/` festhalten.
-- **Codeberg-Token:** je Rechner neu ablegen (Schritt 6).
+- **GitHub-Anmeldung:** je Rechner neu mit `gh auth login` (Schritt 6).
 
 Vor dem Wechsel: `git status` sauber und `git push`. Auf dem anderen Rechner: `git pull`.
 
@@ -182,10 +185,10 @@ Jeder nutzt sein eigenes Claude-Konto; Schlüssel und Zugangsdaten gehören nie 
 
 ### Ablauf
 
-1. **Issue** auf Codeberg – oder ein Eintrag in `factory/backlog.md`.
+1. **Issue** auf GitHub – oder ein Eintrag in `factory/backlog.md`.
 2. **Bauen** mit der Softwarefabrik (`/factory <feature>`, siehe `factory/README.md`) oder von Hand auf einem eigenen Branch.
 3. **Prüfen:** Die Fabrik mergt, sobald kein Review-Befund „hoch“ oder „mittel“ offen ist. Was Bezahlung, Zugangsrechte, Nutzerdaten, Migrationen, Deployment oder Abhängigkeiten berührt, steht danach unter „Nachträglich prüfen“ in `factory/backlog.md` – ein Mensch sieht es sich an und hakt es ab. Was die Fabrik vorher anhält (`needs-human`), gibt ein Mensch mit `/factory approve <id>` frei.
-4. **Teilen:** `main` pushen bzw. Pull Request auf Codeberg. Arbeiten mehrere parallel, vorher `git pull --rebase`.
+4. **Teilen:** `main` pushen bzw. Pull Request auf GitHub. Arbeiten mehrere parallel, vorher `git pull --rebase`.
 
 Änderungen an `docs/architektur.md`, `LICENSE`, `SECURITY.md` und `.claude/` brauchen immer eine zweite Person.
 
@@ -214,7 +217,7 @@ Den Digest an allen Stellen mit demselben Image eintragen (`grep -rn 'golang:1-a
 
 Die Images der Module im Katalog zieht der Supervisor nur per Digest ([Supervisor-Schnittstelle, Katalog](docs/supervisor-schnittstelle.md#katalog)). `scripts/release` baut und veröffentlicht die Images aller Module mit `image` und erzeugt die Datei selbst (`dist/<version>/module-images.json`, über `packaging/write-pins`; `docs/installation.md`, Modul-Images). Weicht sie von `packaging/module-images.json` ab, übernimmt der Maintainer sie danach per Pull Request – das Skript sagt es am Ende, ändert den Checkout aber nicht.
 
-Für ein Modul, das zwischen zwei Releases neu veröffentlicht wird (etwa für den signierten Katalog), bleibt der Handweg: den Digest des Multi-Arch-Index in `packaging/module-images.json` eintragen, in einem eigenen Pull Request:
+Für ein Modul, das zwischen zwei Releases neu veröffentlicht wird (etwa für den signierten Katalog), bleibt der Handweg: den Digest des Multi-Arch-Index in `packaging/module-images.json` eintragen, in einem eigenen Pull Request. Die Modul-Images liegen vorerst noch in der Registry von Codeberg (`codeberg.org/oerm/vereinos-<id>`); der Code liegt auf GitHub.
 
 ```sh
 docker buildx imagetools inspect codeberg.org/oerm/vereinos-imkerei:2026.10.1 --format '{{json .Manifest.Digest}}'
@@ -256,7 +259,7 @@ Das Skript braucht OpenSSH 8.1 oder neuer, Docker und einen vollständigen Klon:
 
 Jeder Lauf übersetzt die beiden Programme des Tags neu (mit dem Go-Cache von `scripts/go-run` wenige Sekunden; ohne Cache lädt der erste Lauf die Go-Module des Tags über `proxy.golang.org`, geprüft gegen dessen `go.sum`).
 
-**Restrisiko: aus einem frischen Klon signieren.** Wer den Checkout oder dessen `.git` ändern kann, ändert, was signiert wird: Pins, Manifeste, `packaging/catalog-floor`, das Skript selbst. `git status` zeigt nicht alles davon, etwa Konfiguration, Attribute in `.git/info/attributes`, Ersatzobjekte (`git replace`) und Hooks. Deshalb aus einem frischen Klon von Codeberg signieren, der außerhalb der Fabrik-Ordner liegt und in dem keine Agenten arbeiten, nicht aus dem Arbeits-Checkout. Der Tag `v<untergrenze>` wird dabei gegen den Commit in `packaging/catalog-floor` geprüft. Den gemeinsamen Go-Modul-Cache prüft das Skript vor dem Bau mit `go mod verify`. Den gemeinsamen Build-Cache, den auch Läufe aus Fabrik-Worktrees beschreiben, prüft Go nicht. Ein vergifteter Eintrag kann aber höchstens dazu führen, dass Prüfung und Probe fälschlich bestehen und alte Server den Katalog ablehnen. Eine fremde Signatur entsteht so nicht, denn die Programme des Tags sehen weder Schlüssel noch Signatur. Ein eigener Build-Cache je Lauf würde den Bau von etwa 2 auf 9 Sekunden verlängern, auch in `./scripts/check`.
+**Restrisiko: aus einem frischen Klon signieren.** Wer den Checkout oder dessen `.git` ändern kann, ändert, was signiert wird: Pins, Manifeste, `packaging/catalog-floor`, das Skript selbst. `git status` zeigt nicht alles davon, etwa Konfiguration, Attribute in `.git/info/attributes`, Ersatzobjekte (`git replace`) und Hooks. Deshalb aus einem frischen Klon von GitHub signieren, der außerhalb der Fabrik-Ordner liegt und in dem keine Agenten arbeiten, nicht aus dem Arbeits-Checkout. Der Tag `v<untergrenze>` wird dabei gegen den Commit in `packaging/catalog-floor` geprüft. Den gemeinsamen Go-Modul-Cache prüft das Skript vor dem Bau mit `go mod verify`. Den gemeinsamen Build-Cache, den auch Läufe aus Fabrik-Worktrees beschreiben, prüft Go nicht. Ein vergifteter Eintrag kann aber höchstens dazu führen, dass Prüfung und Probe fälschlich bestehen und alte Server den Katalog ablehnen. Eine fremde Signatur entsteht so nicht, denn die Programme des Tags sehen weder Schlüssel noch Signatur. Ein eigener Build-Cache je Lauf würde den Bau von etwa 2 auf 9 Sekunden verlängern, auch in `./scripts/check`.
 
 **Weggelassene Module gehören in den Release-Hinweis.** Ein weggelassenes Modul bekommen Installationen unter dem Kern, den sein Manifest braucht, erst nach einem Kern-Update – auch dessen Sicherheitskorrekturen. Server mit neuerem Kern bekommen es über ihr nächstes Paket bzw. ihren Paket-Katalog. Stand das Modul schon in einem früheren signierten Katalog, gilt auf einer alten Installation nach dem Import des neuen Katalogs wieder der ältere Eintrag ihres Paket-Katalogs: Eine schon installierte neuere Version bleibt installiert und läuft weiter, bekommt aber kein Update mehr angeboten, bis der Kern aktualisiert ist; gab es das Modul nur im signierten Katalog, verschwindet es dort ganz aus dem Katalog, eine installierte Version läuft weiter (`docs/installation.md`, Neue Modul-Versionen ohne neues Paket). Deshalb nennt der Hinweis zum Katalog jedes weggelassene Modul: „<Modul> <Version> braucht Kern <X> oder neuer: erst den Kern aktualisieren, dann den Katalog einspielen.“
 
@@ -307,10 +310,12 @@ Am Ende steht die Abdeckung je Sprache, z. B. `pl 0 %`.
 
 ### Codeberg Translate einrichten
 
-Einmalig durch einen Menschen mit Admin-Rechten am Codeberg-Repository:
+Codeberg Translate ist nur das Übersetzungs-Werkzeug, ein eigener Dienst. Das Projekt selbst mit Code, Issues und Releases liegt auf GitHub.
 
-1. In Codeberg Translate ein Projekt `VereinOS` anlegen; Website ist das Codeberg-Repository.
-2. Je Paket eine Komponente anlegen, Quelle ist das Git-Repository (`https://codeberg.org/oerm/vereinos.git`, Branch `main`). Die weiteren Komponenten können die erste als Quelle nutzen (`weblate://vereinos/web-app`), damit Weblate das Repository nur einmal klont.
+Einmalig durch einen Menschen mit Admin-Rechten am GitHub-Repository:
+
+1. In Codeberg Translate ein Projekt `VereinOS` anlegen; Website ist das GitHub-Repository.
+2. Je Paket eine Komponente anlegen, Quelle ist das Git-Repository (`https://github.com/vereinos/vereinos.git`, Branch `main`). Die weiteren Komponenten können die erste als Quelle nutzen (`weblate://vereinos/web-app`), damit Weblate das Repository nur einmal klont.
 
    | Komponente | Dateimaske | Monolinguale Basisdatei und Vorlage für neue Übersetzungen |
    |---|---|---|
@@ -331,8 +336,8 @@ Einmalig durch einen Menschen mit Admin-Rechten am Codeberg-Repository:
    - Monolinguale Basisdatei und Vorlage für neue Übersetzungen: `docs/hilfe/en/{{ component }}.md`
    - Name der Komponente: `hilfe-{{ component }}`; Dateiformat Markdown file
    - Quellsprache, Sprachcode-Stil, Sprachfilter `^(?!de$).*$` und Lizenz wie oben
-4. Schreiben nur über Pull Requests: Push-URL auf einen Fork oder einen eigenen Branch **`weblate`** setzen und unter „Versionskontrolle“ die Pull-Request-Integration für Gitea/Forgejo wählen. Weblate bekommt keinen Schreibzugriff auf `main` (Lieferkette, CRA).
-5. Im Codeberg-Repository unter Einstellungen → Webhooks einen Gitea-Webhook auf `https://translate.codeberg.org/hooks/gitea/` anlegen (Ereignis Push), damit Weblate neue Texte aus `main` sofort holt.
+4. Schreiben nur über Pull Requests: Push-URL auf einen Fork oder einen eigenen Branch **`weblate`** setzen und unter „Versionskontrolle“ die Pull-Request-Integration für GitHub wählen. Weblate bekommt keinen Schreibzugriff auf `main` (Lieferkette, CRA).
+5. Im GitHub-Repository unter Settings → Webhooks einen Webhook auf `https://translate.codeberg.org/hooks/github/` anlegen (Content type `application/json`, Ereignis Push), damit Weblate neue Texte aus `main` sofort holt.
 6. Den Pull Request von `weblate` prüft ein Mensch; `./scripts/check` muss grün sein.
 
 ### Regeln

@@ -50,4 +50,4 @@ Ohne diesen Schritt scheitert die Installation mit dem Hinweis, dass das Modul o
 
 ## Selbst Module anbieten {#anbieten}
 
-Wer selbst Module für Vereine anbieten will, etwa als Dienstleister, findet alle Schritte vom Manifest bis zum signierten Katalog in der Anleitung [Module anbieten](https://codeberg.org/oerm/vereinos/src/branch/main/docs/module-anbieten.md). Vereine tragen euch danach wie oben unter [Anbieter hinzufügen](#abonnieren) ein.
+Wer selbst Module für Vereine anbieten will, etwa als Dienstleister, findet alle Schritte vom Manifest bis zum signierten Katalog in der Anleitung [Module anbieten](https://github.com/vereinos/vereinos/blob/main/docs/module-anbieten.md). Vereine tragen euch danach wie oben unter [Anbieter hinzufügen](#abonnieren) ein.

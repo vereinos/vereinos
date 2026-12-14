@@ -95,7 +95,7 @@ func TestInstallGuide(t *testing.T) {
 		old     = "2026.10.0"
 		deb     = "vereinos_" + version + "_amd64.deb"
 		oldDeb  = "vereinos_" + old + "_amd64.deb"
-		signers = "https://codeberg.org/oerm/vereinos/raw/tag/v" + version + "/packaging/allowed_signers"
+		signers = "https://raw.githubusercontent.com/vereinos/vereinos/v" + version + "/packaging/allowed_signers"
 	)
 	// The domain is set by a line of its own before the block (step 2a).
 	install := guideBlock(t, string(data), "## Schritt für Schritt", version)

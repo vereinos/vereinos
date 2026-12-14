@@ -1,6 +1,6 @@
 [Unit]
 Description=VereinOS core restore (backup checked by vos-core, automatic rollback)
-Documentation=https://codeberg.org/oerm/vereinos/src/branch/main/docs/backup.md
+Documentation=https://github.com/vereinos/vereinos/blob/main/docs/backup.md
 # Started by vos-core-restore.path only. No maintainer script starts it.
 
 [Service]

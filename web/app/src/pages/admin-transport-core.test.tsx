@@ -24,7 +24,7 @@ const PLAN_ID = 'a'.repeat(64);
 const ID = '0123456789abcdef';
 const FROM = '2026.10.3';
 const TO = '2026.11.1';
-const SOURCE = 'https://codeberg.org/oerm/vereinos/releases/download';
+const SOURCE = 'https://github.com/vereinos/vereinos/releases/download';
 const STAND = { format: 'vereinos-stand/1', core: { version: TO, schema: 39 }, config: {}, modules: [], roles: [] };
 const LOG = '2026-11-13T09:00:00Z health: systemctl is-active vos-core: exit 3\n2026-11-13T09:00:05Z rollback: apt-get install: exit 0\n';
 

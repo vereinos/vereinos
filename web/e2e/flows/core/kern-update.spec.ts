@@ -67,7 +67,7 @@ const status = (phase: string, step = '', outcome = '') => ({
   step,
   available: true,
   no_backup_recipients: true,
-  source: 'https://codeberg.org/oerm/vereinos/releases/download',
+  source: 'https://github.com/vereinos/vereinos/releases/download',
   update: phase ? update(outcome) : null,
   log: outcome === 'rolled_back' ? LOG : '',
 });
@@ -147,7 +147,7 @@ test('Kern-Update', async ({ page, vos }) => {
 
   const section = page.getByRole('region', { name: t('transport.core.title') });
   await expect(section.getByText(t('transport.core.versions', { from: FROM, to: TO }))).toBeVisible();
-  await expect(section.getByText(`https://codeberg.org/oerm/vereinos/releases/download/v${TO}/`)).toBeVisible();
+  await expect(section.getByText(`https://github.com/vereinos/vereinos/releases/download/v${TO}/`)).toBeVisible();
   await expect(section.getByText(t('transport.core.noBackup'))).toBeVisible();
   await expect(section.getByText(t('transport.core.rollback', { from: FROM }))).toBeVisible();
   await expect(page.getByRole('button', { name: t('transport.next'), exact: true })).toHaveCount(0);
