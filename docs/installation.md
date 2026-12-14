@@ -19,29 +19,34 @@ Daten löscht das Paket nie, auch nicht beim Entfernen. Kein Dienst läuft als r
 
 ## Kurzer Weg
 
-Ein Befehl auf dem Server, als normaler Benutzer mit `sudo` (oder als root ohne `sudo`). `<version>` ist die Version des Release, z. B. `2027.1.0`:
+Ein Befehl auf dem Server, als root (etwa in der Konsole des VPS-Anbieters). `<version>` ist die Version des Release, z. B. `2027.1.0`:
 
 ```sh
-curl -fsSL https://codeberg.org/oerm/vereinos/releases/download/v<version>/get.sh | sudo sh -s -- --domain verein.example
+curl -fsSL https://codeberg.org/oerm/vereinos/releases/download/v<version>/get.sh | sh -s -- --domain verein.example
 ```
+
+Als normaler Benutzer mit `sudo` lautet das Ende `| sudo sh -s -- --domain verein.example`. Ein frisches, minimales Debian 13 hat kein `sudo` und oft kein `curl`; dann als root zuerst `apt-get update && apt-get install -y curl`.
 
 Den kurzen Weg gibt es ab dem ersten Release, das `get.sh` enthält; bis dahin den Block unter [Schritt für Schritt](#schritt-für-schritt) nehmen.
 
 [`get.sh`](../packaging/get.sh) macht dieselben Prüfungen wie der Block unter „Schritt für Schritt“ und ändert bis dahin nichts am Server:
 
-- prüft, dass es als root läuft, dass `curl`, `ssh-keygen` (OpenSSH 8.1 oder neuer), `sha256sum`, `dpkg` und `mktemp` da sind und die Architektur amd64 oder arm64 ist;
+- prüft, dass es als root läuft, dass `sha256sum`, `dpkg` und `mktemp` da sind und die Architektur amd64 oder arm64 ist;
 - fragt ohne `--domain` im Terminal nach der Domain (leer lassen = später in der Verwaltung einrichten);
+- installiert mit `apt-get`, was zum Prüfen fehlt: `openssh-client` (für `ssh-keygen`, OpenSSH 8.1 oder neuer), `curl` und `ca-certificates`. Das ist die einzige Änderung am Server vor der Signaturprüfung; auf einem minimalen Debian fehlt `ssh-keygen`;
 - lädt in einen frischen, nur für root lesbaren Ordner `install.sh`, das Paket, `SHA256SUMS`, `SHA256SUMS.sig` und `allowed_signers` vom Git-Tag der Version, nur per https;
 - prüft die Signatur und je Datei ihre Zeile in `SHA256SUMS` und zeigt den Fingerabdruck des Release-Schlüssels (er muss lauten wie unter [Signatur prüfen](#schritt-für-schritt) genannt);
 - startet erst dann `install.sh` (mit `--domain` und `--yes`, falls angegeben) und löscht den Ordner am Ende.
 
-Die Version ist in `get.sh` fest eingebaut, ebenso die Adressen und woher der Schlüssel kommt; es gibt keine Option, sie zu ändern. Schlägt eine Prüfung fehl, endet `get.sh` mit Exit-Code 2 und „Nothing was changed.“; sonst gibt es den Exit-Code von `install.sh` weiter. Wer mag, lädt `get.sh` erst herunter und prüft es wie im Block unter „Schritt für Schritt“ (`get.sh` steht in der signierten `SHA256SUMS`), bevor er es mit `sudo sh get.sh --domain verein.example` startet.
+Die Version ist in `get.sh` fest eingebaut, ebenso die Adressen und woher der Schlüssel kommt; es gibt keine Option, sie zu ändern. Schlägt eine Prüfung fehl, endet `get.sh` mit Exit-Code 2 und „Nothing was changed.“ (bzw. „Nothing was changed apart from installing …“, wenn es vorher Werkzeuge nachinstalliert hat); sonst gibt es den Exit-Code von `install.sh` weiter. Wer mag, lädt `get.sh` erst herunter und prüft es wie im Block unter „Schritt für Schritt“ (`get.sh` steht in der signierten `SHA256SUMS`), bevor er es mit `sudo sh get.sh --domain verein.example` startet.
 
-> **Was der kurze Weg weniger schützt:** Beim kurzen Weg läuft `get.sh` selbst ungeprüft. Seine Prüfungen schützen gegen kaputte und uneinheitliche Downloads, gegen ausgetauschte Release-Dateien aber nur, solange `get.sh` selbst echt ist. Vertraut wird damit TLS, Codeberg und dem Konto des Maintainers: Wer Release-Dateien austauschen kann, kann auch `get.sh` austauschen. Der lange Weg unter „Schritt für Schritt“ prüft mit eigenen Befehlen und erlaubt den Abgleich des Fingerabdrucks über einen zweiten Weg; er bleibt der sicherere.
+> **Was der kurze Weg weniger schützt:** Beim kurzen Weg läuft `get.sh` selbst ungeprüft. Seine Prüfungen schützen gegen kaputte und uneinheitliche Downloads, gegen ausgetauschte Release-Dateien aber nur, solange `get.sh` selbst echt ist. Vertraut wird damit TLS, Codeberg und dem Konto des Maintainers: Wer Release-Dateien austauschen kann, kann auch `get.sh` austauschen. Außerdem installiert `get.sh` fehlende Werkzeuge per `apt-get` schon vor der Signaturprüfung (aus den Debian-Quellen des Servers, die `apt` selbst prüft). Der lange Weg unter „Schritt für Schritt“ prüft mit eigenen Befehlen und erlaubt den Abgleich des Fingerabdrucks über einen zweiten Weg; er bleibt der sicherere.
 
 ## Schritt für Schritt
 
 Auf dem Server, als normaler Benutzer mit `sudo` (oder als root ohne `sudo`). `<version>` ist die Version des Release, z. B. `2026.12.3`; bei arm64-Servern `arch=arm64` setzen.
+
+Auf einem frischen, minimalen Debian 13 als root fehlen `curl`, `ssh-keygen` und `sudo`: vorher `apt-get update && apt-get install -y curl openssh-client` ausführen und in der letzten Zeile des Blocks `sudo` weglassen (`sh install.sh …`).
 
 ```sh
 v=<version>
@@ -313,7 +318,8 @@ Vorbild ist YunoHost: Daten gehen nur mit ausdrücklicher Löschung.
 | `get.sh: not a release build of get.sh` | `get.sh` aus dem Repository statt aus einem Release: den Befehl unter [Kurzer Weg](#kurzer-weg) mit der Adresse des Release nehmen. |
 | `get.sh: could not download …` | Version im Befehl falsch, Codeberg nicht erreichbar oder das Release nennt die Datei nicht. Version prüfen und den Befehl noch einmal ausführen. |
 | `get.sh: the signature of SHA256SUMS is not valid` oder `get.sh: … does not match its line in SHA256SUMS` | Nicht installieren, es wurde nichts geändert. Den Befehl noch einmal ausführen; bleibt der Fehler, als Sicherheitslücke melden ([SECURITY.md](../SECURITY.md)). |
-| `get.sh: please run as root` | Den Befehl mit `sudo sh -s --` am Ende der Pipe ausführen, nicht nur `sh`. |
+| `get.sh: apt-get update failed` oder `get.sh: apt-get could not install …` | Der Server erreicht die Debian-Quellen nicht: Netzwerk und `/etc/apt/sources.list` (bzw. `/etc/apt/sources.list.d/`) prüfen, dann den Befehl noch einmal. |
+| `get.sh: please run as root` | Als root anmelden (Konsole des Anbieters oder `su -`) und den Befehl noch einmal; als normaler Benutzer am Ende der Pipe `sudo sh -s -- …` statt `sh -s -- …`. |
 | `ssh-keygen: unknown option -- Y` | OpenSSH ist älter als 8.1; auf einem Rechner mit neuerem OpenSSH prüfen (Debian 13 hat 10.0). |
 | `port 80 is in use` | Ein anderer Webserver läuft, meist Apache oder nginx: `ss -ltnp 'sport = :80'` zeigt ihn, `sudo systemctl disable --now apache2` (oder `nginx`) schaltet ihn ab. |
 | `the system-wide Docker daemon has containers` | Auf dem Server laufen schon Container. VereinOS braucht einen eigenen Server. |

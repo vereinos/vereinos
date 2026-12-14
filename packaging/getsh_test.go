@@ -151,6 +151,15 @@ printf '%s\n' "$*" >>"$VOS_TEST_LOG"
 exit "${VOS_TEST_INSTALL_EXIT:-0}"
 `
 
+// getShAptStub logs its arguments; "install" fails with
+// VOS_TEST_APT_FAIL, else it puts the real ssh-keygen into the PATH.
+const getShAptStub = `#!/bin/sh
+printf '%s\n' "$*" >>"$VOS_TEST_LOG.apt"
+[ "$1" = install ] || exit 0
+[ -z "$VOS_TEST_APT_FAIL" ] || { echo "E: Unable to locate package" >&2; exit 100; }
+ln -s "$VOS_TEST_SSH_KEYGEN" "$VOS_TEST_EXTRA/ssh-keygen"
+`
+
 // TestGetSh runs get.sh with the version built in by scripts/release,
 // stubbed curl, id and dpkg, a throwaway release key and the real
 // ssh-keygen and sha256sum, without a terminal (setsid): only a signed
@@ -202,12 +211,31 @@ func TestGetSh(t *testing.T) {
 	if err := os.Mkdir(bin, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	for name, content := range map[string]string{"curl": curlStub, "id": getShIDStub, "dpkg": getShDpkgStub} {
+	for name, content := range map[string]string{"curl": curlStub, "id": getShIDStub, "dpkg": getShDpkgStub, "apt-get": getShAptStub} {
 		if err := os.WriteFile(filepath.Join(bin, name), []byte(content), 0o755); err != nil {
 			t.Fatal(err)
 		}
 	}
-	env = append(env, "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	path := "PATH=" + bin + string(os.PathListSeparator) + os.Getenv("PATH")
+	// minimal has the tools get.sh and the stubs use, but no ssh-keygen,
+	// as on a fresh Debian 13.
+	minimal := filepath.Join(tmp, "minimal")
+	if err := os.Mkdir(minimal, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, tool := range []string{"sh", "grep", "head", "mktemp", "chmod", "rm", "cat", "cp", "sha256sum", "ln"} {
+		p, err := exec.LookPath(tool)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(p, filepath.Join(minimal, tool)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sshKeygen, err := exec.LookPath("ssh-keygen")
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	sum := func(content string) string { return fmt.Sprintf("%x", sha256.Sum256([]byte(content))) }
 	deb := func(arch string) string { return "vereinos_" + version + "_" + arch + ".deb" }
@@ -240,6 +268,9 @@ func TestGetSh(t *testing.T) {
 		exit    int
 		install string // arguments of install.sh; "" means not run
 		curl    bool   // whether curl may run when install.sh does not
+		// noSSH runs without ssh-keygen in the PATH; apt-get installs it
+		// unless aptFail.
+		noSSH, aptFail bool
 	}{
 		{name: "ok", args: []string{"--domain", "verein.example"}, exit: 0,
 			install: "--deb " + deb("amd64") + " --domain verein.example"},
@@ -249,6 +280,9 @@ func TestGetSh(t *testing.T) {
 			install: "--deb " + deb("amd64") + " --yes"},
 		{name: "exit code of install.sh", args: []string{"--domain", "verein.example", "--yes"}, exit: 1,
 			install: "--deb " + deb("amd64") + " --domain verein.example --yes"},
+		{name: "ssh-keygen missing, installed with apt-get", args: []string{"--domain", "verein.example"}, noSSH: true, exit: 0,
+			install: "--deb " + deb("amd64") + " --domain verein.example"},
+		{name: "ssh-keygen missing, apt-get fails", args: []string{"--domain", "verein.example"}, noSSH: true, aptFail: true, exit: 2},
 		{name: "foreign key", release: func() served {
 			r := good()
 			r.key = foreign
@@ -342,6 +376,18 @@ func TestGetSh(t *testing.T) {
 				installExit = fmt.Sprint(tt.exit)
 			}
 			log := filepath.Join(dir, "install.log")
+			extra := filepath.Join(dir, "extra")
+			if err := os.Mkdir(extra, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			runPath := path
+			if tt.noSSH {
+				runPath = "PATH=" + strings.Join([]string{bin, extra, minimal}, string(os.PathListSeparator))
+			}
+			aptFail := ""
+			if tt.aptFail {
+				aptFail = "1"
+			}
 			// setsid: no controlling terminal, so /dev/tty cannot be opened;
 			// stdin is the script as with curl | sh.
 			f, err := os.Open(script)
@@ -352,7 +398,8 @@ func TestGetSh(t *testing.T) {
 			cmd := exec.Command("setsid", append([]string{"sh", "-s", "--"}, tt.args...)...)
 			cmd.Stdin = f
 			cmd.Dir = work
-			cmd.Env = append(env, "VOS_TEST_SERVER="+server, "VOS_TEST_LOG="+log, "TMPDIR="+tmpdir,
+			cmd.Env = append(env, runPath, "VOS_TEST_EXTRA="+extra, "VOS_TEST_SSH_KEYGEN="+sshKeygen, "VOS_TEST_APT_FAIL="+aptFail,
+				"VOS_TEST_SERVER="+server, "VOS_TEST_LOG="+log, "TMPDIR="+tmpdir,
 				"VOS_TEST_UID="+uid, "VOS_TEST_ARCH="+arch, "VOS_TEST_INSTALL_EXIT="+installExit)
 			out, err := cmd.CombinedOutput()
 			code := 0
@@ -372,6 +419,17 @@ func TestGetSh(t *testing.T) {
 			if err != nil && !os.IsNotExist(err) {
 				t.Fatal(err)
 			}
+			apt, err := os.ReadFile(log + ".apt")
+			if err != nil && !os.IsNotExist(err) {
+				t.Fatal(err)
+			}
+			wantApt := ""
+			if tt.noSSH {
+				wantApt = "update -q\ninstall -y -q openssh-client ca-certificates\n"
+			}
+			if string(apt) != wantApt {
+				t.Errorf("apt-get %q, want %q\noutput:\n%s", apt, wantApt, out)
+			}
 			left, err := os.ReadDir(tmpdir)
 			if err != nil {
 				t.Fatal(err)
@@ -386,8 +444,12 @@ func TestGetSh(t *testing.T) {
 				if !tt.curl && len(urls) != 0 {
 					t.Errorf("curl ran:\n%s\noutput:\n%s", urls, out)
 				}
-				if tt.exit == 2 && !strings.Contains(string(out), "Nothing was changed.") {
-					t.Errorf("no \"Nothing was changed.\"\noutput:\n%s", out)
+				want := "Nothing was changed."
+				if tt.aptFail {
+					want = "get.sh: apt-get could not install openssh-client ca-certificates"
+				}
+				if tt.exit == 2 && !strings.Contains(string(out), want) {
+					t.Errorf("no %q\noutput:\n%s", want, out)
 				}
 				return
 			}

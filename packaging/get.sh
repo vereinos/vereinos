@@ -1,21 +1,23 @@
 #!/bin/sh
 # Installs VereinOS with one command:
 #
-#   curl -fsSL https://codeberg.org/oerm/vereinos/releases/download/v<version>/get.sh | sudo sh -s -- --domain verein.example
+#   curl -fsSL https://codeberg.org/oerm/vereinos/releases/download/v<version>/get.sh | sh -s -- --domain verein.example
 #
-# Does the checks of the long block in docs/installation.md: downloads
+# as root (a fresh Debian has no sudo), else with "| sudo sh -s --". Does
+# the checks of the long block in docs/installation.md: downloads
 # install.sh, the package, SHA256SUMS and SHA256SUMS.sig of the version built
 # in below, verifies the signature against packaging/allowed_signers from the
 # Git tag of that version and each file against its own line in SHA256SUMS,
-# and only then runs install.sh. Nothing on the system changes before
-# install.sh. This script itself is not checked when piped into sh; the long
+# and only then runs install.sh. The only change before install.sh: on a
+# minimal Debian it installs what it needs to check (openssh-client for
+# ssh-keygen, curl, ca-certificates) with apt-get. This script itself is not checked when piped into sh; the long
 # block is the safer way (docs/installation.md, Kurzer Weg).
 #
 # The version, the addresses and the key source are built in on purpose:
 # scripts/release replaces the version line, there is no option for them.
 #
 # Exit codes: 2 a check, download, signature or checksum failed or wrong
-# usage (nothing was changed), else that of install.sh.
+# usage (nothing was changed but those packages), else that of install.sh.
 #
 # Everything runs in main, called on the last line: a download cut short
 # by the pipe runs nothing.
@@ -24,16 +26,22 @@ set -eu
 VOS_VERSION=@VERSION@
 
 tmp=""
+installed=""
 
 fail() {
 	printf 'get.sh: %s\n' "$*" >&2
-	printf 'Nothing was changed.\n' >&2
+	if [ -n "$installed" ]; then
+		printf 'Nothing was changed apart from installing%s.\n' "$installed" >&2
+	else
+		printf 'Nothing was changed.\n' >&2
+	fi
 	exit 2
 }
 
 usage() {
 	cat >&2 <<'EOF'
-usage: curl -fsSL https://codeberg.org/oerm/vereinos/releases/download/v<version>/get.sh | sudo sh -s -- [--domain <domain>] [--yes]
+usage: curl -fsSL https://codeberg.org/oerm/vereinos/releases/download/v<version>/get.sh | sh -s -- [--domain <domain>] [--yes]
+       (as root; as another user "| sudo sh -s -- …")
 
   --domain <domain>  e.g. verein.example; without it get.sh asks on the
                      terminal, empty means: set the domain later
@@ -84,15 +92,14 @@ main() {
 		esac
 	done
 
-	[ "$(id -u)" -eq 0 ] ||
+	if [ "$(id -u)" -ne 0 ]; then
+		command -v sudo >/dev/null 2>&1 ||
+			fail "please run as root (log in as root or use su -, then the same command); sudo is not installed"
 		fail "please run as root: curl -fsSL https://codeberg.org/oerm/vereinos/releases/download/v$VOS_VERSION/get.sh | sudo sh -s -- --domain <domain>"
-	for tool in curl ssh-keygen sha256sum dpkg mktemp; do
-		command -v "$tool" >/dev/null 2>&1 || fail "$tool is missing"
-	done
-	# Before 8.1 ssh-keygen has no -Y and getopt complains about the option.
-	if ssh-keygen -Y _ 2>&1 | grep -Eq '(unknown|illegal|invalid) option'; then
-		fail "OpenSSH 8.1 or newer needed (ssh-keygen -Y)"
 	fi
+	for tool in sha256sum dpkg mktemp; do
+		command -v "$tool" >/dev/null 2>&1 || fail "$tool is missing; is this Debian 13?"
+	done
 	arch=$(dpkg --print-architecture)
 	case $arch in
 	amd64 | arm64) ;;
@@ -107,6 +114,30 @@ main() {
 	case $domain in
 	-* | *[[:space:]]*) fail "\"$domain\" is not a domain such as verein.example" ;;
 	esac
+
+	# A minimal Debian lacks ssh-keygen (and maybe curl): install them, the
+	# only change before the signature is checked.
+	packages=""
+	command -v ssh-keygen >/dev/null 2>&1 || packages="$packages openssh-client"
+	command -v curl >/dev/null 2>&1 || packages="$packages curl"
+	if [ -n "$packages" ]; then
+		packages="$packages ca-certificates"
+		command -v apt-get >/dev/null 2>&1 || fail "missing:$packages, and apt-get is not there to install them"
+		echo "→ install$packages (apt-get)"
+		DEBIAN_FRONTEND=noninteractive apt-get update -q </dev/null ||
+			fail "apt-get update failed: check the network and /etc/apt/sources.list, then run the command again"
+		installed=$packages
+		# shellcheck disable=SC2086 # a list of package names
+		DEBIAN_FRONTEND=noninteractive apt-get install -y -q $packages </dev/null ||
+			fail "apt-get could not install$packages; install them with apt-get install$packages, then run the command again"
+	fi
+	for tool in curl ssh-keygen; do
+		command -v "$tool" >/dev/null 2>&1 || fail "$tool is missing"
+	done
+	# Before 8.1 ssh-keygen has no -Y and getopt complains about the option.
+	if ssh-keygen -Y _ 2>&1 | grep -Eq '(unknown|illegal|invalid) option'; then
+		fail "OpenSSH 8.1 or newer needed (ssh-keygen -Y)"
+	fi
 
 	tmp=$(mktemp -d) || fail "could not create a temporary folder"
 	trap 'cd / && rm -rf "$tmp"' EXIT
