@@ -24,7 +24,7 @@ Die Daten liegen auf eurem eigenen Server, nicht in einer fremden Cloud, und ohn
 
 ### Was schon geht und was als Nächstes kommt
 
-**Schon da:** Der Kern und die fünf Module Imkerei, Chat, Beiträge, Spenden und Finanzen laufen auf einem Testsystem. Installierbar ist VereinOS ab Release **2026.12.3**. Module installiert, aktualisiert und entfernt ihr im Browser; ein Update lässt sich dort auch wieder zurücknehmen.
+**Schon da:** Der Kern und die fünf Module Imkerei, Chat, Beiträge, Spenden und Finanzen laufen auf einem Testsystem. Installierbar ist VereinOS ab Release **2026.12.4**. Module installiert, aktualisiert und entfernt ihr im Browser; ein Update lässt sich dort auch wieder zurücknehmen.
 
 **Als Nächstes:** erste Erfahrungen in echten Vereinen, denn in einem echten Verein ist VereinOS noch nicht erprobt. Ihr möchtet zu den ersten gehören? Meldet euch über die [Issues auf Codeberg](https://codeberg.org/oerm/vereinos/issues). Außerdem kommt das Wiederherstellen eines Backups im Browser (heute geht das per Befehl, siehe [Backup](docs/backup.md)). Bis zur ersten stabilen Version können sich Schnittstellen und Datenformate noch ändern. Fahrplan: [`docs/architektur.md`](docs/architektur.md#13-fahrplan), Aufgaben: [`factory/backlog.md`](factory/backlog.md).
 
@@ -48,7 +48,7 @@ Details: [`docs/architektur.md`](docs/architektur.md).
 
 ## Installation
 
-Auf einem eigenen Server mit Debian 13: Paket `vereinos` und `install.sh` laden, Prüfsumme prüfen, Skript starten, zwei DNS-Einträge anlegen, im Browser einrichten. Schritt für Schritt: [`docs/installation.md`](docs/installation.md). Installierbar ist VereinOS ab Release **2026.12.3**, dem ersten veröffentlichten.
+Auf einem eigenen Server mit Debian 13: Paket `vereinos` und `install.sh` laden, Prüfsumme prüfen, Skript starten, zwei DNS-Einträge anlegen, im Browser einrichten. Schritt für Schritt: [`docs/installation.md`](docs/installation.md). Installierbar ist VereinOS ab Release **2026.12.4**, dem ersten veröffentlichten.
 
 ## Mitmachen
 
