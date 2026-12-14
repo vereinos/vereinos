@@ -65,7 +65,7 @@ func TestToolsFlow(t *testing.T) {
 		git(t, env, root, "init", "-q", "-b", "main")
 		git(t, env, root, "add", ".")
 		git(t, env, root, "commit", "-q", "-m", "start")
-		if err := os.WriteFile(filepath.Join(root, "factory/scan-private.txt"), []byte("erika beispiel\nnebelhorn-lab\n"), 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(root, "factory/scan-private.txt"), []byte("erika beispiel\nnebelhorn-lab\njürgenhof\n"), 0o644); err != nil {
 			t.Fatal(err)
 		}
 		return root
@@ -290,6 +290,57 @@ func TestToolsFlow(t *testing.T) {
 			git(t, env, wt, "add", ".")
 			git(t, env, wt, "commit", "-q", "-m", "Add notes (tested on Nebelhorn-Lab)")
 		}},
+		{"private term in a binary file, deleted later", func(t *testing.T, wt string) {
+			write(t, filepath.Join(wt, "feature/data.bin"), "x\x00y nebelhorn-lab\n")
+			git(t, env, wt, "add", ".")
+			git(t, env, wt, "commit", "-q", "-m", "add fixture")
+			git(t, env, wt, "rm", "-q", "feature/data.bin")
+			git(t, env, wt, "commit", "-q", "-m", "drop fixture")
+		}},
+		{"private term with umlaut in a file name, renamed later", func(t *testing.T, wt string) {
+			write(t, filepath.Join(wt, "docs/setup-jürgenhof.md"), "harmlos\n")
+			git(t, env, wt, "add", ".")
+			git(t, env, wt, "commit", "-q", "-m", "add setup page")
+			git(t, env, wt, "mv", "docs/setup-jürgenhof.md", "docs/setup.md")
+			git(t, env, wt, "commit", "-q", "-m", "rename setup page")
+		}},
+		{"private term in the committer", func(t *testing.T, wt string) {
+			write(t, filepath.Join(wt, "feature/notes.txt"), "harmlos\n")
+			git(t, env, wt, "add", ".")
+			git(t, append(append([]string(nil), env...), "GIT_COMMITTER_EMAIL=me@nebelhorn-lab.example"), wt, "commit", "-q", "-m", "add notes")
+		}},
+		{"private term only in a conflict resolution", func(t *testing.T, wt string) {
+			b := filepath.Join(wt, "feature/b.txt")
+			write(t, b, "a\n")
+			git(t, env, wt, "add", ".")
+			git(t, env, wt, "commit", "-q", "-m", "add b")
+			for _, side := range []string{"side1", "side2"} {
+				git(t, env, wt, "branch", side)
+			}
+			// Two side branches change b.txt; each merge conflicts. The first
+			// resolution brings the term in, the second takes it out again.
+			job := git(t, env, wt, "symbolic-ref", "--short", "HEAD")
+			for i, side := range []string{"side1", "side2"} {
+				git(t, env, wt, "switch", "-q", side)
+				write(t, b, side+"\n")
+				git(t, env, wt, "commit", "-q", "-am", "change b on "+side)
+				git(t, env, wt, "switch", "-q", job)
+				if i == 0 {
+					write(t, b, "job\n")
+					git(t, env, wt, "commit", "-q", "-am", "change b on the job")
+				}
+				cmd := exec.Command("git", "merge", "-q", side)
+				cmd.Dir, cmd.Env = wt, env
+				if err := cmd.Run(); err == nil {
+					t.Fatalf("merge of %s did not conflict", side)
+				}
+				resolved := []string{"nebelhorn-lab\n", "sauber\n"}[i]
+				write(t, b, resolved)
+				git(t, env, wt, "add", ".")
+				git(t, env, wt, "commit", "-q", "--no-edit")
+				git(t, env, wt, "branch", "-q", "-D", side)
+			}
+		}},
 		{"private term in a file name", func(t *testing.T, wt string) {
 			write(t, filepath.Join(wt, "docs/setup-nebelhorn-lab.md"), "harmlos\n")
 			git(t, env, wt, "add", ".")
@@ -360,6 +411,17 @@ func TestToolsFlow(t *testing.T) {
 		if _, err := os.Stat(filepath.Join(root, "factory/board.json")); !os.IsNotExist(err) {
 			t.Error("board entry written although the backlog failed")
 		}
+	})
+
+	// A clean file with an umlaut in its name is scanned and merged, not
+	// refused because git quoted its name.
+	t.Run("umlaut file name in the end state", func(t *testing.T) {
+		root := setup(t)
+		id, wt := newJob(t, root)
+		write(t, filepath.Join(wt, "docs/Übersicht.md"), "harmlos\n")
+		git(t, env, wt, "add", ".")
+		git(t, env, wt, "commit", "-q", "-m", "add overview")
+		tool(t, root, true, "merge-job", id)
 	})
 
 	t.Run("push", func(t *testing.T) {

@@ -41,6 +41,9 @@ fail() {
 }
 nl='
 '
+# File names as they are (umlauts unquoted), so private terms in them are
+# found and the scans can open the files.
+qgit() { git -c core.quotePath=false "$@"; }
 hist=""
 trap '[ -z "$hist" ] || rm -f "$hist"' EXIT
 
@@ -51,8 +54,10 @@ trap '[ -z "$hist" ] || rm -f "$hist"' EXIT
 scan_history() {
   mkdir -p .cache
   hist=$(mktemp .cache/fab-history.XXXXXX)
-  git log -p --format='%an %ae%n%B' "$@" > "$hist" &&
-    git log --format= --name-only "$@" >> "$hist" &&
+  # --text: binary files too; first-parent diffs: what a merge commit
+  # (a conflict resolution) adds; committer as well as author.
+  qgit log -p --text --diff-merges=first-parent --format='%an %ae%n%cn %ce%n%B' "$@" > "$hist" &&
+    qgit log --format= --name-only --diff-merges=first-parent "$@" >> "$hist" &&
     fab scan --private-only "$hist" >/dev/null
   rc=$?
   rm -f "$hist"; hist=""
@@ -67,8 +72,8 @@ history_hint() {
 # changed since <base> the private terms (code holds made-up test data that
 # the general patterns would flag). Paths are relative to ROOT.
 scan_main() {
-  factory_files=$(git ls-files -co --exclude-standard -- 'factory/*.md' factory/board.json | grep -v '^factory/jobs/' || true)
-  changed=$(git diff --name-only --diff-filter=d "$1" HEAD -- . ':!factory/jobs')
+  factory_files=$(qgit ls-files -co --exclude-standard -- 'factory/*.md' factory/board.json | grep -v '^factory/jobs/' || true)
+  changed=$(qgit diff --name-only --diff-filter=d "$1" HEAD -- . ':!factory/jobs')
   # Called in a condition, where set -e does not stop: chain with &&.
   # shellcheck disable=SC2086 # one path per line, IFS is newline
   (
@@ -116,9 +121,9 @@ else
 
   # 4. Private terms in what the branch brings and in the backlog of main,
   # before anything is merged.
-  wt_factory=$(git -C "$WT" ls-files -- 'factory/*.md' factory/board.json | grep -v '^factory/jobs/' | sed "s|^|$WT/|" || true)
+  wt_factory=$(qgit -C "$WT" ls-files -- 'factory/*.md' factory/board.json | grep -v '^factory/jobs/' | sed "s|^|$WT/|" || true)
   # Not in a pipe, so a failing git diff stops here (set -e).
-  wt_diff=$(git -C "$WT" diff --name-only --diff-filter=d main...HEAD -- . ':!factory/jobs')
+  wt_diff=$(qgit -C "$WT" diff --name-only --diff-filter=d main...HEAD -- . ':!factory/jobs')
   wt_changed=$(printf '%s\n' "$wt_diff" | sed -e '/^$/d' -e "s|^|$WT/|")
   # shellcheck disable=SC2086 # one path per line, IFS is newline
   if ! (
