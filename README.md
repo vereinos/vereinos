@@ -24,9 +24,9 @@ Die Daten liegen auf eurem eigenen Server, nicht in einer fremden Cloud, und ohn
 
 ### Was schon geht und was als Nächstes kommt
 
-**Schon da:** Der Kern und die fünf Module Imkerei, Chat, Beiträge, Spenden und Finanzen laufen auf einem Testsystem. Installierbar ist VereinOS ab Release **2026.12.4**. Module installiert, aktualisiert und entfernt ihr im Browser; ein Update lässt sich dort auch wieder zurücknehmen.
+**Schon da:** Der Kern und die fünf Module Imkerei, Chat, Beiträge, Spenden und Finanzen laufen auf einem Testsystem. Installierbar ist VereinOS ab Release **2026.12.4**. Module installiert, aktualisiert und entfernt ihr im Browser; ein Update lässt sich dort auch wieder zurücknehmen. Ein Backup des Kerns stellt ihr ebenfalls im Browser wieder her; Backups einzelner Module noch per Befehl (siehe [Backup](docs/backup.md#wiederherstellen)).
 
-**Als Nächstes:** erste Erfahrungen in echten Vereinen, denn in einem echten Verein ist VereinOS noch nicht erprobt. Ihr möchtet zu den ersten gehören? Meldet euch über die [Issues auf Codeberg](https://codeberg.org/oerm/vereinos/issues). Außerdem kommt das Wiederherstellen eines Backups im Browser (heute geht das per Befehl, siehe [Backup](docs/backup.md)). Bis zur ersten stabilen Version können sich Schnittstellen und Datenformate noch ändern. Fahrplan: [`docs/architektur.md`](docs/architektur.md#13-fahrplan), Aufgaben: [`factory/backlog.md`](factory/backlog.md).
+**Als Nächstes:** erste Erfahrungen in echten Vereinen, denn in einem echten Verein ist VereinOS noch nicht erprobt. Ihr möchtet zu den ersten gehören? Meldet euch über die [Issues auf Codeberg](https://codeberg.org/oerm/vereinos/issues). Bis zur ersten stabilen Version können sich Schnittstellen und Datenformate noch ändern. Fahrplan: [`docs/architektur.md`](docs/architektur.md#13-fahrplan), Aufgaben: [`factory/backlog.md`](factory/backlog.md).
 
 ### Wie VereinOS entsteht
 

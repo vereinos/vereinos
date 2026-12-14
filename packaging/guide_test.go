@@ -26,27 +26,35 @@ func needTools(t *testing.T, tools ...string) {
 	}
 }
 
-// guideBlock returns the first ```sh block after heading in the guide,
-// with the placeholder line v=<…> set to version.
+// guideBlock returns the first ```sh block after heading in the guide that
+// sets v=<…>, with that line set to version. Blocks before it (such as
+// installing missing tools) are skipped.
 func guideBlock(t *testing.T, guide, heading, version string) string {
 	t.Helper()
 	_, after, ok := strings.Cut(guide, "\n"+heading+"\n")
 	if !ok {
 		t.Fatalf("docs/installation.md has no heading %q", heading)
 	}
-	_, after, ok = strings.Cut(after, "```sh\n")
-	if !ok {
-		t.Fatalf("no sh block after %q", heading)
-	}
-	block, _, ok := strings.Cut(after, "\n```")
-	if !ok {
-		t.Fatalf("sh block after %q is not closed", heading)
-	}
 	placeholder := regexp.MustCompile(`(?m)^v=<[^>]*>$`)
-	if n := len(placeholder.FindAllString(block, -1)); n != 1 {
-		t.Fatalf("block after %q has %d lines v=<version>, want 1", heading, n)
+	for {
+		_, after, ok = strings.Cut(after, "```sh\n")
+		if !ok {
+			t.Fatalf("no sh block with v=<version> after %q", heading)
+		}
+		var block string
+		block, after, ok = strings.Cut(after, "\n```")
+		if !ok {
+			t.Fatalf("sh block after %q is not closed", heading)
+		}
+		switch n := len(placeholder.FindAllString(block, -1)); n {
+		case 0:
+			continue
+		case 1:
+			return placeholder.ReplaceAllString(block, "v="+version)
+		default:
+			t.Fatalf("block after %q has %d lines v=<version>, want 1", heading, n)
+		}
 	}
-	return placeholder.ReplaceAllString(block, "v="+version)
 }
 
 const curlStub = `#!/bin/sh
