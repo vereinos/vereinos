@@ -159,7 +159,7 @@ func TestSetRejects(t *testing.T) {
 		{"acme with port", `{"public_url": "https://verein.example:8443"}`, "tls", "acme", "without port"},
 		{"acme with addr", `{"addr": "127.0.0.1:8300", "public_url": "https://verein.example"}`, "tls", "acme", "addr"},
 		{"port with acme", `{"tls": "acme", "public_url": "https://verein.example"}`, "public_url", "https://verein.example:8443", "without port"},
-		{"release_url over http", `{}`, "release_url", "http://codeberg.org/oerm/vereinos/releases/download", "is not an https:// URL"},
+		{"release_url over http", `{}`, "release_url", "http://github.com/vereinos/vereinos/releases/download", "is not an https:// URL"},
 		{"release_url with user", `{}`, "release_url", "https://u:p@releases.example/vereinos", "is not an https:// URL"},
 	}
 	for _, tc := range tests {

@@ -52,6 +52,6 @@ packaging/             Debian-Paket, systemd-Units, install.sh
 ## Zusammenarbeit
 
 - Features laufen über die Softwarefabrik: `/factory <feature>` (siehe `factory/README.md`). Jeder Job hat Branch `factory/<id>` und Worktree `.worktrees/<id>`.
-- Kleine Korrekturen ohne Fabrik: eigener Branch, `./scripts/check`, Pull Request auf Codeberg.
+- Kleine Korrekturen ohne Fabrik: eigener Branch, `./scripts/check`, Pull Request auf GitHub.
 - **Nie pushen ohne ausdrückliche Bitte.** Kein `--force` auf `main`.
 - Geheimnisse (Schlüssel, Passwörter, `.env`) nie lesen, ausgeben oder committen.

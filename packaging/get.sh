@@ -1,7 +1,7 @@
 #!/bin/sh
 # Installs VereinOS with one command:
 #
-#   curl -fsSL https://codeberg.org/oerm/vereinos/releases/download/v<version>/get.sh | sh
+#   curl -fsSL https://github.com/vereinos/vereinos/releases/download/v<version>/get.sh | sh
 #
 # as root (a fresh Debian has no sudo), else with "| sudo sh". install.sh
 # asks for the domain on the terminal; options follow "sh -s --". Does
@@ -33,7 +33,7 @@ VOS_VERSION=@VERSION@
 tmp=""
 installed=""
 # Help for people at the console of the server: an address, not a file.
-HELP=https://codeberg.org/oerm/vereinos/src/tag/v$VOS_VERSION/docs/installation.md#fehlersuche
+HELP=https://github.com/vereinos/vereinos/blob/v$VOS_VERSION/docs/installation.md#fehlersuche
 
 case ${LC_ALL:-${LC_MESSAGES:-${LANG:-}}} in de*) de=true ;; *) de=false ;; esac
 
@@ -54,7 +54,7 @@ fail() {
 usage() {
 	if $de; then
 		cat >&2 <<'EOF'
-Aufruf: curl -fsSL https://codeberg.org/oerm/vereinos/releases/download/v<version>/get.sh | sh
+Aufruf: curl -fsSL https://github.com/vereinos/vereinos/releases/download/v<version>/get.sh | sh
   oder: curl … | sh -s -- [--domain <domain>] [--proxy] [--yes]
         (als root; als anderer Benutzer "| sudo sh")
 
@@ -68,7 +68,7 @@ EOF
 		return
 	fi
 	cat >&2 <<'EOF'
-usage: curl -fsSL https://codeberg.org/oerm/vereinos/releases/download/v<version>/get.sh | sh
+usage: curl -fsSL https://github.com/vereinos/vereinos/releases/download/v<version>/get.sh | sh
    or: curl … | sh -s -- [--domain <domain>] [--proxy] [--yes]
        (as root; as another user "| sudo sh")
 
@@ -89,8 +89,8 @@ have_tty() {
 
 fetch() {
 	curl -fsSL --proto =https --tlsv1.2 -o "$1" "$2" ||
-		fail "$(msg "could not download $2. Check that the server reaches the internet (ping -c 1 codeberg.org) and run the command again. Help: $HELP" \
-			"konnte $2 nicht laden. Prüfe, ob der Server ins Internet kommt (ping -c 1 codeberg.org), und starte den Befehl noch einmal. Hilfe: $HELP")"
+		fail "$(msg "could not download $2. Check that the server reaches the internet (ping -c 1 github.com) and run the command again. Help: $HELP" \
+			"konnte $2 nicht laden. Prüfe, ob der Server ins Internet kommt (ping -c 1 github.com), und starte den Befehl noch einmal. Hilfe: $HELP")"
 }
 
 # not_your_fault: what to do when a check of the download fails.
@@ -135,8 +135,8 @@ main() {
 		command -v sudo >/dev/null 2>&1 ||
 			fail "$(msg "please run as root (log in as root or use su -, then the same command); sudo is not installed" \
 				"bitte als root starten (als root anmelden oder su - nehmen, dann derselbe Befehl); sudo ist nicht installiert")"
-		fail "$(msg "please run as root: curl -fsSL https://codeberg.org/oerm/vereinos/releases/download/v$VOS_VERSION/get.sh | sudo sh" \
-			"bitte als root starten: curl -fsSL https://codeberg.org/oerm/vereinos/releases/download/v$VOS_VERSION/get.sh | sudo sh")"
+		fail "$(msg "please run as root: curl -fsSL https://github.com/vereinos/vereinos/releases/download/v$VOS_VERSION/get.sh | sudo sh" \
+			"bitte als root starten: curl -fsSL https://github.com/vereinos/vereinos/releases/download/v$VOS_VERSION/get.sh | sudo sh")"
 	fi
 	for tool in sha256sum dpkg mktemp; do
 		command -v "$tool" >/dev/null 2>&1 || fail "$(msg "$tool is missing; is this Debian 13?" "$tool fehlt; ist das Debian 13?")"
@@ -184,7 +184,7 @@ main() {
 	chmod 0700 "$tmp"
 	cd "$tmp"
 
-	base=https://codeberg.org/oerm/vereinos/releases/download/v$VOS_VERSION
+	base=https://github.com/vereinos/vereinos/releases/download/v$VOS_VERSION
 	deb=vereinos_${VOS_VERSION}_${arch}.deb
 	echo "→ $(msg download lade) VereinOS $VOS_VERSION ($arch)"
 	fetch install.sh "$base/install.sh"
@@ -192,7 +192,7 @@ main() {
 	fetch SHA256SUMS "$base/SHA256SUMS"
 	fetch SHA256SUMS.sig "$base/SHA256SUMS.sig"
 	# The allowed keys from the Git repository at the tag, not from the release.
-	fetch allowed_signers "https://codeberg.org/oerm/vereinos/raw/tag/v$VOS_VERSION/packaging/allowed_signers"
+	fetch allowed_signers "https://raw.githubusercontent.com/vereinos/vereinos/v$VOS_VERSION/packaging/allowed_signers"
 
 	echo "→ $(msg "check signature and checksums" "prüfe Signatur und Prüfsummen")"
 	if ! verified=$(ssh-keygen -Y verify -f allowed_signers -I release@vereinos -n vereinos-release -s SHA256SUMS.sig <SHA256SUMS 2>&1); then

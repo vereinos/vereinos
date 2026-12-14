@@ -9,7 +9,7 @@ Verbindliche Regeln dafür, wann ein neuer Kern erscheint, wie lange eine Versio
 - Die Module (etwa Beiträge oder Imkerei) können jederzeit neue Versionen bekommen. Die Administration entscheidet, wann sie sie einspielt.
 - Nach einer neuen Version des Kerns habt ihr 3 Monate Zeit für das Update. So lange gibt es für die vorige Version des Kerns noch Sicherheitsupdates.
 - Vor jedem Update legt der Server eine Sicherung an, wenn ein Schlüssel für Sicherungen eingerichtet ist. Ein Modul lässt sich eine Woche lang im Browser auf die Version davor zurücksetzen.
-- Von Sicherheitsupdates erfahrt ihr auf der öffentlichen Seite mit den neuen Versionen auf Codeberg, ohne Zugang. Eine Nachricht in VereinOS gibt es dafür noch nicht.
+- Von Sicherheitsupdates erfahrt ihr auf der öffentlichen Seite mit den neuen Versionen auf GitHub, ohne Zugang. Eine Nachricht in VereinOS gibt es dafür noch nicht.
 
 ## Versionsschema
 
@@ -87,15 +87,15 @@ Eingestuft wird mit **CVSS 4.0**, ergänzt um eine Regel für VereinOS:
 
 Für den Maintainer: So entsteht ein Sicherheitsupdate `YYYY.M.N` auf einer Linie.
 
-1. **Sperrfrist:** Bis zur Veröffentlichung bleiben Fix, Branch `release/YYYY.M` und ein etwaiger Fabrik-Job lokal oder in einem privaten Repository. Nichts davon kommt vorher auf Codeberg, denn aus einem öffentlichen Diff lässt sich ein Angriff ableiten, bevor ein signiertes Paket da ist.
+1. **Sperrfrist:** Bis zur Veröffentlichung bleiben Fix, Branch `release/YYYY.M` und ein etwaiger Fabrik-Job lokal oder in einem privaten Repository. Nichts davon kommt vorher auf GitHub, denn aus einem öffentlichen Diff lässt sich ein Angriff ableiten, bevor ein signiertes Paket da ist.
 2. Der Branch `release/YYYY.M` entsteht lokal vom Tag `vYYYY.M.0` (falls es ihn noch nicht gibt). Der Fix entsteht dort und lokal auch für `main` (Cherry-Pick in die Richtung, die weniger Anpassung braucht).
 3. Der Fix enthält nur die Korrektur: keine Funktionen und keine Migration, außer der Fix braucht sie unbedingt.
 4. `./scripts/check`, dann die verkürzte [Abnahme](abnahme-debian-vm.md): Installation, Update von der vorigen Version der Linie, der betroffene Ablauf.
 5. `./scripts/release YYYY.M.N` auf dem Branch und `scripts/release-sign`, Bau und Signatur wie unter [Release bauen](installation.md#release-bauen-maintainer).
-6. **Veröffentlichung, alles zusammen:** Push von `main` und `release/YYYY.M`, das Tag `vYYYY.M.N` und das Codeberg-Release mit dem Hinweis „Sicherheitsupdate“: Stufe und betroffene Versionen, aber keine Einzelheiten zur Ausnutzung vor der Offenlegung. Ein Eintrag in `factory/backlog.md` kommt erst danach, ebenfalls ohne Einzelheiten zur Ausnutzung.
+6. **Veröffentlichung, alles zusammen:** Push von `main` und `release/YYYY.M`, das Tag `vYYYY.M.N` und das GitHub-Release mit dem Hinweis „Sicherheitsupdate“: Stufe und betroffene Versionen, aber keine Einzelheiten zur Ausnutzung vor der Offenlegung. Ein Eintrag in `factory/backlog.md` kommt erst danach, ebenfalls ohne Einzelheiten zur Ausnutzung.
 7. Betrifft der Fix nur ein Modul, gibt es eine neue Modulversion über den signierten Katalog (`scripts/catalog-sign`, siehe [Neue Modul-Versionen ohne neues Paket](installation.md#neue-modul-versionen-ohne-neues-paket)) und kein Kern-Paket. Sperrfrist und Veröffentlichung gelten genauso. Weil der Katalog je Modul nur eine Version nennt, bringt die neue Modulversion auch die Funktionen seit der letzten mit (siehe [Support-Fenster](#support-fenster)); neue Funktionen kommen deshalb möglichst nicht in eine Modulversion, solange eine Sicherheitskorrektur aussteht.
 
-**Noch nicht umgesetzt:** Signaturen an den Images (cosign), ein apt-Repository und eine automatische Benachrichtigung der Vereine über Sicherheitsupdates. Ein Verein erfährt von einem Sicherheitsupdate über die [Release-Seite auf Codeberg](https://codeberg.org/oerm/vereinos/releases).
+**Noch nicht umgesetzt:** Signaturen an den Images (cosign), ein apt-Repository und eine automatische Benachrichtigung der Vereine über Sicherheitsupdates. Ein Verein erfährt von einem Sicherheitsupdate über die [Release-Seite auf GitHub](https://github.com/vereinos/vereinos/releases).
 
 ## Module
 

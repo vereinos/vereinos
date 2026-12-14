@@ -110,7 +110,7 @@ VereinOS is installed. Next steps:
   3. Backups (nightly once a key exists):
        sudo vos-core backup keygen
      Keep the identity it prints off this server (password manager, paper).
-  Guide: https://codeberg.org/oerm/vereinos/src/branch/main/docs/installation.md
+  Guide: https://github.com/vereinos/vereinos/blob/main/docs/installation.md
 
 NEXT
 fi

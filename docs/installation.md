@@ -56,14 +56,14 @@ set -e   # in den Klammern: beim ersten Fehler aufhören, die Shell bleibt offen
 case ${domain-NICHT-GESETZT} in NICHT-GESETZT | DEINE-DOMAIN.TLD | *.example) echo "Gib zuerst eine Zeile domain=deine-domain.de mit deiner eigenen Domain ein (verein.example ist nur ein Beispiel; ohne Domain: domain=), drück Enter und füge den Block dann noch einmal ein." >&2; exit 2 ;; esac
 mkdir vereinos-$v   # frischer Ordner je Version; gibt es ihn schon, endet der Block hier
 cd vereinos-$v
-base=https://codeberg.org/oerm/vereinos/releases/download/v$v
+base=https://github.com/vereinos/vereinos/releases/download/v$v
 deb=vereinos_${v}_${arch}.deb
 curl -fLO $base/install.sh
 curl -fLO $base/$deb
 curl -fLO $base/SHA256SUMS
 curl -fLO $base/SHA256SUMS.sig
 # Die erlaubten Schlüssel aus dem Git-Repository am Tag, nicht aus dem Release:
-curl -fL -o allowed_signers https://codeberg.org/oerm/vereinos/raw/tag/v$v/packaging/allowed_signers
+curl -fL -o allowed_signers https://raw.githubusercontent.com/vereinos/vereinos/v$v/packaging/allowed_signers
 # Erst die Signatur, dann je Datei ihre Zeile in SHA256SUMS, nur dann installieren:
 ssh-keygen -Y verify -f allowed_signers -I release@vereinos -n vereinos-release -s SHA256SUMS.sig < SHA256SUMS
 grep "  install.sh\$" SHA256SUMS | sha256sum -c -
@@ -95,7 +95,7 @@ SHA256:Y5a25cbBI8cWEgqUt4rG6qW1/uMIYf9FIVVLKOgzcxE
 
 Derselbe Fingerabdruck steht in [`SECURITY.md`](../SECURITY.md#release-signatur) und als Kommentar in [`packaging/allowed_signers`](../packaging/allowed_signers).
 
-> **Was Prüfsumme und Signatur schützen:** Die Prüfsumme erkennt kaputte oder abgebrochene Downloads. Die Signatur erkennt außerdem einen ausgetauschten Download: Wer nur die Release-Dateien ändern kann (Server, Spiegel, Zwischenstation), kann keine gültige Signatur erzeugen, denn der private Schlüssel liegt nur beim Maintainer. **Vertrauensanker** ist `allowed_signers` im Git-Repository (mit Historie und Review), nicht eine Datei neben dem Download. Ehrlich gesagt kommen beide hier von Codeberg: Wer das Konto des Maintainers oder Codeberg selbst übernimmt, könnte auch `allowed_signers` ändern. Dagegen hilft nur der Abgleich des Fingerabdrucks über einen zweiten Weg, etwa einen älteren Klon des Repositorys (`git log -p packaging/allowed_signers`) oder eine Nachfrage beim Maintainer. Ein geänderter Schlüssel kommt nur per Pull Request und wird in den Release-Notizen genannt.
+> **Was Prüfsumme und Signatur schützen:** Die Prüfsumme erkennt kaputte oder abgebrochene Downloads. Die Signatur erkennt außerdem einen ausgetauschten Download: Wer nur die Release-Dateien ändern kann (Server, Spiegel, Zwischenstation), kann keine gültige Signatur erzeugen, denn der private Schlüssel liegt nur beim Maintainer. **Vertrauensanker** ist `allowed_signers` im Git-Repository (mit Historie und Review), nicht eine Datei neben dem Download. Ehrlich gesagt kommen beide hier von GitHub: Wer das Konto des Maintainers oder GitHub selbst übernimmt, könnte auch `allowed_signers` ändern. Dagegen hilft nur der Abgleich des Fingerabdrucks über einen zweiten Weg, etwa einen älteren Klon des Repositorys (`git log -p packaging/allowed_signers`) oder eine Nachfrage beim Maintainer. Ein geänderter Schlüssel kommt nur per Pull Request und wird in den Release-Notizen genannt.
 
 ## Kurzer Weg
 
@@ -104,13 +104,13 @@ Derselbe Fingerabdruck steht in [`SECURITY.md`](../SECURITY.md#release-signatur)
 Ein Befehl auf dem Server, als root (etwa in der Konsole des VPS-Anbieters). `<version>` ist die Version eines Release, das `get.sh` enthält:
 
 ```sh
-curl -fsSL https://codeberg.org/oerm/vereinos/releases/download/v<version>/get.sh | sh
+curl -fsSL https://github.com/vereinos/vereinos/releases/download/v<version>/get.sh | sh
 ```
 
 Der Befehl ist mit Absicht kurz, damit man ihn auch an einer Konsole ohne Einfügen (VNC im Browser des Anbieters) abtippen kann. Wer einfügen kann, nimmt besser die gehärtete Fassung: Sie lädt nur über https mit TLS 1.2 oder neuer, auch wenn eine Weiterleitung auf `http://` zeigt.
 
 ```sh
-curl -fsSL --proto '=https' --tlsv1.2 https://codeberg.org/oerm/vereinos/releases/download/v<version>/get.sh | sh
+curl -fsSL --proto '=https' --tlsv1.2 https://github.com/vereinos/vereinos/releases/download/v<version>/get.sh | sh
 ```
 
 Als normaler Benutzer mit `sudo` lautet das Ende `| sudo sh`. Ein frisches, minimales Debian 13 hat kein `sudo` und oft kein `curl`; dann als root zuerst `apt-get update && apt-get install -y curl`.
@@ -136,7 +136,7 @@ Die Fragen kommen über das Terminal (`/dev/tty`), nicht über die Pipe; deshalb
 
 Die Version ist in `get.sh` fest eingebaut, ebenso die Adressen und woher der Schlüssel kommt; es gibt keine Option, sie zu ändern. Schlägt eine Prüfung fehl, endet `get.sh` mit Exit-Code 2 und „Nothing was changed.“ (bzw. „Nothing was changed apart from installing …“, wenn es vorher Werkzeuge nachinstalliert hat; auf Deutsch „Es wurde nichts geändert.“); sonst gibt es den Exit-Code von `install.sh` weiter. Wer mag, lädt `get.sh` erst herunter und prüft es wie im Block unter „Schritt für Schritt“ (`get.sh` steht in der signierten `SHA256SUMS`), bevor er es mit `sudo sh get.sh` startet.
 
-> **Was der kurze Weg weniger schützt:** Beim kurzen Weg läuft `get.sh` selbst ungeprüft. Seine Prüfungen schützen gegen kaputte und uneinheitliche Downloads, gegen ausgetauschte Release-Dateien aber nur, solange `get.sh` selbst echt ist. Vertraut wird damit TLS, Codeberg und dem Konto des Maintainers: Wer Release-Dateien austauschen kann, kann auch `get.sh` austauschen. Außerdem installiert `get.sh` fehlende Werkzeuge per `apt-get` schon vor der Signaturprüfung (aus den Debian-Quellen des Servers, die `apt` selbst prüft). `get.sh` prüft nicht, ob der Release-Schlüssel inzwischen widerrufen ist ([`SECURITY.md`](../SECURITY.md#schlüsselwechsel-und-widerruf)): Es nimmt `allowed_signers` vom Tag der eingebauten Version, und ein alter Tag behält die Schlüssel von damals, auch einen später widerrufenen. Der lange Weg unter „Schritt für Schritt“ prüft mit eigenen Befehlen und erlaubt den Abgleich des Fingerabdrucks und des Widerrufs über einen zweiten Weg; er bleibt der sicherere.
+> **Was der kurze Weg weniger schützt:** Beim kurzen Weg läuft `get.sh` selbst ungeprüft. Seine Prüfungen schützen gegen kaputte und uneinheitliche Downloads, gegen ausgetauschte Release-Dateien aber nur, solange `get.sh` selbst echt ist. Vertraut wird damit TLS, GitHub und dem Konto des Maintainers: Wer Release-Dateien austauschen kann, kann auch `get.sh` austauschen. Außerdem installiert `get.sh` fehlende Werkzeuge per `apt-get` schon vor der Signaturprüfung (aus den Debian-Quellen des Servers, die `apt` selbst prüft). `get.sh` prüft nicht, ob der Release-Schlüssel inzwischen widerrufen ist ([`SECURITY.md`](../SECURITY.md#schlüsselwechsel-und-widerruf)): Es nimmt `allowed_signers` vom Tag der eingebauten Version, und ein alter Tag behält die Schlüssel von damals, auch einen später widerrufenen. Der lange Weg unter „Schritt für Schritt“ prüft mit eigenen Befehlen und erlaubt den Abgleich des Fingerabdrucks und des Widerrufs über einen zweiten Weg; er bleibt der sicherere.
 
 ## Was `install.sh` tut
 
@@ -326,12 +326,12 @@ arch=amd64   # auf arm64-Servern: arm64
 set -e
 mkdir vereinos-$v
 cd vereinos-$v
-base=https://codeberg.org/oerm/vereinos/releases/download/v$v
+base=https://github.com/vereinos/vereinos/releases/download/v$v
 deb=vereinos_${v}_${arch}.deb
 curl -fLO $base/$deb
 curl -fLO $base/SHA256SUMS
 curl -fLO $base/SHA256SUMS.sig
-curl -fL -o allowed_signers https://codeberg.org/oerm/vereinos/raw/tag/v$v/packaging/allowed_signers
+curl -fL -o allowed_signers https://raw.githubusercontent.com/vereinos/vereinos/v$v/packaging/allowed_signers
 ssh-keygen -Y verify -f allowed_signers -I release@vereinos -n vereinos-release -s SHA256SUMS.sig < SHA256SUMS
 grep "  $deb\$" SHA256SUMS | sha256sum -c -
 sudo apt-get install ./$deb
@@ -447,7 +447,7 @@ Vorbild ist YunoHost: Daten gehen nur mit ausdrücklicher Löschung.
 | `mkdir: cannot create directory 'vereinos-…': File exists` | Ein früherer Versuch liegt noch da: `rm -r vereinos-<version>`, dann den Block noch einmal. |
 | `Signature verification failed` oder `Could not verify signature` bei `ssh-keygen -Y verify` | Nicht installieren. Erst alle Dateien und `allowed_signers` (vom Tag `v<version>`) neu laden; bleibt der Fehler, ist `SHA256SUMS` nicht vom Release-Schlüssel signiert: als Sicherheitslücke melden ([SECURITY.md](../SECURITY.md)). |
 | `get.sh: not a release build of get.sh` (nächstes Release) | `get.sh` aus dem Repository statt aus einem Release: den Befehl unter [Kurzer Weg](#kurzer-weg) mit der Adresse des Release nehmen. |
-| `get.sh: could not download …` (nächstes Release) | Version im Befehl falsch, Codeberg nicht erreichbar oder das Release nennt die Datei nicht. Version prüfen und den Befehl noch einmal ausführen. |
+| `get.sh: could not download …` (nächstes Release) | Version im Befehl falsch, GitHub nicht erreichbar oder das Release nennt die Datei nicht. Version prüfen und den Befehl noch einmal ausführen. |
 | `get.sh: the signature of SHA256SUMS is not valid` oder `get.sh: … does not match its line in SHA256SUMS` (nächstes Release) | Nicht installieren, es wurde nichts geändert. Den Befehl noch einmal ausführen; bleibt der Fehler, als Sicherheitslücke melden ([SECURITY.md](../SECURITY.md)). |
 | `get.sh: apt-get update failed` oder `get.sh: apt-get could not install …` (nächstes Release) | Der Server erreicht die Debian-Quellen nicht: Netzwerk und `/etc/apt/sources.list` (bzw. `/etc/apt/sources.list.d/`) prüfen, dann den Befehl noch einmal. |
 | `get.sh: please run as root` (nächstes Release) | Als root anmelden (Konsole des Anbieters oder `su -`) und den Befehl noch einmal; als normaler Benutzer am Ende der Pipe `sudo sh` statt `sh`. |
@@ -517,7 +517,7 @@ Der Supervisor installiert ein Katalog-Modul nur mit Pin (`image.json` im Paket,
 
 Alle Zeitstempel kommen aus `SOURCE_DATE_EPOCH` = Zeit des Commits (bei Modul-Images die des letzten Commits auf ihre Bau-Eingaben, siehe oben), die Bilder sind per Digest im Skript gepinnt (wie alle Images in Skripten und Dockerfiles, ein Test in `packaging/digest_test.go` wacht darüber). Zwei Läufe auf demselben Commit ergeben byte-gleiche Pakete, eine byte-gleiche `LICENSE-3RD-PARTY`, byte-gleiche SBOMs und dieselben Modul-Image-Digests; prüfen mit einem zweiten Lauf und `diff` der beiden `SHA256SUMS`. Neue Bilder (etwa für ein Go-Update) trägt man bewusst mit neuem Digest im Skript ein ([CONTRIBUTING.md](../CONTRIBUTING.md#images-per-digest)).
 
-Das Paket bringt `allowed_signers` als `/usr/share/vereinos/allowed_signers` mit; dagegen prüft der Supervisor den [signierten Modul-Katalog](supervisor-schnittstelle.md#signierter-katalog), den der Maintainer mit `scripts/catalog-sign` signiert ([CONTRIBUTING.md](../CONTRIBUTING.md#katalog-signieren)). `scripts/release` lädt nichts hoch: Nach dem Signieren veröffentlicht der Maintainer die Dateien aus `dist/<version>/` als Codeberg-Release zum Tag `v<version>`, genau unter den Adressen aus den Installationsschritten (`https://codeberg.org/oerm/vereinos/releases/download/v<version>/…`). Noch nicht enthalten: APT-Repository, signierte Modul-Images (cosign) samt Provenance-Attestierung und eine Prüfung des Pakets selbst gegen den installierten Schlüssel (das Paket-Update bleibt Handarbeit mit `ssh-keygen -Y verify` wie oben).
+Das Paket bringt `allowed_signers` als `/usr/share/vereinos/allowed_signers` mit; dagegen prüft der Supervisor den [signierten Modul-Katalog](supervisor-schnittstelle.md#signierter-katalog), den der Maintainer mit `scripts/catalog-sign` signiert ([CONTRIBUTING.md](../CONTRIBUTING.md#katalog-signieren)). `scripts/release` lädt nichts hoch: Nach dem Signieren veröffentlicht der Maintainer die Dateien aus `dist/<version>/` als GitHub-Release zum Tag `v<version>`, genau unter den Adressen aus den Installationsschritten (`https://github.com/vereinos/vereinos/releases/download/v<version>/…`). Noch nicht enthalten: APT-Repository, signierte Modul-Images (cosign) samt Provenance-Attestierung und eine Prüfung des Pakets selbst gegen den installierten Schlüssel (das Paket-Update bleibt Handarbeit mit `ssh-keygen -Y verify` wie oben).
 
 ### Signieren
 

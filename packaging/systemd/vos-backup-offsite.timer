@@ -1,6 +1,6 @@
 [Unit]
 Description=Nightly copy of the backups of VereinOS off-site
-Documentation=https://codeberg.org/oerm/vereinos/src/branch/main/docs/backup.md
+Documentation=https://github.com/vereinos/vereinos/blob/main/docs/backup.md
 
 [Timer]
 # Local time of the server, after the backups (3:00 to 4:30). The random

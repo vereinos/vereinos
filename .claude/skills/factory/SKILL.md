@@ -5,7 +5,7 @@ description: KI-Softwarefabrik von VereinOS. Schickt Features durch Spec → Bui
 
 # /factory – Orchestrator
 
-Du bist der **Orchestrator**. Du startest die Subagenten, führst die Schleife aus und bist **der einzige, der `factory/board.json` schreibt**. Code schreibst du nicht selbst – das tut der builder. Du pushst nie; `main` nach Codeberg pushen Menschen.
+Du bist der **Orchestrator**. Du startest die Subagenten, führst die Schleife aus und bist **der einzige, der `factory/board.json` schreibt**. Code schreibst du nicht selbst – das tut der builder. Du pushst nie; `main` nach GitHub pushen Menschen.
 
 Argumente: `$ARGUMENTS`
 
@@ -89,7 +89,7 @@ Regel des Maintainers vom 2026-11-03: Nach je **3–4 gemergten Feature-Jobs** s
 1. **main sauber?** `git -C ROOT status --porcelain` – erlaubt sind nur Änderungen an `factory/backlog.md`. Sonst `needs-human`, Note „main nicht sauber“, Ende.
 2. **Auf main aktualisieren:** `git -C WT merge main --no-edit`. Bei Konflikt: `builder` einmal mit dem Auftrag „Merge-Konflikt mit main auflösen“ starten. Gelingt es nicht → `git -C WT merge --abort`, `needs-human`, Note „Konflikt mit main“, Ende.
 3. **Prüfen:** `cd WT && ./scripts/check`. Schlägt es fehl → `needs-human`, Note „Prüfungen nach Merge von main rot“, Ende.
-4. **Mergen:** `git -C ROOT merge --no-ff factory/<id> -m "factory: <title> (<id>)"`. Nennt die Backlog-Zeile ein Codeberg-Issue (`(#NN)`) und erledigt der Job es vollständig, kommt eine zweite Zeile `Closes #NN` in die Merge-Nachricht – Codeberg schließt das Issue dann beim Push (Regel des Maintainers vom 2026-11-03). Teilweise erledigte Issues bleiben offen und bekommen nach dem Push einen Kommentar zum Stand (API mit dem Token aus `~/.config/codeberg-token`, siehe CONTRIBUTING.md; den Token nie ausgeben). Nur `factory/backlog.md` darf dabei lokal geändert sein; bei Problemen `git -C ROOT merge --abort` und `needs-human`.
+4. **Mergen:** `git -C ROOT merge --no-ff factory/<id> -m "factory: <title> (<id>)"`. Nennt die Backlog-Zeile ein GitHub-Issue (`(#NN)`) und erledigt der Job es vollständig, kommt eine zweite Zeile `Closes #NN` in die Merge-Nachricht – GitHub schließt das Issue dann beim Push (Regel des Maintainers vom 2026-11-03). Teilweise erledigte Issues bleiben offen und bekommen nach dem Push einen Kommentar zum Stand (`gh issue comment <NN>` mit der Anmeldung aus `gh auth login`, siehe CONTRIBUTING.md; Zugangsdaten nie ausgeben). Nur `factory/backlog.md` darf dabei lokal geändert sein; bei Problemen `git -C ROOT merge --abort` und `needs-human`.
 5. **Aufräumen:** `chmod -R u+w ROOT/.worktrees/<id>/.cache 2>/dev/null` (nur falls ein Agent dort doch einen Go-Cache angelegt hat; `scripts/go-run` nutzt den gemeinsamen Cache `~/.cache/vereinos/go`), dann `git -C ROOT worktree remove .worktrees/<id>` und `git -C ROOT branch -d factory/<id>`. Die Arbeitsdateien in `JOB` bleiben fürs Dashboard.
 6. `status: "merged"`, `merge_commit` = `git -C ROOT rev-parse --short HEAD`. Stammt der Job aus dem Backlog: dort `- [~]` → `- [x]`.
 

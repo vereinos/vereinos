@@ -791,8 +791,8 @@ func TestReleaseURL(t *testing.T) {
 		t.Fatalf("env over file: %+v, %v", cfg, err)
 	}
 	for v, ok := range map[string]bool{
-		"https://codeberg.org/oerm/vereinos/releases/download": true,
-		"http://codeberg.org/oerm/vereinos/releases/download":  false,
+		"https://github.com/vereinos/vereinos/releases/download": true,
+		"http://github.com/vereinos/vereinos/releases/download":  false,
 		"https://":                       false,
 		"https://x.example/r?token=1":    false,
 		"https://x.example/r#a":          false,

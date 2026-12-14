@@ -1,6 +1,6 @@
 [Unit]
 Description=Nightly backup of the core of VereinOS
-Documentation=https://codeberg.org/oerm/vereinos/src/branch/main/docs/backup.md
+Documentation=https://github.com/vereinos/vereinos/blob/main/docs/backup.md
 
 [Timer]
 # Local time of the server. The random delay is fixed per server, so the

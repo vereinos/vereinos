@@ -1,6 +1,6 @@
 [Unit]
 Description=VereinOS backup key: waits for a public key from the web UI
-Documentation=https://codeberg.org/oerm/vereinos/src/branch/main/docs/backup.md#einrichten-in-der-verwaltung
+Documentation=https://github.com/vereinos/vereinos/blob/main/docs/backup.md#einrichten-in-der-verwaltung
 
 [Path]
 # vos-core writes request.txt (0600) when a person sets up the backup key

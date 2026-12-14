@@ -17,8 +17,8 @@ import (
 // and returns its SHA-256 in hex.
 type Fetcher func(ctx context.Context, u string, w io.Writer, limit int64) (string, error)
 
-// maxRedirects bounds the redirects of a download (Codeberg sends release
-// files to its attachment store).
+// maxRedirects bounds the redirects of a download (GitHub sends release
+// files to its asset store).
 const maxRedirects = 5
 
 // HTTPSFetcher fetches over https only, also after redirects, without a

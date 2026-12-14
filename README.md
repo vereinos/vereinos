@@ -33,11 +33,11 @@ Die Daten liegen auf eurem eigenen Server, nicht in einer fremden Cloud, und ohn
 
 **Schon da:** Der Kern und die fünf Module Imkerei, Chat, Beiträge, Spenden und Finanzen laufen auf einem Testsystem. Installierbar ist VereinOS ab Release **2026.12.4**. Module installiert, aktualisiert und entfernt ihr im Browser; ein Update lässt sich dort auch wieder zurücknehmen. Ein Backup des Kerns stellt ihr ebenfalls im Browser wieder her; Backups einzelner Module noch per Befehl (siehe [Backup](docs/backup.md#wiederherstellen)).
 
-**Als Nächstes:** erste Erfahrungen in echten Vereinen, denn in einem echten Verein ist VereinOS noch nicht erprobt. Ihr möchtet zu den ersten gehören? Meldet euch über die [Issues auf Codeberg](https://codeberg.org/oerm/vereinos/issues). Bis zur ersten stabilen Version können sich Schnittstellen und Datenformate noch ändern. Fahrplan: [`docs/architektur.md`](docs/architektur.md#13-fahrplan), Aufgaben: [`factory/backlog.md`](factory/backlog.md).
+**Als Nächstes:** erste Erfahrungen in echten Vereinen, denn in einem echten Verein ist VereinOS noch nicht erprobt. Ihr möchtet zu den ersten gehören? Meldet euch über die [Issues auf GitHub](https://github.com/vereinos/vereinos/issues). Bis zur ersten stabilen Version können sich Schnittstellen und Datenformate noch ändern. Fahrplan: [`docs/architektur.md`](docs/architektur.md#13-fahrplan), Aufgaben: [`factory/backlog.md`](factory/backlog.md).
 
 ### Wie VereinOS entsteht
 
-VereinOS ist ein ehrenamtliches Projekt, betreut von einem Maintainer (der Person, die das Projekt verantwortet). Fragen und Fehler meldet ihr über die [Issues auf Codeberg](https://codeberg.org/oerm/vereinos/issues), Sicherheitslücken wie in [`SECURITY.md`](SECURITY.md) beschrieben.
+VereinOS ist ein ehrenamtliches Projekt, betreut von einem Maintainer (der Person, die das Projekt verantwortet). Fragen und Fehler meldet ihr über die [Issues auf GitHub](https://github.com/vereinos/vereinos/issues), Sicherheitslücken wie in [`SECURITY.md`](SECURITY.md) beschrieben.
 
 Neue Funktionen für den Kern kommen in einem festen Halbjahres-Zyklus, im April und im Oktober; dazwischen gibt es nur Sicherheitsupdates, Module erscheinen unabhängig davon. Wie lange eine Version Sicherheitsupdates bekommt, steht in [Versionen, Zyklus und Sicherheitsupdates](docs/versionen.md).
 
@@ -59,8 +59,10 @@ Auf einem eigenen Server mit Debian 13: Paket `vereinos` und `install.sh` laden,
 
 ## Mitmachen
 
+Entwickelt wird auf [GitHub](https://github.com/vereinos/vereinos); frühere Heimat war Codeberg.
+
 ```sh
-git clone https://codeberg.org/oerm/vereinos.git && cd vereinos
+git clone https://github.com/vereinos/vereinos.git && cd vereinos
 ./scripts/check          # braucht Go 1.27 oder Docker
 ```
 

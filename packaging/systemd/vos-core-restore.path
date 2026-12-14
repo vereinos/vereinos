@@ -1,6 +1,6 @@
 [Unit]
 Description=VereinOS core restore: waits for a request of vos-core or an interrupted restore
-Documentation=https://codeberg.org/oerm/vereinos/src/branch/main/docs/backup.md
+Documentation=https://github.com/vereinos/vereinos/blob/main/docs/backup.md
 
 [Path]
 # vos-core writes request.json after a person confirmed the restore of a

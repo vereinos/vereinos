@@ -1,6 +1,6 @@
 [Unit]
 Description=VereinOS backup key: writes the public key from the web UI to the recipients file
-Documentation=https://codeberg.org/oerm/vereinos/src/branch/main/docs/backup.md#einrichten-in-der-verwaltung
+Documentation=https://github.com/vereinos/vereinos/blob/main/docs/backup.md#einrichten-in-der-verwaltung
 # Started by vos-backup-key.path only.
 
 [Service]

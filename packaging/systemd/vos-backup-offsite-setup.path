@@ -1,6 +1,6 @@
 [Unit]
 Description=VereinOS off-site copy: waits for a setup request from the web UI
-Documentation=https://codeberg.org/oerm/vereinos/src/branch/main/docs/backup.md
+Documentation=https://github.com/vereinos/vereinos/blob/main/docs/backup.md
 
 [Path]
 # vos-core writes request.json (0600, in its RAM runtime directory) when a

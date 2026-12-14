@@ -86,7 +86,7 @@ const (
 
 // DefaultReleaseURL is where the core downloads releases for an update of
 // itself: <release_url>/v<version>/SHA256SUMS and so on.
-const DefaultReleaseURL = "https://codeberg.org/oerm/vereinos/releases/download"
+const DefaultReleaseURL = "https://github.com/vereinos/vereinos/releases/download"
 
 // defaultPath is a variable so tests can point it at a temporary directory.
 var defaultPath = "/etc/vereinos/core.json"

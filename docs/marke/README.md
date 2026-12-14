@@ -24,7 +24,7 @@ Quelle aller App-Symbole ist `symbol.svg`: dasselbe Zeichen vollflächig auf 512
 - Push-Mitteilungen des Kerns (`web/app/public/sw.js`) zeigen `icon-192.png`.
 - Anmeldeseite des Kerns (`web/app/src/components/auth-layout.tsx`): Logo vor dem Namen.
 - `README.md` im Kopf: `logo.svg`, im dunklen Modus `logo-dunkel.svg`.
-- Vorschaubild fürs Repo: `vorschau-quelle.svg` (zum Bearbeiten, Schrift DejaVu Sans) wird zu `vorschau.svg` (Schrift als Pfade) und `vorschau.png` (1280 × 640). Hochladen in den Repo-Einstellungen auf Codeberg macht der Maintainer.
+- Vorschaubild fürs Repo: `vorschau-quelle.svg` (zum Bearbeiten, Schrift DejaVu Sans) wird zu `vorschau.svg` (Schrift als Pfade) und `vorschau.png` (1280 × 640). Hochladen in den Repo-Einstellungen auf GitHub macht der Maintainer.
 
 `web/e2e/src/icons.test.ts` prüft bei jedem `./scripts/check`, dass die Dateien zu den Manifesten passen.
 
