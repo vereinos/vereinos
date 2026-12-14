@@ -15,7 +15,7 @@ Der Kern erscheint zweimal im Jahr als Halbjahres-Release (`YYYY.4.0`, `YYYY.10.
 - **Neueste Halbjahres-Linie:** alle Sicherheitsupdates.
 - **Vorige Linie:** nach Erscheinen der neuen noch 3 Monate Sicherheitsupdates der Stufen kritisch und hoch für das Kern-Paket.
 - **Ältere Linien:** keine.
-- **Übergang:** Bis 2027.4.0 ist 2026.12 die neueste Linie (Sicherheitsupdates `2026.12.5` usw.); sie bekommt bis 3 Monate nach Erscheinen von 2027.4.0 Sicherheitsupdates.
+- **Übergang:** Bis 2027.4.0 ist 2026.12 die neueste Linie (Sicherheitsupdates `2026.12.6` usw.); sie bekommt bis 3 Monate nach Erscheinen von 2027.4.0 Sicherheitsupdates.
 
 Ein Katalog nennt je Modul nur eine Version: Eine Sicherheitskorrektur für ein Modul kommt mit seiner nächsten Version, zusammen mit den Funktionen seit der letzten. Auf der vorigen Linie kommt sie nur an, solange diese Modulversion ohne neueren Kern läuft, sonst erst mit dem Kern-Update.
 
@@ -37,7 +37,7 @@ VereinOS richtet sich nach der Verordnung (EU) 2024/2847:
 
 ## Release-Signatur
 
-`SHA256SUMS` jedes Release ist mit dem Release-Schlüssel des Maintainers signiert (`SHA256SUMS.sig`, OpenSSH, Namensraum `vereinos-release`). Erlaubte Schlüssel stehen in [`packaging/allowed_signers`](packaging/allowed_signers); prüfen wie in [docs/installation.md](docs/installation.md#schritt-für-schritt). Fingerabdruck des aktuellen Schlüssels (Ed25519):
+`SHA256SUMS` jedes Release ist mit dem Release-Schlüssel des Maintainers signiert (`SHA256SUMS.sig`, OpenSSH, Namensraum `vereinos-release`). Erlaubte Schlüssel stehen in [`packaging/allowed_signers`](packaging/allowed_signers); prüfen wie in [docs/installation.md](docs/installation.md#selbst-prüfen-ausführlicher-weg). Fingerabdruck des aktuellen Schlüssels (Ed25519):
 
 ```
 SHA256:Y5a25cbBI8cWEgqUt4rG6qW1/uMIYf9FIVVLKOgzcxE

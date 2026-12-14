@@ -27,7 +27,7 @@ func needTools(t *testing.T, tools ...string) {
 }
 
 // guideBlock returns the first ```sh block after heading in the guide that
-// sets the version (v=<version> or v=2026.12.4), with that line set to
+// sets the version (v=<version> or v=2026.12.5), with that line set to
 // version. Blocks before it (such as installing missing programs) are
 // skipped.
 func guideBlock(t *testing.T, guide, heading, version string) string {
@@ -54,6 +54,30 @@ func guideBlock(t *testing.T, guide, heading, version string) string {
 			return placeholder.ReplaceAllString(block, "v="+version)
 		default:
 			t.Fatalf("block after %q has %d lines v=…, want 1", heading, n)
+		}
+	}
+}
+
+// checkShortWayFirst checks that the guide leads with the short way and that
+// its get.sh command names the same release as the detailed block.
+func checkShortWayFirst(t *testing.T, guide string) {
+	t.Helper()
+	short := strings.Index(guide, "\n## Kurzer Weg\n")
+	detailed := strings.Index(guide, "\n## Selbst prüfen (ausführlicher Weg)\n")
+	if short < 0 || detailed < 0 || short > detailed {
+		t.Fatalf("want ## Kurzer Weg before ## Selbst prüfen (ausführlicher Weg), at %d and %d", short, detailed)
+	}
+	v := regexp.MustCompile(`(?m)^v=([0-9]+\.[0-9]+\.[0-9]+)$`).FindStringSubmatch(guide[detailed:])
+	if v == nil {
+		t.Fatal("the detailed block names no version v=YYYY.M.N")
+	}
+	getSh := regexp.MustCompile(`https://github\.com/vereinos/vereinos/releases/download/v([^/\s]+)/get\.sh`).FindAllStringSubmatch(guide[short:detailed], -1)
+	if len(getSh) == 0 {
+		t.Fatal("the short way has no get.sh command")
+	}
+	for _, m := range getSh {
+		if m[1] != v[1] {
+			t.Errorf("the short way loads get.sh of %s, the detailed block installs %s", m[1], v[1])
 		}
 	}
 }
@@ -97,31 +121,23 @@ func TestInstallGuide(t *testing.T) {
 		oldDeb  = "vereinos_" + old + "_amd64.deb"
 		signers = "https://raw.githubusercontent.com/vereinos/vereinos/v" + version + "/packaging/allowed_signers"
 	)
-	// The domain is set by a line of its own before the block (step 2a).
-	install := guideBlock(t, string(data), "## Schritt für Schritt", version)
-	if regexp.MustCompile(`(?m)^domain=`).MatchString(install) {
-		t.Fatal("the install block sets domain itself; it must come from the line before (step 2a)")
+	install := guideBlock(t, string(data), "## Selbst prüfen (ausführlicher Weg)", version)
+	if strings.Contains(install, "domain") {
+		t.Fatal("the install block handles the domain itself; install.sh asks for it")
 	}
-	if !strings.Contains(string(data), "```sh\ndomain=verein.example\n```") {
-		t.Fatal("step 2a with domain=verein.example is missing")
-	}
+	checkShortWayFirst(t, string(data))
 	blocks := []struct {
 		name, block string
 		sudo        string // "" means it must never install
 	}{
-		{"install", "domain=verein.test-domain.de\n" + install, "sh install.sh --deb " + deb + " --domain verein.test-domain.de"},
-		{"install without domain", "domain=\n" + install, "sh install.sh --deb " + deb + " --domain "},
-		// Pasted without step 2a: stops before downloading.
-		{"install, domain not set", install, ""},
-		{"install, domain placeholder", "domain=DEINE-DOMAIN.TLD\n" + install, ""},
-		{"install, example domain", "domain=verein.example\n" + install, ""},
+		{"install", install, "sh install.sh --deb " + deb},
 		{"update", guideBlock(t, string(data), "## Update", version), "apt-get install ./" + deb},
 	}
 
 	tmp := t.TempDir()
-	// domain and arch must not come from the environment of the test.
+	// arch must not come from the environment of the test.
 	env := slices.DeleteFunc(os.Environ(), func(kv string) bool {
-		return strings.HasPrefix(kv, "domain=") || strings.HasPrefix(kv, "arch=")
+		return strings.HasPrefix(kv, "arch=")
 	})
 	env = append(env, "HOME="+tmp, "SSH_AUTH_SOCK=", "LC_ALL=C")
 	newKey := func(name string) (key, pub string) {
