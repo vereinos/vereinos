@@ -530,35 +530,42 @@ GitHub setzt bei diesem Token den Bereich `repo` zwingend mit, er lässt sich ni
 
 - Laufzeit nur einen Tag: unter *Expiration* „Custom“ wählen und den nächsten Tag eintragen.
 - Erst am Tag des Release anlegen, nicht auf Vorrat.
-- Nie in eine Datei schreiben und nie als Argument eines Befehls eingeben (er stünde sonst im Shell-Verlauf), nur über `--password-stdin` wie in Schritt 2.
+- Nie in eine Datei schreiben und nie als Argument eines Befehls eingeben (er stünde sonst im Shell-Verlauf), nur bei der Frage `Password:` in Schritt 2.
 - Nach dem Hochladen sofort abmelden und den Token löschen (Schritt 5 und 6).
+
 Nutzt die Organisation Single Sign-On, beim Token auf *Configure SSO* klicken und ihn für `vereinos` freigeben.
 
 Später ersetzt ein Workflow in GitHub Actions diesen Token: Er baut und lädt mit dem `GITHUB_TOKEN` des Workflows hoch, der nur kurz gilt und nur Paketrechte hat. Dann braucht es keinen persönlichen Token mehr.
 
-**2. Anmelden.** Den Token nur über die Standardeingabe übergeben:
+**2. Anmelden.** `<github-name>` durch den eigenen GitHub-Benutzernamen ersetzen:
 
 ```sh
-docker login ghcr.io -u <github-name> --password-stdin
+docker login ghcr.io -u <github-name>
 ```
 
-Den Token einfügen. Dabei erscheint nichts, das ist normal. Danach Enter und dann Strg+D drücken. Erwartete Ausgabe:
+Docker fragt `Password:`. Erst jetzt den Token einfügen und Enter drücken. Docker blendet die Eingabe aus, es erscheint also nichts. Den Token nie direkt in den Befehl schreiben (etwa mit `-p`): Dann stünde er im Shell-Verlauf. Erwartete Ausgabe:
 
 ```
+WARNING! Your credentials are stored unencrypted in '/home/<name>/.docker/config.json'.
+…
 Login Succeeded
 ```
+
+Die Warnung erscheint nur ohne Credential-Helper (siehe unten). Kommt statt `Login Succeeded` eine Fehlermeldung: Bei `Cannot connect to the Docker daemon` läuft Docker nicht, also Docker starten. Bei `unauthorized` ist der Token falsch kopiert oder abgelaufen, also neu kopieren oder einen neuen Token anlegen und den alten löschen.
 
 Docker speichert den Token. Mit einem Credential-Helper (`pass`, `secretservice`, `osxkeychain`, `wincred`) liegt er im Schlüsselbund des Systems. Ohne Helper liegt er nur base64-kodiert, also praktisch im Klartext, in `~/.docker/config.json`. Deshalb nach dem Hochladen sofort abmelden und den Token löschen (Schritt 5 und 6).
 
 **3. Images bauen und hochladen.**
 
+`<version>` ist die Version des Release, etwa `2026.12.5`:
+
 ```sh
 ./scripts/release <version>
 ```
 
-Erwartete Ausgabe je Modul unter `→ module images`: eine Zeile `<id>: ghcr.io/vereinos/vereinos-<id>:<Modulversion> …` und, wenn das Image schon da ist, `already published with this digest`. Beim ersten Lauf gibt es Tag und Paket auf ghcr.io noch nicht; ghcr.io antwortet dann mit `not found` oder `manifest unknown`. Das ist normal: Das Skript wertet es nicht als Fehler und lädt das Image hoch. Ein solches `not found` sieht man nur, wenn man selbst nachsieht oder das Skript aus einem anderen Grund abbricht und die Antwort zeigt.
+Der Lauf dauert je nach Rechner einige Minuten bis über eine halbe Stunde; das Fenster so lange offen lassen. Erwartete Ausgabe je Modul unter `→ module images`: eine Zeile `<id>: ghcr.io/vereinos/vereinos-<id>:<Modulversion> …` und, wenn das Image schon da ist, `already published with this digest`. Beim ersten Lauf gibt es Tag und Paket auf ghcr.io noch nicht; ghcr.io antwortet dann mit `not found` oder `manifest unknown`. Das ist normal: Das Skript wertet es nicht als Fehler und lädt das Image hoch. Davon sieht man normalerweise nichts.
 
-Bricht das Skript mit `denied` oder `unauthorized` ab, darf der Token nicht schreiben: In der Liste der Tokens prüfen, ob `write:packages` gesetzt und der Token nicht abgelaufen ist, bei SSO ob er freigegeben ist. Sonst einen neuen Token anlegen und Schritt 2 wiederholen.
+Bricht das Skript mit `denied` oder `unauthorized` ab, darf der Token nicht schreiben: In der Liste der Tokens prüfen, ob `write:packages` gesetzt und der Token nicht abgelaufen ist, bei SSO ob er freigegeben ist. Sonst einen neuen Token anlegen, den alten in der Liste sofort löschen und Schritt 2 wiederholen.
 
 **4. Pakete öffentlich stellen.** Ein neues Paket ist auf ghcr.io zuerst privat. Das ist einmal je Paket nötig, spätere Versionen bleiben öffentlich. Für jedes der fünf Module (`beitraege`, `chat`, `finanzen`, `imkerei`, `spenden`):
 
@@ -579,10 +586,10 @@ Erwartete Ausgabe:
 Removing login credentials for ghcr.io
 ```
 
-Dann alle fünf Module prüfen. Die Modulversion steht in `modules/<id>/module.json` im Feld `version`; die Schleife liest sie dort und vergleicht den Digest mit `dist/<version>/module-images.json` (`<version>` ist die Release-Version, etwa `2026.12.5`):
+Dann alle fünf Module prüfen. Die Modulversion steht in `modules/<id>/module.json` im Feld `version`; die Schleife liest sie dort und vergleicht den Digest mit `dist/<version>/module-images.json`. In der ersten Zeile `2026.12.5` durch die Version des Release ersetzen:
 
 ```sh
-release=2026.12.5
+release=2026.12.5   # anpassen: Version des Release
 for id in beitraege chat finanzen imkerei spenden; do
   v=$(sed -n 's/^  "version": "\(.*\)",$/\1/p' "modules/$id/module.json")
   ref="ghcr.io/vereinos/vereinos-$id:$v"
@@ -609,6 +616,17 @@ spenden 2026.11.21: ok
 Ist ein Paket noch privat, steht davor eine Fehlermeldung von Docker, etwa `ERROR: … unauthorized`, `denied` oder `not found`, und die Zeile lautet `PROBLEM (digest none, 0 platforms)`. Dann Schritt 4 für dieses Paket wiederholen. Ein anderer Digest als in `dist/` heißt: Das Image ist nicht das aus diesem Lauf; nicht signieren und den Lauf prüfen.
 
 **6. Token löschen.** Gleich nach der Prüfung unter `https://github.com/settings/tokens` beim Token auf *Delete* klicken. Besteht der Verdacht, dass der Token in fremde Hände geraten ist (etwa weil er in einem Chat, einer Datei oder dem Shell-Verlauf steht), ihn sofort dort löschen; er gibt Schreibzugriff auf Code.
+
+**7. Pins übernehmen.** Weicht `dist/<version>/module-images.json` von `packaging/module-images.json` ab, sagt das Skript es am Ende. Dann die neue Datei übernehmen (Beispiel für `2026.12.5`):
+
+```sh
+git switch -c release-pins-2026.12.5
+cp dist/2026.12.5/module-images.json packaging/module-images.json
+git add packaging/module-images.json
+git commit -m "Pin module images of 2026.12.5"
+```
+
+Den Branch pushen und einen Pull Request öffnen. Er muss gemergt sein, bevor `scripts/catalog-sign` läuft ([CONTRIBUTING.md](../CONTRIBUTING.md#katalog-signieren)), sonst signiert der Katalog die alten Pins. Danach wie unter [Signieren](#signieren) weiter.
 
 ### Signieren
 
