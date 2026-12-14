@@ -27,19 +27,20 @@ func needTools(t *testing.T, tools ...string) {
 }
 
 // guideBlock returns the first ```sh block after heading in the guide that
-// sets v=<…>, with that line set to version. Blocks before it (such as
-// installing missing tools) are skipped.
+// sets the version (v=<version> or v=2026.12.4), with that line set to
+// version. Blocks before it (such as installing missing programs) are
+// skipped.
 func guideBlock(t *testing.T, guide, heading, version string) string {
 	t.Helper()
 	_, after, ok := strings.Cut(guide, "\n"+heading+"\n")
 	if !ok {
 		t.Fatalf("docs/installation.md has no heading %q", heading)
 	}
-	placeholder := regexp.MustCompile(`(?m)^v=<[^>]*>$`)
+	placeholder := regexp.MustCompile(`(?m)^v=(<[^>]*>|[0-9]+\.[0-9]+\.[0-9]+)$`)
 	for {
 		_, after, ok = strings.Cut(after, "```sh\n")
 		if !ok {
-			t.Fatalf("no sh block with v=<version> after %q", heading)
+			t.Fatalf("no sh block setting v= after %q", heading)
 		}
 		var block string
 		block, after, ok = strings.Cut(after, "\n```")
@@ -52,7 +53,7 @@ func guideBlock(t *testing.T, guide, heading, version string) string {
 		case 1:
 			return placeholder.ReplaceAllString(block, "v="+version)
 		default:
-			t.Fatalf("block after %q has %d lines v=<version>, want 1", heading, n)
+			t.Fatalf("block after %q has %d lines v=…, want 1", heading, n)
 		}
 	}
 }
@@ -96,10 +97,18 @@ func TestInstallGuide(t *testing.T) {
 		oldDeb  = "vereinos_" + old + "_amd64.deb"
 		signers = "https://codeberg.org/oerm/vereinos/raw/tag/v" + version + "/packaging/allowed_signers"
 	)
+	install := guideBlock(t, string(data), "## Schritt für Schritt", version)
+	domainLine := regexp.MustCompile(`(?m)^domain=DEINE-DOMAIN\.TLD( .*)?$`)
+	if n := len(domainLine.FindAllString(install, -1)); n != 1 {
+		t.Fatalf("install block has %d lines domain=DEINE-DOMAIN.TLD, want 1", n)
+	}
 	blocks := []struct {
-		name, block, sudo string
+		name, block string
+		sudo        string // "" means it must never install
 	}{
-		{"install", guideBlock(t, string(data), "## Schritt für Schritt", version), "sh install.sh --deb " + deb + " --domain verein.example"},
+		{"install", domainLine.ReplaceAllString(install, "domain=verein.example"), "sh install.sh --deb " + deb + " --domain verein.example"},
+		// Pasted without filling in the domain: stops before downloading.
+		{"install, domain not filled in", install, ""},
 		{"update", guideBlock(t, string(data), "## Update", version), "apt-get install ./" + deb},
 	}
 
@@ -254,7 +263,7 @@ func TestInstallGuide(t *testing.T) {
 				if err != nil && !os.IsNotExist(err) {
 					t.Fatal(err)
 				}
-				if !tt.install {
+				if !tt.install || b.sudo == "" {
 					if len(got) != 0 {
 						t.Fatalf("installed although the check should fail: %s\noutput:\n%s", got, out)
 					}

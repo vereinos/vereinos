@@ -444,6 +444,7 @@ server {
         proxy_pass http://127.0.0.1:8300;
         proxy_set_header Host \$host;
         proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+        proxy_http_version 1.1;
         proxy_request_buffering off;
         # Event streams (e.g. the chat) without delay.
         proxy_buffering off;
@@ -611,8 +612,12 @@ else
 		"und, solange er offen bleibt, dort im Browser öffnen: $url"
 	say "Is the login as root refused? A fresh Debian lets root in over SSH with a key only." \
 		"Wird die Anmeldung als root abgelehnt? Ein frisches Debian lässt root über SSH nur mit Schlüssel herein."
-	say "Then create a user here (adduser verein) and type verein@ instead of root@." \
-		"Dann leg hier einen Benutzer an (adduser verein) und tippe verein@ statt root@."
+	say "Then create a user here for the test (adduser verein) with a long password (16 characters" \
+		"Dann leg hier für den Test einen Benutzer an (adduser verein) mit einem langen Passwort"
+	say "or more: the server is on the internet) and type verein@ instead of root@." \
+		"(mindestens 16 Zeichen: der Server ist im Internet) und tippe verein@ statt root@."
+	say "Remove it after the test: userdel -r verein" \
+		"Nach dem Test wieder entfernen: userdel -r verein"
 	say "Note: a passkey (sign-in without a password, by fingerprint, face or security key)" \
 		"Hinweis: Ein Passkey (Anmeldung ohne Passwort, mit Fingerabdruck, Gesicht oder Sicherheitsschlüssel)"
 	say "only works for the address it was created under: one made under localhost does not" \
