@@ -75,7 +75,7 @@ Regel des Maintainers vom 2026-11-03: Nach je **3–4 gemergten Feature-Jobs** s
 
 ## Mehrere Jobs gleichzeitig
 
-- Jeder Job hat seinen eigenen Worktree und Branch; Jobs teilen nichts außer `board.json` (schreibst nur du, über die Werkzeuge) und `main`.
+- Jeder Job hat seinen eigenen Worktree und Branch; Jobs teilen nichts außer `board.json` (schreibst nur du, über die Werkzeuge; sie sperren die Datei, gleichzeitige Aufrufe warten aufeinander) und `main`.
 - Stationen verschiedener Jobs dürfen parallel laufen: Starte die Agenten aller Jobs, die gerade dieselbe oder eine andere Station brauchen, **gemeinsam in einer Nachricht**.
 - **Merges laufen nacheinander**, nie parallel. Ist ein Merge in Arbeit, warten fertige Jobs in `approve`.
 - **Jobs mit Migration mergen in Nummernfolge.** Der Runner verlangt lückenlose Nummern; ein Job mit `0005` wartet, bis `0004` gemergt ist. Fällt ein Job mit Reservierung weg, bekommen die späteren beim Merge mit `main` eine neue Nummer (nur Datei umbenennen, Inhalt unverändert).
@@ -83,16 +83,17 @@ Regel des Maintainers vom 2026-11-03: Nach je **3–4 gemergten Feature-Jobs** s
 
 ## Merge-Ablauf
 
-`factory/tools/merge-job <id> [--review "<Kategorien>"] [--closes <NN>]` erledigt den Ablauf in einem Schritt. Voraussetzung: `factory/scan-private.txt` liegt in `ROOT` (sonst bricht das Werkzeug ab).
+`factory/tools/merge-job <id> [--review "<Kategorien>"] [--closes <NN>]` erledigt den Ablauf in einem Schritt. Voraussetzung: `factory/scan-private.txt` liegt in `ROOT`, ist gefüllt und nicht nur die Vorlage (sonst bricht das Werkzeug mit Exit 2 ab, ohne etwas zu ändern).
 
 1. **main sauber?** Erlaubt sind nur Änderungen an `factory/backlog.md` und `factory/board.json`, der Worktree muss sauber sein. Sonst `needs-human`, Note „main nicht sauber“.
 2. **Auf main aktualisieren:** `git -C WT merge main`. Bei Konflikt bricht das Werkzeug ab (`needs-human`, Note „Konflikt mit main“). Dann `builder` einmal mit dem Auftrag „Merge-Konflikt mit main auflösen“ starten und `merge-job` erneut aufrufen; gelingt es nicht, bleibt der Job beim Menschen.
 3. **Prüfen:** `./scripts/check` im Worktree. Rot → `needs-human`, Note „Prüfungen nach Merge von main rot“.
+   Danach **Prüfung auf Privates** mit der Liste aus `ROOT`: die `factory/*.md` des Branches und das Backlog von `main` vollständig, alle anderen geänderten Dateien des Branches nur auf private Begriffe. Treffer → `needs-human`, nichts wird gemergt.
 4. **Mergen:** `git merge --no-ff factory/<id> -m "factory: <title> (<id>)"`. Nennt die Backlog-Zeile ein Codeberg-Issue (`(#NN)`) und erledigt der Job es vollständig, gib `--closes NN` mit: die Merge-Nachricht bekommt `Closes #NN`, Codeberg schließt das Issue beim Push (Regel des Maintainers vom 2026-11-03). Teilweise erledigte Issues bleiben offen und bekommen nach dem Push einen Kommentar zum Stand (API mit dem Token aus `~/.config/codeberg-token`, siehe CONTRIBUTING.md; den Token nie ausgeben).
 5. **Aufräumen:** Worktree entfernen (vorher `chmod -R u+w .cache`), Branch `-d`.
-6. **Abschluss:** Board `merged` mit `merge_commit` und `decision: merge`; im Backlog werden alle Zeilen mit `(job <id>)` zu `- [x]`; mit `--review` kommt die Nachprüfzeile unter „Nachträglich prüfen“. Dann `factory/tools/archive <id>`: die Berichte werden geschwärzt, geprüft und vorgemerkt. Zum Schluss ein Commit „Backlog: <Titel> merged“.
+6. **Abschluss:** Board `merged` mit `merge_commit` und `decision: merge`; im Backlog werden alle Zeilen mit `(job <id>)` zu `- [x]`; mit `--review` kommt die Nachprüfzeile unter „Nachträglich prüfen“. Dann `factory/tools/archive <id>`: die Berichte werden geschwärzt, geprüft und vorgemerkt. Vor dem Commit „Backlog: <Titel> merged“ prüft das Werkzeug Backlog, Board, `factory/*.md` und alle Dateien des Merges noch einmal; mit `--push` ein letztes Mal vor dem Push.
 
-Schlägt ein Schritt fehl, steht der Job auf `needs-human` mit Notiz und das Werkzeug endet mit Exit ≠ 0. Gepusht wird nur mit `--push` (Dauer-Erlaubnis laut `docs/projektfuehrung.md`).
+Schlägt ein Schritt fehl, steht der Job auf `needs-human` mit Notiz und das Werkzeug endet mit Exit ≠ 0. Beginnt die Notiz mit „gemergt (<commit>)“, ist der Merge schon in `main`: Ursache beheben (zum Beispiel die Fundstelle schwärzen) und `merge-job <id>` mit denselben Optionen erneut aufrufen. Es erkennt den Merge am Board und erledigt nur die übrigen Schritte (Aufräumen, Backlog, Archiv, Abschluss-Commit), ohne Zeilen doppelt einzutragen. Gepusht wird nur mit `--push` (Dauer-Erlaubnis laut `docs/projektfuehrung.md`).
 
 ## /factory next [n]
 

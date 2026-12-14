@@ -1,10 +1,13 @@
 #!/bin/sh
 # Merges a finished factory job into main (merge procedure of
 # .claude/skills/factory/SKILL.md): main clean → merge main into the
-# worktree → ./scripts/check there → merge --no-ff → remove worktree and
-# branch → board "merged" → backlog [x] and review line → archive the job
-# reports → one commit "Backlog: <Titel> merged". Pushes only with --push.
+# worktree → ./scripts/check there → private terms in the branch → merge
+# --no-ff → board "merged" → remove worktree and branch → backlog [x] and
+# review line → archive the job reports → private terms again → one commit
+# "Backlog: <Titel> merged". Pushes only with --push, after a last scan.
 # A failing step sets the job to needs-human with a note and exits ≠ 0.
+# After a failure behind the merge, calling it again finishes the steps
+# that are left.
 # Usage: factory/tools/merge-job <id> [--review "<Kategorien>"] [--closes <Issue-Nr>] [--push]
 set -eu
 usage() { echo "Aufruf: factory/tools/merge-job <id> [--review \"<Kategorien>\"] [--closes <Issue-Nr>] [--push]" >&2; exit 2; }
@@ -33,59 +36,117 @@ fail() {
   fab board set "$id" needs-human "note=$1" || true
   exit 1
 }
+nl='
+'
+
+# scan_main <base>: the factory files of main get the full scan, every file
+# changed since <base> the private terms (code holds made-up test data that
+# the general patterns would flag). Paths are relative to ROOT.
+scan_main() {
+  factory_files=$(git ls-files -co --exclude-standard -- 'factory/*.md' factory/board.json | grep -v '^factory/jobs/' || true)
+  changed=$(git diff --name-only --diff-filter=d "$1" HEAD -- . ':!factory/jobs')
+  # Called in a condition, where set -e does not stop: chain with &&.
+  # shellcheck disable=SC2086 # one path per line, IFS is newline
+  (
+    IFS=$nl; set -f
+    fab scan --require-private $factory_files >/dev/null &&
+      { [ -z "$changed" ] || fab scan --private-only $changed >/dev/null; }
+  )
+}
 
 branch=$(git symbolic-ref --quiet --short HEAD || true)
 [ "$branch" = main ] || { echo "merge-job: $ROOT steht nicht auf main, abgebrochen" >&2; exit 2; }
-[ -f factory/scan-private.txt ] || { echo "merge-job: factory/scan-private.txt fehlt (Vorlage: factory/scan-private.example), abgebrochen" >&2; exit 2; }
+# Stops early without a filled private list (missing, empty, only the example).
+# Exit 1 (findings) is fine here, step 4 reports it on the job.
+rc=0
+fab scan --require-private factory/backlog.md >/dev/null || rc=$?
+[ "$rc" -le 1 ] || { echo "merge-job: ohne wirksame private Liste abgebrochen" >&2; exit 2; }
 title=$(fab board get "$id" title)
 [ -n "$title" ] || { echo "merge-job: Job $id hat keinen Titel auf dem Board" >&2; exit 2; }
 WT=".worktrees/$id"
-[ -d "$WT" ] || fail "Worktree $WT fehlt"
+commit=$(fab board get "$id" merge_commit)
+clear_note=""
 
-# 1. main clean: only the backlog and the board may be changed.
-dirty=$(git status --porcelain | grep -v -e '^.. factory/backlog\.md$' -e '^.. factory/board\.json$' || true)
-[ -z "$dirty" ] || fail "main nicht sauber"
-[ -z "$(git -C "$WT" status --porcelain)" ] || fail "Worktree nicht sauber"
+if [ -n "$commit" ] && git merge-base --is-ancestor "$commit" HEAD 2>/dev/null; then
+  # Merged in an earlier run that stopped later: finish the rest.
+  echo "merge-job: $id ist schon als $commit gemergt, erledige die übrigen Schritte" >&2
+  base=$(git rev-parse "$commit^1")
+  clear_note="note="
+else
+  [ -d "$WT" ] || fail "Worktree $WT fehlt"
 
-# 2. Bring the job up to date with main.
-if ! git -C "$WT" merge -q main --no-edit >/dev/null; then
-  git -C "$WT" merge --abort 2>/dev/null || true
-  fail "Konflikt mit main"
-fi
+  # 1. main clean: only the backlog and the board may be changed.
+  dirty=$(git status --porcelain | grep -v -e '^.. factory/backlog\.md$' -e '^.. factory/board\.json$' || true)
+  [ -z "$dirty" ] || fail "main nicht sauber"
+  [ -z "$(git -C "$WT" status --porcelain)" ] || fail "Worktree nicht sauber"
 
-# 3. Checks on the merged state.
-(cd "$WT" && ./scripts/check) || fail "Prüfungen nach Merge von main rot"
+  # 2. Bring the job up to date with main.
+  if ! git -C "$WT" merge -q main --no-edit >/dev/null; then
+    git -C "$WT" merge --abort 2>/dev/null || true
+    fail "Konflikt mit main"
+  fi
 
-# 4. Merge.
-msg="factory: $title ($id)"
-if [ -n "$closes" ]; then
-  msg="$msg
+  # 3. Checks on the merged state; fab scan there finds the private list
+  # of ROOT (when Go runs locally), VOS_SCAN_PRIVATE says it explicitly.
+  (cd "$WT" && VOS_SCAN_PRIVATE="$ROOT/factory/scan-private.txt" ./scripts/check) || fail "Prüfungen nach Merge von main rot"
+
+  # 4. Private terms in what the branch brings and in the backlog of main,
+  # before anything is merged.
+  wt_factory=$(git -C "$WT" ls-files -- 'factory/*.md' factory/board.json | grep -v '^factory/jobs/' | sed "s|^|$WT/|" || true)
+  wt_changed=$(git -C "$WT" diff --name-only --diff-filter=d main...HEAD -- . ':!factory/jobs' | sed "s|^|$WT/|")
+  # shellcheck disable=SC2086 # one path per line, IFS is newline
+  if ! (
+    IFS=$nl; set -f
+    fab scan --require-private factory/backlog.md $wt_factory >/dev/null &&
+      { [ -z "$wt_changed" ] || fab scan --private-only $wt_changed >/dev/null; }
+  ); then
+    fail "Treffer der Prüfung auf Privates im Branch oder im Backlog (fab scan)"
+  fi
+
+  # 5. Merge.
+  base=$(git rev-parse HEAD)
+  msg="factory: $title ($id)"
+  if [ -n "$closes" ]; then
+    msg="$msg
 
 Closes #$closes"
+  fi
+  if ! git merge -q --no-ff "factory/$id" -m "$msg"; then
+    git merge --abort 2>/dev/null || true
+    fail "Merge nach main fehlgeschlagen"
+  fi
+  commit=$(git rev-parse --short HEAD)
+  # Recorded at once, so a later run knows the merge happened.
+  fab board set "$id" merged "merge_commit=$commit" decision=merge || fail "gemergt ($commit), Board nicht aktualisiert"
 fi
-if ! git merge -q --no-ff "factory/$id" -m "$msg"; then
-  git merge --abort 2>/dev/null || true
-  fail "Merge nach main fehlgeschlagen"
+
+# 6. Clean up: only ignored files can be left (the check passed on a clean tree).
+if [ -d "$WT" ]; then
+  chmod -R u+w "$WT/.cache" 2>/dev/null || true
+  git worktree remove --force "$WT" || fail "gemergt ($commit), Worktree nicht entfernt"
 fi
-commit=$(git rev-parse --short HEAD)
+if git show-ref --verify --quiet "refs/heads/factory/$id"; then
+  git branch -q -d "factory/$id" || fail "gemergt ($commit), Branch nicht gelöscht"
+fi
 
-# 5. Clean up: only ignored files can be left (the check passed on a clean tree).
-chmod -R u+w "$WT/.cache" 2>/dev/null || true
-git worktree remove --force "$WT" || fail "gemergt ($commit), Worktree nicht entfernt"
-git branch -q -d "factory/$id" || fail "gemergt ($commit), Branch nicht gelöscht"
-
-# 6. Board, backlog, archive, one commit.
-fab board set "$id" merged "merge_commit=$commit" decision=merge || fail "gemergt ($commit), Board nicht aktualisiert"
+# 7. Board, backlog, archive, scan, one commit.
+# shellcheck disable=SC2086 # clear_note is empty or one word
+fab board set "$id" merged "merge_commit=$commit" decision=merge $clear_note || fail "gemergt ($commit), Board nicht aktualisiert"
 if [ -n "$review" ]; then
   fab backlog "done" "$id" --review "$review" || fail "gemergt ($commit), Backlog nicht aktualisiert"
 else
   fab backlog "done" "$id" || fail "gemergt ($commit), Backlog nicht aktualisiert"
 fi
 sh "$archive" "$id" || fail "gemergt ($commit), Archiv fehlgeschlagen"
+scan_main "$base" || fail "gemergt ($commit), Treffer der Prüfung auf Privates vor dem Abschluss-Commit (fab scan)"
 git add factory/backlog.md factory/board.json
-git commit -q -m "Backlog: $title merged" || fail "gemergt ($commit), Abschluss-Commit fehlgeschlagen"
+if ! git diff --cached --quiet; then
+  git commit -q -m "Backlog: $title merged" || fail "gemergt ($commit), Abschluss-Commit fehlgeschlagen"
+fi
 echo "merge-job: $id gemergt als $commit" >&2
 
 if [ "$push" = 1 ]; then
+  upstream=$(git rev-parse --verify --quiet '@{upstream}' || echo "$base")
+  scan_main "$upstream" || fail "gemergt ($commit), nicht gepusht: Treffer der Prüfung auf Privates (fab scan)"
   git push || { echo "merge-job: Push fehlgeschlagen, lokal ist alles erledigt" >&2; exit 1; }
 fi

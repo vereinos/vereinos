@@ -25,14 +25,30 @@ branch=$(git symbolic-ref --quiet --short HEAD || true)
 [ "$branch" = main ] || { echo "new-job: $ROOT steht nicht auf main (sondern: ${branch:-losgelöst}), abgebrochen" >&2; exit 1; }
 
 id=$(fab id "$title")
-git worktree add -q ".worktrees/$id" -b "factory/$id" main
-mkdir -p "factory/jobs/$id"
+# Stopping half way leaves nothing behind: worktree, branch, job folder and
+# the backlog mark are undone.
+cleanup() {
+  echo "new-job: abgebrochen, räume $id auf" >&2
+  if [ "$marked" = 1 ]; then fab backlog reset "$id" || true; fi
+  if [ "$made_dir" = 1 ]; then rmdir "factory/jobs/$id" 2>/dev/null || true; fi
+  git worktree remove --force ".worktrees/$id" 2>/dev/null || true
+  git branch -q -D "factory/$id" 2>/dev/null || true
+  exit 1
+}
+marked=0; made_dir=0
+git worktree add -q ".worktrees/$id" -b "factory/$id" main || exit 1
+trap cleanup INT TERM
+[ -d "factory/jobs/$id" ] || made_dir=1
+mkdir -p "factory/jobs/$id" || cleanup
 line=""
 if [ -n "$match" ]; then
-  if ! line=$(fab backlog start "$id" "$match"); then
+  if line=$(fab backlog start "$id" "$match"); then
+    marked=1
+  else
     echo "new-job: Hinweis: keine offene Backlog-Zeile mit diesem Text, Job ohne Backlog-Bezug" >&2
     line=""
   fi
 fi
-fab board add "$id" "$title" "backlog=$line" "migration=$migration"
+fab board add "$id" "$title" "backlog=$line" "migration=$migration" || cleanup
+trap - INT TERM
 echo "$id"

@@ -14,6 +14,11 @@ import (
 // holds anything that looks like a real secret.
 func rep(s string, n int) string { return strings.Repeat(s, n) }
 
+var (
+	hex40 = rep("3f9a0c", 6) + "3f9a"
+	jwt   = "eyJhbGciOiJIUzI1NiJ9." + rep("eyJ4", 6) + ".c2lnbmF0dXJl" + "42"
+)
+
 // home and tmp keep session-like paths out of factory/tools as plain text.
 const (
 	home = "/" + "home/"
@@ -83,6 +88,26 @@ func TestScanPatterns(t *testing.T) {
 		{"tmp other", tmp + "build-1234", ""},
 		{"claude projects", "~/.claude/projects/-demo/memory", kindClaudeProj},
 		{"claude settings", ".claude/settings.json", ""},
+		{"gh server token", "ghs_" + rep("Q7w", 12), kindToken},
+		{"gh user token", "ghu_" + rep("Q7w", 12), kindToken},
+		{"gh refresh token", "ghr_" + rep("Q7w", 12), kindToken},
+		{"env token 40 hex", "GITEA_TOKEN=" + hex40, kindAssignment},
+		{"yaml token 40 hex", "CODEBERG_TOKEN: " + hex40, kindAssignment},
+		{"env api key", "ANTHROPIC_API_KEY=" + rep("sk9Q", 8), kindAssignment},
+		{"access_token in url", "https://git.example.org/api?access_token=" + rep("a1B", 9), kindAssignment},
+		{"authorization token header", "Authorization: token " + hex40, kindAssignment},
+		{"authorization bearer header", `-H "Authorization: Bearer ` + jwt + `"`, kindAssignment},
+		{"bearer in text", "mit Bearer " + jwt + " abgerufen", kindAssignment},
+		{"bearer prose", "Bearer Authentifizierungsverfahren", ""},
+		{"token placeholder", "token: ${CODEBERG_TOKEN}", ""},
+		{"token angle placeholder", "GITEA_TOKEN=<dein-token-hier>", ""},
+		{"commit hash alone", "Commit " + hex40, ""},
+		{"email idn", "info@müller-verein.de", kindEmail},
+		{"ip version word", "Version 10.1.2.3", ""},
+		{"ip version v", "Paket v10.1.2.3", ""},
+		{"ip cidr", "Bereich 10.0.0.0/8 und 192.168.0.0/16", ""},
+		{"ip real address", "Server 10.12.34.56 antwortet", kindPrivateIP},
+		{"pgp private key", "-----BEGIN PGP " + "PRIVATE KEY BLOCK-----\nVersion: X\n\nlQOYBF" + rep("Ab", 20) + "\n", kindPrivateKey},
 		{"clean text", "Ein ganz normaler Bericht über Vereine.", ""},
 	}
 	s := &Scanner{}
@@ -97,6 +122,39 @@ func TestScanPatterns(t *testing.T) {
 			}
 			if len(got) != 1 || got[0].Kind != tt.kind {
 				t.Fatalf("got %+v, want one %s", got, tt.kind)
+			}
+		})
+	}
+}
+
+// TestScanValues checks what exactly is taken as the value, which is what
+// --redact replaces.
+func TestScanValues(t *testing.T) {
+	key := "-----BEGIN OPENSSH " + "PRIVATE KEY-----"
+	body := "b3BlbnNzaC1rZXktdjEAAAAA\nQUFBQUFBQUFBQUFBQUFB\n"
+	tests := []struct {
+		name, text string
+		want       []string
+	}{
+		{"home with umlaut", home + "jürgen/x", []string{"jürgen"}},
+		{"windows home with space", `C:\Users\Max Mustermann\Desktop`, []string{"Max Mustermann"}},
+		{"windows home in json", `"C:\\Users\\erika\\x"`, []string{"erika"}},
+		{"pem without end up to the empty line", "Ausgabe:\n" + key + "\n" + body + "\nweiter im Text", []string{key + "\n" + body}},
+		{"pem without end up to the end", key + "\n" + body, []string{key + "\n" + body}},
+		{"pem with end", key + "\n" + body + "-----END OPENSSH " + "PRIVATE KEY-----\nText", []string{key + "\n" + body + "-----END OPENSSH " + "PRIVATE KEY-----"}},
+		{"pgp with armor header", "-----BEGIN PGP " + "PRIVATE KEY BLOCK-----\nVersion: X\n\n" + body + "\nText",
+			[]string{"-----BEGIN PGP " + "PRIVATE KEY BLOCK-----\nVersion: X\n\n" + body}},
+		{"token value only", "GITEA_TOKEN=" + hex40, []string{hex40}},
+	}
+	s := &Scanner{}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var got []string
+			for _, f := range s.Scan([]byte(tt.text)) {
+				got = append(got, f.Value)
+			}
+			if strings.Join(got, "|") != strings.Join(tt.want, "|") {
+				t.Errorf("got %q, want %q", got, tt.want)
 			}
 		})
 	}
@@ -252,3 +310,66 @@ func TestCmdScan(t *testing.T) {
 		t.Errorf("allow without reason: code %d, %s", code, errOut)
 	}
 }
+
+// TestRequirePrivate: archive and merge-job call scan with
+// --require-private; a missing, empty or unchanged example list stops them.
+func TestRequirePrivate(t *testing.T) {
+	t.Chdir(t.TempDir())
+	t.Setenv("VOS_SCAN_PRIVATE", "")
+	if err := os.MkdirAll("factory", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile("factory/scan-private.example", []byte("# Vorlage\nErika Mustermann\nmuster.invalid\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile("factory/code.go", []byte("// test@corp.de, Kontakt Erika Beispiel\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	scan := func(args ...string) (int, string) {
+		var out, errOut bytes.Buffer
+		code := run(append([]string{"scan"}, args...), &out, &errOut)
+		return code, out.String() + errOut.String()
+	}
+	tests := []struct {
+		name    string
+		private *string
+		args    []string
+		code    int
+		msg     string
+	}{
+		{"missing", nil, []string{"--require-private", "factory/code.go"}, 2, "fehlt"},
+		{"missing without the flag", nil, []string{"factory/code.go"}, 1, "nur allgemeine Muster"},
+		{"empty", ptr("# nichts\n\n"), []string{"--require-private", "factory/code.go"}, 2, "ist leer"},
+		{"only example terms", ptr("erika mustermann\nMUSTER.invalid\n"), []string{"--require-private", "factory/code.go"}, 2, "Beispielwerte"},
+		{"filled", ptr("Erika Beispiel\n"), []string{"--require-private", "factory/code.go"}, 1, "private-term"},
+		{"private only ignores the general patterns", ptr("Nobody Here\n"), []string{"--private-only", "factory/code.go"}, 0, "keine Treffer"},
+		{"private only finds the term", ptr("erika beispiel\n"), []string{"--private-only", "factory/code.go"}, 1, "private-term"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			os.Remove(privatePath)
+			if tt.private != nil {
+				if err := os.WriteFile(privatePath, []byte(*tt.private), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			code, msg := scan(tt.args...)
+			if code != tt.code || !strings.Contains(msg, tt.msg) {
+				t.Errorf("code %d, %q; want %d with %q", code, msg, tt.code, tt.msg)
+			}
+		})
+	}
+
+	// VOS_SCAN_PRIVATE points at a list elsewhere (the one of the main checkout).
+	os.Remove(privatePath)
+	other := filepath.Join(t.TempDir(), "list.txt")
+	if err := os.WriteFile(other, []byte("erika beispiel\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("VOS_SCAN_PRIVATE", other)
+	if code, msg := scan("--private-only", "factory/code.go"); code != 1 {
+		t.Errorf("VOS_SCAN_PRIVATE: code %d, %q", code, msg)
+	}
+}
+
+func ptr(s string) *string { return &s }

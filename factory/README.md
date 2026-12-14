@@ -45,9 +45,9 @@ Der Orchestrator legt Jobs an, setzt den Status und mergt nur mit diesen Werkzeu
 | --- | --- |
 | `factory/tools/new-job "<Titel>" [--match <Backlog-Text>] [--migration NNNN]` | prüft `main`, erzeugt die id, Worktree und Branch, Job-Ordner, Board-Eintrag (`spec`, Runde 1), Backlog-Zeile `[~] … (job <id>)`; gibt die id aus |
 | `factory/tools/set-status <id> <status> [round=N] [reviews.<lens>=ok\|changes\|skip\|null] [note=…] [decision=…]` | Board-Eintrag ändern; ungültige Werte werden abgelehnt |
-| `factory/tools/merge-job <id> [--review "<Kategorien>"] [--closes <Nr>] [--push]` | der Merge-Ablauf aus SKILL.md in einem Schritt; schlägt ein Schritt fehl, steht der Job auf `needs-human` mit Notiz |
+| `factory/tools/merge-job <id> [--review "<Kategorien>"] [--closes <Nr>] [--push]` | der Merge-Ablauf aus SKILL.md in einem Schritt, mit Prüfung auf Privates vor dem Merge, vor dem Abschluss-Commit und vor dem Push; schlägt ein Schritt fehl, steht der Job auf `needs-human` mit Notiz. Nach einem Fehler hinter dem Merge erledigt ein erneuter Aufruf die übrigen Schritte |
 | `factory/tools/archive <id>… \| --all [--dry-run]` | Job-Berichte schwärzen, prüfen und mit `git add -f` vormerken (`--all` committet selbst) |
-| `go run ./factory/tools/fab …` | Dateiarbeit dahinter: `board`, `backlog`, `id`, `select`, `scan` (`fab` ohne Argumente zeigt die Hilfe) |
+| `go run ./factory/tools/fab …` | Dateiarbeit dahinter: `board`, `backlog`, `id`, `select`, `scan` (`fab` ohne Argumente zeigt die Hilfe). Board und Backlog schreibt es unter einer Sperre (`factory/.fab.lock`), gleichzeitige Aufrufe warten bis zu 10 s; bleibt die Sperre nach einem Absturz liegen, den Ordner löschen |
 
 Ein Beispiel:
 
@@ -63,14 +63,14 @@ factory/tools/merge-job "$id" --review "Nutzerdaten"
 
 Das Repository ist öffentlich, und was einmal gepusht ist, bleibt. `./scripts/check` ruft deshalb `fab scan` auf. Geprüft werden `factory/board.json`, alle `*.md` unter `factory/` außerhalb von `jobs/` und in `jobs/` genau die Auswahl, die archiviert wird. Gesucht wird nach:
 
-- privaten Schlüsseln (PEM-Blöcke, echte age-Schlüssel) und Tokens bekannter Dienste,
-- Zuweisungen wie `password=` oder `token:` mit einem langen Wert,
+- privaten Schlüsseln (PEM- und PGP-Blöcke samt Inhalt, auch ohne END-Zeile; echte age-Schlüssel) und Tokens bekannter Dienste,
+- Zuweisungen wie `password=`, `GITEA_TOKEN=` oder `api_key:` mit einem langen Wert, `Authorization:`-Zeilen und Bearer-Tokens (Platzhalter wie `${TOKEN}` oder `<token>` zählen nicht),
 - E-Mail-Adressen (außer `example.org/.com/.net` und den Endungen `.example`, `.test`, `.invalid`, `.localhost`),
-- privaten IPv4-Adressen (außer den Beispielbereichen der Dokumentation),
-- Pfaden in Heimatverzeichnisse und in Arbeitsordner von Claude-Code-Sitzungen,
+- privaten IPv4-Adressen (außer den Beispielbereichen der Dokumentation, Netzangaben wie `10.0.0.0/8` und Versionsnummern nach „v“ oder „Version“),
+- Pfaden in Heimatverzeichnisse (geschwärzt wird der ganze Name bis zum nächsten Pfadtrenner) und in Arbeitsordner von Claude-Code-Sitzungen,
 - den Begriffen aus `factory/scan-private.txt` (Klarname, Domains, Hostnamen; Groß- und Kleinschreibung egal).
 
-Ausgabe je Treffer: `Datei:Zeile:Spalte Art` und höchstens drei Zeichen des Werts. Exit 0 sauber, 1 Treffer, 2 Fehler (zum Beispiel eine Ausnahme ohne Grund). `fab scan --redact` ersetzt jeden Treffer durch `[geschwärzt]`; ein zweiter Lauf ändert nichts mehr. Fehlt `scan-private.txt`, prüft `scan` nur die allgemeinen Muster und sagt das; `archive` und `merge-job` brechen dann ab.
+Ausgabe je Treffer: `Datei:Zeile:Spalte Art` und höchstens drei Zeichen des Werts. Exit 0 sauber, 1 Treffer, 2 Fehler (zum Beispiel eine Ausnahme ohne Grund). `fab scan --redact` ersetzt jeden Treffer durch `[geschwärzt]`; ein zweiter Lauf ändert nichts mehr. `fab scan` findet die private Liste im aktuellen Verzeichnis, über `VOS_SCAN_PRIVATE` oder im Hauptcheckout (aus einem Worktree; nur mit lokalem Go, im Docker-Image fehlt git). Fehlt sie, ist sie leer oder enthält sie nur die Beispielwerte, prüft `scan` nur die allgemeinen Muster und sagt das. Mit `--require-private` (so rufen `archive` und `merge-job` es auf) ist das ein Fehler mit Exit 2. `--private-only` prüft nur die privaten Begriffe: `merge-job` nutzt das für Code und andere Dateien des Merges außerhalb von `factory/`, deren Testdaten die allgemeinen Muster treffen würden.
 
 Ein Treffer, der stehen bleiben darf, kommt mit Grund in `factory/scan-allow.txt`, zum Beispiel:
 

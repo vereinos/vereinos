@@ -350,6 +350,13 @@ func cmdBoard(args []string, stdout io.Writer) error {
 	if len(args) < 2 {
 		return usageError{"board braucht add, set oder get und eine id"}
 	}
+	if args[0] == "add" || args[0] == "set" {
+		unlock, err := lock()
+		if err != nil {
+			return err
+		}
+		defer unlock()
+	}
 	b, err := LoadBoard(boardPath)
 	if err != nil {
 		return err

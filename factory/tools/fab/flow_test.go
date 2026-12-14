@@ -39,7 +39,7 @@ func TestToolsFlow(t *testing.T) {
 	}
 	home := t.TempDir()
 	env := append(os.Environ(),
-		asFab+"=1", "VOS_FAB="+self,
+		asFab+"=1", "VOS_FAB="+self, "VOS_SCAN_PRIVATE=",
 		"HOME="+home, "XDG_CONFIG_HOME="+home, "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL="+filepath.Join(home, "gitconfig"),
 		"GIT_AUTHOR_NAME=Test", "GIT_AUTHOR_EMAIL=test@example.org",
 		"GIT_COMMITTER_NAME=Test", "GIT_COMMITTER_EMAIL=test@example.org",
@@ -84,6 +84,20 @@ func TestToolsFlow(t *testing.T) {
 			t.Fatalf("%s %v: err = %v, want ok %v\n%s%s", name, args, err, wantOK, out, stderr)
 		}
 		return strings.TrimSpace(string(out))
+	}
+	toolCode := func(t *testing.T, dir, name string, args ...string) int {
+		t.Helper()
+		cmd := exec.Command("sh", append([]string{filepath.Join(tools, name)}, args...)...)
+		cmd.Dir = dir
+		cmd.Env = env
+		err := cmd.Run()
+		if ee, ok := err.(*exec.ExitError); ok {
+			return ee.ExitCode()
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		return 0
 	}
 	newJob := func(t *testing.T, root string) (id, wt string) {
 		id = tool(t, root, true, "new-job", "CSV-Export für Mitglieder", "--match", "als CSV")
@@ -208,6 +222,150 @@ func TestToolsFlow(t *testing.T) {
 		tool(t, root, false, "merge-job", id)
 		if st := git(t, env, root, "status", "--porcelain"); strings.Contains(st, "factory/jobs") {
 			t.Errorf("job files staged: %q", st)
+		}
+		// An empty list is no list.
+		if err := os.WriteFile(filepath.Join(root, "factory/scan-private.txt"), []byte("# leer\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if code := toolCode(t, root, "archive", id); code != 2 {
+			t.Errorf("archive with empty list: exit %d", code)
+		}
+		if code := toolCode(t, root, "merge-job", id); code != 2 {
+			t.Errorf("merge-job with empty list: exit %d", code)
+		}
+	})
+
+	// A private term the branch brings stops the merge before anything is
+	// merged: in a factory file (full scan) and in code (private terms only).
+	for _, tc := range []struct{ name, file, content string }{
+		{"private term in a factory file of the branch", "factory/notiz.md", "Gesprochen mit Erika Beispiel\n"},
+		{"private term in code of the branch", "feature/x.go", "// ERIKA BEISPIEL fragen\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := setup(t)
+			id, wt := newJob(t, root)
+			p := filepath.Join(wt, tc.file)
+			if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(p, []byte(tc.content), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			git(t, env, wt, "add", ".")
+			git(t, env, wt, "commit", "-q", "-m", "note")
+			head := git(t, env, root, "rev-parse", "HEAD")
+			tool(t, root, false, "merge-job", id, "--push")
+			if git(t, env, root, "rev-parse", "HEAD") != head {
+				t.Error("main moved")
+			}
+			job := boardJob(t, root, id)
+			if job["status"] != "needs-human" || !strings.Contains(job["note"].(string), "Privates") {
+				t.Errorf("board job = %v", job)
+			}
+		})
+	}
+
+	t.Run("push", func(t *testing.T) {
+		root := setup(t)
+		remote := filepath.Join(t.TempDir(), "remote.git")
+		git(t, env, root, "init", "-q", "--bare", remote)
+		git(t, env, root, "remote", "add", "origin", remote)
+		git(t, env, root, "push", "-q", "-u", "origin", "main")
+		id, _ := newJob(t, root)
+		tool(t, root, true, "merge-job", id, "--push")
+		if got, want := git(t, env, remote, "rev-parse", "main"), git(t, env, root, "rev-parse", "HEAD"); got != want {
+			t.Errorf("remote main %s, local %s", got, want)
+		}
+	})
+
+	t.Run("private term in the backlog of main", func(t *testing.T) {
+		root := setup(t)
+		id, _ := newJob(t, root)
+		f, err := os.OpenFile(filepath.Join(root, "factory/backlog.md"), os.O_APPEND|os.O_WRONLY, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.WriteString("- [ ] Rückfrage an Erika Beispiel\n")
+		f.Close()
+		head := git(t, env, root, "rev-parse", "HEAD")
+		tool(t, root, false, "merge-job", id)
+		if git(t, env, root, "rev-parse", "HEAD") != head {
+			t.Error("main moved")
+		}
+	})
+
+	t.Run("new-job cleans up when it stops", func(t *testing.T) {
+		root := setup(t)
+		if err := os.WriteFile(filepath.Join(root, "factory/board.json"), []byte("{kaputt"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		before, _ := os.ReadFile(filepath.Join(root, "factory/backlog.md"))
+		tool(t, root, false, "new-job", "CSV-Export für Mitglieder", "--match", "als CSV")
+		after, _ := os.ReadFile(filepath.Join(root, "factory/backlog.md"))
+		if string(after) != string(before) {
+			t.Errorf("backlog not restored:\n%s", after)
+		}
+		if wts := git(t, env, root, "worktree", "list"); strings.Count(wts, "\n") != 0 {
+			t.Errorf("worktree left: %s", wts)
+		}
+		if br := git(t, env, root, "branch", "--list", "factory/*"); br != "" {
+			t.Errorf("branch left: %s", br)
+		}
+		if entries, _ := os.ReadDir(filepath.Join(root, "factory/jobs")); len(entries) != 0 {
+			t.Errorf("job folder left: %v", entries)
+		}
+	})
+
+	t.Run("archive dry run passes errors on", func(t *testing.T) {
+		root := setup(t)
+		id, _ := newJob(t, root)
+		if code := toolCode(t, root, "archive", id, "--dry-run"); code != 0 {
+			t.Errorf("dry run with findings: exit %d", code)
+		}
+		if err := os.WriteFile(filepath.Join(root, "factory/scan-allow.txt"), []byte("email a@corp.de\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if code := toolCode(t, root, "archive", id, "--dry-run"); code != 2 {
+			t.Errorf("dry run with an invalid allow list: exit %d", code)
+		}
+	})
+
+	t.Run("merge-job finishes after a failure behind the merge", func(t *testing.T) {
+		root := setup(t)
+		id, _ := newJob(t, root)
+		backlog := filepath.Join(root, "factory/backlog.md")
+		data, _ := os.ReadFile(backlog)
+		// Without the heading the review line cannot be written: the run stops after the merge.
+		if err := os.WriteFile(backlog, []byte(strings.Replace(string(data), "## Nachträglich prüfen\n\n", "", 1)), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		tool(t, root, false, "merge-job", id, "--review", "Zugang")
+		job := boardJob(t, root, id)
+		if job["status"] != "needs-human" || job["merge_commit"] == nil || !strings.HasPrefix(job["note"].(string), "gemergt (") {
+			t.Fatalf("after the failure: %v", job)
+		}
+		data, _ = os.ReadFile(backlog)
+		if err := os.WriteFile(backlog, []byte(strings.Replace(string(data), "## Stapel 1", "## Nachträglich prüfen\n\n## Stapel 1", 1)), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		tool(t, root, true, "merge-job", id, "--review", "Zugang")
+		tool(t, root, true, "merge-job", id, "--review", "Zugang")
+		job = boardJob(t, root, id)
+		if job["status"] != "merged" || job["note"] != "" {
+			t.Errorf("after the second run: %v", job)
+		}
+		data, _ = os.ReadFile(backlog)
+		if n := strings.Count(string(data), "– Zugang"); n != 1 {
+			t.Errorf("%d review lines:\n%s", n, data)
+		}
+		if _, err := os.Stat(filepath.Join(root, ".worktrees", id)); !os.IsNotExist(err) {
+			t.Error("worktree still there")
+		}
+		if st := git(t, env, root, "status", "--porcelain"); st != "" {
+			t.Errorf("main not clean: %q", st)
+		}
+		if subj := git(t, env, root, "log", "-1", "--format=%s"); subj != "Backlog: CSV-Export für Mitglieder merged" {
+			t.Errorf("last subject %q", subj)
 		}
 	})
 }

@@ -26,9 +26,10 @@ const usage = `Aufruf (im Wurzelverzeichnis des Repos):
   fab board get <id> <feld>
   fab backlog start <id> "<Suchtext>"
   fab backlog done <id> [--review "<Kategorien>"]
+  fab backlog reset <id>
   fab id "<Titel>"
   fab select --all | <id>…
-  fab scan [--redact] [Pfade]
+  fab scan [--redact] [--require-private] [--private-only] [Pfade]
 `
 
 // usageError makes run exit with 2 and print the usage.

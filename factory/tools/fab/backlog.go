@@ -30,10 +30,24 @@ func BacklogStart(text, id, match string) (string, string, error) {
 	return "", "", fmt.Errorf("%w: offene Zeile mit %q", errNoLine, match)
 }
 
+// BacklogReset undoes BacklogStart: "- [~] … (job <id>)" becomes "- [ ] …"
+// again. new-job uses it when it stops half way.
+func BacklogReset(text, id string) string {
+	tag := " (job " + id + ")"
+	lines := strings.Split(text, "\n")
+	for i, l := range lines {
+		if rest, ok := strings.CutPrefix(l, "- [~] "); ok && strings.HasSuffix(rest, tag) {
+			lines[i] = "- [ ] " + strings.TrimSuffix(rest, tag)
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
 // BacklogDone ticks every "- [~]" line tagged "(job <id>)": the tag, not
 // the title, finds the line, so a title edited in the meantime does not
 // matter. With review set, a line "- [ ] <title> – <commit> – <review>" is
-// put under the heading "## Nachträglich prüfen", above its first entry.
+// put under the heading "## Nachträglich prüfen", above its first entry,
+// unless it stands there already.
 // found reports whether a job line was ticked.
 func BacklogDone(text, id, title, commit, review string) (out string, found bool, err error) {
 	tag := "(job " + id + ")"
@@ -49,6 +63,12 @@ func BacklogDone(text, id, title, commit, review string) (out string, found bool
 			return "", found, errors.New("für die Nachprüfzeile fehlen Titel oder Merge-Commit")
 		}
 		entry := "- [ ] " + title + " – " + commit + " – " + review
+		for _, l := range lines {
+			if strings.TrimPrefix(strings.TrimPrefix(l, "- [x] "), "- [ ] ") == strings.TrimPrefix(entry, "- [ ] ") {
+				// A repeated merge-job run adds the line only once.
+				return strings.Join(lines, "\n"), found, nil
+			}
+		}
 		h := -1
 		for i, l := range lines {
 			if strings.TrimSpace(l) == reviewHeading {
@@ -82,8 +102,13 @@ func BacklogDone(text, id, title, commit, review string) (out string, found bool
 
 func cmdBacklog(args []string, stdout, stderr io.Writer) error {
 	if len(args) < 2 {
-		return usageError{"backlog braucht start oder done und eine id"}
+		return usageError{"backlog braucht start, done oder reset und eine id"}
 	}
+	unlock, err := lock()
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	data, err := os.ReadFile(backlogPath)
 	if err != nil {
 		return err
@@ -103,6 +128,11 @@ func cmdBacklog(args []string, stdout, stderr io.Writer) error {
 		}
 		fmt.Fprintln(stdout, line)
 		return nil
+	case "reset":
+		if len(args) != 2 {
+			return usageError{"backlog reset braucht die id"}
+		}
+		return writeAtomic(backlogPath, []byte(BacklogReset(string(data), id)))
 	case "done":
 		review := ""
 		switch {

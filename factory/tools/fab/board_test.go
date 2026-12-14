@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestBoardAddSet(t *testing.T) {
@@ -168,5 +169,63 @@ func TestWriteAtomic(t *testing.T) {
 	}
 	if data, _ := os.ReadFile(path); string(data) != "new" {
 		t.Errorf("content %q after failed write", data)
+	}
+}
+
+// TestBoardLock: parallel set-status calls lose no update, and a lock that
+// is never released ends in an error instead of waiting for ever.
+func TestBoardLock(t *testing.T) {
+	t.Chdir(t.TempDir())
+	if err := os.MkdirAll("factory", 0o755); err != nil {
+		t.Fatal(err)
+	}
+	var out, errOut strings.Builder
+	if code := run([]string{"board", "add", "a-0001", "A"}, &out, &errOut); code != 0 {
+		t.Fatalf("add: %s", errOut.String())
+	}
+	lenses := []string{"security", "ux", "ui", "code", "extra1", "extra2", "extra3", "extra4"}
+	done := make(chan string, len(lenses))
+	for _, l := range lenses {
+		go func() {
+			var o, e strings.Builder
+			if code := run([]string{"board", "set", "a-0001", "review", "reviews." + l + "=ok"}, &o, &e); code != 0 {
+				done <- e.String()
+				return
+			}
+			done <- ""
+		}()
+	}
+	for range lenses {
+		if msg := <-done; msg != "" {
+			t.Fatal(msg)
+		}
+	}
+	b, err := LoadBoard(boardPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var reviews map[string]any
+	raw, _ := b.Job("a-0001").get("reviews")
+	if err := json.Unmarshal(raw, &reviews); err != nil {
+		t.Fatal(err)
+	}
+	for _, l := range lenses {
+		if reviews[l] != "ok" {
+			t.Errorf("review %s lost: %v", l, reviews)
+		}
+	}
+	if _, err := os.Stat(lockPath); !os.IsNotExist(err) {
+		t.Error("lock left behind")
+	}
+
+	if err := os.Mkdir(lockPath, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	old := lockWait
+	lockWait = 50 * time.Millisecond
+	defer func() { lockWait = old }()
+	errOut.Reset()
+	if code := run([]string{"board", "set", "a-0001", "build"}, &out, &errOut); code == 0 || !strings.Contains(errOut.String(), "gesperrt") {
+		t.Errorf("stale lock: code %d, %s", code, errOut.String())
 	}
 }

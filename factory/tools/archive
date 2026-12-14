@@ -21,8 +21,6 @@ ROOT=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")
 cd "$ROOT"
 fab() { if [ -n "${VOS_FAB:-}" ]; then "$VOS_FAB" "$@"; else ./scripts/go-run go run ./factory/tools/fab "$@"; fi; }
 
-[ -f factory/scan-private.txt ] || { echo "archive: factory/scan-private.txt fehlt (Vorlage: factory/scan-private.example), abgebrochen" >&2; exit 2; }
-
 if [ "$all" = 1 ]; then
   files=$(fab select --all)
 else
@@ -37,15 +35,18 @@ count=$(printf '%s\n' "$files" | wc -l | tr -d ' ')
 
 if [ "$dry" = 1 ]; then
   echo "archive: $count Dateien ausgewählt (Probelauf, nichts geändert)" >&2
+  rc=0
   # shellcheck disable=SC2086 # one path per line, IFS is newline
-  fab scan $files || [ $? = 1 ]
+  fab scan --require-private $files || rc=$?
+  [ "$rc" -le 1 ] || exit "$rc"
   exit 0
 fi
 
+# --require-private: without a filled private list nothing is archived.
 # shellcheck disable=SC2086
-fab scan --redact $files >/dev/null
+fab scan --require-private --redact $files >/dev/null
 # shellcheck disable=SC2086
-if ! fab scan $files >/dev/null; then
+if ! fab scan --require-private $files >/dev/null; then
   echo "archive: nach dem Schwärzen noch Treffer, nichts hinzugefügt" >&2
   exit 1
 fi

@@ -107,3 +107,31 @@ func TestBacklogDone(t *testing.T) {
 		t.Errorf("empty section: %q", out)
 	}
 }
+
+func TestBacklogReset(t *testing.T) {
+	started, _, err := BacklogStart(backlogSample, "csv-9f9f", "als CSV")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := BacklogReset(started, "csv-9f9f"); got != backlogSample {
+		t.Errorf("reset:\n%s", got)
+	}
+	if got := BacklogReset(backlogSample, "sammel-ab12"); !strings.Contains(got, "- [ ] Sammeljob Teil A\n- [ ] Sammeljob Teil B\n") {
+		t.Errorf("collective job:\n%s", got)
+	}
+}
+
+// TestBacklogDoneTwice: a repeated merge-job run adds no second review line.
+func TestBacklogDoneTwice(t *testing.T) {
+	once, _, err := BacklogDone(backlogSample, "sammel-ab12", "Sammeljob", "abc1234", "Zugang")
+	if err != nil {
+		t.Fatal(err)
+	}
+	twice, found, err := BacklogDone(once, "sammel-ab12", "Sammeljob", "abc1234", "Zugang")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if found || twice != once {
+		t.Errorf("second run changed the backlog (found %v):\n%s", found, twice)
+	}
+}
