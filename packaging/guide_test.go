@@ -102,8 +102,8 @@ func TestInstallGuide(t *testing.T) {
 	if regexp.MustCompile(`(?m)^domain=`).MatchString(install) {
 		t.Fatal("the install block sets domain itself; it must come from the line before (step 2a)")
 	}
-	if !strings.Contains(string(data), "```sh\ndomain=meinverein.de\n```") {
-		t.Fatal("step 2a with domain=meinverein.de is missing")
+	if !strings.Contains(string(data), "```sh\ndomain=verein.example\n```") {
+		t.Fatal("step 2a with domain=verein.example is missing")
 	}
 	blocks := []struct {
 		name, block string

@@ -36,10 +36,10 @@ apt-get update && apt-get install -y curl ca-certificates openssh-client iproute
 
 Als normaler Benutzer mit `sudo` davor: `sudo apt-get update && sudo apt-get install -y …`.
 
-**2a. Domain angeben.** In 2026.12.4 fragt `install.sh` nicht nach der Domain; sie kommt aus einer eigenen Zeile. Diese eine Zeile eintippen oder einfügen, `meinverein.de` durch die eigene Domain ersetzen (nur der Name, ohne `https://` und ohne `/`) und Enter drücken:
+**2a. Domain angeben.** In 2026.12.4 fragt `install.sh` nicht nach der Domain; sie kommt aus einer eigenen Zeile. Diese eine Zeile eintippen oder einfügen. `verein.example` ist nur ein Beispiel, ersetze es durch deine eigene Domain (nur der Name, ohne `https://` und ohne `/`), dann Enter drücken:
 
 ```sh
-domain=meinverein.de
+domain=verein.example
 ```
 
 Wer erst ohne Domain testen will, gibt `domain=` ein (nichts dahinter) und Enter; dann ist VereinOS nur über einen SSH-Tunnel erreichbar (siehe „Ohne Domain“ unter [Was `install.sh` tut](#was-installsh-tut)).
