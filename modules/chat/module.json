@@ -1,6 +1,6 @@
 {
   "id": "chat",
-  "version": "2026.11.11",
+  "version": "2026.12.0",
   "name": { "de": "Chat", "en": "Chat" },
   "image": "ghcr.io/vereinos/vereinos-chat",
   "ingress": { "port": 8080, "path": "/" },

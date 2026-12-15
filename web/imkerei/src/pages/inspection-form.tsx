@@ -77,6 +77,9 @@ type Flag = (typeof FLAGS)[number];
 const whole = (max: number) =>
   z.string().refine((v) => v === '' || (/^\d+$/.test(v) && Number(v) <= max), max === 10 ? 'validation.rating' : 'validation.count');
 
+/** Yes, no, or empty (not observed). */
+const flag = () => z.enum(['', 'yes', 'no']);
+
 // Limits of the server (internal/api/inspections.go): the ratings are a
 // scale to 10, the rest counts to 1000; strength is a rating only in the
 // subjective mode.
@@ -84,10 +87,7 @@ function schemaFor(mode: InspectionType) {
   const numbers = Object.fromEntries(
     NUMBERS.map((n) => [n, whole(RATINGS.includes(n as never) && (n !== 'strength' || mode === 'subjective') ? 10 : 1000)]),
   ) as Record<NumberField, ReturnType<typeof whole>>;
-  const flags = Object.fromEntries(FLAGS.map((f) => [f, z.enum(['', 'yes', 'no'])])) as Record<
-    Flag,
-    z.ZodEnum<['', 'yes', 'no']>
-  >;
+  const flags = Object.fromEntries(FLAGS.map((f) => [f, flag()])) as Record<Flag, ReturnType<typeof flag>>;
   return z.object({
     day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'validation.date'),
     time: z.string().refine((v) => v === '' || /^\d{2}:\d{2}$/.test(v), 'validation.time'),

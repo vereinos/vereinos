@@ -617,11 +617,11 @@ done
 Erwartete Ausgabe, mit den Modulversionen aus `module.json`:
 
 ```
-beitraege 2026.11.25: ok
-chat 2026.11.11: ok
-finanzen 2026.11.79: ok
-imkerei 2026.11.22: ok
-spenden 2026.11.21: ok
+beitraege 2026.12.0: ok
+chat 2026.12.0: ok
+finanzen 2026.12.0: ok
+imkerei 2026.12.0: ok
+spenden 2026.12.0: ok
 ```
 
 Ist ein Paket noch privat, steht davor eine Fehlermeldung von Docker, etwa `ERROR: … unauthorized`, `denied` oder `not found`, und die Zeile lautet `PROBLEM (digest none, 0 platforms)`. Dann Schritt 4 für dieses Paket wiederholen. Ein anderer Digest als in `dist/` heißt: Das Image ist nicht das aus diesem Lauf; nicht signieren und den Lauf prüfen.
