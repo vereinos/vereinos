@@ -1,6 +1,6 @@
 {
   "id": "finanzen",
-  "version": "2026.11.79",
+  "version": "2026.12.0",
   "name": { "de": "Vereinskasse", "en": "Club treasury" },
   "image": "ghcr.io/vereinos/vereinos-finanzen",
   "ingress": { "port": 8080, "path": "/" },

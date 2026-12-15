@@ -1,6 +1,6 @@
 {
   "id": "imkerei",
-  "version": "2026.11.22",
+  "version": "2026.12.0",
   "name": { "de": "Imkerei", "en": "Beekeeping" },
   "image": "ghcr.io/vereinos/vereinos-imkerei",
   "ingress": { "port": 8080, "path": "/" },

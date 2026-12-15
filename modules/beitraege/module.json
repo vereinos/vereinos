@@ -1,6 +1,6 @@
 {
   "id": "beitraege",
-  "version": "2026.11.25",
+  "version": "2026.12.0",
   "name": { "de": "Beiträge", "en": "Membership fees" },
   "image": "ghcr.io/vereinos/vereinos-beitraege",
   "ingress": { "port": 8080, "path": "/" },
