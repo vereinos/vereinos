@@ -8894,6 +8894,27 @@
       "updated": "2026-12-15T09:28:32Z",
       "merge_commit": "d84626dec",
       "migration": null
+    },
+    {
+      "id": "dependabot-react-router-und-zod-aktualis-ed8c",
+      "title": "Dependabot: react-router und zod aktualisieren",
+      "status": "merged",
+      "round": 1,
+      "branch": "factory/dependabot-react-router-und-zod-aktualis-ed8c",
+      "worktree": ".worktrees/dependabot-react-router-und-zod-aktualis-ed8c",
+      "reviews": {
+        "code": "ok",
+        "security": "ok",
+        "ui": "ok",
+        "ux": null
+      },
+      "decision": "merge",
+      "note": "",
+      "backlog": "- [~] Dependabot: 16 Meldungen (alle „High“) auf GitHub abarbeiten (2026-12-15). Einordnung: (a) `react-router` 7.18.4: DoS „bei SSR-Rendering“; unsere Oberflächen (app, chat, finanzen, beitraege, spenden, imkerei) sind reine Browser-Anwendungen ohne Server-Rendering (keine Treffer für createStaticHandler/renderToString o. Ä. in `web/`), also voraussichtlich nicht ausnutzbar; Update auf 7.18.5 trotzdem in allen sechs Paketen und `web/pnpm-lock.yaml`. (b) `zod` 3.25.76 nur in `web/imkerei` (Formulare im Browser): Speicherverbrauch bei übergroßen Eingaben; prüfen, ob eine 3.x-Korrekturversion existiert (sonst Hauptversion 4.6.6 mit Test der Formulare). Ein Fabrik-Job (Spec prüft die Einordnung gegen die Meldungstexte), danach neue Modulversionen, Images und Pins bei der nächsten passenden Gelegenheit (kein Notfall, kein eigenes Kernrelease). Dependabot-Pull-Requests 1 und 2 nicht auf GitHub mergen, nach dem Job schließen. Dazu `.github/dependabot.yml` (Gruppierung, Hauptversionen) entscheiden. (job dependabot-react-router-und-zod-aktualis-ed8c)",
+      "created": "2026-12-15T09:52:43Z",
+      "updated": "2026-12-15T10:30:29Z",
+      "merge_commit": "3e9e288cb",
+      "migration": null
     }
   ]
 }
