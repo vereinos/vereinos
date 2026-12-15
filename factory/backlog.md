@@ -196,6 +196,7 @@ Entscheidung 2026-11-13 (Maintainer, Module aktivieren): Beim Hinzufügen eines 
 Entscheidung 2026-11-03 (Maintainer, weniger offene Punkte): (1) die Liste „Nachträglich prüfen“ wird gebündelt nach Thema mit Empfehlung abgearbeitet; (2) kleine Befunde „niedrig“ (Texte, toter Code, Kommentare, Benennung, Doku) behebt der builder in derselben Runde statt Folge-Einträge anzulegen; (3) nach je 3–4 Feature-Jobs ein Sammeljob für die offenen Folgen eines Moduls. Die Kategorien für die Nachprüfung bleiben vorerst unverändert (Punkt 4 zurückgestellt). Regeln in .claude/skills/factory/SKILL.md und .claude/agents/builder.md.
 
 ## Nachträglich prüfen
+- [ ] wiki-sync reparieren: Ausführungsrecht und Remote-Prüfung – 5e2bb171d – Deployment (scripts/wiki-sync)
 - [x] Wiki auf GitHub aufbauen und pflegen – bee13a4f3 – Deployment (scripts/wiki-sync, scripts/check)
 - [x] Installationsanleitung auf den kurzen Weg mit get.sh umbauen – 751a4e7b2 – Deployment/Doku (Installationsanleitung, README, guide_test.go prüft den Block der Anleitung); offen niedrig: Test prüft README-Version nicht, Tunnel-Satz für Laien
 - [x] Module-Images und Katalog auf ghcr.io umstellen – 50fdb3fa2 – Deployment/Lieferkette (Image-Adressen in module.json auf ghcr.io, scripts/release, Anleitung Token/Veröffentlichen); Digests ändern sich, neue Pins beim Release-Lauf

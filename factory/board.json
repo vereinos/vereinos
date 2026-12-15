@@ -8852,6 +8852,27 @@
       "updated": "2026-12-15T08:56:52Z",
       "merge_commit": "bee13a4f3",
       "migration": null
+    },
+    {
+      "id": "wiki-sync-reparieren-ausfuehrungsrecht-u-75fc",
+      "title": "wiki-sync reparieren: Ausführungsrecht und Remote-Prüfung",
+      "status": "merged",
+      "round": 1,
+      "branch": "factory/wiki-sync-reparieren-ausfuehrungsrecht-u-75fc",
+      "worktree": ".worktrees/wiki-sync-reparieren-ausfuehrungsrecht-u-75fc",
+      "reviews": {
+        "code": "ok",
+        "security": "ok",
+        "ui": null,
+        "ux": null
+      },
+      "decision": "merge",
+      "note": "",
+      "backlog": null,
+      "created": "2026-12-15T09:04:16Z",
+      "updated": "2026-12-15T09:11:51Z",
+      "merge_commit": "5e2bb171d",
+      "migration": null
     }
   ]
 }
