@@ -623,6 +623,13 @@ func TestWikiSync(t *testing.T) {
 				write(t, global, "[user]\n\tname = Privat\n\temail = privat@example.org\n[commit]\n\tgpgSign = true\n", 0o644)
 				return global
 			}},
+			// author.* and committer.* take precedence over user.* in git.
+			{"with a private global author and committer", func(t *testing.T, _ string) string {
+				global := filepath.Join(t.TempDir(), "gitconfig")
+				write(t, global, "[author]\n\tname = Privat\n\temail = privat@example.org\n"+
+					"[committer]\n\tname = Privat-Arbeit\n\temail = privcom@example.org\n", 0o644)
+				return global
+			}},
 		} {
 			t.Run(tc.name, func(t *testing.T) {
 				repo, wiki := setup(t, 0)
@@ -640,7 +647,7 @@ func TestWikiSync(t *testing.T) {
 				if len(lines) < 3 || lines[0] != project || lines[1] != project {
 					t.Errorf("author and committer = %q, want %s for both", got, project)
 				}
-				if all := git(t, wiki, "log", "--format=%an %ae %cn %ce %B", "master"); strings.Contains(all, "rivat") {
+				if all := git(t, wiki, "log", "--format=%an %ae %cn %ce %B", "master"); strings.Contains(strings.ToLower(all), "priv") {
 					t.Errorf("the private identity reached the wiki:\n%s", all)
 				}
 				short := git(t, repo, "rev-parse", "--short", "HEAD")
