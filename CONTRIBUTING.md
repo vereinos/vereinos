@@ -203,7 +203,7 @@ Das [Wiki auf GitHub](https://github.com/vereinos/vereinos/wiki) hat kurze Seite
 3. Oben den Reiter **Wiki** öffnen und **Create the first page** klicken.
 4. Irgendeinen Text eintragen und **Save page** klicken. Erst jetzt gibt es das Wiki-Repo; die nächste Spiegelung ersetzt die Seite.
 
-**Spiegeln** auf `main`, ohne offene Änderungen und mit gepushtem Stand. Vorher prüft das Skript `docs/wiki/` mit `fab scan` auf Geheimes und Privates. Zuerst ansehen, was sich ändern würde:
+**Spiegeln** auf `main`, ohne offene Änderungen und mit veröffentlichtem Stand: Dein `HEAD` muss schon im `main` irgendeines deiner Remotes stecken, egal wie es heißt (`origin`, `github` …). Das Skript schaut dafür nur auf den Stand deines letzten Push oder Fetch, nicht ins Netz; sonst meldet es „Dein Stand ist noch nirgends veröffentlicht. Erst pushen.“ Das Skript ist ausführbar, ein `sh` davor ist nicht nötig. Vorher prüft das Skript `docs/wiki/` mit `fab scan` auf Geheimes und Privates. Zuerst ansehen, was sich ändern würde:
 
 ```sh
 scripts/wiki-sync --dry-run
