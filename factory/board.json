@@ -8831,6 +8831,27 @@
       "updated": "2026-12-14T16:40:08Z",
       "merge_commit": "751a4e7b2",
       "migration": null
+    },
+    {
+      "id": "wiki-auf-github-aufbauen-und-pflegen-d44d",
+      "title": "Wiki auf GitHub aufbauen und pflegen",
+      "status": "merged",
+      "round": 2,
+      "branch": "factory/wiki-auf-github-aufbauen-und-pflegen-d44d",
+      "worktree": ".worktrees/wiki-auf-github-aufbauen-und-pflegen-d44d",
+      "reviews": {
+        "code": "ok",
+        "security": "ok",
+        "ui": null,
+        "ux": "ok"
+      },
+      "decision": "merge",
+      "note": "",
+      "backlog": "- [~] Wiki auf GitHub aufbauen und pflegen (Maintainer 2026-12-15: das Codeberg-Wiki hatte nur eine Startseite, gemeint ist die Dokumentation unter `docs/`; ein Wiki auf GitHub soll gepflegt werden). Ein Ort für die Inhalte: Wiki-Seiten fassen für Vereinsleitungen kurz zusammen (Start, Architektur, Installation, Rollen und Rechte, Sicherung, Sicherheit, Mitmachen) und verweisen auf `docs/`; Quelle im Repo (`docs/wiki/`), Spiegelung nach `vereinos.wiki.git` durch den Maintainer oder per Skript; Fabrik-Review und `fab scan` wie bei allen Texten; Pflege beim Release prüfen. Nicht Teil von 2026.12.5. (job wiki-auf-github-aufbauen-und-pflegen-d44d)",
+      "created": "2026-12-15T08:35:30Z",
+      "updated": "2026-12-15T08:56:52Z",
+      "merge_commit": "bee13a4f3",
+      "migration": null
     }
   ]
 }
