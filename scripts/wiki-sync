@@ -101,6 +101,17 @@ case "$answer" in
 esac
 
 short=$(git rev-parse --short HEAD) || die "git rev-parse gescheitert"
-git -C "$wiki" commit -q -m "Sync wiki from vereinos $short" || die "git commit gescheitert"
+# The wiki history is public: commit as the project, never under the
+# maintainer's own name or address, and without a personal signature. The
+# temp clone has no identity of its own. author.* and committer.* beat
+# user.* in git, so all three are set. GIT_AUTHOR_* and GIT_COMMITTER_*
+# still win, as everywhere in git.
+name=VereinOS
+email=kontakt@vereinos.org
+git -C "$wiki" -c user.name="$name" -c user.email="$email" \
+  -c author.name="$name" -c author.email="$email" \
+  -c committer.name="$name" -c committer.email="$email" \
+  -c commit.gpgSign=false \
+  commit -q -m "Sync wiki from vereinos $short" || die "git commit gescheitert"
 git -C "$wiki" push -q origin HEAD || die "Push ins Wiki gescheitert"
 echo "Wiki übertragen ($short)"

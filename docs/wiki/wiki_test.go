@@ -575,6 +575,89 @@ func TestWikiSync(t *testing.T) {
 		}
 	})
 
+	t.Run("confirmed sync commits as the project", func(t *testing.T) {
+		// The answer j needs a terminal; script(1) provides one.
+		scriptArgs := func(args ...string) []string {
+			switch runtime.GOOS {
+			case "linux":
+				quoted := make([]string, len(args))
+				for i, a := range args {
+					quoted[i] = "'" + strings.ReplaceAll(a, "'", `'\''`) + "'"
+				}
+				return []string{"-qec", strings.Join(quoted, " "), "/dev/null"}
+			case "darwin", "freebsd":
+				return append([]string{"-q", "/dev/null"}, args...)
+			}
+			return nil
+		}
+		if _, err := exec.LookPath("script"); err != nil || scriptArgs() == nil {
+			t.Skip("no script(1) for a terminal")
+		}
+		// No identity anywhere: no global or system config, no
+		// GIT_AUTHOR_*, GIT_COMMITTER_* or EMAIL, an empty HOME.
+		empty := t.TempDir()
+		var noIdentity []string
+		for _, kv := range env {
+			name, _, _ := strings.Cut(kv, "=")
+			if strings.HasPrefix(name, "GIT_AUTHOR_") || strings.HasPrefix(name, "GIT_COMMITTER_") ||
+				strings.HasPrefix(name, "GIT_CONFIG") || name == "EMAIL" || name == "HOME" || name == "XDG_CONFIG_HOME" {
+				continue
+			}
+			noIdentity = append(noIdentity, kv)
+		}
+		noIdentity = append(noIdentity, "HOME="+empty, "XDG_CONFIG_HOME="+empty, "GIT_CONFIG_NOSYSTEM=1")
+		const project = "VereinOS <kontakt@vereinos.org>"
+
+		for _, tc := range []struct {
+			name    string
+			prepare func(t *testing.T, repo string) (global string)
+		}{
+			{"without any identity", func(*testing.T, string) string { return "/dev/null" }},
+			{"with a private identity in the repo", func(t *testing.T, repo string) string {
+				git(t, repo, "config", "user.name", "Privat")
+				git(t, repo, "config", "user.email", "privat@example.org")
+				return "/dev/null"
+			}},
+			{"with a private global identity and signing", func(t *testing.T, _ string) string {
+				global := filepath.Join(t.TempDir(), "gitconfig")
+				write(t, global, "[user]\n\tname = Privat\n\temail = privat@example.org\n[commit]\n\tgpgSign = true\n", 0o644)
+				return global
+			}},
+			// author.* and committer.* take precedence over user.* in git.
+			{"with a private global author and committer", func(t *testing.T, _ string) string {
+				global := filepath.Join(t.TempDir(), "gitconfig")
+				write(t, global, "[author]\n\tname = Privat\n\temail = privat@example.org\n"+
+					"[committer]\n\tname = Privat-Arbeit\n\temail = privcom@example.org\n", 0o644)
+				return global
+			}},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				repo, wiki := setup(t, 0)
+				global := tc.prepare(t, repo)
+				cmd := exec.Command("script", scriptArgs("sh", filepath.Join(repo, "scripts", "wiki-sync"), wiki)...)
+				cmd.Env = append(slices.Clip(noIdentity), "GIT_CONFIG_GLOBAL="+global)
+				cmd.Dir = repo
+				cmd.Stdin = strings.NewReader("j\n")
+				out, err := cmd.CombinedOutput()
+				if err != nil || !strings.Contains(string(out), "Wiki übertragen") {
+					t.Fatalf("sync: %v\n%s", err, out)
+				}
+				got := git(t, wiki, "log", "-1", "--format=%an <%ae>%n%cn <%ce>%n%B", "master")
+				lines := strings.Split(got, "\n")
+				if len(lines) < 3 || lines[0] != project || lines[1] != project {
+					t.Errorf("author and committer = %q, want %s for both", got, project)
+				}
+				if all := git(t, wiki, "log", "--format=%an %ae %cn %ce %B", "master"); strings.Contains(strings.ToLower(all), "priv") {
+					t.Errorf("the private identity reached the wiki:\n%s", all)
+				}
+				short := git(t, repo, "rev-parse", "--short", "HEAD")
+				if len(lines) < 3 || lines[2] != "Sync wiki from vereinos "+short {
+					t.Errorf("message = %q, want the short commit of the source", got)
+				}
+			})
+		}
+	})
+
 	t.Run("second dry run after a sync is up to date", func(t *testing.T) {
 		repo, bare := setup(t, 0)
 		clone := filepath.Join(t.TempDir(), "clone")
