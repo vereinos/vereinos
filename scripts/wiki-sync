@@ -1,0 +1,97 @@
+#!/bin/sh
+# Mirrors docs/wiki/*.md into the GitHub wiki (CONTRIBUTING.md, "Wiki pflegen").
+# Usage: scripts/wiki-sync [--dry-run] [remote]
+# Remote: the argument, else VOS_WIKI_REMOTE, else the wiki of vereinos on GitHub.
+# Exit: 0 done, nothing to do or dry run; 1 a check or git failed, or refused; 2 wrong use.
+set -u
+
+usage() {
+  echo "Aufruf: scripts/wiki-sync [--dry-run] [remote]"
+}
+die() {
+  echo "wiki-sync: $1" >&2
+  exit "${2:-1}"
+}
+
+dry_run=0
+remote=""
+have_remote=0
+for arg in "$@"; do
+  case "$arg" in
+    --dry-run) dry_run=1 ;;
+    -h|--help) usage; exit 0 ;;
+    -*) usage >&2; die "unbekannte Option $arg" 2 ;;
+    *)
+      [ "$have_remote" = 0 ] || { usage >&2; die "nur ein Remote erlaubt" 2; }
+      remote="$arg"; have_remote=1 ;;
+  esac
+done
+if [ "$have_remote" = 0 ]; then
+  remote="${VOS_WIKI_REMOTE:-git@github.com:vereinos/vereinos.wiki.git}"
+fi
+[ -n "$remote" ] || { usage >&2; die "Remote ist leer" 2; }
+# Credentials in a URL would end up in shell history and git's output:
+# refuse them and never echo the address.
+case "$remote" in
+  *://*)
+    rest="${remote#*://}"
+    authority="${rest%%/*}"
+    case "$remote" in
+      http://*|https://*)
+        case "$authority" in *@*) die "Remote mit Zugangsdaten abgelehnt; nimm SSH (git@…) oder einen Host-Alias" 2 ;; esac ;;
+      *)
+        case "$authority" in *:*@*) die "Remote mit Zugangsdaten abgelehnt; nimm SSH (git@…) oder einen Host-Alias" 2 ;; esac ;;
+    esac ;;
+esac
+
+cd "$(dirname "$0")/.." || die "Wurzel des Repos nicht gefunden"
+
+[ -f docs/wiki/Home.md ] || die "docs/wiki/Home.md fehlt"
+
+branch=$(git symbolic-ref --short -q HEAD) || branch=""
+[ "$branch" = main ] || die "nicht auf main (aktuell: ${branch:-kein Zweig}); erst git switch main"
+status=$(git status --porcelain --untracked-files=normal) || die "git status gescheitert"
+[ -z "$status" ] || die "ungesicherte Änderungen im Arbeitsbaum; erst committen oder aufräumen"
+head=$(git rev-parse HEAD) || die "git rev-parse gescheitert"
+if origin=$(git rev-parse -q --verify refs/remotes/origin/main); then
+  [ "$origin" = "$head" ] || die "HEAD ist nicht gleich origin/main; erst pushen oder git pull"
+fi
+if ! scan=$(./scripts/go-run go run ./factory/tools/fab scan docs/wiki 2>&1); then
+  printf '%s\n' "$scan" >&2
+  die "fab scan meldet Treffer in docs/wiki; nichts übertragen"
+fi
+
+tmp=$(mktemp -d) || die "mktemp gescheitert"
+trap 'rm -rf "$tmp"' EXIT
+trap 'exit 1' HUP INT TERM
+wiki="$tmp/wiki"
+
+if ! git clone -q --depth 1 -- "$remote" "$wiki" || ! git -C "$wiki" rev-parse -q --verify HEAD >/dev/null; then
+  die "Wiki ließ sich nicht klonen oder ist leer. Vielleicht sind Wikis in den Einstellungen des Repos nicht eingeschaltet, oder die erste Wiki-Seite fehlt noch: siehe CONTRIBUTING.md, Abschnitt Wiki pflegen."
+fi
+
+find "$wiki" -path "$wiki/.git" -prune -o -type f -name '*.md' -exec rm -f {} + || die "alte Seiten ließen sich nicht löschen"
+cp docs/wiki/*.md "$wiki/" || die "Seiten ließen sich nicht kopieren"
+git -C "$wiki" add -A || die "git add gescheitert"
+
+if git -C "$wiki" diff --cached --quiet; then
+  echo "Wiki ist aktuell"
+  exit 0
+fi
+git -C "$wiki" --no-pager diff --cached --stat || die "git diff gescheitert"
+git -C "$wiki" --no-pager diff --cached --name-status || die "git diff gescheitert"
+
+[ "$dry_run" = 0 ] || exit 0
+
+[ -t 0 ] || die "Eingabe ist kein Terminal; ohne Bestätigung wird nichts übertragen"
+printf 'Ins Wiki übertragen? [j/N] '
+read -r answer || answer=""
+case "$answer" in
+  j|J|ja|Ja|JA) ;;
+  *) die "abgebrochen, nichts übertragen" ;;
+esac
+
+short=$(git rev-parse --short HEAD) || die "git rev-parse gescheitert"
+git -C "$wiki" commit -q -m "Sync wiki from vereinos $short" || die "git commit gescheitert"
+git -C "$wiki" push -q origin HEAD || die "Push ins Wiki gescheitert"
+echo "Wiki übertragen ($short)"

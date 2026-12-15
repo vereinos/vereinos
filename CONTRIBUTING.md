@@ -192,6 +192,39 @@ Jeder nutzt sein eigenes Claude-Konto; Schlüssel und Zugangsdaten gehören nie 
 
 Änderungen an `docs/architektur.md`, `LICENSE`, `SECURITY.md` und `.claude/` brauchen immer eine zweite Person.
 
+### Wiki pflegen
+
+Das [Wiki auf GitHub](https://github.com/vereinos/vereinos/wiki) hat kurze Seiten für Vereinsleitungen. Ihre Quelle liegt in `docs/wiki/`; `scripts/wiki-sync` spiegelt sie ins Wiki. Nur der Maintainer führt es ohne `--dry-run` aus, nie ein Agent oder die Fabrik.
+
+**Einmalig im Browser**, bevor es das Wiki-Repo gibt:
+
+1. Das Repo auf GitHub öffnen, oben **Settings** (Einstellungen) wählen.
+2. Im Bereich **Features** den Haken bei **Wikis** setzen.
+3. Oben den Reiter **Wiki** öffnen und **Create the first page** klicken.
+4. Irgendeinen Text eintragen und **Save page** klicken. Erst jetzt gibt es das Wiki-Repo; die nächste Spiegelung ersetzt die Seite.
+
+**Spiegeln** auf `main`, ohne offene Änderungen und mit gepushtem Stand. Zuerst ansehen, was sich ändern würde:
+
+```sh
+scripts/wiki-sync --dry-run
+```
+
+Erwartet: eine Liste der Seiten mit `A` (neu), `M` (geändert) oder `D` (entfernt), oder `Wiki ist aktuell`. Dann übertragen:
+
+```sh
+scripts/wiki-sync
+```
+
+Erwartet: dieselbe Liste, dann die Frage `Ins Wiki übertragen? [j/N]`. Mit `j` und Enter endet es mit `Wiki übertragen (<commit>)`. Vorher prüft das Skript `docs/wiki/` mit `fab scan` auf Geheimes und Privates. Ziel ist `git@github.com:vereinos/vereinos.wiki.git` mit deinem SSH-Schlüssel. Ein anderes Ziel, etwa einen eigenen SSH-Host-Alias, gibst du so mit (er kommt nicht ins Repo): `scripts/wiki-sync <remote>` oder `VOS_WIKI_REMOTE=<remote>`. Adressen mit Zugangsdaten (`https://name:passwort@…`) lehnt es ab.
+
+Meldet es, dass sich das Wiki nicht klonen lässt, fehlt meist Schritt 2 oder 4 oben.
+
+Hinweise:
+
+- Seiten nur unter `docs/wiki/` ändern. Was jemand im Wiki-Editor ändert, überschreibt die nächste Spiegelung.
+- Beim Release die Versionsnummer im Befehl in `docs/wiki/Installation.md` prüfen; ein Test vergleicht sie mit `docs/installation.md`.
+- In `docs/wiki/` kein eigenes README anlegen: Jede `.md`-Datei dort wird zur Wiki-Seite.
+
 ## Neues Modul
 
 Ordner `modules/<id>/` mit `module.json` (Schema: `sdk/module.schema.json`), README und Code. Das Modul muss die Pflicht-Endpunkte aus `docs/architektur.md` Abschnitt 4 haben. Prüfen mit `./scripts/check`. Wer ein Modul außerhalb dieses Repositorys baut und Vereinen über einen eigenen signierten Katalog anbietet, folgt [Module anbieten](docs/module-anbieten.md).
