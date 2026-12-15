@@ -8873,6 +8873,27 @@
       "updated": "2026-12-15T09:11:51Z",
       "merge_commit": "5e2bb171d",
       "migration": null
+    },
+    {
+      "id": "wiki-sync-feste-projektidentitaet-fuer-d-eea5",
+      "title": "wiki-sync: feste Projektidentität für den Commit",
+      "status": "merged",
+      "round": 2,
+      "branch": "factory/wiki-sync-feste-projektidentitaet-fuer-d-eea5",
+      "worktree": ".worktrees/wiki-sync-feste-projektidentitaet-fuer-d-eea5",
+      "reviews": {
+        "code": "ok",
+        "security": "ok",
+        "ui": null,
+        "ux": null
+      },
+      "decision": "merge",
+      "note": "",
+      "backlog": null,
+      "created": "2026-12-15T09:16:31Z",
+      "updated": "2026-12-15T09:28:32Z",
+      "merge_commit": "d84626dec",
+      "migration": null
     }
   ]
 }
