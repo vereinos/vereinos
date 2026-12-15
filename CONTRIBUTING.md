@@ -236,6 +236,8 @@ Ins Wiki übertragen? [j/N] j
 Wiki übertragen (<commit>)
 ```
 
+Der Wiki-Commit entsteht immer unter `VereinOS <kontakt@vereinos.org>`, nie unter deinem Namen oder deiner Adresse; eine eigene Git-Identität brauchst du dafür nicht.
+
 **Anderes Ziel.** Das Ziel, das Remote (die Git-Adresse des Wikis), ist `git@github.com:vereinos/vereinos.wiki.git`; das Skript erreicht es mit deinem SSH-Schlüssel. Ein anderes Remote, etwa einen eigenen SSH-Host-Alias, gibst du mit `scripts/wiki-sync <remote>` oder `VOS_WIKI_REMOTE=<remote>` an; er kommt nicht ins Repo. Adressen mit Zugangsdaten (`https://name:passwort@…`) lehnt das Skript ab.
 
 Meldet es, dass sich das Wiki nicht klonen lässt, fehlt meist Schritt 2 oder 4 oben.
