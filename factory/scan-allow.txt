@@ -3,3 +3,4 @@
 # Arten: private-key, age-key, token, secret-assignment, email, email-domain,
 # private-ip, home-path, tmp-claude, claude-projects, private-term
 email-domain noreply.codeberg.org # Commit-Adressen von Codeberg, öffentlich und ohne Postfach
+email kontakt@vereinos.org # öffentliche Kontaktadresse des Projekts (README, SECURITY.md, docs/wiki)
