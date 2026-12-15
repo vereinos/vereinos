@@ -1,4 +1,4 @@
-Module erweitern VereinOS um weitere Aufgaben. Beispiele sind Chat, Beiträge mit SEPA-Lastschrift, Spenden, Finanzen oder Imkerei.
+Module erweitern VereinOS um weitere Aufgaben. Beispiele sind Chat, Beiträge (auch per Lastschrift vom Bankkonto der Mitglieder), Spenden, Finanzen oder Imkerei. Der Store ist die Liste der Module, die du installieren kannst.
 
 Die Administration installiert Module im Browser, unter **Verwaltung → Module**. Vorher zeigt VereinOS, welche Rechte das Modul braucht. Die Administration stimmt dem mit ihrem Passkey zu.
 

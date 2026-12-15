@@ -40,8 +40,12 @@ func TestWikiPages(t *testing.T) {
 	want := map[string]bool{}
 	for _, p := range allFiles() {
 		want[p+".md"] = true
-		if _, err := os.Stat(p + ".md"); err != nil {
+		info, err := os.Lstat(p + ".md")
+		switch {
+		case err != nil:
 			t.Errorf("%s.md fehlt: %v", p, err)
+		case !info.Mode().IsRegular():
+			t.Errorf("%s.md ist keine normale Datei", p)
 		}
 	}
 	got, err := filepath.Glob("*.md")
@@ -55,7 +59,7 @@ func TestWikiPages(t *testing.T) {
 	}
 	for _, p := range pages {
 		text := readPage(t, p)
-		i := strings.Index(text, "Mehr dazu")
+		i := strings.LastIndex(text, "Mehr dazu")
 		if i < 0 || len(links(text[i:])) == 0 {
 			t.Errorf("%s: am Ende fehlt „Mehr dazu“ mit Link", p)
 		}
@@ -277,7 +281,8 @@ func TestWikiInstallCommand(t *testing.T) {
 // TestWikiSync runs scripts/wiki-sync against a bare repository in a
 // temporary directory, never against GitHub. scripts/check sets
 // VOS_TEST_WIKI_SYNC=1 when it runs the test on the host: then missing git
-// or sh is a failure, not a skip.
+// or sh is a failure, not a skip. It needs git 2.32 or newer: older git
+// ignores GIT_CONFIG_GLOBAL and would read the developer's own config.
 func TestWikiSync(t *testing.T) {
 	for _, tool := range []string{"git", "sh"} {
 		if _, err := exec.LookPath(tool); err != nil {
@@ -470,6 +475,47 @@ func TestWikiSync(t *testing.T) {
 			if tc.secret != "" && strings.Contains(out, tc.secret) {
 				t.Errorf("%q: output shows the credentials\n%s", tc.args, out)
 			}
+		}
+	})
+
+	t.Run("symlink in the wiki is refused", func(t *testing.T) {
+		repo, _ := setup(t, 0)
+		dir := t.TempDir()
+		target := filepath.Join(dir, "outside.txt")
+		write(t, target, "bleibt\n", 0o644)
+		bare := filepath.Join(dir, "evil.git")
+		git(t, dir, "init", "-q", "--bare", "-b", "master", bare)
+		seed := filepath.Join(dir, "seed")
+		git(t, dir, "init", "-q", "-b", "master", seed)
+		if err := os.Symlink(target, filepath.Join(seed, "Home.md")); err != nil {
+			t.Fatal(err)
+		}
+		git(t, seed, "add", ".")
+		git(t, seed, "commit", "-q", "-m", "link")
+		git(t, seed, "push", "-q", bare, "master")
+		for _, args := range [][]string{{"--dry-run", bare}, {bare}} {
+			code, out := run(t, repo, "j\n", args...)
+			if code != 1 || !strings.Contains(out, "Symlinks") {
+				t.Errorf("%q: exit %d, want 1 for a symlink\n%s", args, code, out)
+			}
+			if b, err := os.ReadFile(target); err != nil || string(b) != "bleibt\n" {
+				t.Errorf("%q: file outside the clone changed: %q, %v", args, b, err)
+			}
+		}
+	})
+
+	t.Run("symlink in docs/wiki is refused", func(t *testing.T) {
+		repo, bare := setup(t, 0)
+		outside := filepath.Join(t.TempDir(), "notizen.md")
+		write(t, outside, "privat\n", 0o644)
+		if err := os.Symlink(outside, filepath.Join(repo, "docs", "wiki", "Mitmachen.md")); err != nil {
+			t.Fatal(err)
+		}
+		git(t, repo, "add", ".")
+		git(t, repo, "commit", "-q", "-m", "link")
+		code, out := run(t, repo, "", "--dry-run", bare)
+		if code != 1 || !strings.Contains(out, "keine normale Datei") {
+			t.Errorf("exit %d, want 1 for a linked page\n%s", code, out)
 		}
 	})
 

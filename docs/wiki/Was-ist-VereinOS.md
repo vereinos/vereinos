@@ -7,7 +7,7 @@ VereinOS hat einen kleinen Kern und viele Module. Der Kern kümmert sich um Pers
 Drei Leitplanken gelten für alles:
 
 - **Stabil:** Der Verein soll sich auf VereinOS verlassen können. Ein Update lässt sich zurücknehmen.
-- **Sicher:** Anmeldung mit Passkey statt Passwort, verschlüsselte Backups, getrennte Module.
+- **Sicher:** Anmeldung mit Passkey statt Passwort (also mit Fingerabdruck, Gesicht oder der Bildschirmsperre deines Geräts), verschlüsselte Backups, getrennte Module.
 - **Sparsam mit Daten:** VereinOS speichert nur, was der Verein braucht, und löscht es nach festen Fristen.
 
 VereinOS ist Open Source unter der Lizenz EUPL-1.2. Es kostet keine Lizenzgebühren. Du zahlst nur den Server, oft wenige Euro im Monat.

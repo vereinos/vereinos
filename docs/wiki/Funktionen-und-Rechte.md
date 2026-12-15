@@ -1,4 +1,4 @@
-Jede Person im Verein kann einen Zugang zu VereinOS bekommen. Mit dem Zugang meldet sie sich an, am besten mit einem Passkey statt mit einem Passwort.
+Jede Person im Verein kann einen Zugang zu VereinOS bekommen. Mit dem Zugang meldet sie sich an, am besten mit einem Passkey statt mit einem Passwort. Mit einem Passkey meldest du dich per Fingerabdruck, Gesicht oder der Bildschirmsperre deines Geräts an.
 
 Was eine Person in VereinOS darf, hängt an ihren Funktionen. Eine Funktion ist zum Beispiel „Kasse“ oder „Mitgliederverwaltung“. Sie bündelt die Rechte, die man für diese Aufgabe braucht.
 

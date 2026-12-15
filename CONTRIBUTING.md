@@ -203,19 +203,40 @@ Das [Wiki auf GitHub](https://github.com/vereinos/vereinos/wiki) hat kurze Seite
 3. Oben den Reiter **Wiki** öffnen und **Create the first page** klicken.
 4. Irgendeinen Text eintragen und **Save page** klicken. Erst jetzt gibt es das Wiki-Repo; die nächste Spiegelung ersetzt die Seite.
 
-**Spiegeln** auf `main`, ohne offene Änderungen und mit gepushtem Stand. Zuerst ansehen, was sich ändern würde:
+**Spiegeln** auf `main`, ohne offene Änderungen und mit gepushtem Stand. Vorher prüft das Skript `docs/wiki/` mit `fab scan` auf Geheimes und Privates. Zuerst ansehen, was sich ändern würde:
 
 ```sh
 scripts/wiki-sync --dry-run
 ```
 
-Erwartet: eine Liste der Seiten mit `A` (neu), `M` (geändert) oder `D` (entfernt), oder `Wiki ist aktuell`. Dann übertragen:
+Erwartet: eine Liste der Seiten, `A` heißt neu, `M` geändert, `D` entfernt. Etwa so:
+
+```text
+ Installation.md | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+M	Installation.md
+```
+
+Ist nichts zu tun, steht dort nur:
+
+```text
+Wiki ist aktuell
+```
+
+Dann übertragen:
 
 ```sh
 scripts/wiki-sync
 ```
 
-Erwartet: dieselbe Liste, dann die Frage `Ins Wiki übertragen? [j/N]`. Mit `j` und Enter endet es mit `Wiki übertragen (<commit>)`. Vorher prüft das Skript `docs/wiki/` mit `fab scan` auf Geheimes und Privates. Ziel ist `git@github.com:vereinos/vereinos.wiki.git` mit deinem SSH-Schlüssel. Ein anderes Ziel, etwa einen eigenen SSH-Host-Alias, gibst du so mit (er kommt nicht ins Repo): `scripts/wiki-sync <remote>` oder `VOS_WIKI_REMOTE=<remote>`. Adressen mit Zugangsdaten (`https://name:passwort@…`) lehnt es ab.
+Erwartet: dieselbe Liste und eine Frage. Gib `j` ein und drück Enter:
+
+```text
+Ins Wiki übertragen? [j/N] j
+Wiki übertragen (<commit>)
+```
+
+**Anderes Ziel.** Das Ziel, das Remote (die Git-Adresse des Wikis), ist `git@github.com:vereinos/vereinos.wiki.git`; das Skript erreicht es mit deinem SSH-Schlüssel. Ein anderes Remote, etwa einen eigenen SSH-Host-Alias, gibst du mit `scripts/wiki-sync <remote>` oder `VOS_WIKI_REMOTE=<remote>` an; er kommt nicht ins Repo. Adressen mit Zugangsdaten (`https://name:passwort@…`) lehnt das Skript ab.
 
 Meldet es, dass sich das Wiki nicht klonen lässt, fehlt meist Schritt 2 oder 4 oben.
 
