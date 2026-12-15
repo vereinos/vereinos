@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -292,7 +293,8 @@ func TestWikiSync(t *testing.T) {
 			t.Skipf("%s fehlt", tool)
 		}
 	}
-	script, err := os.ReadFile(filepath.Join(repoRoot, "scripts", "wiki-sync"))
+	scriptPath := filepath.Join(repoRoot, "scripts", "wiki-sync")
+	script, err := os.ReadFile(scriptPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -323,8 +325,9 @@ func TestWikiSync(t *testing.T) {
 		}
 	}
 	// setup returns a repository on main with docs/wiki and a bare wiki
-	// whose only page is an older Home.md. scan is the exit code of the
-	// stub for scripts/go-run.
+	// whose only page is an older Home.md. Its main is pushed to a remote
+	// named github; there is no origin. scan is the exit code of the stub
+	// for scripts/go-run.
 	setup := func(t *testing.T, scan int) (repo, bare string) {
 		t.Helper()
 		dir := t.TempDir()
@@ -338,6 +341,10 @@ func TestWikiSync(t *testing.T) {
 		git(t, dir, "init", "-q", "-b", "main", repo)
 		git(t, repo, "add", ".")
 		git(t, repo, "commit", "-q", "-m", "init")
+		code := filepath.Join(dir, "code.git")
+		git(t, dir, "init", "-q", "--bare", "-b", "main", code)
+		git(t, repo, "remote", "add", "github", code)
+		git(t, repo, "push", "-q", "github", "main")
 
 		bare = filepath.Join(dir, "wiki.git")
 		git(t, dir, "init", "-q", "--bare", "-b", "master", bare)
@@ -369,6 +376,49 @@ func TestWikiSync(t *testing.T) {
 	wikiHead := func(t *testing.T, bare string) string {
 		return git(t, bare, "rev-parse", "master")
 	}
+
+	t.Run("script is executable", func(t *testing.T) {
+		cmd := exec.Command("git", "-C", repoRoot, "ls-files", "-s", "--", "scripts/wiki-sync")
+		cmd.Env = env
+		out, err := cmd.Output()
+		switch {
+		case err == nil:
+			if mode, _, _ := strings.Cut(string(out), " "); mode != "100755" {
+				t.Errorf("scripts/wiki-sync has mode %q in git, want 100755: git update-index --chmod=+x scripts/wiki-sync", mode)
+			}
+		case os.Getenv("VOS_TEST_WIKI_SYNC") == "1":
+			t.Errorf("git ls-files: %v", err)
+		default:
+			t.Logf("mode in git not checked: %v", err)
+		}
+		if runtime.GOOS == "windows" {
+			return
+		}
+		info, err := os.Stat(scriptPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if info.Mode().Perm()&0o111 == 0 {
+			t.Errorf("scripts/wiki-sync is not executable: %v", info.Mode())
+		}
+		// Run it as the maintainer does, without sh in front.
+		cmd = exec.Command(scriptPath, "--help")
+		cmd.Env = env
+		if out, err := cmd.CombinedOutput(); err != nil || !strings.Contains(string(out), "Aufruf") {
+			t.Errorf("scripts/wiki-sync --help: %v\n%s", err, out)
+		}
+	})
+
+	t.Run("published on a remote not named origin", func(t *testing.T) {
+		repo, bare := setup(t, 0)
+		// A stale origin whose main does not contain HEAD must not matter.
+		other := git(t, repo, "commit-tree", "HEAD^{tree}", "-m", "archived")
+		git(t, repo, "update-ref", "refs/remotes/origin/main", other)
+		code, out := run(t, repo, "", "--dry-run", bare)
+		if code != 0 || strings.Contains(out, "veröffentlicht") {
+			t.Errorf("exit %d, want 0\n%s", code, out)
+		}
+	})
 
 	t.Run("dry run names the changes and leaves the wiki", func(t *testing.T) {
 		repo, bare := setup(t, 0)
@@ -403,10 +453,16 @@ func TestWikiSync(t *testing.T) {
 			{"other branch", 0, func(t *testing.T, repo string) {
 				git(t, repo, "switch", "-q", "-c", "feature")
 			}, "nicht auf main"},
-			{"behind origin", 0, func(t *testing.T, repo string) {
-				git(t, repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+			{"not pushed", 0, func(t *testing.T, repo string) {
 				git(t, repo, "commit", "-q", "--allow-empty", "-m", "ahead")
-			}, "origin/main"},
+			}, "Dein Stand ist noch nirgends veröffentlicht. Erst pushen."},
+			{"no remote", 0, func(t *testing.T, repo string) {
+				git(t, repo, "remote", "remove", "github")
+			}, "noch nirgends veröffentlicht"},
+			{"pushed to another branch only", 0, func(t *testing.T, repo string) {
+				git(t, repo, "commit", "-q", "--allow-empty", "-m", "ahead")
+				git(t, repo, "push", "-q", "github", "HEAD:refs/heads/feature")
+			}, "noch nirgends veröffentlicht"},
 			{"scan finds something", 1, func(*testing.T, string) {}, "scan docs/wiki"},
 		} {
 			t.Run(tc.name, func(t *testing.T) {

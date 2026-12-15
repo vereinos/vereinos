@@ -57,10 +57,10 @@ branch=$(git symbolic-ref --short -q HEAD) || branch=""
 [ "$branch" = main ] || die "nicht auf main (aktuell: ${branch:-kein Zweig}); erst git switch main"
 status=$(git status --porcelain --untracked-files=normal) || die "git status gescheitert"
 [ -z "$status" ] || die "ungesicherte Änderungen im Arbeitsbaum; erst committen oder aufräumen"
-head=$(git rev-parse HEAD) || die "git rev-parse gescheitert"
-if origin=$(git rev-parse -q --verify refs/remotes/origin/main); then
-  [ "$origin" = "$head" ] || die "HEAD ist nicht gleich origin/main; erst pushen oder git pull"
-fi
+# Published means: in main of any remote, as last fetched or pushed. Remote
+# names differ between machines, and this check needs no network.
+published=$(git for-each-ref --contains HEAD --format='%(refname)' 'refs/remotes/*/main') || die "git for-each-ref gescheitert"
+[ -n "$published" ] || die "Dein Stand ist noch nirgends veröffentlicht. Erst pushen."
 if ! scan=$(./scripts/go-run go run ./factory/tools/fab scan docs/wiki 2>&1); then
   printf '%s\n' "$scan" >&2
   die "fab scan meldet Treffer in docs/wiki; nichts übertragen"
