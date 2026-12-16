@@ -9017,17 +9017,38 @@
       "note": "",
       "backlog": "- [~] 2026.12.6 Phase 2a: Go-Modulpfad vereinos.org/vereinos, SDK als eigenes Modul (Tags sdk/v1.JJJJMM.N), Schema-Kennungen (job modulpfad-vereinos-org-und-sdk-als-eigen-989a)",
       "created": "2026-12-16T15:12:23Z",
-      "updated": "2026-12-16T15:50:07Z",
-      "merge_commit": null,
+      "updated": "2026-12-16T16:19:15Z",
+      "merge_commit": "031f71315",
       "migration": null
     },
     {
       "id": "wackeliger-test-im-ausdruck-helfer-349f",
       "title": "Wackeliger Test im Ausdruck-Helfer",
-      "status": "build",
+      "status": "merged",
       "round": 1,
       "branch": "factory/wackeliger-test-im-ausdruck-helfer-349f",
       "worktree": ".worktrees/wackeliger-test-im-ausdruck-helfer-349f",
+      "reviews": {
+        "code": "ok",
+        "security": "ok",
+        "ui": "skip",
+        "ux": "skip"
+      },
+      "decision": "merge",
+      "note": "",
+      "backlog": null,
+      "created": "2026-12-16T15:47:36Z",
+      "updated": "2026-12-16T16:19:32Z",
+      "merge_commit": null,
+      "migration": null
+    },
+    {
+      "id": "ein-modul-ist-ein-ordner-110e",
+      "title": "Ein Modul ist ein Ordner",
+      "status": "spec",
+      "round": 1,
+      "branch": "factory/ein-modul-ist-ein-ordner-110e",
+      "worktree": ".worktrees/ein-modul-ist-ein-ordner-110e",
       "reviews": {
         "code": null,
         "security": null,
@@ -9036,9 +9057,9 @@
       },
       "decision": null,
       "note": "",
-      "backlog": null,
-      "created": "2026-12-16T15:47:36Z",
-      "updated": "2026-12-16T15:47:37Z",
+      "backlog": "- [~] 2026.12.6 Phase 2b: ein Modul ist ein Ordner (web/<modul> nach modules/<modul>/web) (job ein-modul-ist-ein-ordner-110e)",
+      "created": "2026-12-16T16:19:27Z",
+      "updated": "2026-12-16T16:19:27Z",
       "merge_commit": null,
       "migration": null
     }

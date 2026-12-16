@@ -2,10 +2,12 @@ package session
 
 import (
 	"bytes"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -53,8 +55,8 @@ func login(t *testing.T, m *Manager, target string) started {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(loc.RawQuery, "next") || strings.Contains(loc.RawQuery, "evil") {
-		t.Fatalf("the target went to the core: %s", loc)
+	if err := onlySignInParams(loc.Query(), m.cfg.ClientID, m.redirectURI); err != nil {
+		t.Fatalf("the target went to the core: %v: %s", err, loc)
 	}
 	for _, c := range w.Result().Cookies() {
 		if c.Name == m.loginCookie {
@@ -66,6 +68,66 @@ func login(t *testing.T, m *Manager, target string) started {
 	}
 	t.Fatal("no sign-in cookie")
 	return started{}
+}
+
+// secret is what vosauth.NewSecret gives: 32 random bytes, base64url.
+var secret = regexp.MustCompile(`^[A-Za-z0-9_-]{43}$`)
+
+// onlySignInParams checks that the authorization request carries the fixed
+// parameters and random secrets only, so nothing of a return target. A
+// search for "next" or "evil" in the raw query would hit the random
+// secrets now and then.
+func onlySignInParams(q url.Values, clientID, redirectURI string) error {
+	fixed := map[string]string{
+		"response_type": "code", "scope": "openid", "client_id": clientID,
+		"redirect_uri": redirectURI, "code_challenge_method": "S256",
+	}
+	random := map[string]bool{"state": true, "nonce": true, "code_challenge": true}
+	for k, vs := range q {
+		if len(vs) != 1 {
+			return fmt.Errorf("parameter %q %d times", k, len(vs))
+		}
+		switch want, ok := fixed[k]; {
+		case ok && vs[0] != want:
+			return fmt.Errorf("%s=%q, want %q", k, vs[0], want)
+		case !ok && !random[k]:
+			return fmt.Errorf("unexpected parameter %q", k)
+		case random[k] && !secret.MatchString(vs[0]):
+			return fmt.Errorf("%s=%q is no secret", k, vs[0])
+		}
+	}
+	return nil
+}
+
+// TestOnlySignInParams: the check of login catches a target in the request
+// but not a secret that happens to spell "evil" or "next".
+func TestOnlySignInParams(t *testing.T) {
+	base := func() url.Values {
+		return url.Values{
+			"response_type": {"code"}, "scope": {"openid"}, "client_id": {"spenden"}, "redirect_uri": {"https://m.example/callback"},
+			"code_challenge_method": {"S256"}, "state": {strings.Repeat("a", 43)}, "nonce": {"evil" + strings.Repeat("b", 35) + "next"},
+			"code_challenge": {strings.Repeat("c", 43)},
+		}
+	}
+	for _, tc := range []struct {
+		name string
+		edit func(url.Values)
+		ok   bool
+	}{
+		{"secrets spelling evil and next", func(url.Values) {}, true},
+		{"next as parameter", func(q url.Values) { q.Set("next", "/mine") }, false},
+		{"target in state", func(q url.Values) { q.Set("state", "/mine") }, false},
+		{"target in redirect_uri", func(q url.Values) { q.Set("redirect_uri", "https://m.example/callback?next=/mine") }, false},
+		{"parameter twice", func(q url.Values) { q.Add("scope", "openid") }, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			q := base()
+			tc.edit(q)
+			if err := onlySignInParams(q, "spenden", "https://m.example/callback"); (err == nil) != tc.ok {
+				t.Fatalf("err %v, want ok %v", err, tc.ok)
+			}
+		})
+	}
 }
 
 // finish runs the callback of s and returns where it sends the browser.
