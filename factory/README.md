@@ -45,9 +45,11 @@ Der Orchestrator legt Jobs an, setzt den Status und mergt nur mit diesen Werkzeu
 | --- | --- |
 | `factory/tools/new-job "<Titel>" [--match <Backlog-Text>] [--migration NNNN]` | prüft `main`, erzeugt die id, Worktree und Branch, Job-Ordner, Board-Eintrag (`spec`, Runde 1), Backlog-Zeile `[~] … (job <id>)`; gibt die id aus |
 | `factory/tools/set-status <id> <status> [round=N] [reviews.<lens>=ok\|changes\|skip\|null] [note=…] [decision=…]` | Board-Eintrag ändern; ungültige Werte werden abgelehnt |
-| `factory/tools/merge-job <id> [--review "<Kategorien>"] [--closes <Nr>] [--push]` | der Merge-Ablauf aus SKILL.md in einem Schritt, mit Prüfung auf Privates vor dem Merge, vor dem Abschluss-Commit und vor dem Push (Dateistand und Geschichte: jeder Commit samt Binärdateien und Konfliktauflösungen, Nachrichten, Autor und Committer, Dateinamen; immer mit der Liste aus dem Hauptcheckout); schlägt ein Schritt fehl, steht der Job auf `needs-human` mit Notiz. Nach einem Fehler hinter dem Merge erledigt ein erneuter Aufruf die übrigen Schritte |
-| `factory/tools/archive <id>… \| --all [--dry-run]` | Job-Berichte schwärzen, prüfen und mit `git add -f` vormerken (`--all` committet selbst) |
-| `go run ./factory/tools/fab …` | Dateiarbeit dahinter: `board`, `backlog`, `id`, `select`, `scan` (`fab` ohne Argumente zeigt die Hilfe). Board und Backlog schreibt es unter einer Sperre (`factory/.fab.lock`), gleichzeitige Aufrufe warten bis zu 10 s; bleibt die Sperre nach einem Absturz liegen, den Ordner löschen |
+| `factory/tools/merge-job <id> [--review "<Kategorien>"] [--closes <Nr>]` | der Merge-Ablauf aus SKILL.md in einem Schritt, per Pull Request: Abschluss-Commit im Job-Branch (Backlog, Nachprüfzeile, Board, archivierte Berichte), Push des Branches, Pull Request, Warten auf den Pflicht-Check, Merge-Commit auf GitHub, Fast-Forward des lokalen `main`. Prüfung auf Privates vor dem Abschluss-Commit und vor jedem Push (Dateistand, Geschichte: jeder Commit samt Binärdateien und Konfliktauflösungen, Nachrichten, Autor und Committer, Dateinamen; Titel und Text des Pull Requests; immer mit der Liste aus dem Hauptcheckout). Exit 0 fertig, 1 Fehler (`needs-human` mit Notiz), 2 Aufruf oder Voraussetzung, 3 wartet; ein erneuter Aufruf setzt fort |
+| `factory/tools/land <Branch> [-m "<Titel>"]` | einen Branch, der kein Fabrik-Job ist (kleine Korrektur), genauso per Pull Request nach `main` bringen: `./scripts/check`, Prüfung auf Privates, Push, Pull Request, Warten, Merge-Commit, Fast-Forward, Aufräumen. `factory/…`-Branches lehnt es ab (Exit 2) |
+| `factory/tools/land --files <Pfad>… -m "<Nachricht>"` | Kleinkram aus dem Hauptcheckout (Backlog-Notizen, `factory/stand.md`): legt `land/<Datum>-<kurz>` in einem temporären Worktree von `github/main` an, übernimmt die Dateien als einen Commit, dann wie oben |
+| `factory/tools/archive <id>… \| --all [--dry-run] [--into <Worktree>]` | Job-Berichte schwärzen, prüfen und mit `git add -f` vormerken (`--all` committet selbst); mit `--into` als Kopie im genannten Worktree, die Originale bleiben |
+| `go run ./factory/tools/fab …` | Dateiarbeit dahinter: `board`, `backlog`, `id`, `select`, `scan`, `pr` (liest Antworten von `gh`; `fab` ohne Argumente zeigt die Hilfe). Board und Backlog schreibt es unter einer Sperre (`factory/.fab.lock`), gleichzeitige Aufrufe warten bis zu 10 s; bleibt die Sperre nach einem Absturz liegen, den Ordner löschen |
 
 Ein Beispiel:
 
@@ -56,8 +58,21 @@ id=$(factory/tools/new-job "Mitglieder als CSV exportieren" --match "als CSV")
 # … Stationen laufen, der Orchestrator setzt den Status:
 factory/tools/set-status "$id" review round=1
 factory/tools/merge-job "$id" --review "Nutzerdaten"
+# merge-job: Pull Request https://github.com/vereinos/vereinos/pull/123
 # merge-job: <id> gemergt als 1a2b3c4
+factory/tools/land --files factory/stand.md -m "Update factory status"
 ```
+
+### Pull Requests
+
+Nach `main` kommt alles nur per Pull Request mit Merge-Commit; niemand pusht `main` direkt. `merge-job` und `land` nutzen dafür `factory/tools/lib/pr.sh`:
+
+- **Remote** `github` (anderes: `VOS_PR_REMOTE`), Ziel `main`. `owner/repo` kommt aus dem Pfad der Remote-Adresse (ein SSH-Host-Alias geht), sonst `VOS_PR_REPO`. Die Remote-Adresse erscheint nie in der Ausgabe.
+- **Pflicht-Check:** `VOS_PR_CHECK` oder `git config vos.prCheck <Name>`, sonst die Namen der Regel `required_status_checks` für `main` (`gh api repos/<o>/<r>/rules/branches/main`). Ohne Namen Exit 2, nichts wird gemergt. Mehrere Namen müssen alle grün sein. Grün heißt: der neueste Lauf endet mit `success`; alles andere Abgeschlossene ist rot.
+- **Warten:** Abfrage alle `VOS_PR_POLL` Sekunden (Vorgabe 15), höchstens `VOS_PR_WAIT` Sekunden (Vorgabe 1800), danach Exit 3; der nächste Aufruf wartet weiter.
+- **Merge** nur mit `gh pr merge --merge --match-head-commit <Kopf>`: nie Squash, Rebase, Auto-Merge oder Admin-Bypass, nie auf Rot, und nur der geprüfte Stand. Danach `main` per Fast-Forward; lokale Änderungen an `backlog.md` und `board.json` (parallele Jobs) bleiben erhalten. Das Board bekommt `merge_commit` lokal, er reist mit dem nächsten Pull Request.
+- **Ohne `gh`** (nicht installiert oder nicht angemeldet) oder wenn GitHub den Merge ablehnt (etwa weil der Branch `.github/workflows/` ändert): Der Branch wird nach den Prüfungen trotzdem gepusht, das Werkzeug nennt die Adresse des Pull Requests, der Job steht auf `needs-human` mit „PR im Browser mergen: <Adresse>“, Exit 3. Nach dem Merge im Browser erledigt der nächste Aufruf den Rest.
+- Das Token liest kein Werkzeug: Sie rufen nur `gh` auf, nie `gh auth token`; die Ausgabe von `gh auth status` wird verworfen. Rechte des Tokens: CONTRIBUTING.md, „Maintainer und Softwarefabrik“.
 
 ## Prüfung auf Privates
 
@@ -70,7 +85,7 @@ Das Repository ist öffentlich, und was einmal gepusht ist, bleibt. `./scripts/c
 - Pfaden in Heimatverzeichnisse (geschwärzt wird der ganze Name bis zum nächsten Pfadtrenner) und in Arbeitsordner von Claude-Code-Sitzungen,
 - den Begriffen aus `factory/scan-private.txt` (Klarname, Domains, Hostnamen; Groß- und Kleinschreibung egal).
 
-Ausgabe je Treffer: `Datei:Zeile:Spalte Art` und höchstens drei Zeichen des Werts. Exit 0 sauber, 1 Treffer, 2 Fehler (zum Beispiel eine Ausnahme ohne Grund). `fab scan --redact` ersetzt jeden Treffer durch `[geschwärzt]`; ein zweiter Lauf ändert nichts mehr. `fab scan` findet die private Liste im aktuellen Verzeichnis, über `VOS_SCAN_PRIVATE` oder im Hauptcheckout (aus einem Worktree; nur mit lokalem Go, im Docker-Image fehlt git). Fehlt sie, ist sie leer oder enthält sie nur die Beispielwerte, prüft `scan` nur die allgemeinen Muster und sagt das. Mit `--require-private` (so rufen `archive` und `merge-job` es auf) ist das ein Fehler mit Exit 2. `--private-only` prüft nur die privaten Begriffe: `merge-job` nutzt das für Code und andere Dateien des Merges außerhalb von `factory/`, deren Testdaten die allgemeinen Muster treffen würden.
+Ausgabe je Treffer: `Datei:Zeile:Spalte Art` und höchstens drei Zeichen des Werts. Exit 0 sauber, 1 Treffer, 2 Fehler (zum Beispiel eine Ausnahme ohne Grund). `fab scan --redact` ersetzt jeden Treffer durch `[geschwärzt]`; ein zweiter Lauf ändert nichts mehr. `fab scan` findet die private Liste im aktuellen Verzeichnis, über `VOS_SCAN_PRIVATE` oder im Hauptcheckout (aus einem Worktree; nur mit lokalem Go, im Docker-Image fehlt git). Fehlt sie, ist sie leer oder enthält sie nur die Beispielwerte, prüft `scan` nur die allgemeinen Muster und sagt das. Mit `--require-private` (so rufen `archive`, `merge-job` und `land` es auf) ist das ein Fehler mit Exit 2. `--private-only` prüft nur die privaten Begriffe: `merge-job` und `land` nutzen das für Code und andere geänderte Dateien außerhalb von `factory/`, deren Testdaten die allgemeinen Muster treffen würden.
 
 Ein Treffer, der stehen bleiben darf, kommt mit Grund in `factory/scan-allow.txt`, zum Beispiel:
 
@@ -85,6 +100,6 @@ email-domain noreply.codeberg.org # Commit-Adressen von Codeberg
 ## Regeln
 
 - Jeder Job hat Branch `factory/<id>` und Worktree `.worktrees/<id>`; nach dem Merge wird beides entfernt. So laufen mehrere Jobs gleichzeitig, ohne sich zu stören.
-- Gemergt wird nur auf sauberes `main` (Änderungen an `backlog.md` und `board.json` sind erlaubt), nacheinander, nach erneuter Prüfung mit dem aktuellen `main`.
+- Gemergt wird nur auf sauberes `main` (Änderungen an `backlog.md` und `board.json` sind erlaubt), nacheinander, nach erneuter Prüfung mit dem aktuellen `github/main`, immer per Pull Request mit Merge-Commit.
 - Gemergt wird automatisch, sobald kein Review-Befund „hoch“ oder „mittel“ offen ist (Entscheidung 2026-10-26). Berührt ein Job Bezahlung, Zugangsrechte, Nutzerdaten, Migrationen, Deployment oder Abhängigkeiten, steht er danach unter „Nachträglich prüfen“ in `backlog.md`, bis ein Mensch ihn abhakt. Offene Spec-Fragen, ein gescheiterter Build, rote Prüfungen nach dem Merge von `main` und offene Befunde nach drei Runden gehen weiter vorher an einen Menschen.
-- Die Fabrik pusht nur mit `merge-job --push` und nur, wenn der Maintainer das erlaubt hat (siehe [docs/projektfuehrung.md](../docs/projektfuehrung.md)).
+- Die Fabrik pusht nie `main`, kein `--force`, kein Bypass. Branches pusht nur `merge-job` bzw. `land`, nach allen Prüfungen auf Privates (Dauer-Erlaubnis in [docs/projektfuehrung.md](../docs/projektfuehrung.md)).

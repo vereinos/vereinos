@@ -1,24 +1,26 @@
 #!/bin/sh
-# Merges a finished factory job into main (merge procedure of
-# .claude/skills/factory/SKILL.md): main clean → merge main into the
-# worktree → ./scripts/check there → private terms in the branch → merge
-# --no-ff → board "merged" → remove worktree and branch → backlog [x] and
-# review line → archive the job reports → private terms again → one commit
-# "Backlog: <Titel> merged". Pushes only with --push, after a last scan.
-# A failing step sets the job to needs-human with a note and exits ≠ 0.
-# After a failure behind the merge, calling it again finishes the steps
-# that are left.
-# Usage: factory/tools/merge-job <id> [--review "<Kategorien>"] [--closes <Issue-Nr>] [--push]
+# Merges a finished factory job into main through a pull request (merge
+# procedure of .claude/skills/factory/SKILL.md): main clean and not ahead
+# of github/main → github/main into the worktree → ./scripts/check there →
+# private terms in the branch → wrap-up commit on the job branch (backlog
+# [x], review line, board "merged", archived reports) → scans again → push
+# → pull request → wait for the required checks → merge commit on GitHub →
+# fast-forward of main → merge_commit on the local board → remove worktree
+# and branches. Never pushes main.
+# Exit: 0 done, 1 error (job needs-human with a note), 2 usage or
+# precondition, 3 waiting (check running or merge in the browser open).
+# Calling it again goes on where the last run stopped.
+# Usage: factory/tools/merge-job <id> [--review "<Kategorien>"] [--closes <Issue-Nr>]
 set -eu
-usage() { echo "Aufruf: factory/tools/merge-job <id> [--review \"<Kategorien>\"] [--closes <Issue-Nr>] [--push]" >&2; exit 2; }
+prog=merge-job
+usage() { echo "Aufruf: factory/tools/merge-job <id> [--review \"<Kategorien>\"] [--closes <Issue-Nr>]" >&2; exit 2; }
 [ $# -ge 1 ] || usage
 id=$1; shift
-review=""; closes=""; push=0
+review=""; closes=""
 while [ $# -gt 0 ]; do
   case $1 in
     --review) [ $# -ge 2 ] || usage; review=$2; shift 2 ;;
     --closes) [ $# -ge 2 ] || usage; closes=$2; shift 2 ;;
-    --push) push=1; shift ;;
     *) usage ;;
   esac
 done
@@ -30,87 +32,54 @@ cd "$ROOT"
 # Always the list of this checkout, whatever the caller's environment says.
 VOS_SCAN_PRIVATE="$ROOT/factory/scan-private.txt"
 export VOS_SCAN_PRIVATE
-# The worktree goes away during the merge: prefer the archive tool of main.
+# The worktree goes away at the end: prefer the archive tool of main.
 archive="$ROOT/factory/tools/archive"
 [ -f "$archive" ] || archive="$tools/archive"
 fab() { if [ -n "${VOS_FAB:-}" ]; then "$VOS_FAB" "$@"; else ./scripts/go-run go run ./factory/tools/fab "$@"; fi; }
 fail() {
-  echo "merge-job: $1" >&2
+  echo "$prog: $1" >&2
   fab board set "$id" needs-human "note=$1" || true
   exit 1
 }
+pr_on_browser() { fab board set "$id" needs-human "note=$1" || true; }
 nl='
 '
 # File names as they are (umlauts unquoted), so private terms in them are
 # found and the scans can open the files.
 qgit() { git -c core.quotePath=false "$@"; }
-hist=""
-trap '[ -z "$hist" ] || rm -f "$hist"' EXIT
-
-# scan_history <range>: what a merge or push publishes is every commit, not
-# only the end state: patches, messages, author lines and file names of the
-# range go through the private terms. The file lies in .cache of ROOT, so
-# fab also reads it when it runs in the Go image.
-scan_history() {
-  mkdir -p .cache
-  hist=$(mktemp .cache/fab-history.XXXXXX)
-  # --text: binary files too; first-parent diffs: what a merge commit
-  # (a conflict resolution) adds; committer as well as author.
-  qgit log -p --text --diff-merges=first-parent --format='%an %ae%n%cn %ce%n%B' "$@" > "$hist" &&
-    qgit log --format= --name-only --diff-merges=first-parent "$@" >> "$hist" &&
-    fab scan --private-only "$hist" >/dev/null
-  rc=$?
-  rm -f "$hist"; hist=""
-  return "$rc"
-}
-history_hint() {
-  echo "merge-job: Ein privater Begriff steht in der Geschichte ($1): in einem Commit, einer Commit-Nachricht oder einem Dateinamen." >&2
-  echo "merge-job: Nur den Job-Branch vor dem Merge neu schreiben (im Worktree z. B. git rebase -i main, die Stelle in jedem Commit entfernen); main nie umschreiben." >&2
-}
-
-# scan_main <base>: the factory files of main get the full scan, every file
-# changed since <base> the private terms (code holds made-up test data that
-# the general patterns would flag). Paths are relative to ROOT.
-scan_main() {
-  factory_files=$(qgit ls-files -co --exclude-standard -- 'factory/*.md' factory/board.json | grep -v '^factory/jobs/' || true)
-  changed=$(qgit diff --name-only --diff-filter=d "$1" HEAD -- . ':!factory/jobs')
-  # Called in a condition, where set -e does not stop: chain with &&.
-  # shellcheck disable=SC2086 # one path per line, IFS is newline
-  (
-    IFS=$nl; set -f
-    fab scan --require-private $factory_files >/dev/null &&
-      { [ -z "$changed" ] || fab scan --private-only $changed >/dev/null; }
-  )
-}
 
 branch=$(git symbolic-ref --quiet --short HEAD || true)
-[ "$branch" = main ] || { echo "merge-job: $ROOT steht nicht auf main, abgebrochen" >&2; exit 2; }
+[ "$branch" = main ] || { echo "$prog: $ROOT steht nicht auf main, abgebrochen" >&2; exit 2; }
 # Stops early without a filled private list (missing, empty, only the example).
-# Exit 1 (findings) is fine here, step 4 reports it on the job.
+# Exit 1 (findings) is fine here, the scans below report it on the job.
 rc=0
 fab scan --require-private factory/backlog.md >/dev/null || rc=$?
-[ "$rc" -le 1 ] || { echo "merge-job: ohne wirksame private Liste abgebrochen" >&2; exit 2; }
+[ "$rc" -le 1 ] || { echo "$prog: ohne wirksame private Liste abgebrochen" >&2; exit 2; }
 title=$(fab board get "$id" title)
-[ -n "$title" ] || { echo "merge-job: Job $id hat keinen Titel auf dem Board" >&2; exit 2; }
+[ -n "$title" ] || { echo "$prog: Job $id hat keinen Titel auf dem Board" >&2; exit 2; }
+
+# shellcheck source=factory/tools/lib/pr.sh
+. "$tools/lib/pr.sh"
+pr_init
+pr_restore
+pr_fetch
+
+b="factory/$id"
 WT=".worktrees/$id"
-commit=$(fab board get "$id" merge_commit)
-clear_note=""
+wrap="factory: wrap up $id"
 
-if [ -n "$commit" ] && git merge-base --is-ancestor "$commit" HEAD 2>/dev/null; then
-  # Merged in an earlier run that stopped later: finish the rest.
-  echo "merge-job: $id ist schon als $commit gemergt, erledige die übrigen Schritte" >&2
-  base=$(git rev-parse "$commit^1")
-  clear_note="note="
-else
+# prepare: everything up to the wrap-up commit on the job branch.
+prepare() {
   [ -d "$WT" ] || fail "Worktree $WT fehlt"
-
-  # 1. main clean: only the backlog and the board may be changed.
+  # 1. main clean (only the backlog and the board may be changed) and not
+  # ahead of the remote.
   dirty=$(git status --porcelain | grep -v -e '^.. factory/backlog\.md$' -e '^.. factory/board\.json$' || true)
   [ -z "$dirty" ] || fail "main nicht sauber"
   [ -z "$(git -C "$WT" status --porcelain)" ] || fail "Worktree nicht sauber"
+  pr_sync_main
 
-  # 2. Bring the job up to date with main.
-  if ! git -C "$WT" merge -q main --no-edit >/dev/null; then
+  # 2. Bring the job up to date with main of the remote.
+  if ! git -C "$WT" merge -q "$PR_BASE" --no-edit >/dev/null; then
     git -C "$WT" merge --abort 2>/dev/null || true
     fail "Konflikt mit main"
   fi
@@ -119,82 +88,81 @@ else
   # of ROOT (when Go runs locally), VOS_SCAN_PRIVATE says it explicitly.
   (cd "$WT" && VOS_SCAN_PRIVATE="$ROOT/factory/scan-private.txt" ./scripts/check) || fail "Prüfungen nach Merge von main rot"
 
-  # 4. Private terms in what the branch brings and in the backlog of main,
-  # before anything is merged.
-  wt_factory=$(qgit -C "$WT" ls-files -- 'factory/*.md' factory/board.json | grep -v '^factory/jobs/' | sed "s|^|$WT/|" || true)
-  # Not in a pipe, so a failing git diff stops here (set -e).
-  wt_diff=$(qgit -C "$WT" diff --name-only --diff-filter=d main...HEAD -- . ':!factory/jobs')
-  wt_changed=$(printf '%s\n' "$wt_diff" | sed -e '/^$/d' -e "s|^|$WT/|")
-  # shellcheck disable=SC2086 # one path per line, IFS is newline
-  if ! (
-    IFS=$nl; set -f
-    fab scan --require-private factory/backlog.md $wt_factory >/dev/null &&
-      { [ -z "$wt_changed" ] || fab scan --private-only $wt_changed >/dev/null; }
-  ); then
+  # 4. Private terms in what the branch brings and in the backlog of main.
+  if ! fab scan --require-private factory/backlog.md >/dev/null || ! pr_scan_files "$WT" "$PR_BASE"; then
     fail "Treffer der Prüfung auf Privates im Branch oder im Backlog (fab scan)"
   fi
-  if ! scan_history "main..factory/$id"; then
-    history_hint "main..factory/$id"
+  if ! scan_history "$PR_BASE..$b"; then
+    history_hint "$PR_BASE..$b"
     fail "Treffer der Prüfung auf Privates in der Geschichte des Branches (fab scan)"
   fi
 
-  # 5. Merge.
-  base=$(git rev-parse HEAD)
-  msg="factory: $title ($id)"
-  if [ -n "$closes" ]; then
-    msg="$msg
+  # 5. Wrap-up commit: what the old merge commit on main did now travels
+  # with the branch. The review line names the branch head, which is in
+  # main after the merge.
+  head=$(git rev-parse --short "$b")
+  if [ -n "$review" ]; then
+    fab backlog "done" "$id" --review "$review" --commit "$head" || fail "Backlog nicht aktualisiert"
+  else
+    fab backlog "done" "$id" || fail "Backlog nicht aktualisiert"
+  fi
+  patch=$(pr_tmp backlog)
+  git diff --binary HEAD -- factory/backlog.md > "$patch"
+  if ! {
+    { [ ! -s "$patch" ] || git -C "$WT" apply --index "$ROOT/$patch"; } &&
+      sh "$archive" "$id" --into "$WT" &&
+      (cd "$WT" && fab board set "$id" merged decision=merge note=) &&
+      git -C "$WT" add -f factory/board.json &&
+      git -C "$WT" commit -q -m "$wrap"
+  }; then
+    git -C "$WT" reset -q --hard HEAD
+    fail "Abschluss-Commit im Branch fehlgeschlagen"
+  fi
+}
 
-Closes #$closes"
+if git show-ref --verify --quiet "refs/heads/$b"; then
+  if ! pr_contains "$b"; then
+    if [ "$(git log -1 --format=%s "$b")" != "$wrap" ]; then prepare; fi
+    # 6. Every scan again before the push: files, history, texts.
+    if ! pr_scan_files "$WT" "$PR_BASE"; then
+      fail "Treffer der Prüfung auf Privates im Branch vor dem Push (fab scan)"
+    fi
+    if ! scan_history "$PR_BASE..$b"; then
+      history_hint "$PR_BASE..$b"
+      fail "Treffer der Prüfung auf Privates in der Geschichte vor dem Push (fab scan)"
+    fi
+    body="Factory job: $id"
+    [ -z "$review" ] || body="$body${nl}Review later: $review"
+    [ -z "$closes" ] || body="$body${nl}${nl}Closes #$closes"
+    pr_texts "factory: $title ($id)" "$body"
+    # 7. Push, pull request, checks, merge.
+    pr_publish "$b"
   fi
-  if ! git merge -q --no-ff "factory/$id" -m "$msg"; then
-    git merge --abort 2>/dev/null || true
-    fail "Merge nach main fehlgeschlagen"
-  fi
-  commit=$(git rev-parse --short HEAD)
-  # Recorded at once, so a later run knows the merge happened.
-  fab board set "$id" merged "merge_commit=$commit" decision=merge || fail "gemergt ($commit), Board nicht aktualisiert"
+  head=$(git rev-parse "refs/heads/$b")
+elif done_commit=$(fab board get "$id" merge_commit) && [ -n "$done_commit" ] &&
+  git merge-base --is-ancestor "$done_commit" "$PR_BASE" 2>/dev/null; then
+  # Finished in an earlier run that stopped while cleaning up.
+  head=""
+else
+  fail "Branch $b fehlt"
 fi
 
-# 6. Clean up: only ignored files can be left (the check passed on a clean tree).
+# 8. Fast-forward of main, board, clean up. Only ignored files can be left
+# in the worktree (the check passed on a clean tree).
+pr_sync_main
+if [ -n "$head" ]; then
+  commit=$(pr_merge_commit "$head")
+  fab board set "$id" merged "merge_commit=$commit" decision=merge note= || fail "gemergt ($commit), Board nicht aktualisiert"
+else
+  commit=$(fab board get "$id" merge_commit)
+fi
 if [ -d "$WT" ]; then
   chmod -R u+w "$WT/.cache" 2>/dev/null || true
   git worktree remove --force "$WT" || fail "gemergt ($commit), Worktree nicht entfernt"
 fi
-if git show-ref --verify --quiet "refs/heads/factory/$id"; then
-  git branch -q -d "factory/$id" || fail "gemergt ($commit), Branch nicht gelöscht"
+if git show-ref --verify --quiet "refs/heads/$b"; then
+  git branch -q -d "$b" || fail "gemergt ($commit), Branch nicht gelöscht"
 fi
-
-# 7. Board, backlog, archive, scan, one commit.
-# shellcheck disable=SC2086 # clear_note is empty or one word
-fab board set "$id" merged "merge_commit=$commit" decision=merge $clear_note || fail "gemergt ($commit), Board nicht aktualisiert"
-if [ -n "$review" ]; then
-  fab backlog "done" "$id" --review "$review" || fail "gemergt ($commit), Backlog nicht aktualisiert"
-else
-  fab backlog "done" "$id" || fail "gemergt ($commit), Backlog nicht aktualisiert"
-fi
-sh "$archive" "$id" || fail "gemergt ($commit), Archiv fehlgeschlagen"
-scan_main "$base" || fail "gemergt ($commit), Treffer der Prüfung auf Privates vor dem Abschluss-Commit (fab scan)"
-if ! scan_history "$base..HEAD"; then
-  history_hint "$base..HEAD"
-  fail "gemergt ($commit), Treffer der Prüfung auf Privates in der Geschichte vor dem Abschluss-Commit (fab scan)"
-fi
-git add factory/backlog.md factory/board.json
-if ! git diff --cached --quiet; then
-  git commit -q -m "Backlog: $title merged" || fail "gemergt ($commit), Abschluss-Commit fehlgeschlagen"
-fi
-echo "merge-job: $id gemergt als $commit" >&2
-
-if [ "$push" = 1 ]; then
-  # Everything the remote does not have yet; without an upstream all of it.
-  if upstream=$(git rev-parse --verify --quiet '@{upstream}'); then
-    range="$upstream..HEAD"
-  else
-    upstream=$base; range=HEAD
-  fi
-  scan_main "$upstream" || fail "gemergt ($commit), nicht gepusht: Treffer der Prüfung auf Privates (fab scan)"
-  if ! scan_history "$range"; then
-    history_hint "$range"
-    fail "gemergt ($commit), nicht gepusht: Treffer der Prüfung auf Privates in der Geschichte (fab scan)"
-  fi
-  git push || { echo "merge-job: Push fehlgeschlagen, lokal ist alles erledigt" >&2; exit 1; }
-fi
+pr_delete_remote "$b" || fail "gemergt ($commit), Branch auf $PR_REMOTE nicht gelöscht"
+fab board set "$id" merged note= >/dev/null || true
+echo "$prog: $id gemergt als $commit" >&2

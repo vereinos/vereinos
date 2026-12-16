@@ -25,11 +25,12 @@ const usage = `Aufruf (im Wurzelverzeichnis des Repos):
   fab board set <id> <status> [round=N] [reviews.<lens>=ok|changes|skip|null] [note=…] [decision=merge|human|null] [merge_commit=…]
   fab board get <id> <feld>
   fab backlog start <id> "<Suchtext>"
-  fab backlog done <id> [--review "<Kategorien>"]
+  fab backlog done <id> [--review "<Kategorien>"] [--commit <Commit>]
   fab backlog reset <id>
   fab id "<Titel>"
   fab select --all | <id>…
   fab scan [--redact] [--require-private] [--private-only] [Pfade]
+  fab pr rules <Datei> | list <Datei> | check <Check> <check-runs-Datei> <statuses-Datei>
 
 Exit: 0 ok, 1 Treffer (scan) oder keine passende Zeile (backlog start), 2 Fehler.
 `
@@ -72,6 +73,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		err = cmdSelect(args[1:], stdout)
 	case "scan":
 		return cmdScan(args[1:], stdout, stderr)
+	case "pr":
+		err = cmdPR(args[1:], stdout)
 	case "-h", "--help", "help":
 		fmt.Fprint(stdout, usage)
 		return 0
