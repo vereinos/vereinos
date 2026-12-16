@@ -28,7 +28,10 @@ const GIVE_UP_MS = 30_000;
  * stands, there is just nothing left to show.
  */
 export async function openPrintout<T extends { blob: Blob }>(load: () => Promise<T>): Promise<T> {
-  const win = window.open('', '_blank');
+  // Held here, not looked up in the poll: a test environment may be torn
+  // down (global window gone) while the poll still runs.
+  const host = window;
+  const win = host.open('', '_blank');
   if (!win) throw new PopupBlockedError();
   win.opener = null;
   let page: T;
@@ -42,7 +45,7 @@ export async function openPrintout<T extends { blob: Blob }>(load: () => Promise
   const url = URL.createObjectURL(new Blob([await page.blob.arrayBuffer()], { type: 'text/html;charset=utf-8' }));
   win.location.href = url;
   const started = Date.now();
-  const timer = window.setInterval(() => {
+  const timer = host.setInterval(() => {
     let loaded = false;
     try {
       loaded = win.location.href === url && win.document.readyState === 'complete';
@@ -50,7 +53,7 @@ export async function openPrintout<T extends { blob: Blob }>(load: () => Promise
       loaded = true; // not readable any more: it is gone
     }
     if (loaded || win.closed || Date.now() - started > GIVE_UP_MS) {
-      window.clearInterval(timer);
+      host.clearInterval(timer);
       URL.revokeObjectURL(url);
     }
   }, POLL_MS);

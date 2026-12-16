@@ -73,6 +73,18 @@ describe('openPrintout', () => {
     expect(revoked).toEqual([urls[0], urls[1]]);
   });
 
+  // A test that ends while the poll runs tears down its environment: the
+  // global window is gone when the timer fires next (CI on 2026-12-16).
+  it('the poll ends cleanly when the global window is gone meanwhile', async () => {
+    await openPrintout(async () => page());
+    vi.stubGlobal('window', undefined);
+    win.document.readyState = 'complete';
+    await vi.advanceTimersByTimeAsync(300);
+    vi.unstubAllGlobals();
+    expect(revoked).toEqual([urls[0]]);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it('a blocked pop-up ends it before load is called', async () => {
     vi.stubGlobal('open', vi.fn(() => null));
     const load = vi.fn(async () => page());
