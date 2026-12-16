@@ -1,0 +1,21 @@
+name: Wunsch äußern
+description: Etwas fehlt Ihnen oder könnte einfacher gehen.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Bitte keine Mitgliederdaten, Namen, Passwörter oder Schlüssel eintragen** – auch nicht auf Bildschirmfotos. Alles hier ist öffentlich lesbar.
+  - type: textarea
+    id: ziel
+    attributes:
+      label: Was möchte Ihr Verein erreichen?
+      description: Beschreiben Sie die Aufgabe, nicht die Lösung. Zum Beispiel „Wir wollen Beiträge zweimal im Jahr einziehen“.
+    validations:
+      required: true
+  - type: textarea
+    id: heute
+    attributes:
+      label: Wie machen Sie es heute?
+      description: Zum Beispiel mit einer Tabelle, auf Papier oder mit einem anderen Programm.
+    validations:
+      required: true

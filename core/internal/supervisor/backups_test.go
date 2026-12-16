@@ -256,3 +256,11 @@ func TestServeBackupsDirectory(t *testing.T) {
 		t.Fatalf("%+v", got.Backups)
 	}
 }
+
+// errorCode is the code of an error answer; here, not in the unix-only
+// terminal tests, because the backup tests also run on Windows.
+func errorCode(body []byte) string {
+	var e struct{ Error string }
+	_ = json.Unmarshal(body, &e)
+	return e.Error
+}

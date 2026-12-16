@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Sicherheitslücke melden (nicht öffentlich)
+    url: https://github.com/vereinos/vereinos/blob/main/SECURITY.md
+    about: Bitte nicht als Issue, sondern per E-Mail an kontakt@vereinos.org. So bleibt die Lücke geheim, bis sie behoben ist.
+  - name: Frage per E-Mail
+    url: mailto:kontakt@vereinos.org
+    about: Für Fragen, die nicht öffentlich sein sollen.
