@@ -69,9 +69,11 @@ b="factory/$id"
 WT=".worktrees/$id"
 wrap="factory: wrap up $id"
 
-# wrapped: the branch has a wrap-up commit and holds main of the remote.
+# wrapped: the wrap-up commit is the tip of the branch and the branch holds
+# main of the remote. A commit after the wrap-up (a fix after a red check)
+# needs a new one: checks, reports, backlog and board again.
 wrapped() {
-  git merge-base --is-ancestor "$PR_BASE" "$b" && git log --format=%s "$PR_BASE..$b" | grep -qxF "$wrap"
+  git merge-base --is-ancestor "$PR_BASE" "$b" && [ "$(git log -1 --format=%s "$b")" = "$wrap" ]
 }
 
 # undo <note>: drops what prepare started in the worktree (also a merge in
@@ -115,7 +117,7 @@ prepare() {
   # private list of ROOT (when Go runs locally), VOS_SCAN_PRIVATE says it
   # explicitly.
   (cd "$WT" && VOS_SCAN_PRIVATE="$ROOT/factory/scan-private.txt" ./scripts/check) || undo "Prüfungen nach Merge von main rot"
-  git -C "$WT" commit -q -m "$wrap" || undo "Abschluss-Commit im Branch fehlgeschlagen"
+  git -C "$WT" commit -q --allow-empty -m "$wrap" || undo "Abschluss-Commit im Branch fehlgeschlagen"
 }
 
 if git show-ref --verify --quiet "refs/heads/$b"; then
@@ -145,7 +147,8 @@ if git show-ref --verify --quiet "refs/heads/$b"; then
   # fast-forward: then the local backlog differs from the branch only in
   # what changed since the wrap-up. Commit and review come from the branch.
   rest=$(git show "$head:factory/backlog.md" | T="$title" awk 'BEGIN { p = "- [ ] " ENVIRON["T"] " – " }
-    index($0, p) == 1 { print substr($0, length(p) + 1); exit }')
+    /^## / { s = ($0 == "## Nachträglich prüfen") }
+    s && index($0, p) == 1 { print substr($0, length(p) + 1); exit }')
   if [ -n "$rest" ]; then set -- --review "${rest#* – }" --commit "${rest%% – *}"; else set --; fi
   fab backlog "done" "$id" "$@" || fail "gemergt, Backlog in ROOT nicht aktualisiert"
   pr_sync_main "$head"

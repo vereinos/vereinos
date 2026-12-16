@@ -130,7 +130,13 @@ pr_keep() {
     cp "$pr_f" "$pr_dir/$pr_k" || return 1
     pr_blob "$1" "$pr_f" "$pr_dir/base"
     pr_blob "$PR_BASE" "$pr_f" "$pr_dir/theirs"
-    if ! git merge-file -q "$pr_dir/$pr_k" "$pr_dir/base" "$pr_dir/theirs"; then
+    # Only changes on both sides need merge-file (which fails on binary
+    # files): else the changed side wins.
+    if cmp -s "$pr_dir/theirs" "$pr_dir/base" || cmp -s "$pr_dir/$pr_k" "$pr_dir/theirs"; then
+      :
+    elif cmp -s "$pr_dir/$pr_k" "$pr_dir/base"; then
+      cp "$pr_dir/theirs" "$pr_dir/$pr_k" || return 1
+    elif ! git merge-file -q "$pr_dir/$pr_k" "$pr_dir/base" "$pr_dir/theirs"; then
       echo "$prog: $pr_f: lokale Änderungen und $PR_REMOTE/$PR_TARGET ändern dieselben Zeilen. Lokal zusammenführen (Stand dort: git show $PR_REMOTE/$PR_TARGET:$pr_f), dann erneut aufrufen." >&2
       return 1
     fi
@@ -286,7 +292,7 @@ pr_browser() {
 # empty without one.
 pr_find() {
   pr_list=$(pr_tmp list)
-  gh pr list --repo "$PR_REPO" --head "$1" --base "$PR_TARGET" --state all \
+  gh pr list --repo "$PR_REPO" --head "$1" --base "$PR_TARGET" --state all --limit 200 \
     --json number,state,headRefOid,isCrossRepository,headRepositoryOwner > "$pr_list" || fail "Pull Requests nicht lesbar (gh pr list)"
   pr_found=$(fab pr list "$pr_list" "${PR_REPO%%/*}" "$2") || fail "Pull Requests nicht lesbar (fab pr list)"
   PR_NUMBER=""; PR_STATE=""; PR_OID=""
@@ -354,7 +360,7 @@ pr_publish() {
     CLOSED) fail "Pull Request #$PR_NUMBER ist geschlossen; wieder öffnen oder den Branch auf $PR_REMOTE löschen" ;;
     *)
       pr_created=$(gh pr create --repo "$PR_REPO" --base "$PR_TARGET" --head "$1" --title "$PR_TITLE" --body-file "$PR_BODY") ||
-        fail "Pull Request nicht angelegt (gh pr create)"
+        fail "Pull Request nicht angelegt (gh pr create). Schon einer offen? Fork-PRs mit dem Branch-Namen $1 prüfen"
       PR_NUMBER=$(printf '%s\n' "$pr_created" | sed -n 's|.*/pull/\([0-9][0-9]*\)$|\1|p' | tail -n 1)
       [ -n "$PR_NUMBER" ] || fail "Nummer des neuen Pull Requests unbekannt" ;;
   esac

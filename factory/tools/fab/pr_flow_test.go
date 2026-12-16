@@ -1050,6 +1050,97 @@ func TestPRFlow(t *testing.T) {
 			t.Error("pushed the commit with the address")
 		}
 	})
+
+	t.Run("a fix after a red check gets a new wrap-up", func(t *testing.T) {
+		f := newPRFixture(t)
+		id, wt := f.approved()
+		f.state("checkruns.json", runsRed)
+		if code, out := f.run(f.root, "merge-job", id, "--review", "Zugang"); code != 1 {
+			t.Fatalf("exit %d, want 1\n%s", code, out)
+		}
+		pushed := f.git(f.remote, "rev-parse", "factory/"+id)
+		// A fix that breaks the local check: it has to run again.
+		if err := os.WriteFile(filepath.Join(wt, "scripts/check"), []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		f.git(wt, "commit", "-q", "-am", "fix, but red")
+		f.state("checkruns.json", runsGreen)
+		if code, out := f.run(f.root, "merge-job", id, "--review", "Zugang"); code != 1 || !strings.Contains(out, "Prüfungen") {
+			t.Fatalf("red local check: exit %d, want 1\n%s", code, out)
+		}
+		if got := f.git(f.remote, "rev-parse", "factory/"+id); got != pushed {
+			t.Error("pushed after a red local check")
+		}
+		if err := os.WriteFile(filepath.Join(wt, "scripts/check"), []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		f.git(wt, "commit", "-q", "-am", "fix")
+		write(t, filepath.Join(f.root, "factory/jobs", id, "build.md"), "Build Runde 3\n")
+		if code, out := f.run(f.root, "merge-job", id, "--review", "Zugang"); code != 0 {
+			t.Fatalf("after the fix: exit %d\n%s", code, out)
+		}
+		f.assertMerged(id, "Zugang")
+		if subj := f.git(f.root, "log", "-1", "--format=%s", "HEAD^2^"); subj != "fix" {
+			t.Errorf("review line names %q, want the fix", subj)
+		}
+		if got := f.git(f.root, "show", "HEAD:factory/jobs/"+id+"/build.md"); got != "Build Runde 3" {
+			t.Errorf("archived build.md %q", got)
+		}
+	})
+
+	t.Run("land a binary file", func(t *testing.T) {
+		f := newPRFixture(t)
+		write(t, filepath.Join(f.root, "docs/logo.png"), "png\x00\x01binär\n")
+		for i := 1; i <= 2; i++ {
+			if code, out := f.run(f.root, "land", "--files", "docs/logo.png", "-m", "Logo"); code != 0 {
+				t.Fatalf("run %d: exit %d\n%s", i, code, out)
+			}
+			if f.git(f.root, "rev-parse", "HEAD") != f.git(f.remote, "rev-parse", "main") {
+				t.Fatalf("run %d: main not fast-forwarded", i)
+			}
+			if st := f.git(f.root, "status", "--porcelain"); st != "" {
+				t.Errorf("run %d: main not clean: %q", i, st)
+			}
+		}
+	})
+
+	t.Run("an open backlog line with the job title is no review line", func(t *testing.T) {
+		f := newPRFixture(t)
+		backlog := filepath.Join(f.root, "factory/backlog.md")
+		data, _ := os.ReadFile(backlog)
+		line := "- [ ] CSV-Export für Mitglieder – auch mit Adressen"
+		write(t, backlog, string(data)+line+"\n")
+		f.git(f.root, "commit", "-q", "-am", "note")
+		f.git(f.root, "push", "-q", "github", "main")
+		id, _ := f.approved()
+		if code, out := f.run(f.root, "merge-job", id); code != 0 {
+			t.Fatalf("exit %d\n%s", code, out)
+		}
+		f.assertMerged(id, "")
+		local, _ := os.ReadFile(backlog)
+		if n := strings.Count(string(local), "Mitglieder – "); n != 1 || !strings.Contains(string(local), line+"\n") {
+			t.Errorf("open line changed:\n%s", local)
+		}
+	})
+
+	t.Run("pull requests: a high limit, a hint on a failed create", func(t *testing.T) {
+		f := newPRFixture(t)
+		id, _ := f.approved()
+		f.state("fail-1", "pr create")
+		code, out := f.run(f.root, "merge-job", id)
+		if code != 1 || !strings.Contains(out, "Fork-PRs") {
+			t.Fatalf("exit %d, want 1 with a hint\n%s", code, out)
+		}
+		if !strings.Contains(f.ghLog(), "--state all --limit 200 ") {
+			t.Errorf("gh pr list without a limit:\n%s", f.ghLog())
+		}
+		if code, out := f.run(f.root, "merge-job", id); code != 0 {
+			t.Fatalf("second run: exit %d\n%s", code, out)
+		}
+		if job := boardJob(t, f.root, id); job["status"] != "merged" || f.git(f.root, "rev-parse", "HEAD") != f.git(f.remote, "rev-parse", "main") {
+			t.Errorf("not merged: %v", job)
+		}
+	})
 }
 
 // pushToRemote commits a file to main of the bare repository from another
