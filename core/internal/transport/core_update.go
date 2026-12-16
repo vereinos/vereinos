@@ -8,10 +8,10 @@ import (
 	"io"
 	"net/http"
 
-	"github.com/vereinos/vereinos/core/internal/audit"
-	"github.com/vereinos/vereinos/core/internal/auth"
-	"github.com/vereinos/vereinos/core/internal/coreupdate"
-	"github.com/vereinos/vereinos/core/internal/stand"
+	"vereinos.org/vereinos/core/internal/audit"
+	"vereinos.org/vereinos/core/internal/auth"
+	"vereinos.org/vereinos/core/internal/coreupdate"
+	"vereinos.org/vereinos/core/internal/stand"
 )
 
 // CoreUpdater asks for an update of the core and tells its state;

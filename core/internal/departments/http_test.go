@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/vereinos/vereinos/core/internal/access"
+	"vereinos.org/vereinos/core/internal/access"
 )
 
 // grants is an Authorizer that holds a fixed set of rights; nil means not

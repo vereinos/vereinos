@@ -5,8 +5,8 @@ import (
 	"regexp"
 	"time"
 
-	"github.com/vereinos/vereinos/modules/imkerei/internal/ui"
-	"github.com/vereinos/vereinos/sdk/vosauth"
+	"vereinos.org/vereinos/modules/imkerei/internal/ui"
+	"vereinos.org/vereinos/sdk/vosauth"
 )
 
 const maxCodeLen = 512

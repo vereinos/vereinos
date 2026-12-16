@@ -13,10 +13,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/audit"
-	"github.com/vereinos/vereinos/core/internal/auth"
-	"github.com/vereinos/vereinos/core/internal/manifest"
-	"github.com/vereinos/vereinos/core/internal/oidc"
+	"vereinos.org/vereinos/core/internal/audit"
+	"vereinos.org/vereinos/core/internal/auth"
+	"vereinos.org/vereinos/core/internal/manifest"
+	"vereinos.org/vereinos/core/internal/oidc"
 )
 
 // runOIDC runs `vos-core oidc-client args…` as the owner of core.db.

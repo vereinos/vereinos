@@ -81,15 +81,15 @@ func TestVersionLDFlagsUseModulePath(t *testing.T) {
 }
 
 func TestCheckVersionLDFlags(t *testing.T) {
-	const mod = "github.com/vereinos/vereinos"
+	const mod = "vereinos.org/vereinos"
 	for _, tc := range []struct {
 		name, data string
 		ok         bool
 	}{
-		{"current", `-ldflags "-s -w -X github.com/vereinos/vereinos/core/internal/version.Version=$VERSION"`, true},
+		{"current", `-ldflags "-s -w -X vereinos.org/vereinos/core/internal/version.Version=$VERSION"`, true},
 		{"old path", `-ldflags "-s -w -X example.org/old/vereinos/core/internal/version.Version=$VERSION"`, false},
-		{"one stale of two", "-X github.com/vereinos/vereinos/core/internal/version.Version=a\n-X example.org/old/vereinos/core/internal/version.Version=b", false},
-		{"other package", `-X github.com/vereinos/vereinos/core/internal/build.Version=x`, false},
+		{"one stale of two", "-X vereinos.org/vereinos/core/internal/version.Version=a\n-X example.org/old/vereinos/core/internal/version.Version=b", false},
+		{"other package", `-X vereinos.org/vereinos/core/internal/build.Version=x`, false},
 		{"missing", `-ldflags "-s -w -buildid="`, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -102,7 +102,7 @@ func TestCheckVersionLDFlags(t *testing.T) {
 
 func TestModulePath(t *testing.T) {
 	for _, tc := range []struct{ in, want string }{
-		{"module github.com/vereinos/vereinos\n\ngo 1.27\n", "github.com/vereinos/vereinos"},
+		{"module vereinos.org/vereinos\n\ngo 1.27\n", "vereinos.org/vereinos"},
 		{"// comment\nmodule example.com/x\n", "example.com/x"},
 		{"go 1.27\n", ""},
 	} {

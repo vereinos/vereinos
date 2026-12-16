@@ -5,10 +5,10 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/vereinos/vereinos/core/internal/access"
-	"github.com/vereinos/vereinos/core/internal/audit"
-	"github.com/vereinos/vereinos/core/internal/auth"
-	"github.com/vereinos/vereinos/core/internal/members"
+	"vereinos.org/vereinos/core/internal/access"
+	"vereinos.org/vereinos/core/internal/audit"
+	"vereinos.org/vereinos/core/internal/auth"
+	"vereinos.org/vereinos/core/internal/members"
 )
 
 // Part 4-iv: what the interface learns for the department leader Lena

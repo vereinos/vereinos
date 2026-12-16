@@ -6,7 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 
-	"github.com/vereinos/vereinos/core/internal/access"
+	"vereinos.org/vereinos/core/internal/access"
 )
 
 // fieldsRightFor is rightFor for the paths of the optional fields: the

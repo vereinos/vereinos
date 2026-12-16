@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/modules/finanzen/internal/coredir"
-	"github.com/vereinos/vereinos/modules/finanzen/internal/session"
-	"github.com/vereinos/vereinos/modules/finanzen/internal/store"
+	"vereinos.org/vereinos/modules/finanzen/internal/coredir"
+	"vereinos.org/vereinos/modules/finanzen/internal/session"
+	"vereinos.org/vereinos/modules/finanzen/internal/store"
 )
 
 // subCashBooks is books with the cash box K3 beside K1, both assigned to

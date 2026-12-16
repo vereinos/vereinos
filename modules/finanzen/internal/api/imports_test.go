@@ -19,9 +19,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/modules/finanzen/internal/importcsv"
-	"github.com/vereinos/vereinos/modules/finanzen/internal/store"
-	"github.com/vereinos/vereinos/sdk/vosconform/conformtest"
+	"vereinos.org/vereinos/modules/finanzen/internal/importcsv"
+	"vereinos.org/vereinos/modules/finanzen/internal/store"
+	"vereinos.org/vereinos/sdk/vosconform/conformtest"
 )
 
 // The balances of the sample kassenbuch-2025.csv (F1c).

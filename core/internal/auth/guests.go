@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/vereinos/vereinos/core/internal/audit"
+	"vereinos.org/vereinos/core/internal/audit"
 )
 
 // Guests (docs/konzept-gastkonten.md): a member sends a one-time link, and

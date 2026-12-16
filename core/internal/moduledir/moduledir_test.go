@@ -11,8 +11,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/vereinos/vereinos/core/internal/manifest"
-	"github.com/vereinos/vereinos/core/internal/oidc"
+	"vereinos.org/vereinos/core/internal/manifest"
+	"vereinos.org/vereinos/core/internal/oidc"
 )
 
 // fakeClients knows the module imkerei with the secret "s3cret".

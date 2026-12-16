@@ -7,10 +7,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/ledgerfwd"
-	"github.com/vereinos/vereinos/core/internal/manifest"
-	"github.com/vereinos/vereinos/core/internal/oidc"
-	"github.com/vereinos/vereinos/sdk/vosconform"
+	"vereinos.org/vereinos/core/internal/ledgerfwd"
+	"vereinos.org/vereinos/core/internal/manifest"
+	"vereinos.org/vereinos/core/internal/oidc"
+	"vereinos.org/vereinos/sdk/vosconform"
 )
 
 // The sources of booking suggestions through the real core: the back

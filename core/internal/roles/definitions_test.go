@@ -5,8 +5,8 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/vereinos/vereinos/core/internal/access"
-	"github.com/vereinos/vereinos/core/internal/audit"
+	"vereinos.org/vereinos/core/internal/access"
+	"vereinos.org/vereinos/core/internal/audit"
 )
 
 // snapshot is every role and assignment, to show that a failed call

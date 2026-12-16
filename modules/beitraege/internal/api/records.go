@@ -3,7 +3,7 @@ package api
 import (
 	"fmt"
 
-	"github.com/vereinos/vereinos/modules/beitraege/internal/store"
+	"vereinos.org/vereinos/modules/beitraege/internal/store"
 )
 
 // The contribution of the module to the record of processing activities

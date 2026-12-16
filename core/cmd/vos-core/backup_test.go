@@ -27,14 +27,14 @@ import (
 
 	"filippo.io/age"
 
-	"github.com/vereinos/vereinos/core/internal/audit"
-	"github.com/vereinos/vereinos/core/internal/auth"
-	"github.com/vereinos/vereinos/core/internal/backup"
-	"github.com/vereinos/vereinos/core/internal/config"
-	"github.com/vereinos/vereinos/core/internal/inbox"
-	"github.com/vereinos/vereinos/core/internal/members"
-	"github.com/vereinos/vereinos/core/internal/store"
-	"github.com/vereinos/vereinos/core/internal/store/storetest"
+	"vereinos.org/vereinos/core/internal/audit"
+	"vereinos.org/vereinos/core/internal/auth"
+	"vereinos.org/vereinos/core/internal/backup"
+	"vereinos.org/vereinos/core/internal/config"
+	"vereinos.org/vereinos/core/internal/inbox"
+	"vereinos.org/vereinos/core/internal/members"
+	"vereinos.org/vereinos/core/internal/store"
+	"vereinos.org/vereinos/core/internal/store/storetest"
 )
 
 // backupFixture is a data directory with a migrated core.db and core.key,

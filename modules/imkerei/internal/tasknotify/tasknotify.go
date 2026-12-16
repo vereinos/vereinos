@@ -25,7 +25,7 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/vereinos/vereinos/modules/imkerei/internal/store"
+	"vereinos.org/vereinos/modules/imkerei/internal/store"
 )
 
 // Kind is the kind of notification in provides.notifications.

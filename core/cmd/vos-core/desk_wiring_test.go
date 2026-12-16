@@ -7,11 +7,11 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/vereinos/vereinos/core/internal/access"
-	"github.com/vereinos/vereinos/core/internal/auth"
-	"github.com/vereinos/vereinos/core/internal/club"
-	"github.com/vereinos/vereinos/core/internal/desk"
-	"github.com/vereinos/vereinos/core/internal/store/storetest"
+	"vereinos.org/vereinos/core/internal/access"
+	"vereinos.org/vereinos/core/internal/auth"
+	"vereinos.org/vereinos/core/internal/club"
+	"vereinos.org/vereinos/core/internal/desk"
+	"vereinos.org/vereinos/core/internal/store/storetest"
 )
 
 // wizards returns the wizard entries of a desk answer.

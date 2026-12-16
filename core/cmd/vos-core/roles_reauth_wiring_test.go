@@ -6,10 +6,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/audit"
-	"github.com/vereinos/vereinos/core/internal/auth"
-	"github.com/vereinos/vereinos/core/internal/roles"
-	"github.com/vereinos/vereinos/core/internal/store/storetest"
+	"vereinos.org/vereinos/core/internal/audit"
+	"vereinos.org/vereinos/core/internal/auth"
+	"vereinos.org/vereinos/core/internal/roles"
+	"vereinos.org/vereinos/core/internal/store/storetest"
 )
 
 // With the real auth.Service: an admin whose confirmation is older than

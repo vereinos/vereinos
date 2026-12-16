@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/vereinos/vereinos/modules/finanzen/internal/fakecore"
+	"vereinos.org/vereinos/modules/finanzen/internal/fakecore"
 )
 
 // TestClubNameOnPrintouts (K-S2): every page to print and GET /api/me

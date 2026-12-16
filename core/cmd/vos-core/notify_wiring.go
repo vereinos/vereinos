@@ -5,13 +5,13 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/vereinos/vereinos/core/internal/desk"
-	"github.com/vereinos/vereinos/core/internal/manifest"
-	"github.com/vereinos/vereinos/core/internal/notify"
-	"github.com/vereinos/vereinos/core/internal/oidc"
-	"github.com/vereinos/vereinos/core/internal/push"
-	"github.com/vereinos/vereinos/core/internal/store"
-	"github.com/vereinos/vereinos/core/internal/topbar"
+	"vereinos.org/vereinos/core/internal/desk"
+	"vereinos.org/vereinos/core/internal/manifest"
+	"vereinos.org/vereinos/core/internal/notify"
+	"vereinos.org/vereinos/core/internal/oidc"
+	"vereinos.org/vereinos/core/internal/push"
+	"vereinos.org/vereinos/core/internal/store"
+	"vereinos.org/vereinos/core/internal/topbar"
 )
 
 // NotificationsPath is the page of the web UI with the list.

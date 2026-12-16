@@ -15,8 +15,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/modcall"
-	"github.com/vereinos/vereinos/core/internal/records"
+	"vereinos.org/vereinos/core/internal/modcall"
+	"vereinos.org/vereinos/core/internal/records"
 )
 
 // testSigner hands out a fixed token; the fake modules do not check it.

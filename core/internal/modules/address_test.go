@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/vereinos/vereinos/core/internal/audit"
+	"vereinos.org/vereinos/core/internal/audit"
 )
 
 // addressManifest is imkerei in version with the permissions perms (JSON).

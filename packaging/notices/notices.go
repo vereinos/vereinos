@@ -15,7 +15,7 @@ import (
 
 // ownModule is the module of VereinOS itself; its code is under the EUPL
 // and needs no third-party notice.
-const ownModule = "github.com/vereinos/vereinos"
+const ownModule = "vereinos.org/vereinos"
 
 // workspacePrefix names the npm packages of the web workspace (web/*).
 const workspacePrefix = "@vereinos/"

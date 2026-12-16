@@ -7,8 +7,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/vereinos/vereinos/modules/finanzen/internal/printout"
-	"github.com/vereinos/vereinos/modules/finanzen/internal/store"
+	"vereinos.org/vereinos/modules/finanzen/internal/printout"
+	"vereinos.org/vereinos/modules/finanzen/internal/store"
 )
 
 // tillOpening is the opening balance of the till of withTill.

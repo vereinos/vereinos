@@ -5,7 +5,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/vereinos/vereinos/modules/imkerei/internal/store"
+	"vereinos.org/vereinos/modules/imkerei/internal/store"
 )
 
 func ptr[T any](v T) *T { return &v }

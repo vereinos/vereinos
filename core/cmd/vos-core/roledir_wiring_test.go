@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/manifest"
-	"github.com/vereinos/vereinos/core/internal/oidc"
-	"github.com/vereinos/vereinos/core/internal/roledir"
+	"vereinos.org/vereinos/core/internal/manifest"
+	"vereinos.org/vereinos/core/internal/oidc"
+	"vereinos.org/vereinos/core/internal/roledir"
 )
 
 // Acceptance 2 and 3 through the real core: the back channel serves the

@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/modules/finanzen/internal/limits"
+	"vereinos.org/vereinos/modules/finanzen/internal/limits"
 )
 
 // overviewFixture is a store with the years 2025 and 2026, the bank

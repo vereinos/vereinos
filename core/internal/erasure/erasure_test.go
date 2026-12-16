@@ -19,9 +19,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/audit"
-	"github.com/vereinos/vereinos/core/internal/modcall"
-	"github.com/vereinos/vereinos/core/internal/store"
+	"vereinos.org/vereinos/core/internal/audit"
+	"vereinos.org/vereinos/core/internal/modcall"
+	"vereinos.org/vereinos/core/internal/store"
 )
 
 var testKey = bytes.Repeat([]byte{0x42}, 32)

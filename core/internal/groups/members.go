@@ -11,7 +11,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/vereinos/vereinos/core/internal/departments"
+	"vereinos.org/vereinos/core/internal/departments"
 )
 
 // activeOn is the condition "member m is active on the day ?2", as

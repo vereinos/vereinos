@@ -11,9 +11,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/vereinos/vereinos/modules/beitraege/internal/store"
-	"github.com/vereinos/vereinos/sdk/vosconform"
-	"github.com/vereinos/vereinos/sdk/vosconform/conformtest"
+	"vereinos.org/vereinos/modules/beitraege/internal/store"
+	"vereinos.org/vereinos/sdk/vosconform"
+	"vereinos.org/vereinos/sdk/vosconform/conformtest"
 )
 
 // family sets up Anna paying by direct debit for her children Ben and

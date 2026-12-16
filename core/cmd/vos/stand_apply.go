@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/manifest"
-	"github.com/vereinos/vereinos/core/internal/stand"
+	"vereinos.org/vereinos/core/internal/manifest"
+	"vereinos.org/vereinos/core/internal/stand"
 )
 
 const (

@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/audit"
-	"github.com/vereinos/vereinos/core/internal/desk"
-	"github.com/vereinos/vereinos/core/internal/notify"
+	"vereinos.org/vereinos/core/internal/audit"
+	"vereinos.org/vereinos/core/internal/desk"
+	"vereinos.org/vereinos/core/internal/notify"
 )
 
 // Acceptance 4: committed, then the process stops before notify.Send;

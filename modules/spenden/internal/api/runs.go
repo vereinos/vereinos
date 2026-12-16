@@ -7,9 +7,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/vereinos/vereinos/modules/spenden/internal/coredir"
-	"github.com/vereinos/vereinos/modules/spenden/internal/session"
-	"github.com/vereinos/vereinos/modules/spenden/internal/store"
+	"vereinos.org/vereinos/modules/spenden/internal/coredir"
+	"vereinos.org/vereinos/modules/spenden/internal/session"
+	"vereinos.org/vereinos/modules/spenden/internal/store"
 )
 
 // runDonor is a donor of a run with what a receipt for it would say.

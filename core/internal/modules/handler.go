@@ -13,13 +13,13 @@ import (
 	"sync"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/access"
-	"github.com/vereinos/vereinos/core/internal/audit"
-	"github.com/vereinos/vereinos/core/internal/backup"
-	"github.com/vereinos/vereinos/core/internal/manifest"
-	"github.com/vereinos/vereinos/core/internal/modsetup"
-	"github.com/vereinos/vereinos/core/internal/routes"
-	"github.com/vereinos/vereinos/core/internal/store"
+	"vereinos.org/vereinos/core/internal/access"
+	"vereinos.org/vereinos/core/internal/audit"
+	"vereinos.org/vereinos/core/internal/backup"
+	"vereinos.org/vereinos/core/internal/manifest"
+	"vereinos.org/vereinos/core/internal/modsetup"
+	"vereinos.org/vereinos/core/internal/routes"
+	"vereinos.org/vereinos/core/internal/store"
 )
 
 // Prefix is where the API is mounted.

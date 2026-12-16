@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/auth"
-	"github.com/vereinos/vereinos/core/internal/backup"
+	"vereinos.org/vereinos/core/internal/auth"
+	"vereinos.org/vereinos/core/internal/backup"
 )
 
 // keyDir is a data directory with or without core.db and core.key.

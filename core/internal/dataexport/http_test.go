@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/access"
-	"github.com/vereinos/vereinos/core/internal/modcall"
+	"vereinos.org/vereinos/core/internal/access"
+	"vereinos.org/vereinos/core/internal/modcall"
 )
 
 // testAuth reads the account from X-Test-Account; rights holds the rights

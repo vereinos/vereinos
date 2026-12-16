@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/store"
+	"vereinos.org/vereinos/core/internal/store"
 )
 
 // Details of a purge event.

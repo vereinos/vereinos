@@ -6,15 +6,15 @@ import (
 	"net/http"
 	"slices"
 
-	"github.com/vereinos/vereinos/core/internal/audit"
-	"github.com/vereinos/vereinos/core/internal/club"
-	"github.com/vereinos/vereinos/core/internal/dataexport"
-	"github.com/vereinos/vereinos/core/internal/mail"
-	"github.com/vereinos/vereinos/core/internal/manifest"
-	"github.com/vereinos/vereinos/core/internal/members"
-	"github.com/vereinos/vereinos/core/internal/modmail"
-	"github.com/vereinos/vereinos/core/internal/oidc"
-	"github.com/vereinos/vereinos/core/internal/store"
+	"vereinos.org/vereinos/core/internal/audit"
+	"vereinos.org/vereinos/core/internal/club"
+	"vereinos.org/vereinos/core/internal/dataexport"
+	"vereinos.org/vereinos/core/internal/mail"
+	"vereinos.org/vereinos/core/internal/manifest"
+	"vereinos.org/vereinos/core/internal/members"
+	"vereinos.org/vereinos/core/internal/modmail"
+	"vereinos.org/vereinos/core/internal/oidc"
+	"vereinos.org/vereinos/core/internal/store"
 )
 
 // newModmail builds the mail of modules to members (core.mail.send,

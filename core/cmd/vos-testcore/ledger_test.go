@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/sdk/vosconform"
+	"vereinos.org/vereinos/sdk/vosconform"
 )
 
 // TestLedger: the sources and the feed of the ledger inbox behind the

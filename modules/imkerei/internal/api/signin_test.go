@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/modules/imkerei/internal/api"
-	"github.com/vereinos/vereinos/modules/imkerei/internal/session"
-	"github.com/vereinos/vereinos/modules/imkerei/internal/webui"
+	"vereinos.org/vereinos/modules/imkerei/internal/api"
+	"vereinos.org/vereinos/modules/imkerei/internal/session"
+	"vereinos.org/vereinos/modules/imkerei/internal/webui"
 )
 
 func TestLoginRedirect(t *testing.T) {

@@ -14,13 +14,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/audit"
-	"github.com/vereinos/vereinos/core/internal/coreupdate"
-	"github.com/vereinos/vereinos/core/internal/coreupdate/coreupdatetest"
-	"github.com/vereinos/vereinos/core/internal/sshsig/sshsigtest"
-	"github.com/vereinos/vereinos/core/internal/store"
-	"github.com/vereinos/vereinos/core/internal/store/storetest"
-	"github.com/vereinos/vereinos/core/internal/updateproto"
+	"vereinos.org/vereinos/core/internal/audit"
+	"vereinos.org/vereinos/core/internal/coreupdate"
+	"vereinos.org/vereinos/core/internal/coreupdate/coreupdatetest"
+	"vereinos.org/vereinos/core/internal/sshsig/sshsigtest"
+	"vereinos.org/vereinos/core/internal/store"
+	"vereinos.org/vereinos/core/internal/store/storetest"
+	"vereinos.org/vereinos/core/internal/updateproto"
 )
 
 const (

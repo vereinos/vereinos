@@ -8,9 +8,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/vereinos/vereinos/modules/imkerei/internal/datev"
-	"github.com/vereinos/vereinos/modules/imkerei/internal/session"
-	"github.com/vereinos/vereinos/modules/imkerei/internal/store"
+	"vereinos.org/vereinos/modules/imkerei/internal/datev"
+	"vereinos.org/vereinos/modules/imkerei/internal/session"
+	"vereinos.org/vereinos/modules/imkerei/internal/store"
 )
 
 // HeaderSkipped tells how many sales without payment (gift, own use) the

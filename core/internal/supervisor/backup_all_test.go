@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/backup"
+	"vereinos.org/vereinos/core/internal/backup"
 )
 
 // allEnv is a state directory with the modules of TestBackupCreateAll:

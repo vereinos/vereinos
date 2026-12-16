@@ -7,7 +7,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/vereinos/vereinos/core/internal/access"
+	"vereinos.org/vereinos/core/internal/access"
 )
 
 // fakeIdentifier takes the principal from the X-Test-Principal header;

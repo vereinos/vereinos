@@ -12,11 +12,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/backup"
-	"github.com/vereinos/vereinos/core/internal/backuprestore"
-	"github.com/vereinos/vereinos/core/internal/members"
-	"github.com/vereinos/vereinos/core/internal/restoreproto"
-	"github.com/vereinos/vereinos/core/internal/updateproto"
+	"vereinos.org/vereinos/core/internal/backup"
+	"vereinos.org/vereinos/core/internal/backuprestore"
+	"vereinos.org/vereinos/core/internal/members"
+	"vereinos.org/vereinos/core/internal/restoreproto"
+	"vereinos.org/vereinos/core/internal/updateproto"
 )
 
 const stagedID = "0123456789abcdef"

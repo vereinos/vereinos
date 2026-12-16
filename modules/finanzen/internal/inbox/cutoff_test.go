@@ -6,8 +6,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/vereinos/vereinos/modules/finanzen/internal/fakecore"
-	"github.com/vereinos/vereinos/modules/finanzen/internal/store"
+	"vereinos.org/vereinos/modules/finanzen/internal/fakecore"
+	"vereinos.org/vereinos/modules/finanzen/internal/store"
 )
 
 // TestFetchCutoffChanged: a change of the cutoff while a page is on its

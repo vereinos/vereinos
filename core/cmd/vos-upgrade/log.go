@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/updateproto"
+	"vereinos.org/vereinos/core/internal/updateproto"
 )
 
 // runLog is the log of one update, log/<id>.log: time, step, program,

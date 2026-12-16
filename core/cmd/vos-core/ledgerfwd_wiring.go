@@ -5,12 +5,12 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/vereinos/vereinos/core/internal/audit"
-	"github.com/vereinos/vereinos/core/internal/ingress"
-	"github.com/vereinos/vereinos/core/internal/ledgerfwd"
-	"github.com/vereinos/vereinos/core/internal/modcall"
-	"github.com/vereinos/vereinos/core/internal/oidc"
-	"github.com/vereinos/vereinos/core/internal/store"
+	"vereinos.org/vereinos/core/internal/audit"
+	"vereinos.org/vereinos/core/internal/ingress"
+	"vereinos.org/vereinos/core/internal/ledgerfwd"
+	"vereinos.org/vereinos/core/internal/modcall"
+	"vereinos.org/vereinos/core/internal/oidc"
+	"vereinos.org/vereinos/core/internal/store"
 )
 
 // newLedgerFwd forwards the booking suggestions of the modules with

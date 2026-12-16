@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/vereinos/vereinos/modules/spenden/internal/store"
-	"github.com/vereinos/vereinos/sdk/vosconform"
+	"vereinos.org/vereinos/modules/spenden/internal/store"
+	"vereinos.org/vereinos/sdk/vosconform"
 )
 
 // TestSettingsMemberMail: off from the start; a PUT with member_mail

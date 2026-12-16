@@ -9,7 +9,7 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/vereinos/vereinos/sdk/vosauth"
+	"vereinos.org/vereinos/sdk/vosauth"
 )
 
 const maxCodeLen = 512

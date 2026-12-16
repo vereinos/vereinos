@@ -3,7 +3,7 @@ package api
 import (
 	"testing"
 
-	"github.com/vereinos/vereinos/modules/imkerei/internal/store"
+	"vereinos.org/vereinos/modules/imkerei/internal/store"
 )
 
 // TestHarvestLot: ID and number of the lot only for the owner; a role

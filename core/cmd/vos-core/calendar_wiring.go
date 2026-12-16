@@ -4,12 +4,12 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/vereinos/vereinos/core/internal/audit"
-	"github.com/vereinos/vereinos/core/internal/calendar"
-	"github.com/vereinos/vereinos/core/internal/desk"
-	"github.com/vereinos/vereinos/core/internal/oidc"
-	"github.com/vereinos/vereinos/core/internal/server"
-	"github.com/vereinos/vereinos/core/internal/store"
+	"vereinos.org/vereinos/core/internal/audit"
+	"vereinos.org/vereinos/core/internal/calendar"
+	"vereinos.org/vereinos/core/internal/desk"
+	"vereinos.org/vereinos/core/internal/oidc"
+	"vereinos.org/vereinos/core/internal/server"
+	"vereinos.org/vereinos/core/internal/store"
 )
 
 // wireCalendar mounts the calendar (docs/kalender.md): it builds the

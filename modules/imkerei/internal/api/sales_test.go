@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/modules/imkerei/internal/api"
-	"github.com/vereinos/vereinos/sdk/vosconform"
-	"github.com/vereinos/vereinos/sdk/vosconform/conformtest"
+	"vereinos.org/vereinos/modules/imkerei/internal/api"
+	"vereinos.org/vereinos/sdk/vosconform"
+	"vereinos.org/vereinos/sdk/vosconform/conformtest"
 )
 
 // sellerRights are those of a keeper who sells.

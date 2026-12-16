@@ -15,14 +15,14 @@ import (
 	"strings"
 	"time"
 
-	"github.com/vereinos/vereinos/modules/imkerei/internal/directory"
-	"github.com/vereinos/vereinos/modules/imkerei/internal/files"
-	"github.com/vereinos/vereinos/modules/imkerei/internal/places"
-	"github.com/vereinos/vereinos/modules/imkerei/internal/session"
-	"github.com/vereinos/vereinos/modules/imkerei/internal/store"
-	"github.com/vereinos/vereinos/modules/imkerei/internal/ui"
-	"github.com/vereinos/vereinos/modules/imkerei/internal/webui"
-	"github.com/vereinos/vereinos/sdk/vosauth"
+	"vereinos.org/vereinos/modules/imkerei/internal/directory"
+	"vereinos.org/vereinos/modules/imkerei/internal/files"
+	"vereinos.org/vereinos/modules/imkerei/internal/places"
+	"vereinos.org/vereinos/modules/imkerei/internal/session"
+	"vereinos.org/vereinos/modules/imkerei/internal/store"
+	"vereinos.org/vereinos/modules/imkerei/internal/ui"
+	"vereinos.org/vereinos/modules/imkerei/internal/webui"
+	"vereinos.org/vereinos/sdk/vosauth"
 )
 
 // MapConfig is the tile server the browser loads the map from.

@@ -11,10 +11,10 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/vereinos/vereinos/core/internal/access"
-	"github.com/vereinos/vereinos/core/internal/manifest"
-	"github.com/vereinos/vereinos/core/internal/modcall"
-	"github.com/vereinos/vereinos/sdk/vosconform"
+	"vereinos.org/vereinos/core/internal/access"
+	"vereinos.org/vereinos/core/internal/manifest"
+	"vereinos.org/vereinos/core/internal/modcall"
+	"vereinos.org/vereinos/sdk/vosconform"
 )
 
 // ActionModule is the audit action of a download of a module kind.

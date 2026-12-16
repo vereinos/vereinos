@@ -23,9 +23,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/manifest"
-	"github.com/vereinos/vereinos/core/internal/modcall"
-	"github.com/vereinos/vereinos/sdk/vosconform"
+	"vereinos.org/vereinos/core/internal/manifest"
+	"vereinos.org/vereinos/core/internal/modcall"
+	"vereinos.org/vereinos/sdk/vosconform"
 )
 
 // MaxAge is how long an entry counts as current; reading an older one

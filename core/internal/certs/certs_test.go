@@ -18,8 +18,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/audit"
-	"github.com/vereinos/vereinos/core/internal/ingress"
+	"vereinos.org/vereinos/core/internal/audit"
+	"vereinos.org/vereinos/core/internal/ingress"
 )
 
 // The whole way of a new host: self-test, trial at staging, order, valid;

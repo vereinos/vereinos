@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/vereinos/vereinos/core/internal/i18n"
+	"vereinos.org/vereinos/core/internal/i18n"
 )
 
 const languagePath = "/api/v1/me/language"

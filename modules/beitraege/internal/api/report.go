@@ -4,9 +4,9 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/vereinos/vereinos/modules/beitraege/internal/printout"
-	"github.com/vereinos/vereinos/modules/beitraege/internal/session"
-	"github.com/vereinos/vereinos/modules/beitraege/internal/store"
+	"vereinos.org/vereinos/modules/beitraege/internal/printout"
+	"vereinos.org/vereinos/modules/beitraege/internal/session"
+	"vereinos.org/vereinos/modules/beitraege/internal/store"
 )
 
 // invalidField answers 400 invalid with the query parameter at fault.

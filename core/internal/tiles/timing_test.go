@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/vereinos/vereinos/core/internal/pace/pacetest"
+	"vereinos.org/vereinos/core/internal/pace/pacetest"
 )
 
 // countingClients counts the computed subjects.

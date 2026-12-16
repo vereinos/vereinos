@@ -16,8 +16,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/clientaddr"
-	"github.com/vereinos/vereinos/core/internal/server"
+	"vereinos.org/vereinos/core/internal/clientaddr"
+	"vereinos.org/vereinos/core/internal/server"
 )
 
 // liveCore serves the proxy on a real http.Server with short ReadTimeout

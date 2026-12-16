@@ -5,7 +5,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/vereinos/vereinos/core/internal/sshsig"
+	"vereinos.org/vereinos/core/internal/sshsig"
 )
 
 // publisherPattern is the form of the name of a publisher other than

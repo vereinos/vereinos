@@ -20,10 +20,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/auth"
-	"github.com/vereinos/vereinos/core/internal/certs"
-	"github.com/vereinos/vereinos/core/internal/certs/acmetest"
-	"github.com/vereinos/vereinos/core/internal/config"
+	"vereinos.org/vereinos/core/internal/auth"
+	"vereinos.org/vereinos/core/internal/certs"
+	"vereinos.org/vereinos/core/internal/certs/acmetest"
+	"vereinos.org/vereinos/core/internal/config"
 )
 
 // runTLSCmd runs `vos-core tls args…` as the owner of core.db.

@@ -21,7 +21,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/backup"
+	"vereinos.org/vereinos/core/internal/backup"
 )
 
 // testKey and otherKey are data keys as the core derives them.

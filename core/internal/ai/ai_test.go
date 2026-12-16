@@ -15,8 +15,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/ai/pseudo"
-	"github.com/vereinos/vereinos/core/internal/clubimport"
+	"vereinos.org/vereinos/core/internal/ai/pseudo"
+	"vereinos.org/vereinos/core/internal/clubimport"
 )
 
 // The sample of a member list: the values must never leave in plain text.

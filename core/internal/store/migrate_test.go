@@ -15,7 +15,7 @@ import (
 	"testing/fstest"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/i18n"
+	"vereinos.org/vereinos/core/internal/i18n"
 )
 
 func newDB(t *testing.T, path string) *sql.DB {

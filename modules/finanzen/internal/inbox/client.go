@@ -21,8 +21,8 @@ import (
 	"net/url"
 	"strconv"
 
-	"github.com/vereinos/vereinos/modules/finanzen/internal/store"
-	"github.com/vereinos/vereinos/sdk/vosconform"
+	"vereinos.org/vereinos/modules/finanzen/internal/store"
+	"vereinos.org/vereinos/sdk/vosconform"
 )
 
 // pageLimit is limit of every feed request.

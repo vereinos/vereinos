@@ -4,8 +4,8 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/vereinos/vereinos/core/internal/mail"
-	"github.com/vereinos/vereinos/core/internal/store/storetest"
+	"vereinos.org/vereinos/core/internal/mail"
+	"vereinos.org/vereinos/core/internal/store/storetest"
 )
 
 // The mail API through the real handler and roles: core.club.write, which

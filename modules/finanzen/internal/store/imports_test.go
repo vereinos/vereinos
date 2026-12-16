@@ -14,7 +14,7 @@ import (
 	"testing/fstest"
 	"time"
 
-	"github.com/vereinos/vereinos/modules/finanzen/internal/importcsv"
+	"vereinos.org/vereinos/modules/finanzen/internal/importcsv"
 )
 
 // TestImportLimitsAgree: the limits importcsv copies are those of the

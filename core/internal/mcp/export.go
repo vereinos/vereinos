@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/vereinos/vereinos/core/internal/store"
+	"vereinos.org/vereinos/core/internal/store"
 )
 
 // Export is what the access report (Art. 15 GDPR) shows of the gateway:

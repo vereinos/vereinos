@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/access"
-	"github.com/vereinos/vereinos/core/internal/groups"
-	"github.com/vereinos/vereinos/core/internal/members"
+	"vereinos.org/vereinos/core/internal/access"
+	"vereinos.org/vereinos/core/internal/groups"
+	"vereinos.org/vereinos/core/internal/members"
 )
 
 const (

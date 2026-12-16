@@ -24,9 +24,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/ai/pseudo"
-	"github.com/vereinos/vereinos/core/internal/audit"
-	"github.com/vereinos/vereinos/core/internal/store"
+	"vereinos.org/vereinos/core/internal/ai/pseudo"
+	"vereinos.org/vereinos/core/internal/audit"
+	"vereinos.org/vereinos/core/internal/store"
 )
 
 // Limits of a call; Options replaces them in tests.

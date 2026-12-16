@@ -22,8 +22,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/vereinos/vereinos/modules/finanzen/internal/retention"
-	"github.com/vereinos/vereinos/sdk/vosdatakey"
+	"vereinos.org/vereinos/modules/finanzen/internal/retention"
+	"vereinos.org/vereinos/sdk/vosdatakey"
 
 	_ "modernc.org/sqlite" // registers the cgo-free "sqlite" driver
 )

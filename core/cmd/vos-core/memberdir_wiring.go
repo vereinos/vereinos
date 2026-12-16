@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/vereinos/vereinos/core/internal/memberdir"
-	"github.com/vereinos/vereinos/core/internal/oidc"
+	"vereinos.org/vereinos/core/internal/memberdir"
+	"vereinos.org/vereinos/core/internal/oidc"
 )
 
 // newMemberDir returns the member directory for modules

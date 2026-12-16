@@ -13,7 +13,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/vereinos/vereinos/core/internal/access"
+	"vereinos.org/vereinos/core/internal/access"
 )
 
 type apiTest struct {

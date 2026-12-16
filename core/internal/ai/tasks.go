@@ -10,9 +10,9 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/vereinos/vereinos/core/internal/ai/pseudo"
-	"github.com/vereinos/vereinos/core/internal/audit"
-	"github.com/vereinos/vereinos/core/internal/clubimport"
+	"vereinos.org/vereinos/core/internal/ai/pseudo"
+	"vereinos.org/vereinos/core/internal/audit"
+	"vereinos.org/vereinos/core/internal/clubimport"
 )
 
 // task is one thing the AI may be asked. known returns the values of the

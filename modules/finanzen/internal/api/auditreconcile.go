@@ -8,9 +8,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/vereinos/vereinos/modules/finanzen/internal/inbox"
-	"github.com/vereinos/vereinos/modules/finanzen/internal/session"
-	"github.com/vereinos/vereinos/modules/finanzen/internal/store"
+	"vereinos.org/vereinos/modules/finanzen/internal/inbox"
+	"vereinos.org/vereinos/modules/finanzen/internal/session"
+	"vereinos.org/vereinos/modules/finanzen/internal/store"
 )
 
 // getAuditReconciliation is GET /api/years/{year}/audit/reconciliation

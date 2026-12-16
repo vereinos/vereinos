@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/vereinos/vereinos/modules/imkerei/internal/session"
-	"github.com/vereinos/vereinos/modules/imkerei/internal/store"
+	"vereinos.org/vereinos/modules/imkerei/internal/session"
+	"vereinos.org/vereinos/modules/imkerei/internal/store"
 )
 
 // Limits of the free texts of a queen (queen.schema.ts of Stockkarte).

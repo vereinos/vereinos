@@ -15,8 +15,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/backup"
-	"github.com/vereinos/vereinos/core/internal/modules"
+	"vereinos.org/vereinos/core/internal/backup"
+	"vereinos.org/vereinos/core/internal/modules"
 )
 
 var now = time.Date(2026, 11, 19, 12, 0, 0, 0, time.UTC)

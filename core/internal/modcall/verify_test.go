@@ -17,7 +17,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/jws"
+	"vereinos.org/vereinos/core/internal/jws"
 )
 
 var (

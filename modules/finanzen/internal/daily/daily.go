@@ -18,10 +18,10 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/vereinos/vereinos/modules/finanzen/internal/approvalnotice"
-	"github.com/vereinos/vereinos/modules/finanzen/internal/inbox"
-	"github.com/vereinos/vereinos/modules/finanzen/internal/notify"
-	"github.com/vereinos/vereinos/modules/finanzen/internal/store"
+	"vereinos.org/vereinos/modules/finanzen/internal/approvalnotice"
+	"vereinos.org/vereinos/modules/finanzen/internal/inbox"
+	"vereinos.org/vereinos/modules/finanzen/internal/notify"
+	"vereinos.org/vereinos/modules/finanzen/internal/store"
 )
 
 // Every is how often the run repeats.

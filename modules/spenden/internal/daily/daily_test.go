@@ -10,10 +10,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/modules/spenden/internal/fakecore"
-	"github.com/vereinos/vereinos/modules/spenden/internal/notify"
-	"github.com/vereinos/vereinos/modules/spenden/internal/store"
-	"github.com/vereinos/vereinos/sdk/vosdatakey"
+	"vereinos.org/vereinos/modules/spenden/internal/fakecore"
+	"vereinos.org/vereinos/modules/spenden/internal/notify"
+	"vereinos.org/vereinos/modules/spenden/internal/store"
+	"vereinos.org/vereinos/sdk/vosdatakey"
 )
 
 type env struct {

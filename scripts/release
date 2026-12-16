@@ -246,7 +246,7 @@ docker run --rm $user -v "$src:/src" -w /src -v "$cache:/cache" \
 		for arch in $ARCHES; do
 			for p in $PROGRAMS; do
 				GOOS=linux GOARCH=$arch go build -trimpath -buildvcs=false \
-					-ldflags "-s -w -buildid= -X github.com/vereinos/vereinos/core/internal/version.Version=$VERSION" \
+					-ldflags "-s -w -buildid= -X vereinos.org/vereinos/core/internal/version.Version=$VERSION" \
 					-o "/src/.bin/$arch/$p" "./core/cmd/$p"
 			done
 		done

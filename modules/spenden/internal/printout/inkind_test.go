@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/vereinos/vereinos/modules/spenden/internal/exemption"
-	"github.com/vereinos/vereinos/modules/spenden/internal/store"
+	"vereinos.org/vereinos/modules/spenden/internal/exemption"
+	"vereinos.org/vereinos/modules/spenden/internal/store"
 )
 
 // inKindNumbered is numbered as the receipt of a gift in kind worth

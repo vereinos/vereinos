@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/modules/imkerei/internal/api"
+	"vereinos.org/vereinos/modules/imkerei/internal/api"
 )
 
 func TestConfigFromEnv(t *testing.T) {
@@ -94,7 +94,7 @@ func TestReadSecret(t *testing.T) {
 // its own packages and the contract in sdk/ only (no new dependency, no
 // core package).
 func TestImports(t *testing.T) {
-	const own = "github.com/vereinos/vereinos/modules/imkerei/"
+	const own = "vereinos.org/vereinos/modules/imkerei/"
 	root := filepath.Join("..", "..")
 	files := 0
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
@@ -114,7 +114,7 @@ func TestImports(t *testing.T) {
 			first, _, _ := strings.Cut(p, "/")
 			switch {
 			case strings.HasPrefix(p, own):
-			case strings.HasPrefix(p, "github.com/vereinos/vereinos/sdk/"):
+			case strings.HasPrefix(p, "vereinos.org/vereinos/sdk/"):
 			case p == "modernc.org/sqlite":
 			case !strings.Contains(first, "."):
 				// The standard library has no dot in its first element.

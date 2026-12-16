@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/modules/imkerei/internal/api"
+	"vereinos.org/vereinos/modules/imkerei/internal/api"
 )
 
 // varroaCountT is what the tests read of a varroa count.

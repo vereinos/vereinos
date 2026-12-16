@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/vereinos/vereinos/sdk/vosauth"
-	"github.com/vereinos/vereinos/sdk/vosconform"
+	"vereinos.org/vereinos/sdk/vosauth"
+	"vereinos.org/vereinos/sdk/vosconform"
 )
 
 // MCPToolOptions describe one tool of provides.tools for MCPTool.

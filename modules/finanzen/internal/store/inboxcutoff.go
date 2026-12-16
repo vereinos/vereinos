@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/vereinos/vereinos/modules/finanzen/internal/retention"
+	"vereinos.org/vereinos/modules/finanzen/internal/retention"
 )
 
 // Changing the cutoff of a source and taking back an ignore (F8-ii-b,

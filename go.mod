@@ -1,4 +1,4 @@
-module github.com/vereinos/vereinos
+module vereinos.org/vereinos
 
 go 1.27
 

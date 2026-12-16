@@ -8,8 +8,8 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"github.com/vereinos/vereinos/modules/spenden/internal/printout"
-	"github.com/vereinos/vereinos/modules/spenden/internal/webui"
+	"vereinos.org/vereinos/modules/spenden/internal/printout"
+	"vereinos.org/vereinos/modules/spenden/internal/webui"
 )
 
 // TestMe: without a session 401; with a session, whatever its rights,

@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/vereinos/vereinos/core/internal/ingress"
-	"github.com/vereinos/vereinos/core/internal/oidc"
+	"vereinos.org/vereinos/core/internal/ingress"
+	"vereinos.org/vereinos/core/internal/oidc"
 )
 
 func (f *recoverFixture) redirectURIs(id string) string {

@@ -5,9 +5,9 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/vereinos/vereinos/modules/imkerei/internal/session"
-	"github.com/vereinos/vereinos/modules/imkerei/internal/store"
-	"github.com/vereinos/vereinos/modules/imkerei/internal/ui"
+	"vereinos.org/vereinos/modules/imkerei/internal/session"
+	"vereinos.org/vereinos/modules/imkerei/internal/store"
+	"vereinos.org/vereinos/modules/imkerei/internal/ui"
 )
 
 // Limits of customers and sales.

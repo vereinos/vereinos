@@ -6,7 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 
-	"github.com/vereinos/vereinos/core/internal/moduledir"
+	"vereinos.org/vereinos/core/internal/moduledir"
 )
 
 // ModulePath is where modules read the name of the club over the back

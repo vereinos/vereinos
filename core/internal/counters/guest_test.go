@@ -3,8 +3,8 @@ package counters
 import (
 	"testing"
 
-	"github.com/vereinos/vereinos/core/internal/access"
-	"github.com/vereinos/vereinos/core/internal/manifest"
+	"vereinos.org/vereinos/core/internal/access"
+	"vereinos.org/vereinos/core/internal/manifest"
 )
 
 // A guest sees no module, not one without rights and not one whose right

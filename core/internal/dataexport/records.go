@@ -3,7 +3,7 @@ package dataexport
 import (
 	"encoding/json"
 
-	"github.com/vereinos/vereinos/core/internal/records"
+	"vereinos.org/vereinos/core/internal/records"
 )
 
 // sectionRecords names the records of records.Core each section shows in

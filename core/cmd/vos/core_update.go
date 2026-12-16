@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/stand"
+	"vereinos.org/vereinos/core/internal/stand"
 )
 
 const (

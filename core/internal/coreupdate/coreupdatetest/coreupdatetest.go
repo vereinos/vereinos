@@ -15,9 +15,9 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/vereinos/vereinos/core/internal/coreupdate"
-	"github.com/vereinos/vereinos/core/internal/sshsig/sshsigtest"
-	"github.com/vereinos/vereinos/core/internal/updateproto"
+	"vereinos.org/vereinos/core/internal/coreupdate"
+	"vereinos.org/vereinos/core/internal/sshsig/sshsigtest"
+	"vereinos.org/vereinos/core/internal/updateproto"
 )
 
 // Arch is the architecture of the releases.

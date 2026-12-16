@@ -4,8 +4,8 @@ import (
 	"net/url"
 	"testing"
 
-	"github.com/vereinos/vereinos/core/internal/ingress"
-	"github.com/vereinos/vereinos/sdk/vosconform"
+	"vereinos.org/vereinos/core/internal/ingress"
+	"vereinos.org/vereinos/sdk/vosconform"
 )
 
 func TestClubExportTarget(t *testing.T) {

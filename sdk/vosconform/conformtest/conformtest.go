@@ -20,12 +20,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/sdk/vosauth"
+	"vereinos.org/vereinos/sdk/vosauth"
 	// vosauthtest links package testing and test keys; that is fine here
 	// because only tests import conformtest, which guard_test.go in
 	// vosauthtest holds for every program that ships.
-	"github.com/vereinos/vereinos/sdk/vosauth/vosauthtest"
-	"github.com/vereinos/vereinos/sdk/vosconform"
+	"vereinos.org/vereinos/sdk/vosauth/vosauthtest"
+	"vereinos.org/vereinos/sdk/vosconform"
 )
 
 // Call sends method and target (path with query, such as

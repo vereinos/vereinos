@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/vereinos/vereinos/modules/beitraege/internal/sepa"
+	"vereinos.org/vereinos/modules/beitraege/internal/sepa"
 )
 
 // PrenoticeList is the source of a pre-notification written by the list

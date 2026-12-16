@@ -18,7 +18,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/backup"
+	"vereinos.org/vereinos/core/internal/backup"
 )
 
 func (s served) post(t *testing.T, path, body string) (int, []byte) {

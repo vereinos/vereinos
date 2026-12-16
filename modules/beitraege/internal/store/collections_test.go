@@ -13,7 +13,7 @@ import (
 	"testing/fstest"
 	"time"
 
-	"github.com/vereinos/vereinos/modules/beitraege/internal/sepa"
+	"vereinos.org/vereinos/modules/beitraege/internal/sepa"
 )
 
 const (

@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/modules/beitraege/internal/store"
+	"vereinos.org/vereinos/modules/beitraege/internal/store"
 )
 
 // bookedEnv books the collection of collectionEnv on 2027-03-03 and

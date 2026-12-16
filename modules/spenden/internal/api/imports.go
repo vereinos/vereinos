@@ -7,10 +7,10 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/vereinos/vereinos/modules/spenden/internal/importcsv"
-	"github.com/vereinos/vereinos/modules/spenden/internal/retention"
-	"github.com/vereinos/vereinos/modules/spenden/internal/session"
-	"github.com/vereinos/vereinos/modules/spenden/internal/store"
+	"vereinos.org/vereinos/modules/spenden/internal/importcsv"
+	"vereinos.org/vereinos/modules/spenden/internal/retention"
+	"vereinos.org/vereinos/modules/spenden/internal/session"
+	"vereinos.org/vereinos/modules/spenden/internal/store"
 )
 
 // The codes of the import beside those of importcsv: errors of a row,

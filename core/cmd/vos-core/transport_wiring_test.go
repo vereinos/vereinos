@@ -5,9 +5,9 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/vereinos/vereinos/core/internal/stand"
-	"github.com/vereinos/vereinos/core/internal/store/storetest"
-	"github.com/vereinos/vereinos/core/internal/transport"
+	"vereinos.org/vereinos/core/internal/stand"
+	"vereinos.org/vereinos/core/internal/store/storetest"
+	"vereinos.org/vereinos/core/internal/transport"
 )
 
 // The transport API plans against the stand of this core and is only for

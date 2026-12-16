@@ -7,10 +7,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/vereinos/vereinos/core/internal/i18n"
-	"github.com/vereinos/vereinos/core/internal/records"
-	"github.com/vereinos/vereinos/sdk/contracts"
-	"github.com/vereinos/vereinos/sdk/vosconform"
+	"vereinos.org/vereinos/core/internal/i18n"
+	"vereinos.org/vereinos/core/internal/records"
+	"vereinos.org/vereinos/sdk/contracts"
+	"vereinos.org/vereinos/sdk/vosconform"
 )
 
 func testRegister(lang string) Register {

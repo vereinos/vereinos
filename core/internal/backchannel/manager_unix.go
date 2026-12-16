@@ -14,7 +14,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/manifest"
+	"vereinos.org/vereinos/core/internal/manifest"
 )
 
 // maxSocketPath is the longest socket path every Unix accepts (sun_path).

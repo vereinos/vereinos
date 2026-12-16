@@ -11,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/manifest"
+	"vereinos.org/vereinos/core/internal/manifest"
 )
 
 // TCP is the back channel for development with Docker Desktop

@@ -14,8 +14,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/backup"
-	"github.com/vereinos/vereinos/core/internal/offsite"
+	"vereinos.org/vereinos/core/internal/backup"
+	"vereinos.org/vereinos/core/internal/offsite"
 )
 
 const offsiteUsage = `usage:

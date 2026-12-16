@@ -15,7 +15,7 @@ import (
 const root = "../../.."
 
 const (
-	testKeys = "github.com/vereinos/vereinos/sdk/vosauth/vosauthtest"
+	testKeys = "vereinos.org/vereinos/sdk/vosauth/vosauthtest"
 	// fakeCore is the end of the path of a module's fake core
 	// (modules/chat/internal/fakecore).
 	fakeCore = "/internal/fakecore"

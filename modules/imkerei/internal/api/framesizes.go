@@ -5,7 +5,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/vereinos/vereinos/modules/imkerei/internal/session"
+	"vereinos.org/vereinos/modules/imkerei/internal/session"
 )
 
 // frameSizeJSON is frameSizeSchema of Stockkarte.

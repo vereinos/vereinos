@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/modules/spenden/internal/coredir"
+	"vereinos.org/vereinos/modules/spenden/internal/coredir"
 )
 
 // TestCoreHangs: with a core that takes requests but does not answer,

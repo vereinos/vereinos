@@ -16,7 +16,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/backup"
+	"vereinos.org/vereinos/core/internal/backup"
 )
 
 const imkereiRepo = "ghcr.io/vereinos/vereinos-imkerei"

@@ -19,7 +19,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/backup"
+	"vereinos.org/vereinos/core/internal/backup"
 )
 
 // ModulesPath is the endpoint with the state of the installed modules.

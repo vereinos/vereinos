@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/vereinos/vereinos/modules/imkerei/internal/store"
+	"vereinos.org/vereinos/modules/imkerei/internal/store"
 )
 
 // The medicine record (Art. 108 Regulation (EU) 2019/6) of one calendar

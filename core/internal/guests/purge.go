@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/auth"
+	"vereinos.org/vereinos/core/internal/auth"
 )
 
 // PurgeResult says what Purge did, in numbers only.

@@ -6,10 +6,10 @@ import (
 	"io"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/i18n"
-	"github.com/vereinos/vereinos/core/internal/modcall"
-	"github.com/vereinos/vereinos/core/internal/records"
-	"github.com/vereinos/vereinos/sdk/vosconform"
+	"vereinos.org/vereinos/core/internal/i18n"
+	"vereinos.org/vereinos/core/internal/modcall"
+	"vereinos.org/vereinos/core/internal/records"
+	"vereinos.org/vereinos/sdk/vosconform"
 )
 
 // reportData is what bericht.html and report.html show.

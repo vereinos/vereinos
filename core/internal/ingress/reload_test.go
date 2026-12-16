@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/server"
+	"vereinos.org/vereinos/core/internal/server"
 )
 
 // Build takes over a module that did not change, with its transport and

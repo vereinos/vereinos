@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/vereinos/vereinos/core/internal/audit"
-	"github.com/vereinos/vereinos/core/internal/store/storetest"
+	"vereinos.org/vereinos/core/internal/audit"
+	"vereinos.org/vereinos/core/internal/store/storetest"
 )
 
 func newControllerService(t *testing.T) (*ControllerService, *audit.Log) {

@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/vereinos/vereinos/modules/finanzen/internal/limits"
+	"vereinos.org/vereinos/modules/finanzen/internal/limits"
 )
 
 // ErrOverflow means a sum of the overview does not fit into int64 cents.

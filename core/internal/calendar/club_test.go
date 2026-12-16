@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/access"
+	"vereinos.org/vereinos/core/internal/access"
 )
 
 // clubTitles returns the German titles ClubEvents hands out with pageSize.

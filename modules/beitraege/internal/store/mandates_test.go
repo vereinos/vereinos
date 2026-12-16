@@ -18,7 +18,7 @@ import (
 	"testing/fstest"
 	"time"
 
-	"github.com/vereinos/vereinos/modules/beitraege/internal/crypt"
+	"vereinos.org/vereinos/modules/beitraege/internal/crypt"
 )
 
 const (

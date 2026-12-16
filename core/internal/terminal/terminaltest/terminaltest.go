@@ -21,7 +21,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/termframe"
+	"vereinos.org/vereinos/core/internal/termframe"
 )
 
 // Supervisor is a fake of /v1/terminals of vos-supervisor serve; GET

@@ -10,7 +10,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/vereinos/vereinos/core/internal/manifest"
+	"vereinos.org/vereinos/core/internal/manifest"
 )
 
 // composeCmd runs vos-supervisor compose <subcommand>.

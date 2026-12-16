@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/access"
-	"github.com/vereinos/vereinos/core/internal/audit"
-	vmail "github.com/vereinos/vereinos/core/internal/mail"
+	"vereinos.org/vereinos/core/internal/access"
+	"vereinos.org/vereinos/core/internal/audit"
+	vmail "vereinos.org/vereinos/core/internal/mail"
 )
 
 // threeMembers is a department "Alle" with three members with address,

@@ -29,7 +29,7 @@ import (
 
 	"golang.org/x/crypto/acme"
 
-	"github.com/vereinos/vereinos/core/internal/store"
+	"vereinos.org/vereinos/core/internal/store"
 )
 
 // Host states.

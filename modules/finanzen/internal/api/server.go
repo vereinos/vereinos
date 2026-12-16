@@ -14,13 +14,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/vereinos/vereinos/modules/finanzen/internal/approvalnotice"
-	"github.com/vereinos/vereinos/modules/finanzen/internal/coredir"
-	"github.com/vereinos/vereinos/modules/finanzen/internal/notify"
-	"github.com/vereinos/vereinos/modules/finanzen/internal/session"
-	"github.com/vereinos/vereinos/modules/finanzen/internal/store"
-	"github.com/vereinos/vereinos/modules/finanzen/internal/webui"
-	"github.com/vereinos/vereinos/sdk/vosauth"
+	"vereinos.org/vereinos/modules/finanzen/internal/approvalnotice"
+	"vereinos.org/vereinos/modules/finanzen/internal/coredir"
+	"vereinos.org/vereinos/modules/finanzen/internal/notify"
+	"vereinos.org/vereinos/modules/finanzen/internal/session"
+	"vereinos.org/vereinos/modules/finanzen/internal/store"
+	"vereinos.org/vereinos/modules/finanzen/internal/webui"
+	"vereinos.org/vereinos/sdk/vosauth"
 )
 
 // The rights of the module (provides.rights in module.json). bestaetigen
