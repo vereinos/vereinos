@@ -46,7 +46,10 @@ func getCatalog(t *testing.T, h *jobsHandler) []CatalogModule {
 	t.Helper()
 	rec := httptest.NewRecorder()
 	h.catalogList(rec, httptest.NewRequest(http.MethodGet, CatalogPath, nil))
-	var res struct{ Modules []CatalogModule }
+	var res struct {
+		Modules []CatalogModule
+		TooNew  []TooNewModule `json:"too_new"`
+	}
 	dec := json.NewDecoder(rec.Body)
 	dec.DisallowUnknownFields()
 	if rec.Code != http.StatusOK || dec.Decode(&res) != nil {

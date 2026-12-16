@@ -8,6 +8,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"golang.org/x/crypto/ssh"
 	"io"
 	"io/fs"
 	"log/slog"
@@ -20,6 +21,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+
 	"vereinos.org/vereinos/core/internal/manifest"
 	"vereinos.org/vereinos/core/internal/sshsig"
 )
@@ -38,7 +40,10 @@ const (
 	catalogPrincipal = "release@vereinos"
 	catalogNamespace = "vereinos-catalog"
 	catalogPublisher = "vereinos"
-	catalogFormat    = 1
+	// catalogFormat is the format of a signed catalog: 1 is read
+	// strictly, 2 ignores unknown fields (docs/supervisor-schnittstelle.md).
+	catalogFormat  = 1
+	catalogFormat2 = 2
 
 	signedCatalogName    = "vereinos-catalog.json"
 	signedCatalogSigName = signedCatalogName + ".sig"
@@ -111,12 +116,20 @@ func newCatalogSource(pkg, state, signers, publisherSigners string) catalogSourc
 // String names the catalog of the package in messages.
 func (c catalogSource) String() string { return c.dir }
 
-// signedCatalogFile is vereinos-catalog.json.
+// signedCatalogFile is vereinos-catalog.json of format 1.
 type signedCatalogFile struct {
 	Format    int                   `json:"format"`
 	Publisher string                `json:"publisher"`
 	Issued    string                `json:"issued"`
 	Modules   []signedCatalogModule `json:"modules"`
+}
+
+// signedCatalogFile2 is a catalog of format 2: format 1 with an optional
+// replacement key, and unknown fields ignored. replacement_key is kept
+// raw so that null is told apart from a missing field.
+type signedCatalogFile2 struct {
+	signedCatalogFile
+	ReplacementKey json.RawMessage `json:"replacement_key"`
 }
 
 type signedCatalogModule struct {
@@ -133,7 +146,18 @@ type signedCatalog struct {
 	issuedAt          time.Time
 	fingerprint       string
 	entries           []catalogEntry
-	dir               string
+	// tooNew are the entries left out because their manifest needs a
+	// newer VereinOS.
+	tooNew []TooNewModule
+	// replacement is replacement_key ("ssh-ed25519 <base64>", "" without)
+	// and replacementFingerprint its fingerprint.
+	replacement, replacementFingerprint string
+	dir                                 string
+	// rotated is set by importSignedCatalog when the catalog was signed
+	// with the replacement key announced before, which is the key of the
+	// publisher from then on; oldFingerprint is that of the key before.
+	rotated        bool
+	oldFingerprint string
 }
 
 // errCatalogContent marks a signed catalog whose content is invalid; the
@@ -144,21 +168,47 @@ func catalogContentError(format string, args ...any) error {
 	return fmt.Errorf("%w: %s", errCatalogContent, fmt.Sprintf(format, args...))
 }
 
-// parseSignedCatalog checks the content of a signed catalog of publisher.
-// One invalid entry makes the whole catalog invalid.
-func parseSignedCatalog(raw []byte, publisher string) (*signedCatalog, error) {
-	var f signedCatalogFile
+// decodeSignedCatalog reads a catalog of format 1 strictly and one of
+// format 2 with unknown fields ignored; the fields both know keep their
+// types either way.
+func decodeSignedCatalog(raw []byte) (signedCatalogFile2, error) {
+	var head struct {
+		Format json.RawMessage `json:"format"`
+	}
+	if err := json.NewDecoder(bytes.NewReader(raw)).Decode(&head); err != nil {
+		return signedCatalogFile2{}, catalogContentError("not JSON of the expected form")
+	}
+	var f signedCatalogFile2
 	dec := json.NewDecoder(bytes.NewReader(raw))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&f); err != nil {
-		return nil, catalogContentError("not JSON of the expected form")
+	switch string(head.Format) {
+	case "1":
+		dec.DisallowUnknownFields()
+		if err := dec.Decode(&f.signedCatalogFile); err != nil {
+			return f, catalogContentError("not JSON of the expected form")
+		}
+	case "2":
+		if err := dec.Decode(&f); err != nil {
+			return f, catalogContentError("not JSON of the expected form")
+		}
+	default:
+		return f, catalogContentError("format is not %d or %d", catalogFormat, catalogFormat2)
 	}
 	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
-		return nil, catalogContentError("more than one JSON value")
+		return f, catalogContentError("more than one JSON value")
+	}
+	return f, nil
+}
+
+// parseSignedCatalog checks the content of a signed catalog of publisher.
+// One invalid entry makes the whole catalog invalid; an entry whose
+// manifest needs a newer VereinOS is left out alone, after its id,
+// version and digest passed the checks.
+func parseSignedCatalog(raw []byte, publisher string) (*signedCatalog, error) {
+	f, err := decodeSignedCatalog(raw)
+	if err != nil {
+		return nil, err
 	}
 	switch {
-	case f.Format != catalogFormat:
-		return nil, catalogContentError("format is not %d", catalogFormat)
 	case f.Publisher != publisher:
 		return nil, catalogContentError("publisher is not %s", publisher)
 	case f.Modules == nil:
@@ -171,6 +221,21 @@ func parseSignedCatalog(raw []byte, publisher string) (*signedCatalog, error) {
 		return nil, err
 	}
 	c := &signedCatalog{publisher: f.Publisher, issued: f.Issued, issuedAt: issued}
+	if f.ReplacementKey != nil {
+		var key string
+		if publisher == catalogPublisher {
+			// vereinos changes keys through allowed_signers of the package.
+			return nil, catalogContentError("replacement_key in the catalog of %s", catalogPublisher)
+		}
+		if err := json.Unmarshal(f.ReplacementKey, &key); err != nil || f.ReplacementKey[0] != '"' {
+			return nil, catalogContentError("replacement_key is not ssh-ed25519 <base64>")
+		}
+		s, ok := publisherKeySigner(publisher, key)
+		if !ok {
+			return nil, catalogContentError("replacement_key is not ssh-ed25519 <base64>")
+		}
+		c.replacement, c.replacementFingerprint = key, ssh.FingerprintSHA256(s.Key)
+	}
 	seen := map[string]bool{}
 	for i, e := range f.Modules {
 		name := fmt.Sprintf("module %d", i+1)
@@ -182,6 +247,8 @@ func parseSignedCatalog(raw []byte, publisher string) (*signedCatalog, error) {
 			return nil, catalogContentError("%s: id is not a module ID", name)
 		case seen[e.ID]:
 			return nil, catalogContentError("%s: listed twice", name)
+		case !manifest.ValidVersion(e.Version):
+			return nil, catalogContentError("%s: version is not YYYY.M.N", name)
 		case !digestPattern.MatchString(e.Digest):
 			return nil, catalogContentError("%s: digest is not sha256:<64 hex digits>", name)
 		case len(e.Manifest) > maxCatalogFile:
@@ -189,6 +256,13 @@ func parseSignedCatalog(raw []byte, publisher string) (*signedCatalog, error) {
 		}
 		seen[e.ID] = true
 		m, err := manifest.Parse(e.Manifest)
+		if errors.Is(err, manifest.ErrContractTooNew) {
+			if id, version, ok := manifest.Head(e.Manifest); !ok || id != e.ID || version != e.Version {
+				return nil, catalogContentError("%s: manifest has another id or version", name)
+			}
+			c.tooNew = append(c.tooNew, TooNewModule{ID: e.ID, Version: e.Version, Publisher: publisher})
+			continue
+		}
 		switch {
 		case err != nil:
 			return nil, catalogContentError("%s: invalid manifest", name)
@@ -313,16 +387,24 @@ func verifySignedCatalog(files signerFiles, raw, sig []byte, log *slog.Logger) (
 	if err != nil {
 		return nil, err
 	}
-	principal, namespace := catalogPrincipal, catalogNamespace
 	var allowed []sshsig.Signer
 	if p == catalogPublisher {
 		allowed, err = readSigners(files.vereinos, sshsig.ParseAllowedSigners, log)
 	} else {
-		principal, namespace = p, publisherNamespace(p)
 		allowed, err = publisherSignersOf(files, p, log)
 	}
 	if err != nil {
 		return nil, err
+	}
+	return verifyCatalogBy(allowed, p, raw, sig)
+}
+
+// verifyCatalogBy checks the signature of the catalog raw of publisher p
+// against allowed, then its content.
+func verifyCatalogBy(allowed []sshsig.Signer, p string, raw, sig []byte) (*signedCatalog, error) {
+	principal, namespace := catalogPrincipal, catalogNamespace
+	if p != catalogPublisher {
+		principal, namespace = p, publisherNamespace(p)
 	}
 	fp, err := sshsig.Verify(allowed, principal, namespace, raw, sig)
 	if err != nil {
@@ -331,6 +413,9 @@ func verifySignedCatalog(files signerFiles, raw, sig []byte, log *slog.Logger) (
 	c, err := parseSignedCatalog(raw, p)
 	if err != nil {
 		return nil, err
+	}
+	if c.replacementFingerprint == fp {
+		return nil, catalogContentError("replacement_key is the key that signed the catalog")
 	}
 	c.fingerprint = fp
 	return c, nil
@@ -693,6 +778,9 @@ func catalogImport(args []string, env Env, log *slog.Logger) (err error) {
 	}
 	fmt.Fprintln(env.Stdout, "Imported the signed module catalog:")
 	printSignedCatalog(env.Stdout, c)
+	if c.rotated {
+		fmt.Fprintf(env.Stdout, "The key of %s changed from %s to the replacement key announced before; the old key no longer counts.\n", c.publisher, c.oldFingerprint)
+	}
 	return nil
 }
 
@@ -716,10 +804,14 @@ func (e *importRefusal) Unwrap() error { return e.kind }
 // importSignedCatalog checks a signed catalog and keeps it in
 // <dir>/catalog (vereinos) or <dir>/catalogs/<publisher>, unless it is not
 // newer than the one of the same publisher there: catalog import and POST
-// /v1/catalogs/{p}. A refused catalog is an *importRefusal; nothing is
-// changed then.
+// /v1/catalogs/{p}. For a publisher entered in the browser it remembers an
+// announced replacement key and changes to it (checkCatalogKeys). A
+// refused catalog is an *importRefusal; nothing is changed then.
 func importSignedCatalog(dir string, files signerFiles, raw, sig []byte, now time.Time, log *slog.Logger) (_ *signedCatalog, err error) {
-	c, err := verifySignedCatalog(files, raw, sig, log)
+	c, _, err := checkCatalogKeys(files, raw, sig, log)
+	if errors.Is(err, errReplacementFile) {
+		return nil, err
+	}
 	if err != nil {
 		return nil, &importRefusal{kind: err, msg: err.Error()}
 	}
@@ -742,6 +834,15 @@ func importSignedCatalog(dir string, files signerFiles, raw, sig []byte, now tim
 		return nil, err
 	}
 	defer releaseLock(unlock, &err)
+	// Again under the lock: another import may have changed the key files
+	// of the publisher since.
+	c, plan, err := checkCatalogKeys(files, raw, sig, log)
+	if errors.Is(err, errReplacementFile) {
+		return nil, err
+	}
+	if err != nil {
+		return nil, &importRefusal{kind: err, msg: err.Error()}
+	}
 	// current.json keeps the highest issued even when the catalog it
 	// names no longer verifies, so that never lets an older one in.
 	prev, prevIssued, err := readSignedState(sdir)
@@ -752,14 +853,23 @@ func importSignedCatalog(dir string, files signerFiles, raw, sig []byte, now tim
 		if !c.issuedAt.After(prevIssued) {
 			return nil, &importRefusal{kind: errNotNewer, msg: fmt.Sprintf("the catalog was issued %s, not after the one imported before (%s)", c.issued, prev.Issued)}
 		}
-		if _, oerr := loadSignedCatalog(sdir, c.publisher, files, log); oerr != nil {
+		if _, oerr := loadSignedCatalog(sdir, c.publisher, files, log); oerr != nil && !c.rotated {
 			log.Warn("the signed catalog imported before does not verify; it is replaced", "problem", oerr.Error())
 		}
+	}
+	if err := applyKeyPlan(files.stored, c.publisher, plan); err != nil {
+		return nil, fmt.Errorf("catalog import: the key files of %s: %w", c.publisher, err)
+	}
+	if c.rotated {
+		log.Warn("publisher key changed to the replacement key announced before", "publisher", c.publisher, "old_key", c.oldFingerprint, "key", c.fingerprint)
+	}
+	if plan.remember != "" && !plan.rotate {
+		log.Info("replacement key of a publisher remembered", "publisher", c.publisher, "key", c.replacementFingerprint)
 	}
 	if err := storeSignedCatalog(sdir, prev, c, raw, sig); err != nil {
 		return nil, fmt.Errorf("catalog import: %w", err)
 	}
-	log.Info("signed module catalog imported", "publisher", c.publisher, "issued", c.issued, "key", c.fingerprint, "modules", len(c.entries))
+	log.Info("signed module catalog imported", "publisher", c.publisher, "issued", c.issued, "key", c.fingerprint, "modules", len(c.entries), "too_new", len(c.tooNew))
 	return c, nil
 }
 
@@ -876,13 +986,22 @@ func catalogShow(args []string, env Env, log *slog.Logger) error {
 func printSignedCatalog(w io.Writer, c *signedCatalog) {
 	fmt.Fprintf(w, "Publisher: %s\n", publisherLabel(c.publisher))
 	fmt.Fprintf(w, "Issued:    %s\nKey:       %s\n", c.issued, c.fingerprint)
+	if c.replacementFingerprint != "" {
+		fmt.Fprintf(w, "Replacement key: %s\n", c.replacementFingerprint)
+	}
 	if len(c.entries) == 0 {
 		fmt.Fprintln(w, "Modules:   none")
-		return
+	} else {
+		fmt.Fprintln(w, "Modules:")
+		for _, e := range c.entries {
+			fmt.Fprintf(w, "  %s %s\n", e.m.ID, e.m.Version)
+		}
 	}
-	fmt.Fprintln(w, "Modules:")
-	for _, e := range c.entries {
-		fmt.Fprintf(w, "  %s %s\n", e.m.ID, e.m.Version)
+	if len(c.tooNew) > 0 {
+		fmt.Fprintln(w, "Skipped, need a newer VereinOS:")
+		for _, m := range c.tooNew {
+			fmt.Fprintf(w, "  %s %s\n", m.ID, m.Version)
+		}
 	}
 }
 

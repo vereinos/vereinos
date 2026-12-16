@@ -324,6 +324,10 @@
       "removed": {
         "title": "Subscription ended: {{publisher}}",
         "text": "The subscription to the publisher \"{{publisher}}\" was ended. Its installed modules keep running but get no more updates."
+      },
+      "key_rotated": {
+        "title": "Publisher {{publisher}} changed its key",
+        "text": "The publisher \"{{publisher}}\" changed its key to the replacement key it announced before. New fingerprint: {{fingerprint}}. Please compare it with the publisher on a second channel, for example its website or by phone. If it does not match, end the subscription under Administration → Modules → Publishers."
       }
     }
   }

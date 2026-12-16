@@ -32,6 +32,10 @@ Every addition is recorded in the audit log, and everyone who may manage modules
 
 **End subscription** in the list asks first and names the installed modules of the publisher. They keep running but get no more updates. With **Remove** next to each module you take it out entirely. Ending is also recorded in the audit log and reported to everyone who may manage modules.
 
+## Key change {#schluesselwechsel}
+
+A publisher can announce a replacement key in its catalog in advance. If it loses its key or the key is stolen, it signs with the replacement key, and VereinOS takes it over on its own; the old key no longer counts then. Everyone who may manage modules gets the notification **Publisher … changed its key** with the new fingerprint, and the change is recorded in the audit log. Compare the fingerprint with the publisher on a second channel, for example on its website or by phone. If it does not match, end the subscription.
+
 ## Publishers on the server {#vertrauen}
 
 The person who looks after the server can also enter a publisher on the server: with its key in the file `/etc/vereinos/allowed_signers`, which only the server's administrator (root) can change. They import its signed catalog there with a command:

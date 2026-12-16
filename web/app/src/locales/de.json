@@ -2621,7 +2621,8 @@
       "noPermissions": "Braucht keine Rechte in VereinOS.",
       "help": "Hilfe: Modul hinzufügen",
       "dialogTitle": "{{name}} hinzufügen",
-      "locked": "Während ein Vorgang läuft, lässt sich kein weiteres Modul hinzufügen."
+      "locked": "Während ein Vorgang läuft, lässt sich kein weiteres Modul hinzufügen.",
+      "tooNew": "{{id}} {{version}}: Braucht eine neuere Version von VereinOS."
     },
     "database": {
       "none": "Keine eigene Datenbank",

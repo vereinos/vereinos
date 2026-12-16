@@ -39,6 +39,8 @@ Das Manifest `module.json` beschreibt ID, Version, Name, Image, Rechte und Grenz
 
 Es prüft dieselben Regeln wie der Supervisor beim Einlesen eines Katalogs. Ein Manifest, das hier durchfällt, macht später den ganzen Katalog ungültig.
 
+**Vertragsnummer `contract`.** Ein Manifest kann oben `"contract": 1` tragen: die kleinste Nummer des [Modul-Vertrags](architektur.md#4-modul-vertrag), die ein Kern verstehen muss; fehlt sie, gilt 1. Jedes neue Feld, Recht oder jeder neue Wert einer festen Liste hebt sie. Ein Kern ab 2026.12.6 überspringt ein Modul mit höherem `contract` einzeln und zeigt „Braucht eine neuere Version von VereinOS“, statt den Katalog abzulehnen; `vos module validate` meldet dann `needs a newer VereinOS (contract N, this core knows 1)`. Ältere Kerne (bis 2026.12.5) kennen das Feld nicht und lehnen das Manifest ab, und damit den ganzen Katalog. **Solange ihr Vereine unter 2026.12.6 beliefert, lasst `contract` weg** (es gilt dann 1) und schreibt Format 1.
+
 ## Image bauen und veröffentlichen {#image}
 
 Das Image soll reproduzierbar sein und für `linux/amd64` und `linux/arm64` vorliegen; viele Vereine betreiben VereinOS auf einem Raspberry Pi. Wie die Module von VereinOS enthält es `/LICENSE`, `/NOTICE`, `/LICENSE-3RD-PARTY` mit den Lizenztexten aller eingebauten Pakete und eine SBOM `/sbom.cdx.json` (CycloneDX). Vorbild sind `modules/chat/Dockerfile` und `modules/imkerei/Dockerfile`; die Einzelheiten stehen in [CONTRIBUTING.md, Neues Modul](../CONTRIBUTING.md#neues-modul) (Bau-Stufen mit `--platform=$BUILDPLATFORM`, Go mit `-ldflags "-s -w -buildid="`, feste `SOURCE_DATE_EPOCH`).
@@ -84,13 +86,13 @@ ssh-keygen -lf ~/.ssh/acme-catalog.pub
 # 256 SHA256:<fingerabdruck> acme catalog (ED25519)
 ```
 
-**Der private Schlüssel (`~/.ssh/acme-catalog`) gehört nie ins Repository und nie auf den Server, der den Katalog ausliefert.** Wer ihn hat, kann jedem Verein, der euch eingetragen hat, beliebige Module unterschieben. Signiert wird auf einem eigenen Rechner; am besten mit Passphrase und Sicherung an einem zweiten Ort, denn einen Weg zum Schlüsselwechsel gibt es nicht (siehe [Schlüsselwechsel und Ende](#ende)).
+**Der private Schlüssel (`~/.ssh/acme-catalog`) gehört nie ins Repository und nie auf den Server, der den Katalog ausliefert.** Wer ihn hat, kann jedem Verein, der euch eingetragen hat, beliebige Module unterschieben. Signiert wird auf einem eigenen Rechner; am besten mit Passphrase und Sicherung an einem zweiten Ort. Für Verlust oder Diebstahl erzeugt ihr gleich einen zweiten Schlüssel als Ersatzschlüssel (siehe [Schlüsselwechsel und Ende](#ende)).
 
 Den Fingerabdruck `SHA256:…` gebt ihr Vereinen auf einem **zweiten Weg** weiter, etwa am Telefon, auf Papier oder auf einer anderen Webseite als der des Katalogs. Nur so kann ein Verein erkennen, ob ihm jemand einen fremden Schlüssel untergeschoben hat.
 
 ## Katalog schreiben {#katalog}
 
-Der Katalog heißt `vereinos-catalog.json` und hat das [Format 1](supervisor-schnittstelle.md#signierter-katalog):
+Der Katalog heißt `vereinos-catalog.json`. Es gibt Format 1 und Format 2 ([Signierter Katalog](supervisor-schnittstelle.md#signierter-katalog)): Format 2 ignoriert unbekannte Felder oben und je Eintrag und kann einen [Ersatzschlüssel](#ende) ankündigen, lesen können es aber erst Kerne ab 2026.12.6. **Solange ihr Vereine unter 2026.12.6 beliefert, schreibt Format 1**; ein älterer Kern lehnt Format 2 als Ganzes ab. Format 1:
 
 ```json
 {"format": 1, "publisher": "acme", "issued": "2026-12-07T10:00:00Z",
@@ -100,7 +102,9 @@ Der Katalog heißt `vereinos-catalog.json` und hat das [Format 1](supervisor-sch
 - `publisher` ist euer Kurzname, genau wie ihn die Vereine eintragen.
 - `issued` ist der Zeitpunkt in RFC 3339 mit `Z` (UTC), etwa aus `date -u +%Y-%m-%dT%H:%M:%SZ`.
 - Je Modul `id`, `version`, `digest` (Multi-Arch-Index, siehe [Image](#image)) und das ganze `manifest`; `id` und `version` müssen zu denen im Manifest passen.
-- Höchstens 1 MiB und 200 Einträge, jede ID einmal, keine weiteren Felder.
+- Höchstens 1 MiB und 200 Einträge, jede ID einmal, keine weiteren Felder (in Format 2 sind weitere erlaubt und werden ignoriert).
+
+Format 2 sieht gleich aus, mit `"format": 2` und optional `"replacement_key": "ssh-ed25519 AAAA…"` (ohne Kommentar, siehe [Schlüsselwechsel](#ende)).
 
 Ein Beispiel mit `jq`:
 
@@ -113,7 +117,7 @@ jq -n --arg issued "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
   > vereinos-catalog.json
 ```
 
-**Ein einziger ungültiger Eintrag macht den ganzen Katalog ungültig**, nicht nur diesen Eintrag. Der Verein behält dann den zuletzt gültigen Katalog, bekommt aber nichts Neues, und sieht in seiner Liste der Anbieter beim letzten Abruf „Katalog ungültig oder älter als der bisherige“. Prüft deshalb jedes Manifest mit `vos module validate`, bevor ihr signiert.
+**Ein einziger ungültiger Eintrag macht den ganzen Katalog ungültig**, nicht nur diesen Eintrag. Ausnahme ab 2026.12.6: Ein Eintrag, dessen Manifest einen höheren `contract` nennt, als der Kern des Vereins kennt, fällt allein weg; `id`, `version` und `digest` müssen trotzdem stimmen. Der Verein behält dann den zuletzt gültigen Katalog, bekommt aber nichts Neues, und sieht in seiner Liste der Anbieter beim letzten Abruf „Katalog ungültig oder älter als der bisherige“. Prüft deshalb jedes Manifest mit `vos module validate`, bevor ihr signiert.
 
 Ein Katalog enthält keine personenbezogenen Daten, nur Module, Versionen und Digests.
 
@@ -174,7 +178,7 @@ Den **Fingerabdruck** nennt ihr getrennt davon auf dem zweiten Weg (siehe [Schl�
 Für eine neue Version: Version in `module.json` erhöhen, Image bauen und veröffentlichen, Digest ermitteln, Katalog mit neuem `issued` schreiben, signieren, gegenprüfen und beide Dateien ersetzen. Die Vereine bekommen das Update mit dem nächsten Abruf angeboten, spätestens nach etwa einer Stunde; installiert wird es erst, wenn dort jemand zustimmt, bei geänderten Rechten mit erneuter Zustimmung.
 
 - `issued` muss bei jedem Katalog **später** sein als beim vorigen: Einen gleichen oder älteren nimmt der Verein nicht an (Schutz gegen Zurückspielen). Es darf höchstens **24 Stunden** in der Zukunft liegen, gemessen an der Uhr des Vereinsservers; achtet also auf eine richtig gehende Uhr beim Signieren.
-- Vereine aktualisieren ihren Kern nicht alle gleichzeitig. Ein Manifest-Feld oder Recht, das eine **ältere Kernversion** nicht kennt, macht dort den ganzen Katalog ungültig (siehe Absatz „Untergrenze“ unter [Signierter Katalog](supervisor-schnittstelle.md#signierter-katalog)). Neue Felder also erst nutzen, wenn die Vereine, die ihr beliefert, eine Kernversion haben, die sie kennt; prüft das Manifest dafür auch mit `vos module validate` aus dem Tag dieser älteren Version.
+- Vereine aktualisieren ihren Kern nicht alle gleichzeitig. Ein Manifest-Feld oder Recht, das eine **ältere Kernversion** (bis 2026.12.5) nicht kennt, macht dort den ganzen Katalog ungültig; ab 2026.12.6 hebt ihr dafür `contract`, und nur dieses Modul fällt bei älteren Kernen weg (siehe Absatz „Untergrenze“ unter [Signierter Katalog](supervisor-schnittstelle.md#signierter-katalog)). Neue Felder also erst nutzen, wenn die Vereine, die ihr beliefert, eine Kernversion haben, die sie kennt; prüft das Manifest dafür auch mit `vos module validate` aus dem Tag dieser älteren Version.
 - Ein Katalog nennt je ID nur eine Version. Ältere Versionen bleiben trotzdem nötig, siehe [Rückbau](#rueckbau).
 - Neue Manifest-Felder und Verträge kommen nur mit den halbjährlichen Kern-Releases, eure Module erscheinen davon unabhängig ([Versionen, Module](versionen.md#module)).
 
@@ -188,12 +192,20 @@ Nach einem gelungenen Update kann ein Verein **7 Tage** lang auf die vorige Vers
 
 ## Schlüsselwechsel und Ende {#ende}
 
-Einen Weg, den Schlüssel eines Anbieters zu wechseln, gibt es nicht. Der alte Schlüssel gilt bei jedem Verein, bis er das Abo beendet.
+Ab 2026.12.6 könnt ihr einen **Ersatzschlüssel** ankündigen, mit dem ihr nach Verlust oder Diebstahl des Hauptschlüssels weiter signiert ([Ersatzschlüssel](supervisor-schnittstelle.md#ersatzschlüssel)). Das gilt für Vereine, die euch im Browser eingetragen haben:
+
+1. Erzeugt einen zweiten Ed25519-Schlüssel (`ssh-keygen -t ed25519 -f acme-catalog-ersatz -C "acme catalog ersatz"`) und bewahrt ihn **offline und getrennt** vom Hauptschlüssel auf, etwa auf einem USB-Stick im Tresor. Er wird nur im Ernstfall gebraucht.
+2. Kündigt ihn **schon im ersten Katalog** an: Format 2 mit `"replacement_key": "ssh-ed25519 AAAA…"` (nur Typ und Schlüssel aus `acme-catalog-ersatz.pub`, ohne Kommentar). Der Verein merkt sich den ersten Ersatzschlüssel, den er sieht; spätere Kataloge mit dem Hauptschlüssel müssen denselben nennen oder das Feld weglassen. Ein anderer macht den Katalog ungültig. So kann ein Dieb des Hauptschlüssels euren Ersatzschlüssel weder ersetzen noch entfernen. Habt ihr keinen angekündigt, könnte ein Dieb seinen eigenen ankündigen.
+3. Im Ernstfall signiert ihr den nächsten Katalog (mit späterem `issued`) mit dem Ersatzschlüssel, für denselben Namensraum `vereinos-catalog-<p>`, und kündigt darin gleich einen neuen Ersatzschlüssel an. Der Verein nimmt ihn an, der Ersatzschlüssel wird sein Schlüssel für euch, der alte gilt ab da nicht mehr. Alle, die dort Module verwalten, bekommen eine Mitteilung mit dem neuen Fingerabdruck und gleichen ihn auf dem zweiten Weg mit euch ab; nennt ihn also vorher auf eurer Webseite.
+
+Bis Vereine 2026.12.6 haben, schreibt ihr Format 1 und könnt keinen Ersatzschlüssel ankündigen. Bei Vereinen, die euch in `/etc/vereinos/allowed_signers` eingetragen haben, wechselt der Schlüssel nie von selbst: Dort trägt die Administration den Ersatzschlüssel selbst als zweite Zeile für euren Kurznamen ein.
+
+Ohne Ersatzschlüssel gilt der alte Schlüssel bei jedem Verein, bis er das Abo beendet:
 
 - **Verloren** (gelöscht, keine Sicherung): Ihr könnt keine Updates mehr signieren, aber niemand sonst. Das ist ärgerlich, aber nicht eilig.
-- **Gestohlen** oder in fremde Hände geraten: Wer den Schlüssel hat, kann allen Vereinen signierte Updates anbieten, bis sie das Abo beenden; installiert wird nur mit Zustimmung im Verein. Hier ist Eile nötig: Die Vereine beenden das Abo **sofort** und nehmen bis zum neuen Eintrag keine Updates dieses Anbieters an.
+- **Gestohlen** oder in fremde Hände geraten: Wer den Schlüssel hat, kann allen Vereinen signierte Updates anbieten, bis sie das Abo beenden; installiert wird nur mit Zustimmung im Verein. Hier ist Eile nötig: Habt ihr einen Ersatzschlüssel angekündigt, signiert sofort damit einen neuen Katalog, das schließt den gestohlenen Schlüssel aus. Sonst beenden die Vereine das Abo **sofort** und nehmen bis zum neuen Eintrag keine Updates dieses Anbieters an.
 
-In beiden Fällen:
+Ohne Ersatzschlüssel in beiden Fällen:
 
 1. Den Vereinen auf dem zweiten Weg Bescheid geben, mit neuer Schlüsselzeile und neuem Fingerabdruck.
 2. Jeder Verein beendet das Abo (**Abo beenden** im Reiter **Anbieter**) und trägt denselben Kurznamen mit dem neuen Schlüssel neu ein. Installierte Module bleiben dabei installiert und bei ihrem Kurznamen; nach dem neuen Eintrag bekommen sie wieder Updates.

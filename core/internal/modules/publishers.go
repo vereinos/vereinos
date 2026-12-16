@@ -36,7 +36,15 @@ const PublishersPath = Prefix + "/publishers"
 const (
 	ActionPublisherAdded   = "module.publisher_added"
 	ActionPublisherRemoved = "module.publisher_removed"
+	// ActionPublisherKeyRotated: the supervisor took a catalog signed with
+	// the replacement key the publisher announced before; actor the
+	// system, details old_fingerprint and fingerprint.
+	ActionPublisherKeyRotated = "module.publisher_key_rotated"
 )
+
+// catalogFetcher is the actor of what the hourly fetch of catalogs
+// records.
+var fetchActor = audit.Actor{Type: audit.ActorSystem, ID: "modules.catalog_fetch"}
 
 // NotifySource is the sender of the notifications of this package.
 const NotifySource = "core.modules"
@@ -68,7 +76,7 @@ type PublisherSupervisor interface {
 	Publishers(ctx context.Context) ([]SupervisorPublisher, error)
 	AddPublisher(ctx context.Context, p, key string) (SupervisorPublisher, error)
 	RemovePublisher(ctx context.Context, p string) error
-	ImportCatalog(ctx context.Context, p string, raw, sig []byte) error
+	ImportCatalog(ctx context.Context, p string, raw, sig []byte) (CatalogImported, error)
 }
 
 // Notifier sends a notification (*notify.Service).
@@ -88,14 +96,17 @@ type subscription struct {
 // last fetch and result are those of the subscription ("" and null for a
 // publisher kept on the server); Modules are its installed modules.
 type publisherJSON struct {
-	Publisher       string            `json:"publisher"`
-	Source          string            `json:"source"`
-	URL             string            `json:"url"`
-	Fingerprint     string            `json:"fingerprint"`
-	Issued          *time.Time        `json:"issued"`
-	LastFetchAt     *time.Time        `json:"last_fetch_at"`
-	LastFetchResult string            `json:"last_fetch_result"`
-	Modules         []publisherModule `json:"modules"`
+	Publisher   string `json:"publisher"`
+	Source      string `json:"source"`
+	URL         string `json:"url"`
+	Fingerprint string `json:"fingerprint"`
+	// ReplacementFingerprint is that of the replacement key the catalog
+	// of the publisher announced, "" without one.
+	ReplacementFingerprint string            `json:"replacement_fingerprint"`
+	Issued                 *time.Time        `json:"issued"`
+	LastFetchAt            *time.Time        `json:"last_fetch_at"`
+	LastFetchResult        string            `json:"last_fetch_result"`
+	Modules                []publisherModule `json:"modules"`
 }
 
 // publisherModule is an installed module of a publisher, for the dialog
@@ -234,7 +245,7 @@ func (h *Handler) publisherList(ctx context.Context, sup PublisherSupervisor) ([
 	}
 	byName := map[string]publisherJSON{}
 	for _, k := range known {
-		e := publisherJSON{Publisher: k.Publisher, Source: k.Source, Fingerprint: k.Fingerprint}
+		e := publisherJSON{Publisher: k.Publisher, Source: k.Source, Fingerprint: k.Fingerprint, ReplacementFingerprint: k.ReplacementFingerprint}
 		if !k.Issued.IsZero() {
 			issued := k.Issued
 			e.Issued = &issued
@@ -631,10 +642,14 @@ func (h *Handler) fetchOne(ctx context.Context, p, url string, fresh time.Durati
 	}
 	raw, sig, code := h.fetcher.fetch(ctx, url)
 	if code == "" {
+		res, err := h.opts.Publishers.ImportCatalog(ctx, p, raw, sig)
 		var ok bool
-		if code, ok = importResult(h.opts.Publishers.ImportCatalog(ctx, p, raw, sig)); !ok {
+		if code, ok = importResult(err); !ok {
 			h.log.WarnContext(ctx, "modules: handing a catalog to the supervisor failed; tried again later", "publisher", p)
 			return ""
+		}
+		if err == nil && res.Rotated {
+			h.keyRotated(ctx, p, res.Fingerprint)
 		}
 	}
 	at := h.opts.Now().UTC().Truncate(time.Second).Format(time.RFC3339)
@@ -644,6 +659,28 @@ func (h *Handler) fetchOne(ctx context.Context, p, url string, fresh time.Durati
 	}
 	h.log.InfoContext(ctx, "modules: catalog of a publisher fetched", "publisher", p, "result", code)
 	return code
+}
+
+// keyRotated records that the supervisor changed the key of publisher p
+// to its replacement key with fingerprint fp: the fingerprint of the
+// subscription, the audit log and a notification of everybody who
+// manages modules, so they can compare the new key on a second channel.
+// The supervisor changed the key already; a failure here is logged.
+func (h *Handler) keyRotated(ctx context.Context, p, fp string) {
+	ctx = context.WithoutCancel(ctx)
+	old := ""
+	if s, ok, err := h.subscription(ctx, p); err == nil && ok {
+		old = s.Fingerprint
+	}
+	if _, err := h.opts.Store.DB().ExecContext(ctx, `UPDATE module_publishers SET fingerprint = ? WHERE publisher = ?`, fp, p); err != nil {
+		h.log.ErrorContext(ctx, "modules: storing the new key of a publisher failed", "publisher", p, "err", err)
+	}
+	if _, err := h.opts.Audit.Append(ctx, audit.Entry{Actor: fetchActor, Action: ActionPublisherKeyRotated,
+		Target: audit.Target{Type: "publisher", ID: p}, Details: map[string]string{"old_fingerprint": old, "fingerprint": fp}}); err != nil {
+		h.log.ErrorContext(ctx, "modules: recording the new key of a publisher failed", "publisher", p, "err", err)
+	}
+	h.log.WarnContext(ctx, "modules: a publisher changed its key to its replacement key", "publisher", p, "old_key", old, "key", fp)
+	h.notifyManagers(ctx, "key_rotated", p, fp)
 }
 
 // fetchedSince answers the stored result of p when its last fetch is

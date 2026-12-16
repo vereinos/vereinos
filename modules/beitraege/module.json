@@ -1,4 +1,5 @@
 {
+  "contract": 1,
   "id": "beitraege",
   "version": "2026.12.0",
   "name": { "de": "Beiträge", "en": "Membership fees" },

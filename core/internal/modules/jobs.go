@@ -380,21 +380,47 @@ func (c *Client) callType(ctx context.Context, method, url, contentType string, 
 	return resp.StatusCode, out, nil
 }
 
+// TooNewModule is an entry of the catalog of the supervisor that needs a
+// newer VereinOS (a higher manifest contract): it cannot be installed.
+type TooNewModule struct {
+	ID        string `json:"id"`
+	Version   string `json:"version"`
+	Publisher string `json:"publisher"`
+}
+
 // Catalog returns the modules the supervisor may install. Entries that
 // fail a check are left out and logged.
 func (c *Client) Catalog(ctx context.Context) ([]CatalogModule, error) {
+	mods, _, err := c.CatalogWithTooNew(ctx)
+	return mods, err
+}
+
+// CatalogWithTooNew is Catalog together with the entries the supervisor
+// left out because they need a newer VereinOS; a supervisor before
+// 2026.12.6 names none.
+func (c *Client) CatalogWithTooNew(ctx context.Context) ([]CatalogModule, []TooNewModule, error) {
 	status, body, err := c.call(ctx, http.MethodGet, catalogURL, nil)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if status != http.StatusOK {
-		return nil, fmt.Errorf("%w %d", ErrStatus, status)
+		return nil, nil, fmt.Errorf("%w %d", ErrStatus, status)
 	}
 	var top struct {
 		Modules *[]json.RawMessage `json:"modules"`
+		TooNew  []json.RawMessage  `json:"too_new"`
 	}
 	if err := json.Unmarshal(body, &top); err != nil || top.Modules == nil {
-		return nil, ErrInvalid
+		return nil, nil, ErrInvalid
+	}
+	tooNew := []TooNewModule{}
+	for _, raw := range top.TooNew {
+		var m TooNewModule
+		if err := json.Unmarshal(raw, &m); err != nil || !manifest.ValidID(m.ID) || !versionRe.MatchString(m.Version) || !validPublisher(m.Publisher) {
+			c.drop(idOf(raw), "too_new malformed")
+			continue
+		}
+		tooNew = append(tooNew, m)
 	}
 	out := []CatalogModule{}
 	seen := map[string]bool{}
@@ -506,7 +532,7 @@ func (c *Client) Catalog(ctx context.Context) ([]CatalogModule, error) {
 				Ledger: catalogLedger(p.Ledger)}
 		}
 	}
-	return out, nil
+	return out, tooNew, nil
 }
 
 // validGuestRightNames checks the names of the guest rights of a catalog

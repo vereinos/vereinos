@@ -1,4 +1,5 @@
 {
+  "contract": 1,
   "id": "spenden",
   "version": "2026.12.0",
   "name": { "de": "Spenden", "en": "Donations" },

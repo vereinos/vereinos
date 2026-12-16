@@ -73,6 +73,7 @@ import {
   stopModule,
   updateModule,
   type CatalogModule,
+  type TooNewModule,
   type ModuleInfo,
   type ModuleJob,
   type ModuleOverview,
@@ -183,6 +184,7 @@ export function AdminModulesPage() {
   // The manifests the core installs with; null until known.
   const [catalog, setCatalog] = useState<CatalogModule[] | null>(null);
   const [catalogFailed, setCatalogFailed] = useState(false);
+  const [tooNew, setTooNew] = useState<TooNewModule[]>([]);
   const looked = useRef(false);
   const catalogAsked = useRef(false);
   // The roles chosen with the running install or update.
@@ -314,9 +316,12 @@ export function AdminModulesPage() {
     let settled = false;
     const controller = new AbortController();
     getCatalog(controller.signal).then(
-      (mods) => {
+      (c) => {
         settled = true;
-        if (!controller.signal.aborted) setCatalog(mods);
+        if (!controller.signal.aborted) {
+          setCatalog(c.modules);
+          setTooNew(c.tooNew);
+        }
       },
       () => {
         settled = true;
@@ -333,10 +338,11 @@ export function AdminModulesPage() {
   // Reads the catalog again; on failure the page keeps what it has.
   const reloadCatalog = useCallback(async () => {
     try {
-      const mods = await getCatalog();
-      setCatalog(mods);
+      const c = await getCatalog();
+      setCatalog(c.modules);
+      setTooNew(c.tooNew);
       setCatalogFailed(false);
-      return mods;
+      return c.modules;
     } catch {
       return null;
     }
@@ -731,7 +737,7 @@ export function AdminModulesPage() {
     : load.state === 'ready' && !supervisorOK
       ? { state: 'none', reason: 'supervisor' }
       : catalog
-        ? { state: 'ready', modules: catalog }
+        ? { state: 'ready', modules: catalog, tooNew }
         : catalogFailed
           ? { state: 'error' }
           : { state: 'loading' };

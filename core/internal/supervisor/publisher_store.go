@@ -170,12 +170,15 @@ func storedPublishers(stored string) ([]string, error) {
 }
 
 // Publisher is an entry of GET /v1/publishers: its key by fingerprint
-// only, and issued of its valid catalog ("" without one).
+// only, issued of its valid catalog ("" without one) and the fingerprint
+// of the replacement key its catalog announced ("" without one; always ""
+// for a publisher of the server).
 type Publisher struct {
-	Publisher   string `json:"publisher"`
-	Source      string `json:"source"`
-	Fingerprint string `json:"fingerprint"`
-	Issued      string `json:"issued"`
+	Publisher              string `json:"publisher"`
+	Source                 string `json:"source"`
+	Fingerprint            string `json:"fingerprint"`
+	Issued                 string `json:"issued"`
+	ReplacementFingerprint string `json:"replacement_fingerprint"`
 }
 
 // publishersHandler answers GET, POST and DELETE /v1/publishers and POST
@@ -218,7 +221,15 @@ func (h *publishersHandler) list(w http.ResponseWriter, _ *http.Request) {
 			}
 			continue
 		}
-		out = append(out, Publisher{Publisher: p, Source: SourceBrowser, Fingerprint: ssh.FingerprintSHA256(s.Key)})
+		e := Publisher{Publisher: p, Source: SourceBrowser, Fingerprint: ssh.FingerprintSHA256(s.Key)}
+		if _, r, ok, err := readReplacement(h.files.stored, p); err != nil {
+			if catalogLogs.changed("publisher replacement "+p, filesStamp(storedReplacementPath(h.files.stored, p))) {
+				h.log.Warn("publishers: replacement key file left out", "publisher", p, "problem", err.Error())
+			}
+		} else if ok && ssh.FingerprintSHA256(r.Key) != e.Fingerprint {
+			e.ReplacementFingerprint = ssh.FingerprintSHA256(r.Key)
+		}
+		out = append(out, e)
 	}
 	for i := range out {
 		if c, err := loadSignedCatalog(catalogDirOf(h.dir, out[i].Publisher), out[i].Publisher, h.files, h.log); err == nil && c != nil {
@@ -297,9 +308,10 @@ func (h *publishersHandler) add(w http.ResponseWriter, r *http.Request) {
 	writeStatusJSON(w, http.StatusCreated, Publisher{Publisher: p, Source: SourceBrowser, Fingerprint: fp})
 }
 
-// store writes the key file of p. A catalog left from an earlier
-// publisher of that name goes first: it was never signed with this key,
-// and its issued would refuse the first catalog of the new one.
+// store writes the key file of p. A catalog and a replacement key left
+// from an earlier publisher of that name go first: neither was signed or
+// announced for this key, and the issued of the catalog would refuse the
+// first catalog of the new one.
 func (h *publishersHandler) store(p, key string) error {
 	for _, d := range []string{h.dir, h.files.stored} {
 		if err := ensurePrivateDir(d); err != nil {
@@ -309,11 +321,20 @@ func (h *publishersHandler) store(p, key string) error {
 	if err := removeCatalogDir(catalogDirOf(h.dir, p)); err != nil {
 		return err
 	}
+	if err := removeReplacement(h.files.stored, p); err != nil {
+		return err
+	}
+	return writeStoredPublisher(h.files.stored, p, key)
+}
+
+// writeStoredPublisher writes <p>.json with key in the form the
+// supervisor of 2026.12.5 reads, too.
+func writeStoredPublisher(stored, p, key string) error {
 	data, err := json.Marshal(storedPublisher{Publisher: p, Key: key})
 	if err != nil {
 		return err
 	}
-	return writeFileAtomic(storedPublisherPath(h.files.stored, p), append(data, '\n'))
+	return writeFileAtomic(storedPublisherPath(stored, p), append(data, '\n'))
 }
 
 // removeCatalogDir deletes the catalog folder sdir of a publisher under
@@ -365,6 +386,11 @@ func (h *publishersHandler) remove(w http.ResponseWriter, p string) {
 	// removing the catalog fails.
 	if err := os.Remove(path); err != nil {
 		h.log.Error("removing a publisher failed", "publisher", p, "err", err)
+		writeStatusError(w, http.StatusInternalServerError, "internal")
+		return
+	}
+	if err := removeReplacement(h.files.stored, p); err != nil {
+		h.log.Error("removing the replacement key of a publisher failed", "publisher", p, "err", err)
 		writeStatusError(w, http.StatusInternalServerError, "internal")
 		return
 	}
@@ -423,16 +449,22 @@ func (h *publishersHandler) importCatalog(w http.ResponseWriter, r *http.Request
 	case errors.Is(err, errLocked):
 		writeStatusError(w, http.StatusConflict, "busy")
 		return
+	case errors.Is(err, errReplacementFile):
+		h.log.Error("importing the catalog of a publisher failed; remove the publisher and add it again", "publisher", p, "problem", err.Error())
+		writeStatusError(w, http.StatusInternalServerError, "internal")
+		return
 	default:
 		h.log.Error("importing the catalog of a publisher failed", "publisher", p, "err", err)
 		writeStatusError(w, http.StatusInternalServerError, "internal")
 		return
 	}
 	writeStatusJSON(w, http.StatusOK, struct {
-		Publisher string `json:"publisher"`
-		Issued    string `json:"issued"`
-		Modules   int    `json:"modules"`
-	}{c.publisher, c.issued, len(c.entries)})
+		Publisher   string `json:"publisher"`
+		Issued      string `json:"issued"`
+		Modules     int    `json:"modules"`
+		Rotated     bool   `json:"rotated"`
+		Fingerprint string `json:"fingerprint"`
+	}{c.publisher, c.issued, len(c.entries), c.rotated, c.fingerprint})
 }
 
 // readCatalogUpload reads the parts catalog and signature, each once and

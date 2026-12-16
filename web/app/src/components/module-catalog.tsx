@@ -4,7 +4,15 @@ import { CircleCheck, Globe, Plus } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
 import { helpHref } from '@/lib/help';
-import { hintName, moduleName, openRoleHints, permissionLabelKey, PUBLISHER_VEREINOS, type CatalogModule } from '@/lib/modules';
+import {
+  hintName,
+  moduleName,
+  openRoleHints,
+  permissionLabelKey,
+  PUBLISHER_VEREINOS,
+  type CatalogModule,
+  type TooNewModule,
+} from '@/lib/modules';
 import { HelpLink } from './help-link';
 import { BlockedHint } from './hint';
 import { IdDetails, IdList } from './id-details';
@@ -21,7 +29,7 @@ export type CatalogView =
   | { state: 'none'; reason: 'right' | 'supervisor' }
   | { state: 'loading' }
   | { state: 'error' }
-  | { state: 'ready'; modules: CatalogModule[] };
+  | { state: 'ready'; modules: CatalogModule[]; tooNew?: TooNewModule[] };
 
 /** The modules of the catalog not installed yet, by name. */
 export function availableModules(modules: readonly CatalogModule[], lang: string): CatalogModule[] {
@@ -135,6 +143,7 @@ export function ModuleCatalog({
           ))}
         </ul>
       )}
+      <TooNewList modules={catalog.tooNew ?? []} />
       {canAct && jobRunning && available.length > 0 && (
         <p id={lockId} className="text-body-medium text-on-surface-variant" data-locked="job">
           {t('modules.catalog.locked')}
@@ -142,6 +151,21 @@ export function ModuleCatalog({
       )}
       <HelpLink href={helpHref('module', 'installieren')}>{t('modules.catalog.help')}</HelpLink>
     </>
+  );
+}
+
+/** One line per entry of the catalog that needs a newer version of VereinOS. */
+function TooNewList({ modules }: { modules: readonly TooNewModule[] }) {
+  const { t } = useTranslation();
+  if (modules.length === 0) return null;
+  return (
+    <ul className="flex flex-col gap-1 text-body-medium text-on-surface-variant" data-too-new-list="">
+      {modules.map((m) => (
+        <li key={`${m.publisher} ${m.id} ${m.version}`} className="wrap-anywhere" data-too-new={m.id}>
+          {t('modules.catalog.tooNew', { id: m.id, version: m.version })}
+        </li>
+      ))}
+    </ul>
   );
 }
 

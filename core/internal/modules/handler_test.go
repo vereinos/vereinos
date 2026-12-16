@@ -67,9 +67,11 @@ type fakeSup struct {
 
 	catalog    []CatalogModule
 	catalogErr error
-	jobs       []Job
-	jobsErr    error
-	startErr   error
+	// tooNew are the entries CatalogWithTooNew names as too new.
+	tooNew   []TooNewModule
+	jobs     []Job
+	jobsErr  error
+	startErr error
 	// started records the job requests.
 	started []JobRequest
 	// manifests (raw JSON by ID) answer CatalogManifest; nil means
@@ -121,6 +123,13 @@ func (f *fakeSup) Catalog(context.Context) ([]CatalogModule, error) {
 	defer f.mu.Unlock()
 	f.calls++
 	return f.catalog, f.catalogErr
+}
+
+func (f *fakeSup) CatalogWithTooNew(ctx context.Context) ([]CatalogModule, []TooNewModule, error) {
+	mods, err := f.Catalog(ctx)
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return mods, f.tooNew, err
 }
 
 func (f *fakeSup) CatalogManifest(_ context.Context, id string) (*manifest.Manifest, []byte, error) {

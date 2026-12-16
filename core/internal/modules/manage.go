@@ -210,10 +210,13 @@ func (h *Handler) catalog(w http.ResponseWriter, r *http.Request, p access.Princ
 	if sup == nil {
 		return
 	}
-	mods, err := sup.Catalog(r.Context())
+	mods, tooNew, err := sup.CatalogWithTooNew(r.Context())
 	if err != nil {
 		h.unavailable(w, r, "reading the catalog", err)
 		return
+	}
+	if tooNew == nil {
+		tooNew = []TooNewModule{}
 	}
 	view := h.loadRoleView(r.Context(), p)
 	consented, err := h.addressConsents(r.Context())
@@ -245,8 +248,9 @@ func (h *Handler) catalog(w http.ResponseWriter, r *http.Request, p access.Princ
 		out = append(out, c)
 	}
 	writeJSON(w, http.StatusOK, struct {
-		Modules []catalogJSON `json:"modules"`
-	}{out})
+		Modules []catalogJSON  `json:"modules"`
+		TooNew  []TooNewModule `json:"too_new"`
+	}{out, tooNew})
 }
 
 type jobJSON struct {

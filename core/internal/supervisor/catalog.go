@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"vereinos.org/vereinos/core/internal/manifest"
@@ -198,12 +199,54 @@ type CatalogResources struct {
 	CPU      float64 `json:"cpu"`
 }
 
+// TooNewModule is an entry of a catalog whose manifest needs a newer
+// contract than this core knows (manifest.ErrContractTooNew): it is left
+// out alone, and GET /v1/catalog names it under "too_new", without its
+// manifest.
+type TooNewModule struct {
+	ID        string `json:"id"`
+	Version   string `json:"version"`
+	Publisher string `json:"publisher"`
+}
+
+// problemContract is the problem of a package entry whose manifest needs
+// a newer VereinOS.
+const problemContract = "contract"
+
 // readCatalog reads the catalog of the package and the signed catalogs of
 // src anew, checks the signatures again and merges them (mergeCatalogs,
 // mergePublishers).
 func readCatalog(src catalogSource, log *slog.Logger) []catalogEntry {
-	ours := mergeCatalogs(readPackageCatalog(src.dir, log), readSignedCatalog(src, log), log)
-	return mergePublishers(ours, readPublisherCatalogs(src, log), installedPublisher(src.state), log)
+	entries, _ := readCatalogAll(src, log)
+	return entries
+}
+
+// readCatalogAll is readCatalog that also returns the entries left out
+// because they need a newer VereinOS, sorted and without duplicates.
+func readCatalogAll(src catalogSource, log *slog.Logger) ([]catalogEntry, []TooNewModule) {
+	pkg, tooNew := readPackageCatalogAll(src.dir, log)
+	signed := readSignedCatalog(src, log)
+	others := readPublisherCatalogs(src, log)
+	for _, c := range append([]*signedCatalog{signed}, others...) {
+		if c == nil {
+			continue
+		}
+		for _, m := range c.tooNew {
+			if catalogLogs.changed("too new "+c.dir+" "+m.ID, c.issued+" "+c.fingerprint) {
+				log.Info("signed module catalog: entry left out", "module", m.ID, "publisher", c.publisher, "problem", problemContract)
+			}
+		}
+		tooNew = append(tooNew, c.tooNew...)
+	}
+	slices.SortFunc(tooNew, func(a, b TooNewModule) int {
+		return cmp.Or(strings.Compare(a.ID, b.ID), strings.Compare(a.Version, b.Version), strings.Compare(a.Publisher, b.Publisher))
+	})
+	tooNew = slices.Compact(tooNew)
+	if tooNew == nil {
+		tooNew = []TooNewModule{}
+	}
+	ours := mergeCatalogs(pkg, signed, log)
+	return mergePublishers(ours, others, installedPublisher(src.state), log), tooNew
 }
 
 // readPackageCatalog reads the catalog in dir anew, sorted by ID. Entries
@@ -211,6 +254,13 @@ func readCatalog(src catalogSource, log *slog.Logger) []catalogEntry {
 // module ID) and the kind of problem, never with content. A catalog
 // directory that is missing or fails the checks gives an empty catalog.
 func readPackageCatalog(dir string, log *slog.Logger) []catalogEntry {
+	out, _ := readPackageCatalogAll(dir, log)
+	return out
+}
+
+// readPackageCatalogAll is readPackageCatalog that also returns the
+// entries left out with problemContract.
+func readPackageCatalogAll(dir string, log *slog.Logger) (_ []catalogEntry, tooNew []TooNewModule) {
 	fi, err := os.Lstat(dir)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
@@ -218,17 +268,17 @@ func readPackageCatalog(dir string, log *slog.Logger) []catalogEntry {
 		} else {
 			log.Error("module catalog unreadable", "catalog", dir, "err", err)
 		}
-		return nil
+		return nil, nil
 	}
 	if problem := catalogProblem(fi, true); problem != "" {
 		log.Error("module catalog refused", "catalog", dir, "problem", problem)
-		return nil
+		return nil, nil
 	}
 	// ReadDir sorts by name.
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		log.Error("module catalog unreadable", "catalog", dir, "err", err)
-		return nil
+		return nil, nil
 	}
 	if len(entries) > maxCatalogEntries {
 		log.Warn("module catalog too large; only the first entries count", "catalog", dir, "entries", len(entries), "limit", maxCatalogEntries)
@@ -243,15 +293,19 @@ func readPackageCatalog(dir string, log *slog.Logger) []catalogEntry {
 				name = ""
 			}
 			log.Warn("module catalog: entry left out", "entry", name, "problem", problem)
+			if problem == problemContract {
+				tooNew = append(tooNew, TooNewModule{ID: entry.m.ID, Version: entry.m.Version, Publisher: catalogPublisher})
+			}
 			continue
 		}
 		out = append(out, entry)
 	}
-	return out
+	return out, tooNew
 }
 
 // readCatalogEntry reads and checks <dir>/<name>/module.json; problem is
-// "" when it may be installed.
+// "" when it may be installed. With problemContract the entry holds only
+// the ID and version of the manifest.
 func readCatalogEntry(dir, name string) (catalogEntry, string) {
 	sub := filepath.Join(dir, name)
 	fi, err := os.Lstat(sub)
@@ -272,6 +326,16 @@ func readCatalogEntry(dir, name string) (catalogEntry, string) {
 		return catalogEntry{}, "not a single JSON value"
 	}
 	m, err := manifest.Parse(raw)
+	if errors.Is(err, manifest.ErrContractTooNew) {
+		id, version, ok := manifest.Head(raw)
+		switch {
+		case !ok:
+			return catalogEntry{}, "invalid manifest"
+		case id != name:
+			return catalogEntry{}, "directory name is not the module ID"
+		}
+		return catalogEntry{m: &manifest.Manifest{ID: id, Version: version}}, problemContract
+	}
 	switch {
 	case err != nil:
 		return catalogEntry{}, "invalid manifest"
