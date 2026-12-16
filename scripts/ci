@@ -1,0 +1,35 @@
+#!/bin/sh
+# What the CI runs on every pull request and push to main
+# (.github/workflows/check.yml), locally the same on Linux with Docker:
+# scripts/check, a Windows build of the programs, and the web UI in the
+# pinned Node image.
+set -eu
+cd "$(dirname "$0")/.."
+
+# First, so scripts/check finds no web/node_modules on a fresh checkout
+# and leaves the web UI to the Node image below.
+./scripts/check
+
+echo "→ windows vet and build"
+GOOS=windows ./scripts/go-run go vet ./...
+GOOS=windows ./scripts/go-run go build -o /dev/null ./core/cmd/...
+
+# Same digest as NODE_IMAGE in scripts/release; node:22 as of 2026-10-21.
+NODE_IMAGE=docker.io/library/node:22@sha256:63538dfe497cc29dfafdda25ada09b46db68a3f4cc205abf1f5d6bf0913f3384
+echo "→ web UI ($NODE_IMAGE)"
+# The store in .cache (ignored by Git, same file system as web/ for hard
+# links). A web/node_modules installed by a local pnpm may point to another
+# store; pnpm then stops with ERR_PNPM_UNEXPECTED_STORE. Remove it first.
+# shellcheck disable=SC2086
+docker run --rm -u "$(id -u):$(id -g)" -v "$(pwd):/src" -w /src/web \
+	-e HOME=/tmp -e COREPACK_HOME=/tmp/corepack -e COREPACK_ENABLE_DOWNLOAD_PROMPT=0 -e CI=true \
+	"$NODE_IMAGE" sh -euc '
+		mkdir -p /tmp/bin
+		corepack enable --install-directory /tmp/bin
+		export PATH=/tmp/bin:$PATH
+		pnpm install --frozen-lockfile --store-dir /src/.cache/pnpm-store
+		pnpm typecheck
+		pnpm test
+		pnpm --filter @vereinos/e2e unit
+		pnpm build'
+echo "✓ ci passed"

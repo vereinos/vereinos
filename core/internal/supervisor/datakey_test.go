@@ -669,3 +669,7 @@ func TestNeverOpensCoreKey(t *testing.T) {
 		}
 	}
 }
+
+func testIngress(t *testing.T) *Ingress {
+	return &Ingress{RelayImage: otherDigest, Dir: filepath.Join(t.TempDir(), "ingress", "imkerei")}
+}

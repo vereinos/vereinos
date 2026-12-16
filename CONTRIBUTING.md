@@ -190,7 +190,9 @@ Jeder nutzt sein eigenes Claude-Konto; Schlüssel und Zugangsdaten gehören nie 
 3. **Prüfen:** Die Fabrik mergt, sobald kein Review-Befund „hoch“ oder „mittel“ offen ist. Was Bezahlung, Zugangsrechte, Nutzerdaten, Migrationen, Deployment oder Abhängigkeiten berührt, steht danach unter „Nachträglich prüfen“ in `factory/backlog.md` – ein Mensch sieht es sich an und hakt es ab. Was die Fabrik vorher anhält (`needs-human`), gibt ein Mensch mit `/factory approve <id>` frei.
 4. **Teilen:** `main` pushen bzw. Pull Request auf GitHub. Arbeiten mehrere parallel, vorher `git pull --rebase`.
 
-Änderungen an `docs/architektur.md`, `LICENSE`, `SECURITY.md` und `.claude/` brauchen immer eine zweite Person.
+Änderungen an `docs/architektur.md`, `LICENSE`, `SECURITY.md`, `.claude/` und den übrigen Pfaden in `.github/CODEOWNERS` (`sdk/`, `packaging/`, `.github/`) brauchen die ausdrückliche Freigabe des Maintainers und eine Zeile unter „Nachträglich prüfen“ in `factory/backlog.md`, solange es nur einen Maintainer gibt. Sobald eine zweite Person mitprüft, gilt dafür wieder das Vier-Augen-Prinzip.
+
+Jeder Pull Request und jeder Push auf `main` durchläuft auf GitHub die Prüfung `check` (`.github/workflows/check.yml`); dieselben Schritte laufen lokal mit `./scripts/ci` (Linux mit Docker).
 
 ### Wiki pflegen
 
@@ -258,7 +260,7 @@ Das Image eines Moduls enthält `/LICENSE`, `/NOTICE` (Herkunft, übernommene Vo
 
 Dieser Abschnitt samt „Modul-Image festlegen“ und „Katalog signieren“ betrifft vor allem den Maintainer; für einen Beitrag ist er nicht nötig.
 
-Jedes Image, das ein Bau, ein Test oder ein Skript zieht, steht mit Digest da (`name:tag@sha256:…`): `FROM`-Zeilen der Dockerfiles, `*_IMAGE=`, `docker run`, `docker create` und `docker pull` in `scripts/`, `COPY --from=` und `RUN --mount=from=` mit einem Image, die `image:`-Zeilen der CI in `.forgejo/workflows/`, die Image-Konstanten in `core/internal/supervisor` – auch `scripts/go-run`. Ein verschobener Tag bringt so keinen fremden Code unbemerkt in Bau oder Tests. `packaging/digest_test.go` (läuft in `./scripts/check`) schlägt bei einer Referenz ohne `@sha256:` fehl; Ausnahmen sind nur `scratch` sowie Namen und Nummern von Bau-Stufen.
+Jedes Image, das ein Bau, ein Test oder ein Skript zieht, steht mit Digest da (`name:tag@sha256:…`): `FROM`-Zeilen der Dockerfiles, `*_IMAGE=`, `docker run`, `docker create` und `docker pull` in `scripts/`, `COPY --from=` und `RUN --mount=from=` mit einem Image, `image:`-Zeilen und `docker run` in `.github/workflows/` und `scripts/ci`, die Image-Konstanten in `core/internal/supervisor` – auch `scripts/go-run`. Ein verschobener Tag bringt so keinen fremden Code unbemerkt in Bau oder Tests. `packaging/digest_test.go` (läuft in `./scripts/check`) schlägt bei einer Referenz ohne `@sha256:` fehl; Ausnahmen sind nur `scratch` sowie Namen und Nummern von Bau-Stufen.
 
 Aktualisieren, bewusst und in einem eigenen Commit:
 
@@ -267,7 +269,7 @@ docker pull golang:1-alpine
 docker image inspect golang:1-alpine --format '{{index .RepoDigests 0}}'
 ```
 
-Den Digest an allen Stellen mit demselben Image eintragen (`grep -rn 'golang:1-alpine@' scripts modules core web/e2e .forgejo`; die CI nutzt `golang:1.27-alpine` mit demselben Digest) und das Datum im Kommentar daneben anpassen. `golang:1.27` steht mit demselben Digest in `scripts/release` (`GO_IMAGE`) und in den Build-Stufen von `modules/chat/Dockerfile` und `modules/imkerei/Dockerfile`; diese drei gemeinsam ändern. Bei `scripts/release` gehören `BUILDINFO` und ein Probelauf (`./scripts/release --no-publish <version>`) dazu, beim Playwright-Image die Version in `web/e2e/package.json` (siehe `docs/browserpruefung.md`).
+Den Digest an allen Stellen mit demselben Image eintragen (`grep -rn 'golang:1-alpine@' scripts modules core web/e2e .github`; die CI nutzt `scripts/go-run`) und das Datum im Kommentar daneben anpassen. `golang:1.27` steht mit demselben Digest in `scripts/release` (`GO_IMAGE`) und in den Build-Stufen von `modules/chat/Dockerfile` und `modules/imkerei/Dockerfile`; diese drei gemeinsam ändern. Bei `scripts/release` gehören `BUILDINFO` und ein Probelauf (`./scripts/release --no-publish <version>`) dazu, beim Playwright-Image die Version in `web/e2e/package.json` (siehe `docs/browserpruefung.md`).
 
 ### Modul-Image festlegen
 

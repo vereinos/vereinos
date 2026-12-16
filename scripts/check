@@ -46,6 +46,9 @@ fi
 echo "→ fab scan"; $run go run ./factory/tools/fab scan
 # The wiki sources go public through scripts/wiki-sync.
 echo "→ fab scan docs/wiki"; $run go run ./factory/tools/fab scan docs/wiki
+# Issue forms, CODEOWNERS and the CI workflow are public as well; a directory
+# yields only its *.md files, so the others are named.
+echo "→ fab scan .github"; $run go run ./factory/tools/fab scan .github .github/CODEOWNERS .github/workflows/*.yml .github/ISSUE_TEMPLATE/*.yml
 echo "→ module manifests"
 $run go run ./core/cmd/vos module validate modules/*/module.json
 # Permissions a manifest may and may not ask for yet (sdk/testdata/permissions)
@@ -58,7 +61,7 @@ done
 echo "→ i18n"
 $run go run ./scripts/i18ncheck web/app/src/locales web/chat/src/locales web/imkerei/src/locales web/beitraege/src/locales web/spenden/src/locales web/finanzen/src/locales web/topbar/src/locales core/internal/i18n/locales
 # Shell scripts: local shellcheck, else the pinned image when Docker runs.
-scripts="scripts/check scripts/go-run scripts/release scripts/brand-icons scripts/release-sign scripts/catalog-sign scripts/browsercheck scripts/xsdcheck-pain008 scripts/flaky-repeat scripts/wiki-sync factory/tools/new-job factory/tools/set-status factory/tools/merge-job factory/tools/archive packaging/build-deb packaging/write-catalog packaging/write-pins packaging/check-units packaging/install.sh packaging/get.sh packaging/maintscripts/preinst packaging/maintscripts/postinst packaging/maintscripts/prerm packaging/maintscripts/postrm"
+scripts="scripts/check scripts/ci scripts/go-run scripts/release scripts/brand-icons scripts/release-sign scripts/catalog-sign scripts/browsercheck scripts/xsdcheck-pain008 scripts/flaky-repeat scripts/wiki-sync factory/tools/new-job factory/tools/set-status factory/tools/merge-job factory/tools/archive packaging/build-deb packaging/write-catalog packaging/write-pins packaging/check-units packaging/install.sh packaging/get.sh packaging/maintscripts/preinst packaging/maintscripts/postinst packaging/maintscripts/prerm packaging/maintscripts/postrm"
 # get.sh runs piped into sh on the server: at least the syntax, also without shellcheck.
 echo "→ sh -n get.sh"; sh -n packaging/get.sh
 if command -v shellcheck >/dev/null 2>&1; then
