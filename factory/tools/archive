@@ -3,19 +3,25 @@
 # per job every *.md except older review rounds) is redacted with
 # `fab scan --redact`, must then scan clean, and is staged with git add -f.
 # Commits only with --all ("factory: archive job reports").
-# Usage: factory/tools/archive <id>… | --all [--dry-run]
+# With --into <worktree> (merge-job) the originals stay as they are: the
+# selection is copied into that worktree (a path below ROOT), redacted,
+# scanned and staged there.
+# Usage: factory/tools/archive <id>… | --all [--dry-run] [--into <worktree>]
 set -eu
-usage() { echo "Aufruf: factory/tools/archive <id>… | --all [--dry-run]" >&2; exit 2; }
-all=0; dry=0; ids=""
-for a in "$@"; do
-  case $a in
+usage() { echo "Aufruf: factory/tools/archive <id>… | --all [--dry-run] [--into <Worktree>]" >&2; exit 2; }
+all=0; dry=0; ids=""; into=""
+while [ $# -gt 0 ]; do
+  case $1 in
     --all) all=1 ;;
     --dry-run) dry=1 ;;
+    --into) [ $# -ge 2 ] && [ -n "$2" ] || usage; into=$2; shift ;;
     -*) usage ;;
-    *) ids="$ids $a" ;;
+    *) ids="$ids $1" ;;
   esac
+  shift
 done
-if [ "$all" = 1 ]; then [ -z "$ids" ] || usage; else [ -n "$ids" ] || usage; fi
+if [ "$all" = 1 ]; then [ -z "$ids" ] && [ -z "$into" ] || usage; else [ -n "$ids" ] || usage; fi
+case $into in /*|*..*) usage ;; esac
 
 ROOT=$(dirname "$(git rev-parse --path-format=absolute --git-common-dir)")
 cd "$ROOT"
@@ -45,16 +51,33 @@ if [ "$dry" = 1 ]; then
   exit 0
 fi
 
+if [ -n "$into" ]; then
+  [ -d "$into" ] || { echo "archive: Worktree $into fehlt" >&2; exit 2; }
+  copies=""
+  for f in $files; do
+    mkdir -p "$into/$(dirname "$f")"
+    cp "$f" "$into/$f"
+    copies="$copies$nl$into/$f"
+  done
+  scanned=${copies#"$nl"}
+else
+  scanned=$files
+fi
 # --require-private: without a filled private list nothing is archived.
 # shellcheck disable=SC2086
-fab scan --require-private --redact $files >/dev/null
+fab scan --require-private --redact $scanned >/dev/null
 # shellcheck disable=SC2086
-if ! fab scan --require-private $files >/dev/null; then
+if ! fab scan --require-private $scanned >/dev/null; then
   echo "archive: nach dem Schwärzen noch Treffer, nichts hinzugefügt" >&2
   exit 1
 fi
-# shellcheck disable=SC2086
-git add -f -- $files
+if [ -n "$into" ]; then
+  # shellcheck disable=SC2086
+  git -C "$into" add -f -- $files
+else
+  # shellcheck disable=SC2086
+  git add -f -- $files
+fi
 echo "archive: $count Dateien vorgemerkt" >&2
 if [ "$all" = 1 ] && ! git diff --cached --quiet; then
   # shellcheck disable=SC2086

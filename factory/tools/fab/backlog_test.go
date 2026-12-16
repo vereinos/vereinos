@@ -135,3 +135,25 @@ func TestBacklogDoneTwice(t *testing.T) {
 		t.Errorf("second run changed the backlog (found %v):\n%s", found, twice)
 	}
 }
+
+// TestBacklogDoneNewCommit: a later run names a newer commit; the review
+// line is replaced, not added twice, and keeps its mark.
+func TestBacklogDoneNewCommit(t *testing.T) {
+	once, _, err := BacklogDone(backlogSample, "sammel-ab12", "Sammeljob", "abc1234", "Zugang")
+	if err != nil {
+		t.Fatal(err)
+	}
+	checked := strings.Replace(once, "- [ ] Sammeljob – abc1234 – Zugang", "- [x] Sammeljob – abc1234 – Zugang", 1)
+	for _, tt := range []struct{ text, want string }{
+		{once, "- [ ] Sammeljob – def5678 – Zugang"},
+		{checked, "- [x] Sammeljob – def5678 – Zugang"},
+	} {
+		got, _, err := BacklogDone(tt.text, "sammel-ab12", "Sammeljob", "def5678", "Zugang")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Count(got, "Sammeljob – ") != 1 || !strings.Contains(got, "\n"+tt.want+"\n") {
+			t.Errorf("want one line %q:\n%s", tt.want, got)
+		}
+	}
+}

@@ -22,7 +22,7 @@ Claude bereitet vor und fragt. Ausgeführt wird nur nach einem Ja des Maintainer
 ## Das darf Claude ohne Rückfrage
 
 - Jobs durch die Fabrik schicken (Spec, Bau, Review), bis zu 3 Jobs gleichzeitig, Merges nacheinander.
-- Nach grünen Prüfungen nach `main` mergen und pushen (Dauer-Erlaubnis des Maintainers). Kein `--force` auf `main`.
+- Nach grünen Prüfungen per Pull Request nach `main` mergen (Dauer-Erlaubnis des Maintainers), mit `factory/tools/merge-job` für Jobs und `factory/tools/land` für Kleinkram. Nie direkt auf `main` pushen, kein `--force`, kein Bypass.
 - Backlog, `ideen.md`, Nachprüfung und Entscheidungen pflegen.
 - Anleitungen und Hilfe auf Verständlichkeit und Richtigkeit prüfen und korrigieren lassen.
 

@@ -137,7 +137,7 @@ Alles, was zählt, liegt in Git: Code, Doku, `factory/backlog.md` (was als Näch
 - **Claude-Gedächtnis und Verlauf:** gehören zum Rechner. Eine neue Sitzung liest `CLAUDE.md` und `factory/backlog.md` – Entscheidungen deshalb immer dort oder in `docs/` festhalten.
 - **GitHub-Anmeldung:** je Rechner neu mit `gh auth login` (Schritt 6).
 
-Vor dem Wechsel: `git status` sauber und `git push`. Auf dem anderen Rechner: `git pull`.
+Vor dem Wechsel: `git status` sauber und alles per Pull Request in `main` (`factory/tools/land`). Auf dem anderen Rechner: `git pull`.
 
 ## Befehle
 
@@ -188,7 +188,9 @@ Jeder nutzt sein eigenes Claude-Konto; Schlüssel und Zugangsdaten gehören nie 
 1. **Issue** auf GitHub – oder ein Eintrag in `factory/backlog.md`.
 2. **Bauen** mit der Softwarefabrik (`/factory <feature>`, siehe `factory/README.md`) oder von Hand auf einem eigenen Branch.
 3. **Prüfen:** Die Fabrik mergt, sobald kein Review-Befund „hoch“ oder „mittel“ offen ist. Was Bezahlung, Zugangsrechte, Nutzerdaten, Migrationen, Deployment oder Abhängigkeiten berührt, steht danach unter „Nachträglich prüfen“ in `factory/backlog.md` – ein Mensch sieht es sich an und hakt es ab. Was die Fabrik vorher anhält (`needs-human`), gibt ein Mensch mit `/factory approve <id>` frei.
-4. **Teilen:** `main` pushen bzw. Pull Request auf GitHub. Arbeiten mehrere parallel, vorher `git pull --rebase`.
+4. **Teilen:** nur per Pull Request auf GitHub; `main` wird nie direkt gepusht. Die Fabrik macht das mit `factory/tools/merge-job`, Kleinkram des Maintainers geht mit `factory/tools/land` (siehe `factory/README.md`, „Pull Requests“). Arbeiten mehrere parallel, vorher `git pull --ff-only`.
+
+**Anmeldung von `gh` für die Fabrik.** `merge-job` und `land` rufen `gh` auf und lesen dessen Anmeldung nie. Der Maintainer meldet sich mit einem feinen Token (fine-grained personal access token) an: nur dieses Repository; Rechte *Contents* lesen und schreiben, *Pull requests* lesen und schreiben, *Actions* lesen (*Metadata* lesen kommt von selbst). Keine *Administration*, keine *Workflows*: Pull Requests, die `.github/workflows/` ändern, mergt der Maintainer deshalb im Browser, das Werkzeug nennt die Adresse. Anmelden mit `gh auth login --with-token` (Token einfügen, nicht in eine Datei im Repo legen). Findet das Werkzeug den Pflicht-Check nicht über die Regeln von `main`, hilft `git config vos.prCheck <Name des Checks>`.
 
 Änderungen an `docs/architektur.md`, `LICENSE`, `SECURITY.md`, `.claude/` und den übrigen Pfaden in `.github/CODEOWNERS` (`sdk/`, `packaging/`, `.github/`) brauchen die ausdrückliche Freigabe des Maintainers und eine Zeile unter „Nachträglich prüfen“ in `factory/backlog.md`, solange es nur einen Maintainer gibt. Sobald eine zweite Person mitprüft, gilt dafür wieder das Vier-Augen-Prinzip.
 

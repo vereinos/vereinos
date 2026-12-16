@@ -62,13 +62,17 @@ func BacklogDone(text, id, title, commit, review string) (out string, found bool
 		if title == "" || commit == "" {
 			return "", found, errors.New("für die Nachprüfzeile fehlen Titel oder Merge-Commit")
 		}
-		entry := "- [ ] " + title + " – " + commit + " – " + review
-		for _, l := range lines {
-			if strings.TrimPrefix(strings.TrimPrefix(l, "- [x] "), "- [ ] ") == strings.TrimPrefix(entry, "- [ ] ") {
-				// A repeated merge-job run adds the line only once.
+		entry := title + " – " + commit + " – " + review
+		for i, l := range lines {
+			mark, rest := l[:min(len(l), 6)], l[min(len(l), 6):]
+			if (mark == "- [ ] " || mark == "- [x] ") && strings.HasPrefix(rest, title+" – ") && strings.HasSuffix(rest, " – "+review) {
+				// A repeated merge-job run keeps one line; a later run (main
+				// merged in again) names its newer commit.
+				lines[i] = mark + entry
 				return strings.Join(lines, "\n"), found, nil
 			}
 		}
+		entry = "- [ ] " + entry
 		h := -1
 		for i, l := range lines {
 			if strings.TrimSpace(l) == reviewHeading {
@@ -134,15 +138,11 @@ func cmdBacklog(args []string, stdout, stderr io.Writer) error {
 		}
 		return writeAtomic(backlogPath, []byte(BacklogReset(string(data), id)))
 	case "done":
-		review := ""
-		switch {
-		case len(args) == 2:
-		case len(args) == 4 && args[2] == "--review" && args[3] != "":
-			review = args[3]
-		default:
-			return usageError{"backlog done braucht id und optional --review \"<Kategorien>\""}
+		review, commit, err := doneOptions(args[2:])
+		if err != nil {
+			return err
 		}
-		var title, commit string
+		var title string
 		if review != "" {
 			b, err := LoadBoard(boardPath)
 			if err != nil {
@@ -152,7 +152,10 @@ func cmdBacklog(args []string, stdout, stderr io.Writer) error {
 			if j == nil {
 				return fmt.Errorf("job %s steht nicht auf dem Board", id)
 			}
-			title, commit = j.str("title"), j.str("merge_commit")
+			title = j.str("title")
+			if commit == "" {
+				commit = j.str("merge_commit")
+			}
 		}
 		out, found, err := BacklogDone(string(data), id, title, commit, review)
 		if err != nil {
@@ -164,4 +167,26 @@ func cmdBacklog(args []string, stdout, stderr io.Writer) error {
 		return writeAtomic(backlogPath, []byte(out))
 	}
 	return usageError{"unbekannter backlog-Befehl: " + args[0]}
+}
+
+// doneOptions parses [--review "<Kategorien>"] [--commit <sha>] of
+// backlog done. merge-job passes --commit: the review line names the head
+// of the job branch, which exists before the pull request is merged.
+func doneOptions(args []string) (review, commit string, err error) {
+	bad := usageError{"backlog done braucht id und optional --review \"<Kategorien>\" und --commit <Commit>"}
+	for len(args) > 0 {
+		if len(args) < 2 || args[1] == "" {
+			return "", "", bad
+		}
+		switch args[0] {
+		case "--review":
+			review = args[1]
+		case "--commit":
+			commit = args[1]
+		default:
+			return "", "", bad
+		}
+		args = args[2:]
+	}
+	return review, commit, nil
 }
