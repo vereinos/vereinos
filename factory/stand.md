@@ -2,16 +2,13 @@
 
 Die einzige Übergabedatei: Eine neue Sitzung liest zuerst `docs/projektfuehrung.md`, dann diese Seite. Einzelheiten stehen im Backlog, nicht hier.
 
-## Stand 2026-12-14
-
-Erstbefüllt aus `factory/backlog.md`, `docs/projektfuehrung.md`, `git tag` und `git log`.
+## Stand 2026-12-16
 
 ## Wo stehen wir
 
-- **Release 2026.12.4** ist gebaut und signiert, Tag `v2026.12.4`. Es ist das erste Release, das veröffentlicht wird (2026.12.3 bleibt ungenutzt).
-- Der Umfang dafür ist komplett gemergt: Stapel 0 (Personen und Funktionen), Stapel 1 bis 3 (Finanzen, Modulseite, Community Store mit Rückbau), dazu Logo, Installation mit einem Befehl (`get.sh`) und das verständliche Ende der Wiederherstellung.
-- Ab jetzt gilt der **Halbjahres-Zyklus**: nächstes Kern-Release **2027.4.0**, Funktionsstopp vier Wochen vorher. Module dürfen dazwischen neue Versionen bekommen.
-- Werkzeuge, Board und Job-Berichte der Fabrik liegen in Git (`factory/tools/`, `factory/README.md`).
+- **Release 2026.12.5** ist das erste veröffentlichte Release (Tag `v2026.12.5`), das Repo ist öffentlich auf GitHub.
+- **Als Nächstes 2026.12.6** (einmalige Ausnahme vom Halbjahres-Zyklus): alles, was später schwer durchzusetzen wäre. Auftragsliste im Backlog, Abschnitt „Release 2026.12.6“.
+- Phase 1 ist fertig: CI auf GitHub, CODEOWNERS, Vorlagen; `main` nimmt nur noch Pull Requests mit grüner Prüfung `check` (`factory/tools/merge-job`, `factory/tools/land`).
 
 ## Was läuft
 
@@ -19,19 +16,18 @@ Laufende Jobs stehen in `factory/backlog.md` als `- [~] … (job <id>)` und auf 
 
 ## Was ist offen
 
-- Nächste Aufträge (Backlog, Ende von „Schritte des Maintainers fürs Release“): mehrere Vereine auf einem Server (Kern, für 2027.4.0, erst Spec mit Risikoabschätzung), Installation ohne Terminal, Recherche für das Modul „Vereinsseite“. Die Zeile „Release signieren und Tag setzen“ ist mit `v2026.12.4` erledigt und wird beim nächsten Backlog-Schnitt abgehakt.
-- „Nachträglich prüfen“ in `factory/backlog.md`: 39 offene Zeilen (Stand 2026-12-14), gebündelt nach Themen in `factory/nachpruefung.md`.
-- Einrichtung von Hand (Abschnitt „Einrichtung“ im Backlog): Codeberg-Labels und Meilensteine, Wiki, CI-Workflow.
+- 2026.12.6: freigegebene Doku (drei Verantwortungsstufen), dann Phase 2 (Modulpfad `vereinos.org/vereinos` und SDK-Modul, ein Ordner je Modul, Modulvertrag und Katalogformat mit Ersatzschlüssel, Modul-Vorlage, DSGVO-Hinweis), dann Neubau der Module und Abnahme.
+- „Nachträglich prüfen“ in `factory/backlog.md`: 19 offene Zeilen (Stand 2026-12-16).
 - Ideen ohne Beschluss: `factory/ideen.md`; Entscheidungen fürs spätere Release: `factory/entscheidungen-spaeter.md`.
 
 ## Was entscheidet der Maintainer
 
 Offene Entscheidungen und Schritte, nummeriert:
 
-- E1 Release-Dateien von 2026.12.4 auf Codeberg hochladen.
-- E2 Repo öffentlich schalten (ohne `push --all`/`--mirror`).
-- E3 Danach unter *Einstellungen → Einheiten* „Actions“ aktivieren.
-- E4 Weitere Punkte aus „Noch offen beim Maintainer“ im Backlog (Codeberg-Token für Pakete, Muster für Altbestand und Sachspenden).
+- E5 Tag `sdk/v1.202612.0` am Ende von Phase 2 setzen; vorher eine Regel für `sdk/v*` anlegen.
+- E6 Release 2026.12.6 und Signatur freigeben, erst nach der Abnahme; Modul-Images erst nach ausdrücklichem Ja.
+- E7 Zweiten Release-Schlüssel erzeugen (vor 2026.12.6).
+- E8 Nach 2026.12.6 das GitHub-Release `v2026.12.5` als überholt kennzeichnen (Tag bleibt).
 
 ## So aktualisieren
 
