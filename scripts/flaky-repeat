@@ -26,10 +26,12 @@ case $load in '' | *[!0-9]*) echo "LOAD must be a number" >&2; exit 2 ;; esac
 root="$(cd "$(dirname "$0")/.." && pwd)"
 # A core package lives in web/<package>, a module surface in modules/<package>/web.
 case $pkg in '' | *[!a-z0-9-]*) echo "not a package: $pkg" >&2; exit 2 ;; esac
+# package.json, not the folder: an older checkout may keep an ignored
+# web/<module>/node_modules from before the move.
 rel="web/$pkg"
-[ -d "$root/$rel" ] || rel="modules/$pkg/web"
+[ -f "$root/$rel/package.json" ] || rel="modules/$pkg/web"
 dir="$root/$rel"
-[ -d "$dir" ] || { echo "no package web/$pkg or modules/$pkg/web" >&2; exit 2; }
+[ -f "$dir/package.json" ] || { echo "no package web/$pkg or modules/$pkg/web" >&2; exit 2; }
 [ -f "$dir/$file" ] || { echo "no file $rel/$file" >&2; exit 2; }
 cd "$dir"
 
