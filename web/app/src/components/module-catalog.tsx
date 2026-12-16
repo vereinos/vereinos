@@ -102,6 +102,7 @@ export function ModuleCatalog({
   const origins = onOrigin ? originsOf(available.map((m) => m.publisher)) : [];
   const chosen = activeOrigin(origin, origins);
   const shown = chosen === null ? available : available.filter((m) => m.publisher === chosen);
+  const tooNew = (catalog.tooNew ?? []).filter((m) => chosen === null || m.publisher === chosen);
   return (
     <>
       <Description className="text-body-large text-on-surface-variant">{t('modules.catalog.intro')}</Description>
@@ -110,7 +111,7 @@ export function ModuleCatalog({
       )}
       {available.length === 0 ? (
         <p className="text-body-large" data-catalog-empty="">
-          {t('modules.catalog.empty')}
+          {t(tooNew.length > 0 ? 'modules.catalog.emptyTooNew' : 'modules.catalog.empty')}
         </p>
       ) : (
         <ul className="grid grid-cols-1 items-start gap-3 medium:grid-cols-2">
@@ -143,7 +144,7 @@ export function ModuleCatalog({
           ))}
         </ul>
       )}
-      <TooNewList modules={catalog.tooNew ?? []} />
+      <TooNewList modules={tooNew} />
       {canAct && jobRunning && available.length > 0 && (
         <p id={lockId} className="text-body-medium text-on-surface-variant" data-locked="job">
           {t('modules.catalog.locked')}
@@ -154,18 +155,26 @@ export function ModuleCatalog({
   );
 }
 
-/** One line per entry of the catalog that needs a newer version of VereinOS. */
+/**
+ * One line per entry of the catalog that needs a newer version of VereinOS,
+ * naming the publisher unless it is VereinOS, and once what to do about it.
+ */
 function TooNewList({ modules }: { modules: readonly TooNewModule[] }) {
   const { t } = useTranslation();
   if (modules.length === 0) return null;
   return (
-    <ul className="flex flex-col gap-1 text-body-medium text-on-surface-variant" data-too-new-list="">
-      {modules.map((m) => (
-        <li key={`${m.publisher} ${m.id} ${m.version}`} className="wrap-anywhere" data-too-new={m.id}>
-          {t('modules.catalog.tooNew', { id: m.id, version: m.version })}
-        </li>
-      ))}
-    </ul>
+    <div className="flex flex-col gap-1 text-body-medium text-on-surface-variant" data-too-new-list="">
+      <ul className="flex flex-col gap-1">
+        {modules.map((m) => (
+          <li key={`${m.publisher} ${m.id} ${m.version}`} className="wrap-anywhere" data-too-new={m.id}>
+            {m.publisher === PUBLISHER_VEREINOS
+              ? t('modules.catalog.tooNew', { id: m.id, version: m.version })
+              : t('modules.catalog.tooNewFrom', { id: m.id, version: m.version, publisher: m.publisher })}
+          </li>
+        ))}
+      </ul>
+      <p data-too-new-hint="">{t('modules.catalog.tooNewHint')}</p>
+    </div>
   );
 }
 

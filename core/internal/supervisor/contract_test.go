@@ -116,6 +116,47 @@ func TestSignedCatalogSkipsTooNew(t *testing.T) {
 	}
 }
 
+// too_new follows the rule of mergePublishers: an ID vereinos offers only
+// to a newer core stays reserved, and no other publisher shows a too new
+// entry under an ID of vereinos or installed from another publisher.
+func TestTooNewPublisherRule(t *testing.T) {
+	e := &publisherMerge{vk: newCatalogKey(t), pk: newPublisherKeys(t, "acme", "beta"), pkg: catalogDir(t), dir: privateDir(t)}
+	foo := signedModule(t, withID(t, "foo"), otherDigest)
+	future := func(id string) signedCatalogModule {
+		return signedCatalogModule{ID: id, Version: "2027.4.0", Digest: testDigest, Manifest: futureManifest(t, id)}
+	}
+	for _, c := range []struct {
+		p    string
+		mods []signedCatalogModule
+	}{
+		{catalogPublisher, []signedCatalogModule{foo, future("zukunft")}},
+		// acme offers zukunft now and foo, kasse and eigen only too new.
+		{"acme", []signedCatalogModule{signedModule(t, withID(t, "zukunft"), otherDigest), future("foo"), future("kasse"), future("eigen")}},
+		{"beta", []signedCatalogModule{future("neu")}},
+	} {
+		if r := e.pk.importAs(t, e.vk, e.dir, c.p, catalogDoc(t, 2, c.p, issued1, nil, nil, c.mods...)); r.code != 0 {
+			t.Fatalf("import %s: %d %s", c.p, r.code, r.stderr)
+		}
+	}
+	e.install(t, "kasse", "beta")
+	e.install(t, "eigen", "acme")
+	entries, tooNew := readCatalogAll(e.source(), slog.New(slog.NewTextHandler(&e.logs, nil)))
+	if got, ok := findCatalog(entries, "zukunft"); ok {
+		t.Fatalf("zukunft of %s is installable", got.publisher)
+	}
+	want := []TooNewModule{
+		{ID: "eigen", Version: "2027.4.0", Publisher: "acme"},
+		{ID: "neu", Version: "2027.4.0", Publisher: "beta"},
+		{ID: "zukunft", Version: "2027.4.0", Publisher: catalogPublisher},
+	}
+	if !slices.Equal(tooNew, want) {
+		t.Fatalf("too new %+v", tooNew)
+	}
+	if !strings.Contains(e.logs.String(), `module=zukunft publisher=acme reason="offered by vereinos"`) {
+		t.Fatalf("log:\n%s", e.logs.String())
+	}
+}
+
 // Acceptance 2: the same for the catalog of the package.
 func TestPackageCatalogSkipsTooNew(t *testing.T) {
 	dir := catalogDir(t, imkerei(t))
@@ -180,6 +221,21 @@ func TestCatalogFormat2(t *testing.T) {
 		{name: "replacement key of vereinos", p: catalogPublisher, doc: func(t *testing.T) []byte {
 			return catalogDoc(t, 2, catalogPublisher, issued1, map[string]any{"replacement_key": freshKey(t)}, nil, foo)
 		}, want: "replacement_key in the catalog of vereinos"},
+		{name: "known field in another case", p: "acme", doc: func(t *testing.T) []byte {
+			return catalogDoc(t, 2, "acme", issued1, map[string]any{"Replacement_Key": freshKey(t)}, nil, foo)
+		}, want: "a field name differs from replacement_key only in case"},
+		{name: "known field of an entry in another case", p: "acme", doc: func(t *testing.T) []byte {
+			return catalogDoc(t, 2, "acme", issued1, nil, map[string]any{"DIGEST": testDigest}, foo)
+		}, want: "a field name differs from digest only in case"},
+		{name: "field twice", p: "acme", doc: func(t *testing.T) []byte {
+			return bytes.Replace(catalogDoc(t, 2, "acme", issued1, nil, nil, foo), []byte(`"format":2,`), []byte(`"format":2,"format":2,`), 1)
+		}, want: "a field name is used twice"},
+		{name: "unknown field twice", p: "acme", doc: func(t *testing.T) []byte {
+			return bytes.Replace(catalogDoc(t, 2, "acme", issued1, unknown, nil, foo), []byte(`"channel":"beta",`), []byte(`"channel":"beta","channel":"x",`), 1)
+		}, want: "a field name is used twice"},
+		{name: "field of an entry twice", p: "acme", doc: func(t *testing.T) []byte {
+			return bytes.Replace(catalogDoc(t, 2, "acme", issued1, nil, nil, foo), []byte(`"digest":`), []byte(`"digest":"sha256:x","digest":`), 1)
+		}, want: "a field name is used twice"},
 		{name: "too new entry with bad digest", p: "acme", doc: func(t *testing.T) []byte {
 			bad := future
 			bad.Digest = "sha256:x"
@@ -287,7 +343,8 @@ func (e *replacementEnv) fp(t *testing.T, name string) string {
 }
 
 // stored returns <neu>.json read as the supervisor of 2026.12.5 reads it,
-// and <neu>.replacement ("" without).
+// and the replacement key of <neu>.replacement ("" without), which must
+// be bound to that key.
 func (e *replacementEnv) stored(t *testing.T) (key, replacement string) {
 	t.Helper()
 	raw, err := os.ReadFile(storedPublisherPath(publishersDir(e.dir), "neu"))
@@ -312,7 +369,11 @@ func (e *replacementEnv) stored(t *testing.T) (key, replacement string) {
 		if fi, err := os.Lstat(path); runtime.GOOS != "windows" && (err != nil || fi.Mode() != 0o600) {
 			t.Fatalf("neu.replacement: %v %v", fi.Mode(), err)
 		}
-		replacement = strings.TrimSuffix(string(r), "\n")
+		lines := strings.Split(strings.TrimSuffix(string(r), "\n"), "\n")
+		if len(lines) != 2 || lines[1] != old.Key {
+			t.Fatalf("neu.replacement is not bound to the key: %q", r)
+		}
+		replacement = lines[0]
 	} else if !os.IsNotExist(err) {
 		t.Fatal(err)
 	}
@@ -359,6 +420,7 @@ func TestReplacementKey(t *testing.T) {
 		{name: "without replacement keeps it", issued: issued2, by: "k", status: 200, key: "k", wantReplacement: "r"},
 		{name: "same replacement", issued: "2026-10-23T11:00:00Z", replacement: "r", by: "k", status: 200, key: "k", wantReplacement: "r"},
 		{name: "replacement replayed with an old issued", issued: issued1, replacement: "r2", by: "r", status: 409, code: "not_newer", key: "k", wantReplacement: "r"},
+		{name: "rotate naming the replaced key", issued: issued3, replacement: "k", by: "r", status: 400, code: "invalid_catalog", key: "k", wantReplacement: "r"},
 		{name: "rotate", issued: issued3, replacement: "r2", by: "r", status: 200, key: "r", wantReplacement: "r2", rotated: true},
 		{name: "old key no longer counts", issued: issued4, by: "k", status: 400, code: "invalid_signature", key: "r", wantReplacement: "r2"},
 		{name: "unknown key", issued: issued4, by: "x", status: 400, code: "invalid_signature", key: "r", wantReplacement: "r2"},
@@ -403,7 +465,8 @@ func TestReplacementKey(t *testing.T) {
 		}
 	}
 	logs := e.logs.String()
-	for _, want := range []string{`problem="invalid signed catalog: replacement_key differs"`, "publisher key changed to the replacement key announced before"} {
+	for _, want := range []string{`problem="invalid signed catalog: replacement_key differs"`,
+		`problem="invalid signed catalog: replacement_key is the key replaced"`, "publisher key changed to the replacement key announced before"} {
 		if !strings.Contains(logs, want) {
 			t.Fatalf("log lacks %q:\n%s", want, logs)
 		}
@@ -421,7 +484,7 @@ func TestReplacementKeyCutShort(t *testing.T) {
 	if err := writeStoredPublisher(stored, "neu", e.keys["r"]); err != nil {
 		t.Fatal(err)
 	}
-	if err := writeFileAtomic(storedReplacementPath(stored, "neu"), []byte(e.keys["r"]+"\n")); err != nil {
+	if err := writeFileAtomic(storedReplacementPath(stored, "neu"), []byte(e.keys["r"]+"\n"+e.keys["k"]+"\n")); err != nil {
 		t.Fatal(err)
 	}
 	if got := e.entry(t); got.Fingerprint != e.fp(t, "r") || got.ReplacementFingerprint != "" {
@@ -454,13 +517,13 @@ func TestReplacementKeyForgotten(t *testing.T) {
 		t.Fatalf("add: %d %s", rec.Code, rec.Body)
 	}
 	// Left over from before (a crash between the two removals).
-	if err := writeFileAtomic(storedReplacementPath(publishersDir(e.dir), "neu"), []byte(e.keys["r"]+"\n")); err != nil {
+	if err := writeFileAtomic(storedReplacementPath(publishersDir(e.dir), "neu"), []byte(e.keys["r"]+"\n"+e.keys["k"]+"\n")); err != nil {
 		t.Fatal(err)
 	}
 	if rec := e.remove("neu"); rec.Code != http.StatusNoContent {
 		t.Fatalf("remove: %d %s", rec.Code, rec.Body)
 	}
-	if err := writeFileAtomic(storedReplacementPath(publishersDir(e.dir), "neu"), []byte(e.keys["r"]+"\n")); err != nil {
+	if err := writeFileAtomic(storedReplacementPath(publishersDir(e.dir), "neu"), []byte(e.keys["r"]+"\n"+e.keys["k"]+"\n")); err != nil {
 		t.Fatal(err)
 	}
 	if rec := e.add(publisherBody("neu", e.keys["k"])); rec.Code != http.StatusCreated {
@@ -474,11 +537,37 @@ func TestReplacementKeyForgotten(t *testing.T) {
 	}
 }
 
+// 2026.12.5 leaves <p>.replacement behind when a publisher is ended and
+// entered anew with another key; after updating again it counts for
+// nothing, and the next catalog may announce another.
+func TestReplacementKeyStale(t *testing.T) {
+	e := newReplacementEnv(t)
+	if rec := e.send(t, issued1, "r", "k"); rec.Code != 200 {
+		t.Fatalf("remember: %d %s", rec.Code, rec.Body)
+	}
+	// What 2026.12.5 does: DELETE and POST leave neu.replacement.
+	if err := writeStoredPublisher(publishersDir(e.dir), "neu", e.keys["x"]); err != nil {
+		t.Fatal(err)
+	}
+	if got := e.entry(t); got.Fingerprint != e.fp(t, "x") || got.ReplacementFingerprint != "" {
+		t.Fatalf("listed %+v", got)
+	}
+	if rec := e.send(t, issued2, "", "r"); rec.Code != 400 || errorOf(t, rec) != "invalid_signature" {
+		t.Fatalf("stale replacement: %d %s", rec.Code, rec.Body)
+	}
+	if rec := e.send(t, issued2, "r2", "x"); rec.Code != 200 || strings.Contains(rec.Body.String(), `"rotated":true`) {
+		t.Fatalf("new replacement: %d %s", rec.Code, rec.Body)
+	}
+	if key, replacement := e.stored(t); key != e.keys["x"] || replacement != e.keys["r2"] {
+		t.Fatalf("key %q replacement %q", key, replacement)
+	}
+}
+
 // A broken <p>.replacement takes no catalog: the publisher must be
 // entered anew.
 func TestReplacementKeyFileBroken(t *testing.T) {
 	e := newReplacementEnv(t)
-	if err := writeFileAtomic(storedReplacementPath(publishersDir(e.dir), "neu"), []byte("not a key\n")); err != nil {
+	if err := writeFileAtomic(storedReplacementPath(publishersDir(e.dir), "neu"), []byte(e.keys["r"]+"\n")); err != nil {
 		t.Fatal(err)
 	}
 	if rec := e.send(t, issued1, "", "k"); rec.Code != http.StatusInternalServerError {

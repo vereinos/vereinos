@@ -34,7 +34,7 @@ Every addition is recorded in the audit log, and everyone who may manage modules
 
 ## Key change {#schluesselwechsel}
 
-A publisher can announce a replacement key in its catalog in advance. If it loses its key or the key is stolen, it signs with the replacement key, and VereinOS takes it over on its own; the old key no longer counts then. Everyone who may manage modules gets the notification **Publisher … changed its key** with the new fingerprint, and the change is recorded in the audit log. Compare the fingerprint with the publisher on a second channel, for example on its website or by phone. If it does not match, end the subscription.
+A publisher can announce a replacement key in its catalog in advance. If it loses its key or the key is stolen, it signs with the replacement key, and VereinOS takes it over on its own; the old key no longer counts then. Everyone who may manage modules gets the notification **Publisher … changed its key** with the new fingerprint, and the change is recorded in the audit log. Compare the fingerprint with the publisher on a second channel, for example on its website or by phone. If it does not match, end the subscription. For publishers entered on the server the key does not change on its own; there the person who looks after the server enters the new key.
 
 ## Publishers on the server {#vertrauen}
 

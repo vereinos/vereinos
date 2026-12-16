@@ -104,7 +104,7 @@ func TestFetchKeyRotated(t *testing.T) {
 	}
 	n := sent[0]
 	if n.Title["de"] != "Anbieter acme hat seinen Schlüssel gewechselt" || n.Title["en"] != "Publisher acme changed its key" ||
-		!strings.Contains(n.Text["de"], newFP) || !strings.Contains(n.Text["en"], newFP) || !strings.Contains(n.Text["de"], "zweiten Weg") ||
+		!strings.Contains(n.Text["de"], newFP) || !strings.Contains(n.Text["en"], newFP) || !strings.Contains(n.Text["de"], "am Telefon nennt") ||
 		n.URL != publishersPage || n.Key == "" || !strings.Contains(n.Key, "key_rotated") {
 		t.Fatalf("notification %+v", n)
 	}
@@ -124,5 +124,88 @@ func TestFetchKeyRotated(t *testing.T) {
 		list.Publishers[0].Fingerprint != newFP || list.Publishers[0].ReplacementFingerprint != oldFP ||
 		!strings.Contains(rec.Body.String(), `"replacement_fingerprint":"`+oldFP+`"`) {
 		t.Fatalf("list: %d %s", rec.Code, rec.Body)
+	}
+}
+
+// The core learns a key change from the state of the supervisor, not only
+// from the answer of its own import: a lost answer, a rotation by
+// "vos-supervisor catalog import" (the next fetch is not_newer or the
+// publisher is unreachable) and an import answer without rotated all end
+// in exactly one audit entry and one notification per manager.
+func TestFetchKeyRotatedFromState(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		// first is the import of the first fetch; path the address.
+		first error
+		path  string
+	}{
+		{name: "answer lost", first: errors.New("socket gone"), path: "/catalog.json"},
+		{name: "catalog import on the server, next fetch not newer", first: &CatalogRefused{Code: "not_newer"}, path: "/catalog.json"},
+		{name: "catalog import on the server, publisher unreachable", path: "/missing.json"},
+		{name: "answer without rotated", path: "/catalog.json"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newPubEnv(t)
+			ctx := context.Background()
+			_, oldFP := testKeyLine(t)
+			_, newFP := testKeyLine(t)
+			if _, err := e.h.opts.Store.DB().ExecContext(ctx, `INSERT INTO module_publishers (publisher, url, fingerprint, created_at) VALUES ('acme', ?, ?, '2026-12-07T09:00:00Z')`,
+				e.url(tc.path), oldFP); err != nil {
+				t.Fatal(err)
+			}
+			e.pubs.mu.Lock()
+			e.pubs.importErr = tc.first
+			e.pubs.known["acme"] = SupervisorPublisher{Publisher: "acme", Source: SourceBrowser, Fingerprint: newFP}
+			e.pubs.mu.Unlock()
+			e.h.fetchOne(ctx, "acme", e.url(tc.path), 0)
+			e.pubs.mu.Lock()
+			e.pubs.importErr = &CatalogRefused{Code: "not_newer"}
+			e.pubs.mu.Unlock()
+			e.h.fetchOne(ctx, "acme", e.url(tc.path), 0)
+
+			if s, ok, err := e.h.subscription(ctx, "acme"); err != nil || !ok || s.Fingerprint != newFP {
+				t.Fatalf("subscription %+v %v %v", s, ok, err)
+			}
+			entries := e.audit.all()
+			if len(entries) != 1 || entries[0].Action != ActionPublisherKeyRotated ||
+				!reflect.DeepEqual(entries[0].Details, map[string]string{"old_fingerprint": oldFP, "fingerprint": newFP}) {
+				t.Fatalf("audit %+v", entries)
+			}
+			if sent := e.notify.all(); len(sent) != 2 {
+				t.Fatalf("notifications %+v", sent)
+			}
+		})
+	}
+}
+
+// A publisher the supervisor holds from /etc, or no longer holds, never
+// changes the fingerprint of the subscription.
+func TestFetchKeyNotRotated(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		known *SupervisorPublisher
+	}{
+		{name: "server publisher", known: &SupervisorPublisher{Publisher: "acme", Source: "server"}},
+		{name: "unknown to the supervisor"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newPubEnv(t)
+			ctx := context.Background()
+			_, oldFP := testKeyLine(t)
+			_, otherFP := testKeyLine(t)
+			if _, err := e.h.opts.Store.DB().ExecContext(ctx, `INSERT INTO module_publishers (publisher, url, fingerprint, created_at) VALUES ('acme', ?, ?, '2026-12-07T09:00:00Z')`,
+				e.url("/catalog.json"), oldFP); err != nil {
+				t.Fatal(err)
+			}
+			if tc.known != nil {
+				k := *tc.known
+				k.Fingerprint = otherFP
+				e.pubs.known["acme"] = k
+			}
+			e.h.fetchOne(ctx, "acme", e.url("/catalog.json"), 0)
+			if s, _, _ := e.h.subscription(ctx, "acme"); s.Fingerprint != oldFP || len(e.audit.all()) != 0 || len(e.notify.all()) != 0 {
+				t.Fatalf("subscription %+v audit %+v", s, e.audit.all())
+			}
+		})
 	}
 }

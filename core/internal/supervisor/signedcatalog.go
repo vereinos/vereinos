@@ -187,6 +187,9 @@ func decodeSignedCatalog(raw []byte) (signedCatalogFile2, error) {
 			return f, catalogContentError("not JSON of the expected form")
 		}
 	case "2":
+		if err := checkNames2(raw); err != nil {
+			return f, err
+		}
 		if err := dec.Decode(&f); err != nil {
 			return f, catalogContentError("not JSON of the expected form")
 		}
@@ -197,6 +200,67 @@ func decodeSignedCatalog(raw []byte) (signedCatalogFile2, error) {
 		return f, catalogContentError("more than one JSON value")
 	}
 	return f, nil
+}
+
+// Field names of format 2 that encoding/json would match regardless of
+// case.
+var (
+	catalogFields2 = []string{"format", "publisher", "issued", "modules", "replacement_key"}
+	entryFields2   = []string{"id", "version", "digest", "manifest"}
+)
+
+// checkNames2 rejects a catalog of format 2 that names a field twice, at
+// the top or in an entry, or that spells a known field in another case:
+// encoding/json would take the last value and ignore case, while other
+// readers (tools of publishers, encoding/json/v2) read the same signed
+// file differently. Other errors are left to the decoding after it.
+func checkNames2(raw []byte) error {
+	top, err := objectFields(raw, catalogFields2)
+	if err != nil || top == nil {
+		return err
+	}
+	var entries []json.RawMessage
+	if json.Unmarshal(top["modules"], &entries) != nil {
+		return nil
+	}
+	for _, e := range entries {
+		if _, err := objectFields(e, entryFields2); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// objectFields reads the JSON object raw name by name; nil without an
+// object. A name seen twice or a name that equals one of known only when
+// case is ignored is an error.
+func objectFields(raw []byte, known []string) (map[string]json.RawMessage, error) {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	if t, err := dec.Token(); err != nil || t != json.Delim('{') {
+		return nil, nil
+	}
+	out := map[string]json.RawMessage{}
+	for dec.More() {
+		t, err := dec.Token()
+		if err != nil {
+			return nil, nil
+		}
+		name, _ := t.(string)
+		if _, ok := out[name]; ok {
+			return nil, catalogContentError("a field name is used twice")
+		}
+		for _, k := range known {
+			if name != k && strings.EqualFold(name, k) {
+				return nil, catalogContentError("a field name differs from %s only in case", k)
+			}
+		}
+		var v json.RawMessage
+		if err := dec.Decode(&v); err != nil {
+			return nil, nil
+		}
+		out[name] = v
+	}
+	return out, nil
 }
 
 // parseSignedCatalog checks the content of a signed catalog of publisher.
@@ -635,9 +699,14 @@ type publisherOffer struct {
 // state.json, so no publisher replaces a module of another. An ID not
 // installed goes to vereinos if it offers it, and to nobody if only
 // several other publishers do.
-func mergePublishers(entries []catalogEntry, others []*signedCatalog, installed installedFrom, log *slog.Logger) []catalogEntry {
+// reserved are further IDs of vereinos: those it offers only to a newer
+// core.
+func mergePublishers(entries []catalogEntry, reserved map[string]bool, others []*signedCatalog, installed installedFrom, log *slog.Logger) []catalogEntry {
 	out := make([]catalogEntry, 0, len(entries))
-	ours := map[string]bool{}
+	ours := maps.Clone(reserved)
+	if ours == nil {
+		ours = map[string]bool{}
+	}
 	for _, e := range entries {
 		ours[e.m.ID] = true
 		if p, ok, err := installed(e.m.ID); err == nil && ok && p != catalogPublisher {

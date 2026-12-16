@@ -238,6 +238,34 @@ func readCatalogAll(src catalogSource, log *slog.Logger) ([]catalogEntry, []TooN
 		}
 		tooNew = append(tooNew, c.tooNew...)
 	}
+	installed := installedPublisher(src.state)
+	ours := mergeCatalogs(pkg, signed, log)
+	// An ID vereinos offers only to a newer core stays reserved for it,
+	// so no other publisher takes it before the core is updated.
+	reserved := map[string]bool{}
+	for _, m := range tooNew {
+		if m.Publisher == catalogPublisher {
+			reserved[m.ID] = true
+		}
+	}
+	for _, e := range ours {
+		reserved[e.m.ID] = true
+	}
+	// Entries of other publishers follow the rule of mergePublishers, so
+	// none shows up under an ID of vereinos or of another publisher.
+	tooNew = slices.DeleteFunc(tooNew, func(m TooNewModule) bool {
+		if m.Publisher == catalogPublisher {
+			return false
+		}
+		p, ok, err := installed(m.ID)
+		switch {
+		case err != nil:
+			return true
+		case ok:
+			return p != m.Publisher
+		}
+		return reserved[m.ID]
+	})
 	slices.SortFunc(tooNew, func(a, b TooNewModule) int {
 		return cmp.Or(strings.Compare(a.ID, b.ID), strings.Compare(a.Version, b.Version), strings.Compare(a.Publisher, b.Publisher))
 	})
@@ -245,8 +273,7 @@ func readCatalogAll(src catalogSource, log *slog.Logger) ([]catalogEntry, []TooN
 	if tooNew == nil {
 		tooNew = []TooNewModule{}
 	}
-	ours := mergeCatalogs(pkg, signed, log)
-	return mergePublishers(ours, others, installedPublisher(src.state), log), tooNew
+	return mergePublishers(ours, reserved, others, installed, log), tooNew
 }
 
 // readPackageCatalog reads the catalog in dir anew, sorted by ID. Entries

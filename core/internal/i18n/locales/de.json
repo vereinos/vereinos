@@ -327,7 +327,7 @@
       },
       "key_rotated": {
         "title": "Anbieter {{publisher}} hat seinen Schlüssel gewechselt",
-        "text": "Der Anbieter „{{publisher}}“ hat seinen Schlüssel gewechselt, auf den Ersatzschlüssel, den er vorher angekündigt hatte. Neuer Fingerabdruck: {{fingerprint}}. Bitte gleicht ihn auf einem zweiten Weg mit dem Anbieter ab, etwa auf seiner Webseite oder per Telefon. Passt er nicht, beendet das Abo unter Verwaltung → Module → Anbieter."
+        "text": "Der Anbieter „{{publisher}}“ hat seinen Schlüssel gewechselt, auf den Ersatzschlüssel, den er vorher angekündigt hatte. Neuer Fingerabdruck: {{fingerprint}}. Bitte vergleicht ihn mit dem Fingerabdruck, den der Anbieter auf seiner Webseite oder am Telefon nennt. Stimmt er nicht überein, beendet das Abo unter Verwaltung → Module → Anbieter. Die Module laufen dann weiter, bekommen aber keine Updates mehr."
       }
     }
   }

@@ -641,17 +641,20 @@ func (h *Handler) fetchOne(ctx context.Context, p, url string, fresh time.Durati
 		}
 	}
 	raw, sig, code := h.fetcher.fetch(ctx, url)
+	rotated := ""
 	if code == "" {
 		res, err := h.opts.Publishers.ImportCatalog(ctx, p, raw, sig)
 		var ok bool
 		if code, ok = importResult(err); !ok {
 			h.log.WarnContext(ctx, "modules: handing a catalog to the supervisor failed; tried again later", "publisher", p)
+			h.syncKey(ctx, p, "")
 			return ""
 		}
 		if err == nil && res.Rotated {
-			h.keyRotated(ctx, p, res.Fingerprint)
+			rotated = res.Fingerprint
 		}
 	}
+	h.syncKey(ctx, p, rotated)
 	at := h.opts.Now().UTC().Truncate(time.Second).Format(time.RFC3339)
 	if _, err := h.opts.Store.DB().ExecContext(ctx, `UPDATE module_publishers SET last_fetch_at = ?, last_fetch_result = ? WHERE publisher = ?`,
 		at, code, p); err != nil {
@@ -661,17 +664,47 @@ func (h *Handler) fetchOne(ctx context.Context, p, url string, fresh time.Durati
 	return code
 }
 
-// keyRotated records that the supervisor changed the key of publisher p
-// to its replacement key with fingerprint fp: the fingerprint of the
-// subscription, the audit log and a notification of everybody who
-// manages modules, so they can compare the new key on a second channel.
-// The supervisor changed the key already; a failure here is logged.
-func (h *Handler) keyRotated(ctx context.Context, p, fp string) {
+// syncKey compares the key the supervisor holds for the browser
+// publisher p with the fingerprint of the subscription and records a
+// change with keyRotated. It works from state, not from the answer of
+// one import, so a rotation by "vos-supervisor catalog import", a lost
+// answer or a catalog not stored after the keys changed still reach the
+// audit log and the managers, once: afterwards both fingerprints match.
+// rotated is the fingerprint an import just reported; it only counts
+// when the supervisor cannot be asked.
+func (h *Handler) syncKey(ctx context.Context, p, rotated string) {
 	ctx = context.WithoutCancel(ctx)
-	old := ""
-	if s, ok, err := h.subscription(ctx, p); err == nil && ok {
-		old = s.Fingerprint
+	fp := rotated
+	known, err := h.opts.Publishers.Publishers(ctx)
+	if err == nil {
+		fp = ""
+		for _, k := range known {
+			if k.Publisher == p && k.Source == SourceBrowser {
+				fp = k.Fingerprint
+			}
+		}
 	}
+	if fp != "" {
+		h.keyRotated(ctx, p, fp)
+	}
+}
+
+// keyRotated records that the supervisor changed the key of publisher p
+// to the key with fingerprint fp, when the subscription still names
+// another: the fingerprint of the subscription, the audit log and a
+// notification of everybody who manages modules, so they can compare the
+// new key on a second channel. The supervisor changed the key already; a
+// failure here is logged.
+func (h *Handler) keyRotated(ctx context.Context, p, fp string) {
+	s, ok, err := h.subscription(ctx, p)
+	if err != nil {
+		h.log.ErrorContext(ctx, "modules: reading the subscription failed; key not compared", "publisher", p, "err", err)
+		return
+	}
+	if !ok || s.Fingerprint == fp {
+		return
+	}
+	old := s.Fingerprint
 	if _, err := h.opts.Store.DB().ExecContext(ctx, `UPDATE module_publishers SET fingerprint = ? WHERE publisher = ?`, fp, p); err != nil {
 		h.log.ErrorContext(ctx, "modules: storing the new key of a publisher failed", "publisher", p, "err", err)
 	}

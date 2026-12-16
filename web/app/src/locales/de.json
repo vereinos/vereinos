@@ -2622,7 +2622,10 @@
       "help": "Hilfe: Modul hinzufügen",
       "dialogTitle": "{{name}} hinzufügen",
       "locked": "Während ein Vorgang läuft, lässt sich kein weiteres Modul hinzufügen.",
-      "tooNew": "{{id}} {{version}}: Braucht eine neuere Version von VereinOS."
+      "tooNew": "{{id}} {{version}}: Braucht eine neuere Version von VereinOS.",
+      "tooNewFrom": "{{id}} {{version}} von {{publisher}}: Braucht eine neuere Version von VereinOS.",
+      "tooNewHint": "Unter „Verwaltung → System“ siehst du, ob es ein Update für VereinOS gibt. Nach dem Update kannst du diese Module hinzufügen oder aktualisieren.",
+      "emptyTooNew": "Zurzeit gibt es kein weiteres Modul zum Hinzufügen."
     },
     "database": {
       "none": "Keine eigene Datenbank",

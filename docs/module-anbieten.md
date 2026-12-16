@@ -117,7 +117,11 @@ jq -n --arg issued "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
   > vereinos-catalog.json
 ```
 
-**Ein einziger ungültiger Eintrag macht den ganzen Katalog ungültig**, nicht nur diesen Eintrag. Ausnahme ab 2026.12.6: Ein Eintrag, dessen Manifest einen höheren `contract` nennt, als der Kern des Vereins kennt, fällt allein weg; `id`, `version` und `digest` müssen trotzdem stimmen. Der Verein behält dann den zuletzt gültigen Katalog, bekommt aber nichts Neues, und sieht in seiner Liste der Anbieter beim letzten Abruf „Katalog ungültig oder älter als der bisherige“. Prüft deshalb jedes Manifest mit `vos module validate`, bevor ihr signiert.
+**Ein einziger ungültiger Eintrag macht den ganzen Katalog ungültig**, nicht nur diesen Eintrag. Der Verein behält dann den zuletzt gültigen Katalog, bekommt aber nichts Neues, und sieht in seiner Liste der Anbieter beim letzten Abruf „Katalog ungültig oder älter als der bisherige“. Prüft deshalb jedes Manifest mit `vos module validate`, bevor ihr signiert.
+
+Ausnahme ab 2026.12.6: Ein Eintrag, dessen Manifest einen höheren `contract` nennt, als der Kern des Vereins kennt, fällt allein weg; der Rest des Katalogs gilt. `id`, `version` und `digest` dieses Eintrags müssen trotzdem stimmen. Der Verein sieht ihn als „… von <Kurzname>: Braucht eine neuere Version von VereinOS.“
+
+In Format 2 steht jeder Feldname genau einmal und genau so geschrieben wie hier (`replacement_key`, nicht `Replacement_Key`); sonst ist der Katalog ungültig.
 
 Ein Katalog enthält keine personenbezogenen Daten, nur Module, Versionen und Digests.
 
@@ -196,7 +200,7 @@ Ab 2026.12.6 könnt ihr einen **Ersatzschlüssel** ankündigen, mit dem ihr nach
 
 1. Erzeugt einen zweiten Ed25519-Schlüssel (`ssh-keygen -t ed25519 -f acme-catalog-ersatz -C "acme catalog ersatz"`) und bewahrt ihn **offline und getrennt** vom Hauptschlüssel auf, etwa auf einem USB-Stick im Tresor. Er wird nur im Ernstfall gebraucht.
 2. Kündigt ihn **schon im ersten Katalog** an: Format 2 mit `"replacement_key": "ssh-ed25519 AAAA…"` (nur Typ und Schlüssel aus `acme-catalog-ersatz.pub`, ohne Kommentar). Der Verein merkt sich den ersten Ersatzschlüssel, den er sieht; spätere Kataloge mit dem Hauptschlüssel müssen denselben nennen oder das Feld weglassen. Ein anderer macht den Katalog ungültig. So kann ein Dieb des Hauptschlüssels euren Ersatzschlüssel weder ersetzen noch entfernen. Habt ihr keinen angekündigt, könnte ein Dieb seinen eigenen ankündigen.
-3. Im Ernstfall signiert ihr den nächsten Katalog (mit späterem `issued`) mit dem Ersatzschlüssel, für denselben Namensraum `vereinos-catalog-<p>`, und kündigt darin gleich einen neuen Ersatzschlüssel an. Der Verein nimmt ihn an, der Ersatzschlüssel wird sein Schlüssel für euch, der alte gilt ab da nicht mehr. Alle, die dort Module verwalten, bekommen eine Mitteilung mit dem neuen Fingerabdruck und gleichen ihn auf dem zweiten Weg mit euch ab; nennt ihn also vorher auf eurer Webseite.
+3. Im Ernstfall signiert ihr den nächsten Katalog (mit späterem `issued`) mit dem Ersatzschlüssel, für denselben Namensraum `vereinos-catalog-<p>`, und kündigt darin gleich einen neuen Ersatzschlüssel an. Erzeugt dafür einen **neuen** Schlüssel wie in Schritt 1: Den abgelösten Hauptschlüssel als neuen Ersatzschlüssel zu nennen, lehnt VereinOS ab, denn er ist vielleicht gestohlen. Kopiert ihr einen alten Katalog als Vorlage, passt `replacement_key` an. Der Verein nimmt ihn an, der Ersatzschlüssel wird sein Schlüssel für euch, der alte gilt ab da nicht mehr. Alle, die dort Module verwalten, bekommen eine Mitteilung mit dem neuen Fingerabdruck und gleichen ihn auf dem zweiten Weg mit euch ab; nennt ihn also vorher auf eurer Webseite.
 
 Bis Vereine 2026.12.6 haben, schreibt ihr Format 1 und könnt keinen Ersatzschlüssel ankündigen. Bei Vereinen, die euch in `/etc/vereinos/allowed_signers` eingetragen haben, wechselt der Schlüssel nie von selbst: Dort trägt die Administration den Ersatzschlüssel selbst als zweite Zeile für euren Kurznamen ein.
 

@@ -222,11 +222,11 @@ func (h *publishersHandler) list(w http.ResponseWriter, _ *http.Request) {
 			continue
 		}
 		e := Publisher{Publisher: p, Source: SourceBrowser, Fingerprint: ssh.FingerprintSHA256(s.Key)}
-		if _, r, ok, err := readReplacement(h.files.stored, p); err != nil {
+		if _, r, ok, err := readReplacement(h.files.stored, p, s); err != nil {
 			if catalogLogs.changed("publisher replacement "+p, filesStamp(storedReplacementPath(h.files.stored, p))) {
 				h.log.Warn("publishers: replacement key file left out", "publisher", p, "problem", err.Error())
 			}
-		} else if ok && ssh.FingerprintSHA256(r.Key) != e.Fingerprint {
+		} else if ok {
 			e.ReplacementFingerprint = ssh.FingerprintSHA256(r.Key)
 		}
 		out = append(out, e)

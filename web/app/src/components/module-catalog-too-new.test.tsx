@@ -31,15 +31,15 @@ const TOO_NEW = [
   { id: 'funk', version: '2027.4.1', publisher: 'vereinos' },
 ];
 
-async function open(language: 'de' | 'en', tooNew?: unknown) {
+async function open(language: 'de' | 'en', tooNew?: unknown, { modules = [chat], query = '' } = {}) {
   stubApi({
     routes: {
       'GET /api/v1/modules': () => jsonResponse({ supervisor: 'ok', modules: [] }),
       'GET /api/v1/modules/jobs': () => jsonResponse({ jobs: [] }),
-      'GET /api/v1/modules/catalog': () => jsonResponse({ modules: [chat], ...(tooNew === undefined ? {} : { too_new: tooNew }) }),
+      'GET /api/v1/modules/catalog': () => jsonResponse({ modules, ...(tooNew === undefined ? {} : { too_new: tooNew }) }),
     },
   });
-  await renderApp({ path: '/verwaltung/module?tab=add', settings: { scheme: 'system', language } });
+  await renderApp({ path: '/verwaltung/module?tab=add' + query, settings: { scheme: 'system', language } });
   await flush();
   await flush();
   return document.querySelector('main')!;
@@ -51,9 +51,12 @@ describe('catalog entries that need a newer VereinOS', () => {
   it('get one line each in German', async () => {
     const main = await open('de', TOO_NEW);
     expect(lines(main)).toEqual([
-      'zukunft 2027.4.0: Braucht eine neuere Version von VereinOS.',
+      'zukunft 2027.4.0 von acme: Braucht eine neuere Version von VereinOS.',
       'funk 2027.4.1: Braucht eine neuere Version von VereinOS.',
     ]);
+    expect(main.querySelector('[data-too-new-hint]')?.textContent).toBe(
+      'Unter „Verwaltung → System“ siehst du, ob es ein Update für VereinOS gibt. Nach dem Update kannst du diese Module hinzufügen oder aktualisieren.',
+    );
     expect(main.querySelector('[data-catalog="chat"]')).not.toBeNull();
     expect(main.querySelector('[data-catalog="zukunft"]')).toBeNull();
     expect(main.querySelector('[data-add="zukunft"]')).toBeNull();
@@ -62,9 +65,29 @@ describe('catalog entries that need a newer VereinOS', () => {
   it('get one line each in English', async () => {
     const main = await open('en', TOO_NEW);
     expect(lines(main)).toEqual([
-      'zukunft 2027.4.0: Needs a newer version of VereinOS.',
+      'zukunft 2027.4.0 from acme: Needs a newer version of VereinOS.',
       'funk 2027.4.1: Needs a newer version of VereinOS.',
     ]);
+    expect(main.querySelector('[data-too-new-hint]')?.textContent).toBe(
+      '“Administration → System” shows whether there is an update for VereinOS. After the update you can add or update these modules.',
+    );
+  });
+
+  it('do not let "all installed" stand above them', async () => {
+    const main = await open('de', TOO_NEW, { modules: [] });
+    expect(main.querySelector('[data-catalog-empty]')?.textContent).toBe('Zurzeit gibt es kein weiteres Modul zum Hinzufügen.');
+    expect(lines(main)).toHaveLength(2);
+  });
+
+  it('leave "all installed" as it is without them', async () => {
+    const without = await open('de', [], { modules: [] });
+    expect(without.querySelector('[data-catalog-empty]')?.textContent).toBe('Alle Module aus dem Katalog sind schon installiert.');
+  });
+
+  it('follow the filter by publisher', async () => {
+    const lager = { ...chat, id: 'lager', name: { de: 'Lager', en: 'Storage' }, publisher: 'acme' };
+    const main = await open('de', TOO_NEW, { modules: [chat, lager], query: '&from=acme' });
+    expect(lines(main)).toEqual(['zukunft 2027.4.0 von acme: Braucht eine neuere Version von VereinOS.']);
   });
 
   it('are not there with an older core, which sends none', async () => {

@@ -327,7 +327,7 @@
       },
       "key_rotated": {
         "title": "Publisher {{publisher}} changed its key",
-        "text": "The publisher \"{{publisher}}\" changed its key to the replacement key it announced before. New fingerprint: {{fingerprint}}. Please compare it with the publisher on a second channel, for example its website or by phone. If it does not match, end the subscription under Administration → Modules → Publishers."
+        "text": "The publisher \"{{publisher}}\" changed its key to the replacement key it announced before. New fingerprint: {{fingerprint}}. Please compare it with the fingerprint the publisher gives on its website or by phone. If they do not match, end the subscription under Administration → Modules → Publishers. The modules then keep running but get no more updates."
       }
     }
   }
