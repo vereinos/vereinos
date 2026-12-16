@@ -6,12 +6,12 @@ import (
 	"fmt"
 	"log/slog"
 
-	"github.com/vereinos/vereinos/core/internal/access"
-	"github.com/vereinos/vereinos/core/internal/modules"
-	"github.com/vereinos/vereinos/core/internal/stand"
-	"github.com/vereinos/vereinos/core/internal/syshealth"
-	"github.com/vereinos/vereinos/core/internal/terminal"
-	"github.com/vereinos/vereinos/core/internal/transport"
+	"vereinos.org/vereinos/core/internal/access"
+	"vereinos.org/vereinos/core/internal/modules"
+	"vereinos.org/vereinos/core/internal/stand"
+	"vereinos.org/vereinos/core/internal/syshealth"
+	"vereinos.org/vereinos/core/internal/terminal"
+	"vereinos.org/vereinos/core/internal/transport"
 )
 
 // newTransportAPI serves the plan and the release of a transport

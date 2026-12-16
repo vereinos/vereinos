@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://codeberg.org/oerm/vereinos/sdk/contracts/vos-club.v1.json",
+  "$id": "https://vereinos.org/vereinos/sdk/contracts/vos-club.v1.json",
   "title": "VereinOS name of the club for modules (vos-club.v1)",
   "description": "Answer 200 of GET <VOS_CORE_URL>/api/v1/module/club (sdk/kern-erreichen.md, \"Vereinsname\") for every module with a valid client, without a permission: the name is public anyway. Only the name; colour, guests and an address are not part of it. Unknown properties are refused; a new field gets vos-club.v2 beside this one.",
   "type": "object",

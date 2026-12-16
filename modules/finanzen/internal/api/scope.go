@@ -6,9 +6,9 @@ import (
 	"net/http"
 	"slices"
 
-	"github.com/vereinos/vereinos/modules/finanzen/internal/notify"
-	"github.com/vereinos/vereinos/modules/finanzen/internal/session"
-	"github.com/vereinos/vereinos/modules/finanzen/internal/store"
+	"vereinos.org/vereinos/modules/finanzen/internal/notify"
+	"vereinos.org/vereinos/modules/finanzen/internal/session"
+	"vereinos.org/vereinos/modules/finanzen/internal/store"
 )
 
 // ScopeKind is the kind of notification of provides.notifications sent

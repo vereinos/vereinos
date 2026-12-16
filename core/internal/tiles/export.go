@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/store"
+	"vereinos.org/vereinos/core/internal/store"
 )
 
 // ExportTile is the tile data a module stored for the account, for the

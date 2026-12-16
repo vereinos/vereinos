@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/vereinos/vereinos/modules/finanzen/internal/approvalnotice"
-	"github.com/vereinos/vereinos/modules/finanzen/internal/fakecore"
-	"github.com/vereinos/vereinos/modules/finanzen/internal/store"
+	"vereinos.org/vereinos/modules/finanzen/internal/approvalnotice"
+	"vereinos.org/vereinos/modules/finanzen/internal/fakecore"
+	"vereinos.org/vereinos/modules/finanzen/internal/store"
 )
 
 // approvalReason must reach neither the notification nor the log.

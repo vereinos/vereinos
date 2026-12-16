@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/audit"
+	"vereinos.org/vereinos/core/internal/audit"
 )
 
 // boardMetaFor returns valid board meta to all active members; over

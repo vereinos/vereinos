@@ -9,7 +9,7 @@ package retention
 import (
 	"time"
 
-	"github.com/vereinos/vereinos/modules/spenden/internal/exemption"
+	"vereinos.org/vereinos/modules/spenden/internal/exemption"
 )
 
 const (

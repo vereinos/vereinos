@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/vereinos/vereinos/modules/finanzen/internal/retention"
+	"vereinos.org/vereinos/modules/finanzen/internal/retention"
 )
 
 // The keys of the checklist of a closing (Prüfpunkt R4-j), in the order

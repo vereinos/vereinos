@@ -21,8 +21,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/vereinos/vereinos/modules/spenden/internal/exemption"
-	"github.com/vereinos/vereinos/sdk/vosdatakey"
+	"vereinos.org/vereinos/modules/spenden/internal/exemption"
+	"vereinos.org/vereinos/sdk/vosdatakey"
 
 	_ "modernc.org/sqlite" // registers the cgo-free "sqlite" driver
 )

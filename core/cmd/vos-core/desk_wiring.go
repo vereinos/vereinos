@@ -3,9 +3,9 @@ package main
 import (
 	"context"
 
-	"github.com/vereinos/vereinos/core/internal/access"
-	"github.com/vereinos/vereinos/core/internal/club"
-	"github.com/vereinos/vereinos/core/internal/desk"
+	"vereinos.org/vereinos/core/internal/access"
+	"vereinos.org/vereinos/core/internal/club"
+	"vereinos.org/vereinos/core/internal/desk"
 )
 
 // AdminPath is the administration area of the web UI, the tile

@@ -11,8 +11,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/vereinos/vereinos/core/internal/restoreproto"
-	"github.com/vereinos/vereinos/core/internal/updateproto"
+	"vereinos.org/vereinos/core/internal/restoreproto"
+	"vereinos.org/vereinos/core/internal/updateproto"
 )
 
 const testAccount = "11111111-1111-4111-8111-111111111111"

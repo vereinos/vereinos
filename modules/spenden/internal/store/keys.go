@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/vereinos/vereinos/sdk/vosdatakey"
+	"vereinos.org/vereinos/sdk/vosdatakey"
 )
 
 // KeyCheckInfo is the purpose of the key check (HKDF info); every module

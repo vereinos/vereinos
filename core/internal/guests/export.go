@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/store"
+	"vereinos.org/vereinos/core/internal/store"
 )
 
 // Export is core/helpers.json of an access report (Art. 15 GDPR): the

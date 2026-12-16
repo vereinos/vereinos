@@ -7,11 +7,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/access"
-	"github.com/vereinos/vereinos/core/internal/audit"
-	"github.com/vereinos/vereinos/core/internal/broadcast"
-	"github.com/vereinos/vereinos/core/internal/mail"
-	"github.com/vereinos/vereinos/sdk/vosconform"
+	"vereinos.org/vereinos/core/internal/access"
+	"vereinos.org/vereinos/core/internal/audit"
+	"vereinos.org/vereinos/core/internal/broadcast"
+	"vereinos.org/vereinos/core/internal/mail"
+	"vereinos.org/vereinos/sdk/vosconform"
 )
 
 // AC 6: every refusal stores nothing.

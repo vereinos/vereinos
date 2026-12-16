@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/modules/beitraege/internal/store"
-	"github.com/vereinos/vereinos/sdk/vosconform"
-	"github.com/vereinos/vereinos/sdk/vosconform/conformtest"
+	"vereinos.org/vereinos/modules/beitraege/internal/store"
+	"vereinos.org/vereinos/sdk/vosconform"
+	"vereinos.org/vereinos/sdk/vosconform/conformtest"
 )
 
 // ledgerData books the collection of bookedEnv (2027), returns Cleo's

@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/vereinos/vereinos/modules/imkerei/internal/api"
+	"vereinos.org/vereinos/modules/imkerei/internal/api"
 )
 
 // materialItemJSON is what the tests read of an item of working material.

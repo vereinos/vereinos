@@ -6,7 +6,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/vereinos/vereinos/core/internal/access"
+	"vereinos.org/vereinos/core/internal/access"
 )
 
 const guestTestTime = "2026-10-22T09:00:00Z"

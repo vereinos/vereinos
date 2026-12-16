@@ -18,10 +18,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/audit"
-	"github.com/vereinos/vereinos/core/internal/auth/authtest"
-	"github.com/vereinos/vereinos/core/internal/store"
-	"github.com/vereinos/vereinos/core/internal/store/storetest"
+	"vereinos.org/vereinos/core/internal/audit"
+	"vereinos.org/vereinos/core/internal/auth/authtest"
+	"vereinos.org/vereinos/core/internal/store"
+	"vereinos.org/vereinos/core/internal/store/storetest"
 )
 
 const testOrigin = "http://localhost:8300"

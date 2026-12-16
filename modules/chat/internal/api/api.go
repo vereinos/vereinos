@@ -28,14 +28,14 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/vereinos/vereinos/modules/chat/internal/counter"
-	"github.com/vereinos/vereinos/modules/chat/internal/directory"
-	"github.com/vereinos/vereinos/modules/chat/internal/events"
-	"github.com/vereinos/vereinos/modules/chat/internal/files"
-	"github.com/vereinos/vereinos/modules/chat/internal/notify"
-	"github.com/vereinos/vereinos/modules/chat/internal/roles"
-	"github.com/vereinos/vereinos/modules/chat/internal/store"
-	subj "github.com/vereinos/vereinos/modules/chat/internal/subject"
+	"vereinos.org/vereinos/modules/chat/internal/counter"
+	"vereinos.org/vereinos/modules/chat/internal/directory"
+	"vereinos.org/vereinos/modules/chat/internal/events"
+	"vereinos.org/vereinos/modules/chat/internal/files"
+	"vereinos.org/vereinos/modules/chat/internal/notify"
+	"vereinos.org/vereinos/modules/chat/internal/roles"
+	"vereinos.org/vereinos/modules/chat/internal/store"
+	subj "vereinos.org/vereinos/modules/chat/internal/subject"
 )
 
 // Limits of the API.

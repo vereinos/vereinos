@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/vereinos/vereinos/modules/finanzen/internal/store"
+	"vereinos.org/vereinos/modules/finanzen/internal/store"
 )
 
 // TestClubLine (K-S2): every page puts the name of the club, escaped, as

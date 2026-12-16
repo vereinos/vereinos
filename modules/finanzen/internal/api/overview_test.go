@@ -10,9 +10,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/vereinos/vereinos/modules/finanzen/internal/fakecore"
-	"github.com/vereinos/vereinos/modules/finanzen/internal/limits"
-	"github.com/vereinos/vereinos/modules/finanzen/internal/printout"
+	"vereinos.org/vereinos/modules/finanzen/internal/fakecore"
+	"vereinos.org/vereinos/modules/finanzen/internal/limits"
+	"vereinos.org/vereinos/modules/finanzen/internal/printout"
 )
 
 // overviewBooks are newBooks with an income on the cash box, an expense

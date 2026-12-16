@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/vereinos/vereinos/modules/finanzen/internal/store"
+	"vereinos.org/vereinos/modules/finanzen/internal/store"
 )
 
 // TestLateShown: GET /api/entries shows late (AK 2).

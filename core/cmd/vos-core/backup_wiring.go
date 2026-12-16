@@ -7,10 +7,10 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/vereinos/vereinos/core/internal/access"
-	"github.com/vereinos/vereinos/core/internal/backup"
-	"github.com/vereinos/vereinos/core/internal/backupstatus"
-	"github.com/vereinos/vereinos/core/internal/modules"
+	"vereinos.org/vereinos/core/internal/access"
+	"vereinos.org/vereinos/core/internal/backup"
+	"vereinos.org/vereinos/core/internal/backupstatus"
+	"vereinos.org/vereinos/core/internal/modules"
 )
 
 // backupStatusTestOptions lets tests point the backup status at their own

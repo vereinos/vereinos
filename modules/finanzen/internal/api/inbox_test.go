@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/modules/finanzen/internal/fakecore"
-	"github.com/vereinos/vereinos/modules/finanzen/internal/store"
+	"vereinos.org/vereinos/modules/finanzen/internal/fakecore"
+	"vereinos.org/vereinos/modules/finanzen/internal/store"
 )
 
 const inboxEpoch = "epoch-aaaaaaaaaaaaaaaa"

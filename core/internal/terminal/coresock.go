@@ -5,7 +5,7 @@ import (
 	"path"
 	"strings"
 
-	"github.com/vereinos/vereinos/core/internal/auth"
+	"vereinos.org/vereinos/core/internal/auth"
 )
 
 // CoreHost is the only Host the shell may send on core.sock: the default

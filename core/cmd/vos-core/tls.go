@@ -9,9 +9,9 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/audit"
-	"github.com/vereinos/vereinos/core/internal/certs"
-	"github.com/vereinos/vereinos/core/internal/config"
+	"vereinos.org/vereinos/core/internal/audit"
+	"vereinos.org/vereinos/core/internal/certs"
+	"vereinos.org/vereinos/core/internal/config"
 )
 
 // runTLS is `vos-core tls status|retry [<host>]`: it shows the

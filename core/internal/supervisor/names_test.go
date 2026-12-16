@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/vereinos/vereinos/core/internal/manifest"
+	"vereinos.org/vereinos/core/internal/manifest"
 )
 
 // moduleNames returns every name module id uses, by namespace: Docker

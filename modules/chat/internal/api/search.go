@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"strconv"
 
-	"github.com/vereinos/vereinos/modules/chat/internal/store"
+	"vereinos.org/vereinos/modules/chat/internal/store"
 )
 
 // search answers GET /api/v1/search?q=…&before=<message id>&limit=<n>

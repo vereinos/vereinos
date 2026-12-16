@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/vereinos/vereinos/modules/imkerei/internal/store"
+	"vereinos.org/vereinos/modules/imkerei/internal/store"
 )
 
 // RateError means sales with a tax rate the export has no account for;

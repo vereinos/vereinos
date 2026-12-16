@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/vereinos/vereinos/core/internal/oidc"
-	"github.com/vereinos/vereinos/core/internal/roledir"
+	"vereinos.org/vereinos/core/internal/oidc"
+	"vereinos.org/vereinos/core/internal/roledir"
 )
 
 // newRoleDir returns the role directory for modules

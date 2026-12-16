@@ -14,9 +14,9 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/vereinos/vereinos/modules/spenden/internal/exemption"
-	"github.com/vereinos/vereinos/modules/spenden/internal/notify"
-	"github.com/vereinos/vereinos/modules/spenden/internal/store"
+	"vereinos.org/vereinos/modules/spenden/internal/exemption"
+	"vereinos.org/vereinos/modules/spenden/internal/notify"
+	"vereinos.org/vereinos/modules/spenden/internal/store"
 )
 
 // Every is how often the run repeats.

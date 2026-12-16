@@ -16,12 +16,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/ai"
-	"github.com/vereinos/vereinos/core/internal/audit"
-	"github.com/vereinos/vereinos/core/internal/clubimport"
-	"github.com/vereinos/vereinos/core/internal/desk"
-	"github.com/vereinos/vereinos/core/internal/members"
-	"github.com/vereinos/vereinos/core/internal/store/storetest"
+	"vereinos.org/vereinos/core/internal/ai"
+	"vereinos.org/vereinos/core/internal/audit"
+	"vereinos.org/vereinos/core/internal/clubimport"
+	"vereinos.org/vereinos/core/internal/desk"
+	"vereinos.org/vereinos/core/internal/members"
+	"vereinos.org/vereinos/core/internal/store/storetest"
 )
 
 // The import through the real handler: preview and import with the fresh

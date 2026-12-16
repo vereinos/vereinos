@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/vereinos/vereinos/core/internal/audit"
+	"vereinos.org/vereinos/core/internal/audit"
 )
 
 func TestLoadKeyCreatesFile(t *testing.T) {

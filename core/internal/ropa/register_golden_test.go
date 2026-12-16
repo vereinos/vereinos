@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/records"
+	"vereinos.org/vereinos/core/internal/records"
 )
 
 var update = flag.Bool("update", false, "write the golden files of the register to testdata")

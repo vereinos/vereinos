@@ -5,8 +5,8 @@ import (
 	"net/http"
 	"regexp"
 
-	"github.com/vereinos/vereinos/modules/chat/internal/events"
-	"github.com/vereinos/vereinos/modules/chat/internal/store"
+	"vereinos.org/vereinos/modules/chat/internal/events"
+	"vereinos.org/vereinos/modules/chat/internal/store"
 )
 
 // roleID is the form of a role ID in the core.

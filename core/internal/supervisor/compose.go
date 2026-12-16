@@ -9,7 +9,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/vereinos/vereinos/core/internal/manifest"
+	"vereinos.org/vereinos/core/internal/manifest"
 )
 
 // moduleUser is the unprivileged user every module runs as (the "nonroot"

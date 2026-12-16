@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/vereinos/vereinos/sdk/vosconform"
+	"vereinos.org/vereinos/sdk/vosconform"
 )
 
 func TestCoreKeepsTheContract(t *testing.T) {

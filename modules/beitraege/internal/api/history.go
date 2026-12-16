@@ -4,8 +4,8 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/vereinos/vereinos/modules/beitraege/internal/session"
-	"github.com/vereinos/vereinos/modules/beitraege/internal/store"
+	"vereinos.org/vereinos/modules/beitraege/internal/session"
+	"vereinos.org/vereinos/modules/beitraege/internal/store"
 )
 
 // historyStore is what the page of one key needs from the database; it

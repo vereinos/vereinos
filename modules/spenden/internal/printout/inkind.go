@@ -4,7 +4,7 @@ import (
 	"errors"
 	"html/template"
 
-	"github.com/vereinos/vereinos/modules/spenden/internal/store"
+	"vereinos.org/vereinos/modules/spenden/internal/store"
 )
 
 // inKindPage is receiptPage with the description of the gift in kind.

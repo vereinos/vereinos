@@ -18,8 +18,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/sshsig/sshsigtest"
-	"github.com/vereinos/vereinos/core/internal/updateproto"
+	"vereinos.org/vereinos/core/internal/sshsig/sshsigtest"
+	"vereinos.org/vereinos/core/internal/updateproto"
 )
 
 const (

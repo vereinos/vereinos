@@ -7,8 +7,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/access"
-	"github.com/vereinos/vereinos/core/internal/routes"
+	"vereinos.org/vereinos/core/internal/access"
+	"vereinos.org/vereinos/core/internal/routes"
 )
 
 // HealthPath is the API of the state; it needs core.system.read.

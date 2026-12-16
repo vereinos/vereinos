@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/notify"
+	"vereinos.org/vereinos/core/internal/notify"
 )
 
 // Outbox timing.

@@ -20,7 +20,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/termframe"
+	"vereinos.org/vereinos/core/internal/termframe"
 )
 
 // agentRun is an agent of a test with its log and its client connection.

@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/modules/imkerei/internal/api"
+	"vereinos.org/vereinos/modules/imkerei/internal/api"
 )
 
 // TestMeRights: GET /api/me answers a session with any of the rights of

@@ -6,8 +6,8 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/vereinos/vereinos/modules/finanzen/internal/notify"
-	"github.com/vereinos/vereinos/modules/finanzen/internal/store"
+	"vereinos.org/vereinos/modules/finanzen/internal/notify"
+	"vereinos.org/vereinos/modules/finanzen/internal/store"
 )
 
 // TestMessage: the text per action, the last day in Europe/Berlin, the

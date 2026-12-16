@@ -14,9 +14,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/sdk/vosauth"
-	"github.com/vereinos/vereinos/sdk/vosauth/vosauthtest"
-	"github.com/vereinos/vereinos/sdk/vosconform"
+	"vereinos.org/vereinos/sdk/vosauth"
+	"vereinos.org/vereinos/sdk/vosauth/vosauthtest"
+	"vereinos.org/vereinos/sdk/vosconform"
 )
 
 // refModule is the smallest module that keeps the contract: notes per

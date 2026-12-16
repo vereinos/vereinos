@@ -8,7 +8,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/access"
+	"vereinos.org/vereinos/core/internal/access"
 )
 
 // Kinds and retention years the board may choose in the web UI.

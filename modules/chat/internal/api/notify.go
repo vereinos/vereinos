@@ -7,9 +7,9 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/vereinos/vereinos/modules/chat/internal/events"
-	"github.com/vereinos/vereinos/modules/chat/internal/notify"
-	"github.com/vereinos/vereinos/modules/chat/internal/store"
+	"vereinos.org/vereinos/modules/chat/internal/events"
+	"vereinos.org/vereinos/modules/chat/internal/notify"
+	"vereinos.org/vereinos/modules/chat/internal/store"
 )
 
 // NoticeInterval is the least time between two notices to one member

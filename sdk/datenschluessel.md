@@ -40,7 +40,7 @@ Der Supervisor schreibt die Datei, solange das Modul gestoppt ist, und bevor es 
 
 ## Go-Paket `sdk/vosdatakey`
 
-Module in Go verwenden den Schlüssel über `github.com/vereinos/vereinos/sdk/vosdatakey` statt eigener Kryptografie (nur Standardbibliothek, `beitraege` nutzt es über `internal/crypt`):
+Module in Go verwenden den Schlüssel über `vereinos.org/vereinos/sdk/vosdatakey` statt eigener Kryptografie (nur Standardbibliothek, `beitraege` nutzt es über `internal/crypt`):
 
 ```go
 const KeySize = 32

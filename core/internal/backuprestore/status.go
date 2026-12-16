@@ -7,7 +7,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/backup"
+	"vereinos.org/vereinos/core/internal/backup"
 )
 
 // LocalBackup is a core backup in the backup directory.

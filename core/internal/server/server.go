@@ -9,9 +9,9 @@ import (
 	"path"
 	"strings"
 
-	"github.com/vereinos/vereinos/core/internal/config"
-	"github.com/vereinos/vereinos/core/internal/routes"
-	"github.com/vereinos/vereinos/core/internal/webui"
+	"vereinos.org/vereinos/core/internal/config"
+	"vereinos.org/vereinos/core/internal/routes"
+	"vereinos.org/vereinos/core/internal/webui"
 )
 
 // Option adds routes to the handler built by NewHandler or changes how it

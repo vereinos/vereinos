@@ -3,8 +3,8 @@ package broadcast
 import (
 	"testing"
 
-	"github.com/vereinos/vereinos/core/internal/access"
-	"github.com/vereinos/vereinos/core/internal/audit"
+	"vereinos.org/vereinos/core/internal/access"
+	"vereinos.org/vereinos/core/internal/audit"
 )
 
 // AC 6: the club records an objection within the scope and withdraws

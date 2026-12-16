@@ -7,9 +7,9 @@ import (
 	"io"
 	"net/http"
 
-	"github.com/vereinos/vereinos/modules/finanzen/internal/inbox"
-	"github.com/vereinos/vereinos/modules/finanzen/internal/session"
-	"github.com/vereinos/vereinos/modules/finanzen/internal/store"
+	"vereinos.org/vereinos/modules/finanzen/internal/inbox"
+	"vereinos.org/vereinos/modules/finanzen/internal/session"
+	"vereinos.org/vereinos/modules/finanzen/internal/store"
 )
 
 // The ledger inbox (F8-i): sources with their cutoff, "Jetzt abholen" and

@@ -9,15 +9,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/access"
-	"github.com/vereinos/vereinos/core/internal/audit"
-	"github.com/vereinos/vereinos/core/internal/auth"
-	"github.com/vereinos/vereinos/core/internal/clubexport"
-	"github.com/vereinos/vereinos/core/internal/dataexport"
-	"github.com/vereinos/vereinos/core/internal/departments"
-	"github.com/vereinos/vereinos/core/internal/groups"
-	"github.com/vereinos/vereinos/core/internal/members"
-	"github.com/vereinos/vereinos/core/internal/roles"
+	"vereinos.org/vereinos/core/internal/access"
+	"vereinos.org/vereinos/core/internal/audit"
+	"vereinos.org/vereinos/core/internal/auth"
+	"vereinos.org/vereinos/core/internal/clubexport"
+	"vereinos.org/vereinos/core/internal/dataexport"
+	"vereinos.org/vereinos/core/internal/departments"
+	"vereinos.org/vereinos/core/internal/groups"
+	"vereinos.org/vereinos/core/internal/members"
+	"vereinos.org/vereinos/core/internal/roles"
 )
 
 // scopeEnv is a leaveEnv with the departments Fußball, Fußball / Jugend

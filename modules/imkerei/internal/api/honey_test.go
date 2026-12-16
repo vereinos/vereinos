@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/vereinos/vereinos/modules/imkerei/internal/api"
+	"vereinos.org/vereinos/modules/imkerei/internal/api"
 )
 
 // lena may only read apiaries.

@@ -21,7 +21,7 @@ Bis dahin läuft Stockkarte eigenständig weiter.
 
 ## Aufbau
 
-Go-Pakete im Wurzel-`go.mod` (`github.com/vereinos/vereinos/modules/imkerei/...`); `./scripts/check` prüft sie mit. Abhängigkeiten: nur die Standardbibliothek und `modernc.org/sqlite` (SQLite ohne cgo). Ein Test (`cmd/imkerei/main_test.go`) hält das fest.
+Go-Pakete im Wurzel-`go.mod` (`vereinos.org/vereinos/modules/imkerei/...`); `./scripts/check` prüft sie mit. Abhängigkeiten: nur die Standardbibliothek und `modernc.org/sqlite` (SQLite ohne cgo). Ein Test (`cmd/imkerei/main_test.go`) hält das fest.
 
 | Pfad | Inhalt |
 | --- | --- |

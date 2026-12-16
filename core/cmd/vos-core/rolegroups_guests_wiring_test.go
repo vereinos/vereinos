@@ -6,14 +6,14 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/vereinos/vereinos/core/internal/access"
-	"github.com/vereinos/vereinos/core/internal/audit"
-	"github.com/vereinos/vereinos/core/internal/auth"
-	"github.com/vereinos/vereinos/core/internal/club"
-	"github.com/vereinos/vereinos/core/internal/departments"
-	"github.com/vereinos/vereinos/core/internal/groups"
-	"github.com/vereinos/vereinos/core/internal/guests"
-	"github.com/vereinos/vereinos/core/internal/roles"
+	"vereinos.org/vereinos/core/internal/access"
+	"vereinos.org/vereinos/core/internal/audit"
+	"vereinos.org/vereinos/core/internal/auth"
+	"vereinos.org/vereinos/core/internal/club"
+	"vereinos.org/vereinos/core/internal/departments"
+	"vereinos.org/vereinos/core/internal/groups"
+	"vereinos.org/vereinos/core/internal/guests"
+	"vereinos.org/vereinos/core/internal/roles"
 )
 
 // A member who loses core.guests.invite through a write of groups or

@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/modules/beitraege/internal/store"
+	"vereinos.org/vereinos/modules/beitraege/internal/store"
 )
 
 // TestCollectionMembersAPI: the detail of a collection names the members

@@ -18,12 +18,12 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
-	"github.com/vereinos/vereinos/core/internal/access"
-	"github.com/vereinos/vereinos/core/internal/audit"
-	"github.com/vereinos/vereinos/core/internal/auth"
-	"github.com/vereinos/vereinos/core/internal/i18n"
-	"github.com/vereinos/vereinos/core/internal/notify"
-	"github.com/vereinos/vereinos/core/internal/store"
+	"vereinos.org/vereinos/core/internal/access"
+	"vereinos.org/vereinos/core/internal/audit"
+	"vereinos.org/vereinos/core/internal/auth"
+	"vereinos.org/vereinos/core/internal/i18n"
+	"vereinos.org/vereinos/core/internal/notify"
+	"vereinos.org/vereinos/core/internal/store"
 )
 
 // PublishersPath lists, adds and (with /{publisher}) ends the

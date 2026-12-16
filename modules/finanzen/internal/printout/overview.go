@@ -7,8 +7,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/vereinos/vereinos/modules/finanzen/internal/limits"
-	"github.com/vereinos/vereinos/modules/finanzen/internal/store"
+	"vereinos.org/vereinos/modules/finanzen/internal/limits"
+	"vereinos.org/vereinos/modules/finanzen/internal/store"
 )
 
 // The German words of the overview page, all in one place: names and

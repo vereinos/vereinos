@@ -12,7 +12,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/vereinos/vereinos/core/internal/access"
+	"vereinos.org/vereinos/core/internal/access"
 )
 
 // hostRights is a Rights whose rights change while a test runs: accMember

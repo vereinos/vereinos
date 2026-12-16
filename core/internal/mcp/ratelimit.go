@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/clientaddr"
+	"vereinos.org/vereinos/core/internal/clientaddr"
 )
 
 // Limits. Path: a request without a valid access token per client address

@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/modules/imkerei/internal/api"
-	"github.com/vereinos/vereinos/modules/imkerei/internal/store"
+	"vereinos.org/vereinos/modules/imkerei/internal/api"
+	"vereinos.org/vereinos/modules/imkerei/internal/store"
 )
 
 // withRecords is u with the right for the medicine record.

@@ -9,9 +9,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/config"
-	"github.com/vereinos/vereinos/core/internal/jws"
-	"github.com/vereinos/vereinos/core/internal/store"
+	"vereinos.org/vereinos/core/internal/config"
+	"vereinos.org/vereinos/core/internal/jws"
+	"vereinos.org/vereinos/core/internal/store"
 )
 
 // Call tokens authorise the calls of the core to the endpoints /vos/* of a

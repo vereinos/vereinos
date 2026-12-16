@@ -8,8 +8,6 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"github.com/vereinos/vereinos/core/internal/manifest"
-	"github.com/vereinos/vereinos/core/internal/sshsig"
 	"io"
 	"io/fs"
 	"log/slog"
@@ -22,6 +20,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"vereinos.org/vereinos/core/internal/manifest"
+	"vereinos.org/vereinos/core/internal/sshsig"
 )
 
 // DefaultSigners is the trust anchor of the signed catalog: the

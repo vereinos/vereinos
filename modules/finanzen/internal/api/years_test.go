@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/modules/finanzen/internal/store"
+	"vereinos.org/vereinos/modules/finanzen/internal/store"
 )
 
 // TestYears: the rules of R1-a with an injected clock (AK 7). Each step

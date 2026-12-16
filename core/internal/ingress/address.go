@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/store"
+	"vereinos.org/vereinos/core/internal/store"
 )
 
 // The random part of a module address: 8 characters of an alphabet

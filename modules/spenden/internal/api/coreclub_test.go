@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/vereinos/vereinos/modules/spenden/internal/fakecore"
+	"vereinos.org/vereinos/modules/spenden/internal/fakecore"
 )
 
 // TestCoreClub: GET /api/settings/core-club needs spenden.einrichten and

@@ -15,12 +15,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/vereinos/vereinos/modules/beitraege/internal/coredir"
-	"github.com/vereinos/vereinos/modules/beitraege/internal/printout"
-	"github.com/vereinos/vereinos/modules/beitraege/internal/session"
-	"github.com/vereinos/vereinos/modules/beitraege/internal/store"
-	"github.com/vereinos/vereinos/modules/beitraege/internal/webui"
-	"github.com/vereinos/vereinos/sdk/vosauth"
+	"vereinos.org/vereinos/modules/beitraege/internal/coredir"
+	"vereinos.org/vereinos/modules/beitraege/internal/printout"
+	"vereinos.org/vereinos/modules/beitraege/internal/session"
+	"vereinos.org/vereinos/modules/beitraege/internal/store"
+	"vereinos.org/vereinos/modules/beitraege/internal/webui"
+	"vereinos.org/vereinos/sdk/vosauth"
 )
 
 // The rights of the module (provides.rights in module.json).

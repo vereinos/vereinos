@@ -13,12 +13,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/ai"
-	"github.com/vereinos/vereinos/core/internal/audit"
-	"github.com/vereinos/vereinos/core/internal/auth"
-	"github.com/vereinos/vereinos/core/internal/modcall"
-	"github.com/vereinos/vereinos/core/internal/records"
-	"github.com/vereinos/vereinos/core/internal/ropa"
+	"vereinos.org/vereinos/core/internal/ai"
+	"vereinos.org/vereinos/core/internal/audit"
+	"vereinos.org/vereinos/core/internal/auth"
+	"vereinos.org/vereinos/core/internal/modcall"
+	"vereinos.org/vereinos/core/internal/records"
+	"vereinos.org/vereinos/core/internal/ropa"
 )
 
 // Test value only; never a real key.

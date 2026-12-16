@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/backup"
+	"vereinos.org/vereinos/core/internal/backup"
 )
 
 // backupsAPI returns serve's router with only the backups of dir, and the

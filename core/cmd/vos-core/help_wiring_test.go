@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/vereinos/vereinos/core/internal/i18n"
-	"github.com/vereinos/vereinos/core/internal/store/storetest"
-	"github.com/vereinos/vereinos/docs/hilfe"
+	"vereinos.org/vereinos/core/internal/i18n"
+	"vereinos.org/vereinos/core/internal/store/storetest"
+	"vereinos.org/vereinos/docs/hilfe"
 )
 
 // The built-in help through the full handler: readable without sign-in,

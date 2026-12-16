@@ -20,8 +20,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/clientaddr"
-	"github.com/vereinos/vereinos/core/internal/server"
+	"vereinos.org/vereinos/core/internal/clientaddr"
+	"vereinos.org/vereinos/core/internal/server"
 )
 
 const (

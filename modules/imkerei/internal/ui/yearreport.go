@@ -10,7 +10,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/vereinos/vereinos/modules/imkerei/internal/store"
+	"vereinos.org/vereinos/modules/imkerei/internal/store"
 )
 
 // The year report of a keeper as a page to print and as CSV: numbers and

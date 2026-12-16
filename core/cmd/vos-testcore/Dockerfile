@@ -28,6 +28,8 @@ FROM golang:1-alpine@sha256:d530cf60723abf1ffae0cd16bb546b379ec0550d2f3815e5b16e
 WORKDIR /src
 ENV CGO_ENABLED=0 GOFLAGS=-buildvcs=false
 COPY go.mod go.sum ./
+# The root go.mod replaces the SDK module by ./sdk, so the build needs its go.mod.
+COPY sdk/go.mod sdk/LICENSE ./sdk/
 COPY core ./core
 RUN go build -trimpath -ldflags="-s -w" -o /out/vos-testcore ./core/cmd/vos-testcore
 

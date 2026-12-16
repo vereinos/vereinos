@@ -8,11 +8,11 @@ import (
 	"log/slog"
 	"slices"
 
-	"github.com/vereinos/vereinos/core/internal/audit"
-	"github.com/vereinos/vereinos/core/internal/auth"
-	"github.com/vereinos/vereinos/core/internal/erasure"
-	"github.com/vereinos/vereinos/core/internal/inbox"
-	"github.com/vereinos/vereinos/core/internal/members"
+	"vereinos.org/vereinos/core/internal/audit"
+	"vereinos.org/vereinos/core/internal/auth"
+	"vereinos.org/vereinos/core/internal/erasure"
+	"vereinos.org/vereinos/core/internal/inbox"
+	"vereinos.org/vereinos/core/internal/members"
 )
 
 // Erasing a member at once, on request or again after a restore

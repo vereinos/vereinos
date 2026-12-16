@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/vereinos/vereinos/core/internal/version"
+	"vereinos.org/vereinos/core/internal/version"
 )
 
 func TestPrintVersion(t *testing.T) {

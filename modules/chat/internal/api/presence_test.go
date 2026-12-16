@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/modules/chat/internal/events"
+	"vereinos.org/vereinos/modules/chat/internal/events"
 )
 
 // TestPresenceEndpoint: POST /presence, reading and writing are signs of

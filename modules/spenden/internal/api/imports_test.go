@@ -13,10 +13,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/modules/spenden/internal/coredir"
-	"github.com/vereinos/vereinos/modules/spenden/internal/daily"
-	"github.com/vereinos/vereinos/modules/spenden/internal/importcsv"
-	"github.com/vereinos/vereinos/modules/spenden/internal/store"
+	"vereinos.org/vereinos/modules/spenden/internal/coredir"
+	"vereinos.org/vereinos/modules/spenden/internal/daily"
+	"vereinos.org/vereinos/modules/spenden/internal/importcsv"
+	"vereinos.org/vereinos/modules/spenden/internal/store"
 )
 
 const importHeader = "Mitgliedsnummer;Name;Straße;PLZ;Ort;Datum;Betrag;Zahlart;Zweck;Gegenleistung;Pflichtzahlung"

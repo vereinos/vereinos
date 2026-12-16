@@ -9,7 +9,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/vereinos/vereinos/modules/spenden/internal/exemption"
+	"vereinos.org/vereinos/modules/spenden/internal/exemption"
 )
 
 // Exemption is a notice of the tax office.

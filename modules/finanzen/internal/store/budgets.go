@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/vereinos/vereinos/modules/finanzen/internal/retention"
+	"vereinos.org/vereinos/modules/finanzen/internal/retention"
 )
 
 // The budget of a fiscal year (F5-i, docs/finanzen-verfahren.md section

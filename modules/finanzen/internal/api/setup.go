@@ -3,8 +3,8 @@ package api
 import (
 	"net/http"
 
-	"github.com/vereinos/vereinos/modules/finanzen/internal/session"
-	"github.com/vereinos/vereinos/modules/finanzen/internal/store"
+	"vereinos.org/vereinos/modules/finanzen/internal/session"
+	"vereinos.org/vereinos/modules/finanzen/internal/store"
 )
 
 // The setup wizard (provides.setup in module.json): its state for the

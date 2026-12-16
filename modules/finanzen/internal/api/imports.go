@@ -10,9 +10,9 @@ import (
 	"slices"
 	"strconv"
 
-	"github.com/vereinos/vereinos/modules/finanzen/internal/importcsv"
-	"github.com/vereinos/vereinos/modules/finanzen/internal/session"
-	"github.com/vereinos/vereinos/modules/finanzen/internal/store"
+	"vereinos.org/vereinos/modules/finanzen/internal/importcsv"
+	"vereinos.org/vereinos/modules/finanzen/internal/session"
+	"vereinos.org/vereinos/modules/finanzen/internal/store"
 )
 
 // MaxImportBody bounds the body of the two POST routes of the import

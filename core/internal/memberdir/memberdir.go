@@ -24,9 +24,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/vereinos/vereinos/core/internal/manifest"
-	"github.com/vereinos/vereinos/core/internal/moduledir"
-	"github.com/vereinos/vereinos/core/internal/store"
+	"vereinos.org/vereinos/core/internal/manifest"
+	"vereinos.org/vereinos/core/internal/moduledir"
+	"vereinos.org/vereinos/core/internal/store"
 )
 
 // Path is where modules read the directory.

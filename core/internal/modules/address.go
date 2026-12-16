@@ -8,8 +8,8 @@ import (
 	"slices"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/audit"
-	"github.com/vereinos/vereinos/core/internal/manifest"
+	"vereinos.org/vereinos/core/internal/audit"
+	"vereinos.org/vereinos/core/internal/manifest"
 )
 
 // ActionAddressConsented is the audit action of the consent of a person

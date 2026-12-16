@@ -8,8 +8,8 @@ import (
 	"slices"
 	"strconv"
 
-	"github.com/vereinos/vereinos/modules/finanzen/internal/session"
-	"github.com/vereinos/vereinos/modules/finanzen/internal/store"
+	"vereinos.org/vereinos/modules/finanzen/internal/session"
+	"vereinos.org/vereinos/modules/finanzen/internal/store"
 )
 
 // settingsView is GET /api/settings: the settings, the state of the data

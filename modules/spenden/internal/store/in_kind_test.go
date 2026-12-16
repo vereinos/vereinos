@@ -12,8 +12,8 @@ import (
 	"testing/fstest"
 	"time"
 
-	"github.com/vereinos/vereinos/modules/spenden/internal/exemption"
-	"github.com/vereinos/vereinos/sdk/vosdatakey"
+	"vereinos.org/vereinos/modules/spenden/internal/exemption"
+	"vereinos.org/vereinos/sdk/vosdatakey"
 )
 
 func i64(v int64) *int64 { return &v }

@@ -13,9 +13,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/modules/finanzen/internal/fakecore"
-	"github.com/vereinos/vereinos/modules/finanzen/internal/retention"
-	"github.com/vereinos/vereinos/modules/finanzen/internal/store"
+	"vereinos.org/vereinos/modules/finanzen/internal/fakecore"
+	"vereinos.org/vereinos/modules/finanzen/internal/retention"
+	"vereinos.org/vereinos/modules/finanzen/internal/store"
 )
 
 // korbText is the text of the source in these tests; it must never reach

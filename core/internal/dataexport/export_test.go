@@ -15,9 +15,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/audit"
-	"github.com/vereinos/vereinos/core/internal/modcall"
-	"github.com/vereinos/vereinos/sdk/vosconform"
+	"vereinos.org/vereinos/core/internal/audit"
+	"vereinos.org/vereinos/core/internal/modcall"
+	"vereinos.org/vereinos/sdk/vosconform"
 )
 
 var anna = Person{AccountID: "acc-anna", MemberID: "mem-anna", DisplayName: "Anna"}

@@ -5,8 +5,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/vereinos/vereinos/core/internal/departments"
-	"github.com/vereinos/vereinos/core/internal/groups"
+	"vereinos.org/vereinos/core/internal/departments"
+	"vereinos.org/vereinos/core/internal/groups"
 )
 
 // GroupSource reads the groups of members (groups.Service). Every read is

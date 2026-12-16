@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/termframe"
+	"vereinos.org/vereinos/core/internal/termframe"
 )
 
 // fatalTB records Fatal instead of ending the test.

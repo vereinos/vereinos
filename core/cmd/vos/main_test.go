@@ -18,7 +18,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/vereinos/vereinos/core/internal/version"
+	"vereinos.org/vereinos/core/internal/version"
 )
 
 const testToken = "tok-0123456789"

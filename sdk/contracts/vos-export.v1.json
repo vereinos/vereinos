@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://codeberg.org/oerm/vereinos/sdk/contracts/vos-export.v1.json",
+  "$id": "https://vereinos.org/vereinos/sdk/contracts/vos-export.v1.json",
   "title": "VereinOS export of a module (vos-export.v1)",
   "description": "Answer 200 of GET <module>/vos/export?subject=… (sdk/pflicht-endpunkte.md): everything the module stores for the subject. An unknown subject gets the same form with an empty skeleton in data. Unknown properties of the envelope are refused; incompatible changes get vos-export.v2 beside this one, additions go into data.",
   "type": "object",

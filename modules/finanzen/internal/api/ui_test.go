@@ -10,9 +10,9 @@ import (
 	"testing/fstest"
 	"time"
 
-	"github.com/vereinos/vereinos/modules/finanzen/internal/fakecore"
-	"github.com/vereinos/vereinos/modules/finanzen/internal/printout"
-	"github.com/vereinos/vereinos/modules/finanzen/internal/webui"
+	"vereinos.org/vereinos/modules/finanzen/internal/fakecore"
+	"vereinos.org/vereinos/modules/finanzen/internal/printout"
+	"vereinos.org/vereinos/modules/finanzen/internal/webui"
 )
 
 // TestMe: without a session 401, with neither finanzen.lesen nor a right

@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://codeberg.org/oerm/vereinos/sdk/contracts/vos-ledger.v1.json",
+  "$id": "https://vereinos.org/vereinos/sdk/contracts/vos-ledger.v1.json",
   "title": "VereinOS booking suggestions of a sub-ledger (vos-ledger.v1)",
   "description": "Answer 200 of GET <module>/vos/ledger?after=&limit= of a module with provides.ledger, forwarded by the core. Entries with seq > after, ascending, at most limit. Entries never change: corrections are a new rev or reverses. No direct identifiers. At most 256 KiB; text has no control or format characters and date is a real date (vosconform.ValidateLedger).",
   "type": "object",

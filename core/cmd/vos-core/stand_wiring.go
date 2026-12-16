@@ -9,14 +9,14 @@ import (
 	"net/http"
 	"net/url"
 
-	"github.com/vereinos/vereinos/core/internal/access"
-	"github.com/vereinos/vereinos/core/internal/config"
-	"github.com/vereinos/vereinos/core/internal/modules"
-	"github.com/vereinos/vereinos/core/internal/routes"
-	"github.com/vereinos/vereinos/core/internal/server"
-	"github.com/vereinos/vereinos/core/internal/stand"
-	"github.com/vereinos/vereinos/core/internal/transport"
-	"github.com/vereinos/vereinos/core/internal/version"
+	"vereinos.org/vereinos/core/internal/access"
+	"vereinos.org/vereinos/core/internal/config"
+	"vereinos.org/vereinos/core/internal/modules"
+	"vereinos.org/vereinos/core/internal/routes"
+	"vereinos.org/vereinos/core/internal/server"
+	"vereinos.org/vereinos/core/internal/stand"
+	"vereinos.org/vereinos/core/internal/transport"
+	"vereinos.org/vereinos/core/internal/version"
 )
 
 // standPath serves the stand of this installation (docs/stand.md).

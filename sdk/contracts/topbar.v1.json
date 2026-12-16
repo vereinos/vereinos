@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://codeberg.org/oerm/vereinos/sdk/contracts/topbar.v1.json",
+  "$id": "https://vereinos.org/vereinos/sdk/contracts/topbar.v1.json",
   "title": "VereinOS top bar data (topbar.v1)",
   "description": "Answer of GET <core>/api/v1/topbar for the shared top bar <vos-topbar> (sdk/topbar.md). Readers ignore unknown properties and unknown counter keys; a missing counter key means the button is hidden. Incompatible changes get topbar.v2 beside this one.",
   "type": "object",

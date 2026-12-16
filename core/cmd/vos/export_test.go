@@ -16,16 +16,16 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/access"
-	"github.com/vereinos/vereinos/core/internal/audit"
-	"github.com/vereinos/vereinos/core/internal/calendar"
-	"github.com/vereinos/vereinos/core/internal/clubexport"
-	"github.com/vereinos/vereinos/core/internal/departments"
-	"github.com/vereinos/vereinos/core/internal/groups"
-	"github.com/vereinos/vereinos/core/internal/members"
-	"github.com/vereinos/vereinos/core/internal/oidc"
-	"github.com/vereinos/vereinos/core/internal/roles"
-	"github.com/vereinos/vereinos/core/internal/store/storetest"
+	"vereinos.org/vereinos/core/internal/access"
+	"vereinos.org/vereinos/core/internal/audit"
+	"vereinos.org/vereinos/core/internal/calendar"
+	"vereinos.org/vereinos/core/internal/clubexport"
+	"vereinos.org/vereinos/core/internal/departments"
+	"vereinos.org/vereinos/core/internal/groups"
+	"vereinos.org/vereinos/core/internal/members"
+	"vereinos.org/vereinos/core/internal/oidc"
+	"vereinos.org/vereinos/core/internal/roles"
+	"vereinos.org/vereinos/core/internal/store/storetest"
 )
 
 // testKinds are the kinds as the core lists them for an administrator.

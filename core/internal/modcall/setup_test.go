@@ -3,8 +3,8 @@ package modcall
 import (
 	"testing"
 
-	"github.com/vereinos/vereinos/sdk/vosconform"
-	"github.com/vereinos/vereinos/sdk/vosconform/conformtest"
+	"vereinos.org/vereinos/sdk/vosconform"
+	"vereinos.org/vereinos/sdk/vosconform/conformtest"
 )
 
 func TestSetupLimits(t *testing.T) {

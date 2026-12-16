@@ -3,7 +3,7 @@
 // (sdk/vosauth/vosauthtest) that serves the JWKS, the token endpoint, the
 // role directory, the departments, the name of the club, the
 // notification endpoint and the routes of booking suggestions, and signs ID and call tokens like the core does. Only tests import it;
-// sdk/vosauth/vosauthtest/guard_test.go keeps it out of every program.
+// packaging/vosauthtest_test.go keeps it out of every program.
 package fakecore
 
 import (
@@ -17,7 +17,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/sdk/vosauth/vosauthtest"
+	"vereinos.org/vereinos/sdk/vosauth/vosauthtest"
 )
 
 var b64 = base64.RawURLEncoding

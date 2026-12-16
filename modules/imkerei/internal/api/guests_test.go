@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/vereinos/vereinos/modules/imkerei/internal/api"
-	"github.com/vereinos/vereinos/modules/imkerei/internal/directory"
-	"github.com/vereinos/vereinos/sdk/vosconform"
+	"vereinos.org/vereinos/modules/imkerei/internal/api"
+	"vereinos.org/vereinos/modules/imkerei/internal/directory"
+	"vereinos.org/vereinos/sdk/vosconform"
 )
 
 type directoryJSON struct {

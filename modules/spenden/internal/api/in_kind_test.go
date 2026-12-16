@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/vereinos/vereinos/modules/spenden/internal/daily"
-	"github.com/vereinos/vereinos/modules/spenden/internal/store"
+	"vereinos.org/vereinos/modules/spenden/internal/daily"
+	"vereinos.org/vereinos/modules/spenden/internal/store"
 )
 
 // inKindDetails is the object in_kind of a gift that passes.

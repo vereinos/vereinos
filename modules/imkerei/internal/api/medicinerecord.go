@@ -5,8 +5,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/vereinos/vereinos/modules/imkerei/internal/session"
-	"github.com/vereinos/vereinos/modules/imkerei/internal/ui"
+	"vereinos.org/vereinos/modules/imkerei/internal/session"
+	"vereinos.org/vereinos/modules/imkerei/internal/ui"
 )
 
 // firstRecordYear is the first year the record can be printed for.

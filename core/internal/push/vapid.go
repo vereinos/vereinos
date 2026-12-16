@@ -16,8 +16,8 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/jws"
-	"github.com/vereinos/vereinos/core/internal/store"
+	"vereinos.org/vereinos/core/internal/jws"
+	"vereinos.org/vereinos/core/internal/store"
 )
 
 // vapidKeyInfo is the HKDF label of the key that encrypts the VAPID key.

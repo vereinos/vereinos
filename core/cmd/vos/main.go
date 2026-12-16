@@ -16,8 +16,8 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/vereinos/vereinos/core/internal/manifest"
-	"github.com/vereinos/vereinos/core/internal/version"
+	"vereinos.org/vereinos/core/internal/manifest"
+	"vereinos.org/vereinos/core/internal/version"
 )
 
 const usage = `vos – VereinOS administration

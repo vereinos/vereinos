@@ -16,13 +16,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/modules/imkerei/internal/api"
-	"github.com/vereinos/vereinos/modules/imkerei/internal/directory"
-	"github.com/vereinos/vereinos/modules/imkerei/internal/store"
-	"github.com/vereinos/vereinos/sdk/vosauth"
-	"github.com/vereinos/vereinos/sdk/vosauth/vosauthtest"
-	"github.com/vereinos/vereinos/sdk/vosconform"
-	"github.com/vereinos/vereinos/sdk/vosconform/conformtest"
+	"vereinos.org/vereinos/modules/imkerei/internal/api"
+	"vereinos.org/vereinos/modules/imkerei/internal/directory"
+	"vereinos.org/vereinos/modules/imkerei/internal/store"
+	"vereinos.org/vereinos/sdk/vosauth"
+	"vereinos.org/vereinos/sdk/vosauth/vosauthtest"
+	"vereinos.org/vereinos/sdk/vosconform"
+	"vereinos.org/vereinos/sdk/vosconform/conformtest"
 )
 
 // manifestTool is a tool of provides.tools as the tests read it.

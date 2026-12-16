@@ -11,8 +11,8 @@ import (
 	"mime"
 	"net/http"
 
-	"github.com/vereinos/vereinos/core/internal/access"
-	"github.com/vereinos/vereinos/core/internal/i18n"
+	"vereinos.org/vereinos/core/internal/access"
+	"vereinos.org/vereinos/core/internal/i18n"
 )
 
 // LanguagePath is where the signed-in account reads and sets the language

@@ -10,8 +10,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/vereinos/vereinos/core/internal/access"
-	"github.com/vereinos/vereinos/core/internal/store"
+	"vereinos.org/vereinos/core/internal/access"
+	"vereinos.org/vereinos/core/internal/store"
 )
 
 // syncBuffer is a bytes.Buffer safe for the concurrent writes of a logger.

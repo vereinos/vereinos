@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/vereinos/vereinos/modules/finanzen/internal/limits"
-	"github.com/vereinos/vereinos/modules/finanzen/internal/store"
+	"vereinos.org/vereinos/modules/finanzen/internal/limits"
+	"vereinos.org/vereinos/modules/finanzen/internal/store"
 )
 
 // inOrder fails unless every part is in s, each after the one before.

@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/vereinos/vereinos/modules/finanzen/internal/store"
+	"vereinos.org/vereinos/modules/finanzen/internal/store"
 )
 
 // The fixed texts of the report of a count (Prüfpunkt R3).

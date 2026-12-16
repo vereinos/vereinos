@@ -3,7 +3,7 @@ package api
 import (
 	"fmt"
 
-	"github.com/vereinos/vereinos/modules/spenden/internal/retention"
+	"vereinos.org/vereinos/modules/spenden/internal/retention"
 )
 
 // The contribution of the module to the record of processing activities

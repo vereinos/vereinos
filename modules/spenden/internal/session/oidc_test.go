@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/modules/spenden/internal/fakecore"
-	"github.com/vereinos/vereinos/sdk/vosauth"
+	"vereinos.org/vereinos/modules/spenden/internal/fakecore"
+	"vereinos.org/vereinos/sdk/vosauth"
 )
 
 const (

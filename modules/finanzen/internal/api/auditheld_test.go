@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/modules/finanzen/internal/inbox"
+	"vereinos.org/vereinos/modules/finanzen/internal/inbox"
 )
 
 // TestHeldEvicts: with maxHeld accounts held, one more pushes out the

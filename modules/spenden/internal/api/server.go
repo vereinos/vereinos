@@ -15,13 +15,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/vereinos/vereinos/modules/spenden/internal/coredir"
-	"github.com/vereinos/vereinos/modules/spenden/internal/exemption"
-	"github.com/vereinos/vereinos/modules/spenden/internal/printout"
-	"github.com/vereinos/vereinos/modules/spenden/internal/session"
-	"github.com/vereinos/vereinos/modules/spenden/internal/store"
-	"github.com/vereinos/vereinos/modules/spenden/internal/webui"
-	"github.com/vereinos/vereinos/sdk/vosauth"
+	"vereinos.org/vereinos/modules/spenden/internal/coredir"
+	"vereinos.org/vereinos/modules/spenden/internal/exemption"
+	"vereinos.org/vereinos/modules/spenden/internal/printout"
+	"vereinos.org/vereinos/modules/spenden/internal/session"
+	"vereinos.org/vereinos/modules/spenden/internal/store"
+	"vereinos.org/vereinos/modules/spenden/internal/webui"
+	"vereinos.org/vereinos/sdk/vosauth"
 )
 
 // The rights of the module (provides.rights in module.json).

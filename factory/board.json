@@ -8996,17 +8996,38 @@
       "note": "",
       "backlog": "- [~] 2026.12.6 Doku: freigegebenen Wortlaut für `docs/projektfuehrung.md` (drei Stufen: Kern und SDK, offizieller Katalog, fremde Module) und den Satz in `docs/architektur.md` per Pull Request einbringen (Maintainer 2026-12-16; nach dem Fabrik-Ablauf) (job verantwortungsstufen-in-der-projektfuehr-84e9)",
       "created": "2026-12-16T15:12:20Z",
-      "updated": "2026-12-16T15:24:25Z",
-      "merge_commit": null,
+      "updated": "2026-12-16T15:49:45Z",
+      "merge_commit": "5103024a4",
       "migration": null
     },
     {
       "id": "modulpfad-vereinos-org-und-sdk-als-eigen-989a",
       "title": "Modulpfad vereinos.org und SDK als eigenes Modul",
-      "status": "build",
+      "status": "merged",
       "round": 1,
       "branch": "factory/modulpfad-vereinos-org-und-sdk-als-eigen-989a",
       "worktree": ".worktrees/modulpfad-vereinos-org-und-sdk-als-eigen-989a",
+      "reviews": {
+        "code": "ok",
+        "security": "ok",
+        "ui": "skip",
+        "ux": "skip"
+      },
+      "decision": "merge",
+      "note": "",
+      "backlog": "- [~] 2026.12.6 Phase 2a: Go-Modulpfad vereinos.org/vereinos, SDK als eigenes Modul (Tags sdk/v1.JJJJMM.N), Schema-Kennungen (job modulpfad-vereinos-org-und-sdk-als-eigen-989a)",
+      "created": "2026-12-16T15:12:23Z",
+      "updated": "2026-12-16T15:50:07Z",
+      "merge_commit": null,
+      "migration": null
+    },
+    {
+      "id": "wackeliger-test-im-ausdruck-helfer-349f",
+      "title": "Wackeliger Test im Ausdruck-Helfer",
+      "status": "build",
+      "round": 1,
+      "branch": "factory/wackeliger-test-im-ausdruck-helfer-349f",
+      "worktree": ".worktrees/wackeliger-test-im-ausdruck-helfer-349f",
       "reviews": {
         "code": null,
         "security": null,
@@ -9015,9 +9036,9 @@
       },
       "decision": null,
       "note": "",
-      "backlog": "- [~] 2026.12.6 Phase 2a: Go-Modulpfad vereinos.org/vereinos, SDK als eigenes Modul (Tags sdk/v1.JJJJMM.N), Schema-Kennungen (job modulpfad-vereinos-org-und-sdk-als-eigen-989a)",
-      "created": "2026-12-16T15:12:23Z",
-      "updated": "2026-12-16T15:14:35Z",
+      "backlog": null,
+      "created": "2026-12-16T15:47:36Z",
+      "updated": "2026-12-16T15:47:37Z",
       "merge_commit": null,
       "migration": null
     }

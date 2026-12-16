@@ -6,9 +6,9 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/vereinos/vereinos/modules/finanzen/internal/printout"
-	"github.com/vereinos/vereinos/modules/finanzen/internal/session"
-	"github.com/vereinos/vereinos/modules/finanzen/internal/webui"
+	"vereinos.org/vereinos/modules/finanzen/internal/printout"
+	"vereinos.org/vereinos/modules/finanzen/internal/session"
+	"vereinos.org/vereinos/modules/finanzen/internal/webui"
 )
 
 // uiCSP is the policy of the shell with the style of the printouts,

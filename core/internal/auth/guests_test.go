@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/routes"
+	"vereinos.org/vereinos/core/internal/routes"
 )
 
 // guestSession adds a guest account with a device session (the way of

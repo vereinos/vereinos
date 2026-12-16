@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/sdk/vosauth"
-	"github.com/vereinos/vereinos/sdk/vosauth/vosauthtest"
+	"vereinos.org/vereinos/sdk/vosauth"
+	"vereinos.org/vereinos/sdk/vosauth/vosauthtest"
 )
 
 const vecDir = "../testdata/vos-call/"

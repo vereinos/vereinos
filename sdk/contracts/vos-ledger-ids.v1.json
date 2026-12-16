@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://codeberg.org/oerm/vereinos/sdk/contracts/vos-ledger-ids.v1.json",
+  "$id": "https://vereinos.org/vereinos/sdk/contracts/vos-ledger-ids.v1.json",
   "title": "VereinOS entry IDs of a sub-ledger in a year (vos-ledger-ids.v1)",
   "description": "Answer 200 of GET <module>/vos/ledger/ids?year=&after=&limit= of a module with provides.ledger, forwarded by the core: seq, id and rev of every entry of the feed whose date is in year, with seq > after, ascending by seq, at most limit; a page shorter than limit is the last. The cash book reconciles with it. At most 256 KiB (vosconform.ValidateLedgerIDs).",
   "type": "object",

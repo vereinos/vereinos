@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strconv"
 
-	"github.com/vereinos/vereinos/modules/finanzen/internal/store"
+	"vereinos.org/vereinos/modules/finanzen/internal/store"
 )
 
 // ReservesCSVName is the file name of the CSV of the reserves of year.

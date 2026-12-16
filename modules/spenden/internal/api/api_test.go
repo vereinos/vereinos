@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/vereinos/vereinos/modules/spenden/internal/store"
+	"vereinos.org/vereinos/modules/spenden/internal/store"
 )
 
 // TestRights: every route of /api without a session 401, without its right

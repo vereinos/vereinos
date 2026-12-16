@@ -9,7 +9,7 @@ import (
 	"mime"
 	"net/http"
 
-	"github.com/vereinos/vereinos/core/internal/access"
+	"vereinos.org/vereinos/core/internal/access"
 )
 
 // MePath is where the signed-in account reads itself and changes its

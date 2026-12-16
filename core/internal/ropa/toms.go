@@ -1,8 +1,8 @@
 package ropa
 
 import (
-	"github.com/vereinos/vereinos/core/internal/i18n"
-	"github.com/vereinos/vereinos/core/internal/records"
+	"vereinos.org/vereinos/core/internal/i18n"
+	"vereinos.org/vereinos/core/internal/records"
 )
 
 // HelpPath is the help page on the register, named at the end of the

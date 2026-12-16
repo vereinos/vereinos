@@ -9,12 +9,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/vereinos/vereinos/core/internal/audit"
-	"github.com/vereinos/vereinos/core/internal/desk"
-	"github.com/vereinos/vereinos/core/internal/inbox"
-	"github.com/vereinos/vereinos/core/internal/notify"
-	"github.com/vereinos/vereinos/core/internal/store/storetest"
-	"github.com/vereinos/vereinos/core/internal/topbar"
+	"vereinos.org/vereinos/core/internal/audit"
+	"vereinos.org/vereinos/core/internal/desk"
+	"vereinos.org/vereinos/core/internal/inbox"
+	"vereinos.org/vereinos/core/internal/notify"
+	"vereinos.org/vereinos/core/internal/store/storetest"
+	"vereinos.org/vereinos/core/internal/topbar"
 )
 
 func testPDF(s string) []byte { return []byte("%PDF-1.7\n" + s + "\n%%EOF\n") }

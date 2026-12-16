@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/vereinos/vereinos/core/internal/clientaddr"
-	"github.com/vereinos/vereinos/core/internal/ingress"
+	"vereinos.org/vereinos/core/internal/clientaddr"
+	"vereinos.org/vereinos/core/internal/ingress"
 )
 
 func TestHealth(t *testing.T) {

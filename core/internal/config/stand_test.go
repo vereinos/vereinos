@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"testing"
 
-	"github.com/vereinos/vereinos/core/internal/stand"
+	"vereinos.org/vereinos/core/internal/stand"
 )
 
 // The keys a transport carries (stand.TransportableConfig) have their

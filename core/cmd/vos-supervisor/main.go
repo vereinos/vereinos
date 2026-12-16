@@ -13,8 +13,8 @@ import (
 	"os/signal"
 	"syscall"
 
-	"github.com/vereinos/vereinos/core/internal/supervisor"
-	"github.com/vereinos/vereinos/core/internal/version"
+	"vereinos.org/vereinos/core/internal/supervisor"
+	"vereinos.org/vereinos/core/internal/version"
 )
 
 func main() {

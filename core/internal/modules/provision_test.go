@@ -11,8 +11,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/vereinos/vereinos/core/internal/audit"
-	"github.com/vereinos/vereinos/core/internal/manifest"
+	"vereinos.org/vereinos/core/internal/audit"
+	"vereinos.org/vereinos/core/internal/manifest"
 )
 
 const testManifest = `{"id":"imkerei","version":"2026.10.0","name":{"en":"Beekeeping"},"image":"ghcr.io/vereinos/vereinos-imkerei",

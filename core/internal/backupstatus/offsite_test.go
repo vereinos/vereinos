@@ -18,10 +18,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/audit"
-	"github.com/vereinos/vereinos/core/internal/auth"
-	"github.com/vereinos/vereinos/core/internal/offsite"
-	"github.com/vereinos/vereinos/core/internal/offsite/offsitetest"
+	"vereinos.org/vereinos/core/internal/audit"
+	"vereinos.org/vereinos/core/internal/auth"
+	"vereinos.org/vereinos/core/internal/offsite"
+	"vereinos.org/vereinos/core/internal/offsite/offsitetest"
 )
 
 // clock is a settable time for the tests of the setup.

@@ -7,9 +7,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/vereinos/vereinos/modules/spenden/internal/exemption"
-	"github.com/vereinos/vereinos/modules/spenden/internal/session"
-	"github.com/vereinos/vereinos/modules/spenden/internal/store"
+	"vereinos.org/vereinos/modules/spenden/internal/exemption"
+	"vereinos.org/vereinos/modules/spenden/internal/session"
+	"vereinos.org/vereinos/modules/spenden/internal/store"
 )
 
 // settingsView is GET /api/settings: the club data, the state of the

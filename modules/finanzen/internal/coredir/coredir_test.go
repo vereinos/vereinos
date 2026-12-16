@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/modules/finanzen/internal/fakecore"
+	"vereinos.org/vereinos/modules/finanzen/internal/fakecore"
 )
 
 func TestRoleKnown(t *testing.T) {

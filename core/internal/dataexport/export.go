@@ -22,8 +22,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/audit"
-	"github.com/vereinos/vereinos/core/internal/modcall"
+	"vereinos.org/vereinos/core/internal/audit"
+	"vereinos.org/vereinos/core/internal/modcall"
 )
 
 // States of a job.

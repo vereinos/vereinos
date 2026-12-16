@@ -5,7 +5,7 @@
 // (vos-address.v1), the name of the club (vos-club.v1), the notification
 // endpoint and the mail endpoint (mail-message.v1), and signs ID and call
 // tokens like the core does. Only tests import it;
-// sdk/vosauth/vosauthtest/guard_test.go keeps it out of every program.
+// packaging/vosauthtest_test.go keeps it out of every program.
 package fakecore
 
 import (
@@ -24,7 +24,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/sdk/vosauth/vosauthtest"
+	"vereinos.org/vereinos/sdk/vosauth/vosauthtest"
 )
 
 var b64 = base64.RawURLEncoding

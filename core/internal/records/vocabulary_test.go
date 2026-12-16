@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/vereinos/vereinos/core/internal/vocabulary"
+	"vereinos.org/vereinos/core/internal/vocabulary"
 )
 
 // keptWords are texts of the register that keep a forbidden word on

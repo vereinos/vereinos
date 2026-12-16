@@ -3,7 +3,7 @@ package tiles
 import (
 	"testing"
 
-	"github.com/vereinos/vereinos/core/internal/store/storetest"
+	"vereinos.org/vereinos/core/internal/store/storetest"
 )
 
 func TestExportOf(t *testing.T) {

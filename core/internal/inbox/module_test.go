@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/vereinos/vereinos/core/internal/pace/pacetest"
+	"vereinos.org/vereinos/core/internal/pace/pacetest"
 )
 
 // Acceptance 1: the ways per member, and who may deliver at all.

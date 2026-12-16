@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/manifest"
+	"vereinos.org/vereinos/core/internal/manifest"
 )
 
 // The commands of vos-supervisor that change something: the shell only

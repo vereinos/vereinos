@@ -7,7 +7,7 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/store"
+	"vereinos.org/vereinos/core/internal/store"
 )
 
 // Export is what web push stores about an account, for the access report

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/vereinos/vereinos/modules/finanzen/internal/inbox"
+	"vereinos.org/vereinos/modules/finanzen/internal/inbox"
 )
 
 type fakeFetcher struct{ calls int }

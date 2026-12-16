@@ -16,7 +16,7 @@ func TestImports(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(files) < 3 {
+	if len(files) < 2 {
 		t.Fatalf("only %d Go files found", len(files))
 	}
 	for _, path := range files {

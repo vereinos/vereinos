@@ -31,7 +31,7 @@ func TestImports(t *testing.T) {
 			}
 			first, _, _ := strings.Cut(p, "/")
 			// The standard library has no dot in its first element.
-			if strings.Contains(first, ".") && !strings.HasPrefix(p, "github.com/vereinos/vereinos/sdk/") {
+			if strings.Contains(first, ".") && !strings.HasPrefix(p, "vereinos.org/vereinos/sdk/") {
 				t.Errorf("%s imports %s", path, p)
 			}
 		}

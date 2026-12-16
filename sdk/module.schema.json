@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://codeberg.org/oerm/vereinos/sdk/module.schema.json",
+  "$id": "https://vereinos.org/vereinos/sdk/module.schema.json",
   "title": "VereinOS module manifest",
   "description": "Editor help only. The binding check is core/internal/manifest (vos module validate).",
   "type": "object",

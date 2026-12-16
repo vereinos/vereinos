@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/vereinos/vereinos/modules/spenden/internal/retention"
+	"vereinos.org/vereinos/modules/spenden/internal/retention"
 )
 
 // The actions of the audit log; later jobs add theirs here, the table

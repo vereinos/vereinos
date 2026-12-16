@@ -7,8 +7,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/backup"
-	"github.com/vereinos/vereinos/core/internal/manifest"
+	"vereinos.org/vereinos/core/internal/backup"
+	"vereinos.org/vereinos/core/internal/manifest"
 )
 
 // BackupsPath lists the module backups of the supervisor, for the same

@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/access"
+	"vereinos.org/vereinos/core/internal/access"
 )
 
 // The token of a device session changes once a day (DeviceRotateInterval)

@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/modules/chat/internal/fakecore"
+	"vereinos.org/vereinos/modules/chat/internal/fakecore"
 )
 
 const (

@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/vereinos/vereinos/core/internal/inbox"
+	"vereinos.org/vereinos/core/internal/inbox"
 )
 
 // runInbox is `vos-core inbox verify`: it checks the proof of the inbox

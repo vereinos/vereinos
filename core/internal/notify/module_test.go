@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/vereinos/vereinos/core/internal/access"
-	"github.com/vereinos/vereinos/core/internal/pace/pacetest"
+	"vereinos.org/vereinos/core/internal/access"
+	"vereinos.org/vereinos/core/internal/pace/pacetest"
 )
 
 func (e *env) moduleHandler() http.Handler {

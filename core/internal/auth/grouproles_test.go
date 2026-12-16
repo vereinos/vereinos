@@ -9,9 +9,9 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/vereinos/vereinos/core/internal/access"
-	"github.com/vereinos/vereinos/core/internal/audit"
-	"github.com/vereinos/vereinos/core/internal/auth/authtest"
+	"vereinos.org/vereinos/core/internal/access"
+	"vereinos.org/vereinos/core/internal/audit"
+	"vereinos.org/vereinos/core/internal/auth/authtest"
 )
 
 // groupCheck stands in for rolereach.Checker.CheckMember: it records each

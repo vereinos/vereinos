@@ -26,6 +26,8 @@ Eine von drei Möglichkeiten, alle gleichwertig:
 
 `./scripts/check` muss vor jedem Commit grün sein.
 
+Das Repository hat zwei Go-Module: das Wurzelmodul `vereinos.org/vereinos` und das SDK `vereinos.org/vereinos/sdk` in `sdk/` (eigenes `go.mod`, nur Standardbibliothek; die Wurzel bindet es per `replace` auf `./sdk` ein). `go test ./...` in der Wurzel sieht das SDK nicht; dessen Tests laufen mit `./scripts/go-run go -C sdk test ./...` (Teil von `./scripts/check`, ebenso `go -C sdk vet ./...`).
+
 ### Windows 11
 
 Claude Code nutzt unter Windows die Git Bash; die Skripte unter `scripts/` laufen dort unverändert.

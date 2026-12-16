@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/vereinos/vereinos/modules/beitraege/internal/fakecore"
+	"vereinos.org/vereinos/modules/beitraege/internal/fakecore"
 )
 
 type coreClubOut struct {

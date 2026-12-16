@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://codeberg.org/oerm/vereinos/sdk/contracts/vos-setup.v1.json",
+  "$id": "https://vereinos.org/vereinos/sdk/contracts/vos-setup.v1.json",
   "title": "VereinOS state of the setup wizard of a module (vos-setup.v1)",
   "description": "Answer 200 of GET <module>/vos/setup of a module with provides.setup (sdk/pflicht-endpunkte.md), without subject: the state of its setup wizard for the whole club. open: not set up yet; later: the administration chose \"Later\", the card stays on the desk; dismissed: it chose \"Not now\", no card; done: set up. No texts and no URL: the core names the module from its manifest and builds the address from provides.setup.path. At most 4 KiB; the core also checks module and done <= total (vosconform.ValidateSetup).",
   "type": "object",

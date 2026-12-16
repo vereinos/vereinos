@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/vereinos/vereinos/modules/finanzen/internal/limits"
+	"vereinos.org/vereinos/modules/finanzen/internal/limits"
 )
 
 // TestUIWording: the German texts of the overview in the UI

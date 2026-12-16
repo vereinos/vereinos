@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://codeberg.org/oerm/vereinos/sdk/contracts/vos-helpers.v1.json",
+  "$id": "https://vereinos.org/vereinos/sdk/contracts/vos-helpers.v1.json",
   "title": "VereinOS helper directory for modules (vos-helpers.v1)",
   "description": "Answer 200 of GET <VOS_CORE_URL>/api/v1/module/helpers (sdk/kern-erreichen.md, \"Helferverzeichnis\"): the pairs host – helper from the lists \"Meine Helfer\" of members who hold a right of the module that is no guest right. Sorted by host, then sub. A guest with several hosts appears once per host. Unknown properties are refused; adding a field is a decision about personal data and gets vos-helpers.v2 beside this one.",
   "type": "object",

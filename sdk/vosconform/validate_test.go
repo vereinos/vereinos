@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/vereinos/vereinos/sdk/contracts"
+	"vereinos.org/vereinos/sdk/contracts"
 )
 
 const text = `{"de":"Text","en":"text"}`
@@ -200,7 +200,7 @@ func TestSchemas(t *testing.T) {
 		if err := json.Unmarshal(raw, &s); err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
-		if s.Schema != "https://json-schema.org/draft/2020-12/schema" || s.ID != "https://codeberg.org/oerm/vereinos/sdk/contracts/"+name+".json" {
+		if s.Schema != "https://json-schema.org/draft/2020-12/schema" || s.ID != "https://vereinos.org/vereinos/sdk/contracts/"+name+".json" {
 			t.Errorf("%s: $schema %q, $id %q", name, s.Schema, s.ID)
 		}
 		if _, err := load(name); err != nil {
@@ -228,7 +228,7 @@ func TestImports(t *testing.T) {
 		}
 		for _, imp := range parsed.Imports {
 			path, _ := strconv.Unquote(imp.Path.Value)
-			if strings.HasPrefix(path, "github.com/vereinos/vereinos/") && !strings.HasPrefix(path, "github.com/vereinos/vereinos/sdk/") {
+			if strings.HasPrefix(path, "vereinos.org/vereinos/") && !strings.HasPrefix(path, "vereinos.org/vereinos/sdk/") {
 				t.Errorf("%s imports %s", f, path)
 			}
 			// The core links this package: testing belongs in conformtest.

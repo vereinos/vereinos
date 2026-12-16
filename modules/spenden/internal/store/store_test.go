@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/sdk/vosdatakey"
+	"vereinos.org/vereinos/sdk/vosdatakey"
 )
 
 // schemaVersion is the number of the last migration.

@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/modcall"
+	"vereinos.org/vereinos/core/internal/modcall"
 )
 
 const (

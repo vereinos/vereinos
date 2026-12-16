@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/modules/spenden/internal/fakecore"
-	"github.com/vereinos/vereinos/sdk/vosconform"
+	"vereinos.org/vereinos/modules/spenden/internal/fakecore"
+	"vereinos.org/vereinos/sdk/vosconform"
 )
 
 // TestAddresses: 250 members are three requests of at most 100, each

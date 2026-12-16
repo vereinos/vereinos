@@ -11,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/access"
+	"vereinos.org/vereinos/core/internal/access"
 )
 
 // Terminal tokens let the shell of a web terminal use the API with the

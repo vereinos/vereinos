@@ -10,8 +10,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/certs"
-	"github.com/vereinos/vereinos/core/internal/modules"
+	"vereinos.org/vereinos/core/internal/certs"
+	"vereinos.org/vereinos/core/internal/modules"
 )
 
 // Thresholds of the checks (docs/systemzustand.md).

@@ -9,8 +9,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/vereinos/vereinos/modules/finanzen/internal/store"
-	"github.com/vereinos/vereinos/sdk/vosconform"
+	"vereinos.org/vereinos/modules/finanzen/internal/store"
+	"vereinos.org/vereinos/sdk/vosconform"
 )
 
 // The reconciliation of the ledger inbox with its sources (F8-iv,

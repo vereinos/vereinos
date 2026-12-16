@@ -211,7 +211,7 @@ Entscheidungen: Ausnahme vom Halbjahres-Zyklus; `v2026.12.5` bleibt unverändert
 
 - [x] 2026.12.6 Phase 1a: GitHub-CI, CODEOWNERS und Vorlagen (job ci-codeowners-und-vorlagen-auf-github-dd15)
 - [x] 2026.12.6 Phase 1b: Fabrik mergt über Pull Requests (job fabrik-mergt-ueber-pull-requests-aecd)
-- [~] 2026.12.6 Phase 2a: Go-Modulpfad vereinos.org/vereinos, SDK als eigenes Modul (Tags sdk/v1.JJJJMM.N), Schema-Kennungen (job modulpfad-vereinos-org-und-sdk-als-eigen-989a)
+- [x] 2026.12.6 Phase 2a: Go-Modulpfad vereinos.org/vereinos, SDK als eigenes Modul (Tags sdk/v1.JJJJMM.N), Schema-Kennungen (job modulpfad-vereinos-org-und-sdk-als-eigen-989a)
 - [ ] 2026.12.6 Phase 2b: ein Modul ist ein Ordner (web/<modul> nach modules/<modul>/web)
 - [ ] 2026.12.6 Phase 2c: Modulvertrag `contract: 1`, Katalogformat 2 mit Ersatzschlüssel, zu neue Einträge einzeln überspringen; `docs/module-anbieten.md` nachziehen (Abschnitt Schlüsselwechsel: Ersatzschlüssel), denn `docs/projektfuehrung.md` verweist schon darauf
 - [ ] 2026.12.6 Phase 2d: templates/module, Verantwortungsstufen und Zyklus-Ausnahme in docs/projektfuehrung.md und docs/versionen.md
@@ -221,6 +221,7 @@ Entscheidungen: Ausnahme vom Halbjahres-Zyklus; `v2026.12.5` bleibt unverändert
 - [ ] 2026.12.6 Phase 3: Modulversionen, Neubau, Abnahme auf der VM (Update von 2026.12.5 und frisch)
 
 ## Nachträglich prüfen
+- [ ] Modulpfad vereinos.org und SDK als eigenes Modul – 39ff19101 – Deployment (scripts, Dockerfiles), Go-Module (SDK als eigenes Modul)
 - [ ] Fabrik mergt über Pull Requests – 1ea5b3f68 – Deployment (factory/tools merge-job, land, lib/pr.sh, fab pr; Skill, Projektführung); mit dem falschen gh getestet, noch nie gegen das echte GitHub gelaufen
 - [ ] CI, CODEOWNERS und Vorlagen auf GitHub – 91b8a7277 – Deployment (GitHub-Actions-Workflow für fremde Pull Requests, scripts/ci, scripts/check und go-run, CODEOWNERS, Skill); offen niedrig: check meldet im CI-Lauf „web übersprungen“, obwohl scripts/ci den Web-Teil danach ausführt
 - [ ] Go-Modulpfad auf github.com/vereinos/vereinos – 566e4486f – Deployment (Versions-ldflags in scripts/release, Go-Modulpfad in über 1000 Dateien)

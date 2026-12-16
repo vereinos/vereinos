@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/vereinos/vereinos/modules/finanzen/internal/retention"
+	"vereinos.org/vereinos/modules/finanzen/internal/retention"
 )
 
 // Reopening a closed fiscal year (F4a-ii, docs/finanzen-verfahren.md

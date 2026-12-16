@@ -26,7 +26,7 @@ import (
 	"net/netip"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/store"
+	"vereinos.org/vereinos/core/internal/store"
 )
 
 // Limits and retention (docs/datenschutz/push.md).

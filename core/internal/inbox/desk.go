@@ -3,7 +3,7 @@ package inbox
 import (
 	"context"
 
-	"github.com/vereinos/vereinos/core/internal/desk"
+	"vereinos.org/vereinos/core/internal/desk"
 )
 
 // DeskSource puts the unopened documents of the member into the section

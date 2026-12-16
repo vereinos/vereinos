@@ -9,8 +9,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/vereinos/vereinos/core/internal/access"
-	"github.com/vereinos/vereinos/core/internal/manifest"
+	"vereinos.org/vereinos/core/internal/access"
+	"vereinos.org/vereinos/core/internal/manifest"
 )
 
 // setupRights gives "admin" (account a) termine.verwalten; checking the

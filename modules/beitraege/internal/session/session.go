@@ -16,7 +16,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/vereinos/vereinos/sdk/vosauth"
+	"vereinos.org/vereinos/sdk/vosauth"
 )
 
 // Limits of the session store.

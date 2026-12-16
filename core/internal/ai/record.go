@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/vereinos/vereinos/core/internal/records"
+	"vereinos.org/vereinos/core/internal/records"
 )
 
 // Record returns the record records.AIRecordID with recipient, category

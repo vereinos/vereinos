@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://codeberg.org/oerm/vereinos/sdk/contracts/vos-erase.v1.json",
+  "$id": "https://vereinos.org/vereinos/sdk/contracts/vos-erase.v1.json",
   "title": "VereinOS erasure by a module (vos-erase.v1)",
   "description": "Answer 200 of POST <module>/vos/erase?subject=… (sdk/pflicht-endpunkte.md), sent once everything is deleted. The same for a known and an unknown subject and for every repeat. Unknown properties are refused; incompatible changes get vos-erase.v2 beside this one.",
   "type": "object",

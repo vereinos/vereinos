@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/modules/spenden/internal/fakecore"
+	"vereinos.org/vereinos/modules/spenden/internal/fakecore"
 )
 
 func pseudo(name string) string { return name + strings.Repeat("_", 43-len(name)) }

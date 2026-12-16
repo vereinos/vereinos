@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/vereinos/vereinos/core/internal/modcall"
+	"vereinos.org/vereinos/core/internal/modcall"
 )
 
 // AC 7: a member is asked for at every installed module that may know

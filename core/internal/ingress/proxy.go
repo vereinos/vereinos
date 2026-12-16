@@ -18,8 +18,8 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/vereinos/vereinos/core/internal/clientaddr"
-	"github.com/vereinos/vereinos/core/internal/manifest"
+	"vereinos.org/vereinos/core/internal/clientaddr"
+	"vereinos.org/vereinos/core/internal/manifest"
 )
 
 // Limits of the proxy (docs/ingress.md).

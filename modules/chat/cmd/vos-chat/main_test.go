@@ -20,10 +20,10 @@ import (
 	"testing/fstest"
 	"time"
 
-	"github.com/vereinos/vereinos/modules/chat/internal/config"
-	"github.com/vereinos/vereinos/modules/chat/internal/fakecore"
-	"github.com/vereinos/vereinos/modules/chat/internal/retention"
-	"github.com/vereinos/vereinos/modules/chat/internal/webui"
+	"vereinos.org/vereinos/modules/chat/internal/config"
+	"vereinos.org/vereinos/modules/chat/internal/fakecore"
+	"vereinos.org/vereinos/modules/chat/internal/retention"
+	"vereinos.org/vereinos/modules/chat/internal/webui"
 )
 
 const (

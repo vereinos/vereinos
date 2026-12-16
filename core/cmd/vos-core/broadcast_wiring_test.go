@@ -4,9 +4,9 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/vereinos/vereinos/core/internal/access"
-	"github.com/vereinos/vereinos/core/internal/broadcast"
-	"github.com/vereinos/vereinos/core/internal/groups"
+	"vereinos.org/vereinos/core/internal/access"
+	"vereinos.org/vereinos/core/internal/broadcast"
+	"vereinos.org/vereinos/core/internal/groups"
 )
 
 // A role with core.mail.broadcast can be assigned for a department; its

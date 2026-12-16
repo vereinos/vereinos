@@ -24,8 +24,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/modules/imkerei/internal/files"
-	"github.com/vereinos/vereinos/modules/imkerei/internal/store"
+	"vereinos.org/vereinos/modules/imkerei/internal/files"
+	"vereinos.org/vereinos/modules/imkerei/internal/store"
 )
 
 var day = time.Date(2026, 9, 1, 10, 0, 0, 0, time.UTC)

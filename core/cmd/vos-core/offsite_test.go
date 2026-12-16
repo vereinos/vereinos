@@ -13,9 +13,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/backup"
-	"github.com/vereinos/vereinos/core/internal/offsite"
-	"github.com/vereinos/vereinos/core/internal/offsite/offsitetest"
+	"vereinos.org/vereinos/core/internal/backup"
+	"vereinos.org/vereinos/core/internal/offsite"
+	"vereinos.org/vereinos/core/internal/offsite/offsitetest"
 )
 
 // offsiteWorld points the commands at temporary folders and trusts the

@@ -25,7 +25,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/oidc"
+	"vereinos.org/vereinos/core/internal/oidc"
 )
 
 // Limits of the back channel.

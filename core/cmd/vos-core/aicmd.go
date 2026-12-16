@@ -14,9 +14,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/ai"
-	"github.com/vereinos/vereinos/core/internal/audit"
-	"github.com/vereinos/vereinos/core/internal/store"
+	"vereinos.org/vereinos/core/internal/ai"
+	"vereinos.org/vereinos/core/internal/audit"
+	"vereinos.org/vereinos/core/internal/store"
 )
 
 // processorContractHint is printed by `ai set` for a provider outside the
