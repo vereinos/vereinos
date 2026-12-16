@@ -24,7 +24,7 @@ Für Stufe 3 gilt:
 - Der Kern schützt trotzdem: Modulvertrag (`vosconform`), Images per Digest, Rückbau auf die vorige Version innerhalb von 7 Tagen.
 - Der Verein bleibt für die Daten seiner Mitglieder verantwortlich (DSGVO). Der Anbieter ist meist sein Auftragsverarbeiter. Ab 2026.12.6 weist die Oberfläche beim Eintragen eines Anbieters darauf hin.
 - Fremde Module nennen sich nicht „offiziell“ und führen das Zeichen VereinOS nicht als Herkunftsangabe.
-- Anbieter schützen ihren Katalogschlüssel (offline, mit getrenntem Ersatzschlüssel). Wer ihn verliert, kann schädliche Updates an alle seine Vereine ausliefern. Das steht in der Anleitung „Module anbieten“.
+- Anbieter schützen ihren Katalogschlüssel (offline, mit getrenntem Ersatzschlüssel). Geht er verloren, kann der Anbieter keine Updates mehr signieren. Wird er gestohlen, kann jemand schädliche Updates an alle seine Vereine ausliefern. Das steht in der Anleitung „Module anbieten“.
 
 ## Das entscheidet nur der Maintainer
 
