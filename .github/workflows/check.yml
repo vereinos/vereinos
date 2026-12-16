@@ -29,5 +29,9 @@ jobs:
           git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
           git fetch -q --depth 1 origin "$GITHUB_SHA"
           git checkout -q FETCH_HEAD
+          # The tag of packaging/catalog-floor, else TestCatalogFloor and
+          # TestCatalogSign skip their checks against it.
+          floor=$(cut -d' ' -f1 packaging/catalog-floor)
+          git fetch -q --depth 1 origin "refs/tags/v$floor:refs/tags/v$floor"
       - name: ci
         run: ./scripts/ci

@@ -5,6 +5,9 @@
 set -eu
 cd "$(dirname "$0")/.."
 run=./scripts/go-run
+# Go of this system, unless VOS_PINNED_TOOLS (scripts/ci) asks for the
+# pinned images; then go-run takes the image and the host tests below run.
+local_go() { [ -z "${VOS_PINNED_TOOLS:-}" ] && command -v go >/dev/null 2>&1; }
 
 echo "→ gofmt";  out=$($run gofmt -l core factory packaging modules scripts sdk); [ -z "$out" ] || { echo "gofmt needed:"; echo "$out"; exit 1; }
 echo "→ vet";    $run go vet ./...
@@ -17,7 +20,7 @@ $run go test -run '^$' -fuzz '^FuzzFrameDecoder$' -fuzztime 10s -fuzzminimizetim
 # TestInstallShTerminal script of util-linux (a pseudo terminal),
 # which the Go image lacks: without local Go, build the test binaries in the image and run them
 # here (Linux only).
-if ! command -v go >/dev/null 2>&1 && command -v ssh-keygen >/dev/null 2>&1 && [ "$(uname -s)" = Linux ]; then
+if ! local_go && command -v ssh-keygen >/dev/null 2>&1 && [ "$(uname -s)" = Linux ]; then
   echo "→ test release-sign, catalog-sign (ssh-keygen of this system)"
   mkdir -p .cache
   $run go test -c -o .cache/packaging.test ./packaging
@@ -29,14 +32,14 @@ if ! command -v go >/dev/null 2>&1 && command -v ssh-keygen >/dev/null 2>&1 && [
 fi
 # The factory tools' flow test needs git and sh, which the Go image lacks:
 # without local Go, build the test binary in the image and run it here.
-if ! command -v go >/dev/null 2>&1 && command -v git >/dev/null 2>&1 && [ "$(uname -s)" = Linux ]; then
+if ! local_go && command -v git >/dev/null 2>&1 && [ "$(uname -s)" = Linux ]; then
   echo "→ test factory tools (git of this system)"
   mkdir -p .cache
   $run go test -c -o .cache/fab.test ./factory/tools/fab
   (cd factory/tools/fab && ../../../.cache/fab.test -test.run '^TestToolsFlow$')
 fi
 # The same for scripts/wiki-sync (docs/wiki); on the host a missing git or sh fails the test.
-if ! command -v go >/dev/null 2>&1 && [ "$(uname -s)" = Linux ]; then
+if ! local_go && [ "$(uname -s)" = Linux ]; then
   echo "→ test wiki-sync (git of this system)"
   mkdir -p .cache
   $run go test -c -o .cache/wiki.test ./docs/wiki
@@ -60,11 +63,12 @@ for f in sdk/testdata/permissions/refused/*.json sdk/testdata/mail/refused/*.jso
 done
 echo "→ i18n"
 $run go run ./scripts/i18ncheck web/app/src/locales web/chat/src/locales web/imkerei/src/locales web/beitraege/src/locales web/spenden/src/locales web/finanzen/src/locales web/topbar/src/locales core/internal/i18n/locales
-# Shell scripts: local shellcheck, else the pinned image when Docker runs.
+# Shell scripts: local shellcheck, else (or with VOS_PINNED_TOOLS) the pinned
+# image when Docker runs. Older versions report other findings.
 scripts="scripts/check scripts/ci scripts/go-run scripts/release scripts/brand-icons scripts/release-sign scripts/catalog-sign scripts/browsercheck scripts/xsdcheck-pain008 scripts/flaky-repeat scripts/wiki-sync factory/tools/new-job factory/tools/set-status factory/tools/merge-job factory/tools/archive packaging/build-deb packaging/write-catalog packaging/write-pins packaging/check-units packaging/install.sh packaging/get.sh packaging/maintscripts/preinst packaging/maintscripts/postinst packaging/maintscripts/prerm packaging/maintscripts/postrm"
 # get.sh runs piped into sh on the server: at least the syntax, also without shellcheck.
 echo "→ sh -n get.sh"; sh -n packaging/get.sh
-if command -v shellcheck >/dev/null 2>&1; then
+if [ -z "${VOS_PINNED_TOOLS:-}" ] && command -v shellcheck >/dev/null 2>&1; then
   echo "→ shellcheck"
   # shellcheck disable=SC2086
   shellcheck $scripts
@@ -76,7 +80,8 @@ elif command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
 else
   echo "→ shellcheck: übersprungen (weder shellcheck noch Docker)"
 fi
-if command -v pnpm >/dev/null 2>&1 && [ -d web/node_modules ]; then
+# With VOS_PINNED_TOOLS, scripts/ci runs the web UI in the pinned Node image.
+if [ -z "${VOS_PINNED_TOOLS:-}" ] && command -v pnpm >/dev/null 2>&1 && [ -d web/node_modules ]; then
   echo "→ web"
   # web/e2e has no test script, so pnpm test never starts Playwright; its
   # reporter has unit tests without a browser.

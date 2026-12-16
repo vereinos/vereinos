@@ -1,10 +1,14 @@
 #!/bin/sh
 # Runs a Go tool (go, gofmt) locally, or in the official Go image when Go is not installed.
 # Usage: scripts/go-run go test ./...   |   scripts/go-run gofmt -l .
+# VOS_PINNED_TOOLS=1 always takes the image, also when Go is installed
+# (scripts/ci: the GitHub runner has an older Go in PATH).
 set -eu
 tool="$1"; shift
-if command -v "$tool" >/dev/null 2>&1; then exec "$tool" "$@"; fi
-if command -v "$tool.exe" >/dev/null 2>&1; then exec "$tool.exe" "$@"; fi
+if [ -z "${VOS_PINNED_TOOLS:-}" ]; then
+  if command -v "$tool" >/dev/null 2>&1; then exec "$tool" "$@"; fi
+  if command -v "$tool.exe" >/dev/null 2>&1; then exec "$tool.exe" "$@"; fi
+fi
 
 # Git Bash on Windows: keep /src paths as they are and hand Docker a Windows path.
 export MSYS_NO_PATHCONV=1

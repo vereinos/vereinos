@@ -15,10 +15,10 @@ import (
 
 var (
 	wfTrigger    = regexp.MustCompile(`\b(pull_request_target|workflow_run)\b`)
-	wfWrite      = regexp.MustCompile(`(?i):\s*["']?write(-all)?["']?\s*$`)
+	wfWrite      = regexp.MustCompile(`(?i)[:,{]\s*["']?write(-all)?["']?\s*([,}]|$)`)
 	wfUses       = regexp.MustCompile(`^\s*(?:-\s+)?uses:\s*["']?([^"'\s]+)`)
 	wfUsesPinned = regexp.MustCompile(`@[0-9a-f]{40}$`)
-	wfSecrets    = regexp.MustCompile(`\bsecrets\s*[.\[]`)
+	wfSecrets    = regexp.MustCompile(`\bsecrets\s*[.\[)}:]`)
 	wfPaths      = regexp.MustCompile(`^\s*(?:-\s+)?(paths|paths-ignore):`)
 	wfCheckJob   = regexp.MustCompile(`^  check:\s*$`)
 )
@@ -112,11 +112,16 @@ jobs:
 		{"action by short sha", strings.Replace(good, "0123456789abcdef0123456789abcdef01234567", "0123456", 1), 1, true},
 		{"permissions write-all", strings.Replace(good, "permissions:\n  contents: read", "permissions: write-all", 1), 1, true},
 		{"permissions write", strings.Replace(good, "contents: read", "contents: write", 1), 1, true},
+		{"permissions write in flow style", strings.Replace(good, "permissions:\n  contents: read", "permissions: { contents: write }", 1), 1, true},
+		{"permissions write in flow list", strings.Replace(good, "permissions:\n  contents: read", "permissions: {contents: write, issues: read}", 1), 1, true},
+		{"write only in a command", strings.Replace(good, "run: ./scripts/ci", "run: echo write", 1), 0, true},
 		{"job permissions write", strings.Replace(good, "    name: check\n", "    name: check\n    permissions:\n      pull-requests: write\n", 1), 1, true},
 		{"no permissions", strings.Replace(good, "permissions:\n  contents: read\n", "", 1), 1, true},
 		{"job permissions only", strings.Replace(strings.Replace(good, "permissions:\n  contents: read\n", "", 1), "    name: check\n", "    name: check\n    permissions:\n      contents: read\n", 1), 1, true},
 		{"secret", strings.Replace(good, "run: ./scripts/ci", "run: ./scripts/ci ${{ secrets.X }}", 1), 1, true},
 		{"secret by index", strings.Replace(good, "run: ./scripts/ci", "run: echo ${{ secrets['X'] }}", 1), 1, true},
+		{"all secrets", strings.Replace(good, "run: ./scripts/ci", "run: echo '${{ toJSON(secrets) }}'", 1), 1, true},
+		{"secrets inherit", strings.Replace(good, "    runs-on: ubuntu-24.04\n", "    secrets: inherit\n", 1), 1, true},
 		{"paths", strings.Replace(good, "    branches: [main]", "    branches: [main]\n    paths: ['core/**']", 1), 1, true},
 		{"paths-ignore", strings.Replace(good, "  pull_request:", "  pull_request:\n    paths-ignore:\n      - docs/**", 1), 1, true},
 		{"other job", strings.Replace(good, "  check:", "  go:", 1), 0, false},
@@ -134,11 +139,25 @@ jobs:
 	}
 }
 
+// workflowFiles returns the workflows GitHub runs: *.yml and *.yaml.
+func workflowFiles(t *testing.T) []string {
+	t.Helper()
+	var files []string
+	for _, ext := range []string{"*.yml", "*.yaml"} {
+		m, err := filepath.Glob(filepath.Join("..", ".github", "workflows", ext))
+		if err != nil {
+			t.Fatal(err)
+		}
+		files = append(files, m...)
+	}
+	return files
+}
+
 // TestWorkflows checks the real workflows.
 func TestWorkflows(t *testing.T) {
-	files, err := filepath.Glob(filepath.Join("..", ".github", "workflows", "*.yml"))
-	if err != nil || len(files) == 0 {
-		t.Fatalf("no workflows: %v", err)
+	files := workflowFiles(t)
+	if len(files) == 0 {
+		t.Fatal("no workflows")
 	}
 	check := false
 	for _, f := range files {

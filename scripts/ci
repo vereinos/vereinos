@@ -5,9 +5,12 @@
 # pinned Node image.
 set -eu
 cd "$(dirname "$0")/.."
+# Go and shellcheck from the pinned images, never from PATH: the GitHub
+# runner has its own (older) Go and shellcheck, which format and report
+# differently, and without local Go scripts/check runs the host tests.
+export VOS_PINNED_TOOLS=1
 
-# First, so scripts/check finds no web/node_modules on a fresh checkout
-# and leaves the web UI to the Node image below.
+# scripts/check leaves the web UI to the Node image below (VOS_PINNED_TOOLS).
 ./scripts/check
 
 echo "→ windows vet and build"
