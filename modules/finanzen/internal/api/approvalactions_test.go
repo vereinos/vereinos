@@ -17,7 +17,7 @@ import (
 // TestMayDecide: who confirms or declines which action (F4d-ii, table of
 // the spec), only ever with finanzen.lesen, and the code of a refusal;
 // an unknown action nobody. The cases are shared with
-// web/finanzen/src/lib/rights.test.ts, so both keep the same table.
+// modules/finanzen/web/src/lib/rights.test.ts, so both keep the same table.
 func TestMayDecide(t *testing.T) {
 	raw, err := os.ReadFile(filepath.Join("testdata", "may_decide.json"))
 	if err != nil {

@@ -201,7 +201,7 @@ audit           id, at, sub, action (RECEIPT_ISSUED|RECEIPT_REVOKED|RECEIPT_REPR
 9. **Auswertungen:** Spenden je Jahr, Art, Zweckbindung (Nachweis der zweckentsprechenden Verwendung, § 50 Abs. 7 EStDV), offene Bestätigungen, **Nummernliste je Jahr** als Druck (ausgestellt, widerrufen, Lücken nach Restore) mit Prüfung der Hash-Kette, Abgleich Verzichtsbelege mit `ehrenamt` (CSV in beiden Modulen); CSV an die Buchhaltung.
 10. **Meine Spenden** (Später): Mitglieder mit Konto sehen ihre Zuwendungen und laden ihre Bestätigungen; Mail „Bestätigung liegt bereit“ mit Link über `core.mail.send`.
 
-Alle Texte über i18n (de, en). Die **Bestätigung selbst** ist immer Deutsch, weil das Muster amtlich ist; die Oberfläche bietet Englisch. Material-3-Tokens aus `web/ui`, Oberflächen unter `web/ehrenamt` und `web/spenden`, Listen am Handy lesbar.
+Alle Texte über i18n (de, en). Die **Bestätigung selbst** ist immer Deutsch, weil das Muster amtlich ist; die Oberfläche bietet Englisch. Material-3-Tokens aus `web/ui`, Oberflächen unter `modules/ehrenamt/web` und `modules/spenden/web`, Listen am Handy lesbar.
 
 ## 8. Rechte
 
@@ -299,7 +299,7 @@ Reihenfolge nach E10: zuerst `spenden` (Bestätigungen zum Jahresende), danach `
 | **K-A** | Kern: Anschrift für Module – Recht `core.register.address` (eigene Zustimmung bei Installation, Verzeichnis), Vertrag `vos-address.v1`: `POST /api/v1/module/addresses` mit bis zu 100 Pseudonymen → Anschrift oder `unavailable` (Feld aus, leer, gelöscht); kein Listen-Abruf; Prüfprotokoll zählt Abrufe je Modul ohne Inhalte | K4 (vorhanden), R15 |
 | **S2b** | Sammelbestätigung mit Massenlauf (Anschrift über K-A, sonst Nachtragsliste), Erklärungssatz und Anlage, Widerruf/Ersatz (`active`), Zweitschrift, vereinfachter Nachweis (nur Überweisung/Lastschrift, gegenseitiger Ausschluss), Nummernliste | S2a, K-A, R9 |
 | **S3** | Sachspende aus Privatvermögen (Wertermittlung, Besitz < 1 Jahr, Hinweise Zeit/Nutzung, Frage Betriebsvermögen mit Hinweis, E7), Bestätigung nach Sachmuster | S2a, R7 |
-| **S4a** | Oberfläche `web/spenden`: Spender, Zuwendungen, Import, Bescheide; Browserprüfung | S1c |
+| **S4a** | Oberfläche `modules/spenden/web`: Spender, Zuwendungen, Import, Bescheide; Browserprüfung | S1c |
 | **S4b** | Oberfläche Bestätigungen (Einzeln, Sammellauf, Widerruf, Restore-Bestätigung), Sachspenden, Auswertungen, Einrichtungs-Assistent | S4a, S2b, S3, V2 |
 | **S5** | Mail über `core.mail.send` an Mitglieder: „Bestätigung liegt bereit“ (Text, kein Anhang) – nur mit Abholweg („Meine Spenden“); sonst entfällt der Job vorerst | S4b, K5 (vorhanden) |
 | **X1b** | `sdk/vossepa` (IBAN-Prüfung, Transliteration, Betragsformat, Bankarbeitstage), ohne Verhaltensänderung (Golden-Files gleich) | X1a |
@@ -310,9 +310,9 @@ Reihenfolge nach E10: zuerst `spenden` (Bestätigungen zum Jahresende), danach `
 | **EA2** | Auszahlung: Überweisungsliste mit `holder_mismatch`, „bezahlt am“ von Hand mit `paid_on`, Verwerfen, Bargeld-Quittung, Restore-Sperre (E4) | EA1d |
 | **EA3** | Verzicht mit Verzichtserklärung (Druck), Fristen 3 Monate/1 Jahr ab `due_on`, Werthaltigkeit, Verzichtsbeleg mit Prüfcode, **Kopplungsschlüssel erzeugen**, Verzichtsliste CSV | EA1d, R6 |
 | **S6** | Aufwandsspende in `spenden`: **Kopplungsschlüssel eintragen**, Prüfcode nachrechnen, ohne Kopplung keine Annahme, Bestätigung nach Geldmuster mit Verzichtskennzeichen, Abgleichsliste | S2b, EA3, R6 |
-| **EA4a** | Oberfläche `web/ehrenamt`: meine Abrechnungen (Handy zuerst), Personen, Anspruchsgrundlagen; Browserprüfung | EA1b |
+| **EA4a** | Oberfläche `modules/ehrenamt/web`: meine Abrechnungen (Handy zuerst), Personen, Anspruchsgrundlagen; Browserprüfung | EA1b |
 | **EA4b** | Oberfläche Stammdaten- und Abrechnungs-Freigabe, Auszahlung, Verzicht, Jahresübersicht; Einrichtungs-Assistent | EA4a, EA2, EA3, V2 |
-| **EA4c** | Oberfläche für S6 in `web/spenden` (Aufwandsspende, Kopplung) | EA4b, S6 |
+| **EA4c** | Oberfläche für S6 in `modules/spenden/web` (Aufwandsspende, Kopplung) | EA4b, S6 |
 | **EA5** | Später: `pain.001.001.09` mit Ausführungsdatum, Zuständen `CREATED → SUBMITTED → BOOKED`/`REJECTED`, Download-Regeln; XSD-Test (E4) | EA4b, R12 |
 | **EA6** | Mail über `core.mail.send` an Mitglieder: „Abrechnung freigegeben/ausgezahlt“ | EA4b, K5 (vorhanden) |
 

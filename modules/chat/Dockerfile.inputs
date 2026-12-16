@@ -21,13 +21,8 @@ web/.npmrc
 web/ui/package.json
 web/app/package.json
 web/topbar/package.json
-web/chat/package.json
-web/imkerei/package.json
+modules/imkerei/web/package.json
 web/ui/src
-web/chat/index.html
-web/chat/vite.config.ts
-web/chat/public
-web/chat/src
 !sdk/**/testdata/**
 !sdk/**/*_test.go
 !sdk/vosauth/vosauthtest/**
@@ -38,4 +33,6 @@ web/chat/src
 !modules/chat/internal/fakecore/**
 !web/**/*.test.ts
 !web/**/*.test.tsx
-!web/chat/src/test/**
+!modules/chat/web/**/*.test.ts
+!modules/chat/web/**/*.test.tsx
+!modules/chat/web/src/test/**

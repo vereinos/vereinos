@@ -6,7 +6,7 @@
 # image unnoticed. To update one: docker pull <image:tag>, then
 #   docker image inspect <image:tag> --format '{{index .RepoDigests 0}}'
 
-# The web UI (web/spenden) with the workspace's lockfile; only the packages
+# The web UI (modules/spenden/web) with the workspace's lockfile; only the packages
 # @vereinos/spenden needs. node:22-alpine as of 2026-09-23, as for the chat,
 # the Imkerei and the fees.
 FROM --platform=$BUILDPLATFORM docker.io/library/node:22-alpine@sha256:0a7108bf6c7bf5de370ffb1a3ed6be93d405b43ff159f681a8d18c0e2bc2e402 AS web
@@ -17,17 +17,17 @@ COPY web/package.json web/pnpm-lock.yaml web/pnpm-workspace.yaml web/.npmrc ./
 COPY web/ui/package.json ./ui/
 COPY web/app/package.json ./app/
 COPY web/topbar/package.json ./topbar/
-COPY web/chat/package.json ./chat/
-COPY web/imkerei/package.json ./imkerei/
-COPY web/spenden/package.json ./spenden/
+COPY modules/chat/web/package.json ../modules/chat/web/
+COPY modules/imkerei/web/package.json ../modules/imkerei/web/
+COPY modules/spenden/web/package.json ../modules/spenden/web/
 RUN pnpm install --frozen-lockfile --filter "@vereinos/spenden..."
 COPY web/ui/src ./ui/src
 # File by file, so no node_modules of the host comes along, even where the
 # builder ignores Dockerfile.dockerignore (the legacy builder).
-COPY web/spenden/index.html web/spenden/vite.config.ts ./spenden/
-COPY web/spenden/public ./spenden/public
-COPY web/spenden/src ./spenden/src
-# Writes to /src/modules/spenden/internal/webui/static (see web/spenden/vite.config.ts).
+COPY modules/spenden/web/index.html modules/spenden/web/vite.config.ts ../modules/spenden/web/
+COPY modules/spenden/web/public ../modules/spenden/web/public
+COPY modules/spenden/web/src ../modules/spenden/web/src
+# Writes to /src/modules/spenden/internal/webui/static (see modules/spenden/web/vite.config.ts).
 RUN pnpm --filter @vereinos/spenden build
 # The production dependencies of the UI for LICENSE-3RD-PARTY (paths point
 # into node_modules/.pnpm, which the build stage copies).

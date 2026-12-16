@@ -50,7 +50,7 @@ Claude bereitet vor und fragt. Ausgeführt wird nur nach einem Ja des Maintainer
 - Stabilität vor Sicherheit vor Geschwindigkeit vor Ressourcen vor Datensparsamkeit ([`architektur.md`](architektur.md)).
 - **Halbjahres-Zyklus:** Kern-Releases im April und Oktober, ab `2027.4.0` ([`versionen.md`](versionen.md)). Zwischen zwei Releases keine neuen Kern-Funktionen. Ausnahme: Sicherheitsupdates, die nur die Lücke beheben. Module dürfen jederzeit neue Versionen bekommen. Einmalige Ausnahme: `2026.12.6` mit den Änderungen, die später schwer durchzusetzen wären (Entscheidung vom 2026-12-16).
 - **Weniger Releases:** erst nach großen Etappen, damit der Maintainer lange testen kann.
-- **Fabrik:** höchstens 3 Nacharbeitsrunden, danach entscheidet der Maintainer. Reviewer immer: Sicherheit und Code. Oberfläche und Bedienung, wenn `web/`, die Kommandozeile oder die Hilfe betroffen sind.
+- **Fabrik:** höchstens 3 Nacharbeitsrunden, danach entscheidet der Maintainer. Reviewer immer: Sicherheit und Code. Oberfläche und Bedienung, wenn die Oberfläche (`web/` oder `modules/<id>/web`), die Kommandozeile oder die Hilfe betroffen ist.
 - **Texte für Vereine:** einfach, kurze Sätze, keine Serverbefehle in der Oberfläche. Wörter: Funktion (nicht Rolle), Zugang (nicht Konto), Administration. Ton nach außen: offen, ermutigend, einfach, sehr sicher, günstig.
 - **Entscheidungen** gehören gebündelt zum Anklicken vorgelegt, nicht als Textliste. Nur Wichtiges wird gefragt. Offene Entscheidungen stehen nummeriert als E1, E2, … in [`factory/stand.md`](../factory/stand.md).
 - **Detailfragen** entscheidet Claude selbst nach der eigenen Empfehlung und nennt die Wahl im Bericht. Der Maintainer kann sie dort zurückdrehen.

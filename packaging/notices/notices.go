@@ -17,7 +17,7 @@ import (
 // and needs no third-party notice.
 const ownModule = "vereinos.org/vereinos"
 
-// workspacePrefix names the npm packages of the web workspace (web/*).
+// workspacePrefix names the npm packages of the web workspace (web/* and modules/*/web).
 const workspacePrefix = "@vereinos/"
 
 // licencePrefixes are the beginnings of file names (upper-cased) in the

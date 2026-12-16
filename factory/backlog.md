@@ -212,8 +212,11 @@ Entscheidungen: Ausnahme vom Halbjahres-Zyklus; `v2026.12.5` bleibt unverändert
 - [x] 2026.12.6 Phase 1a: GitHub-CI, CODEOWNERS und Vorlagen (job ci-codeowners-und-vorlagen-auf-github-dd15)
 - [x] 2026.12.6 Phase 1b: Fabrik mergt über Pull Requests (job fabrik-mergt-ueber-pull-requests-aecd)
 - [x] 2026.12.6 Phase 2a: Go-Modulpfad vereinos.org/vereinos, SDK als eigenes Modul (Tags sdk/v1.JJJJMM.N), Schema-Kennungen (job modulpfad-vereinos-org-und-sdk-als-eigen-989a)
-- [~] 2026.12.6 Phase 2b: ein Modul ist ein Ordner (web/<modul> nach modules/<modul>/web) (job ein-modul-ist-ein-ordner-110e)
-- [ ] 2026.12.6 Phase 2c: Modulvertrag `contract: 1`, Katalogformat 2 mit Ersatzschlüssel, zu neue Einträge einzeln überspringen; `docs/module-anbieten.md` nachziehen (Abschnitt Schlüsselwechsel: Ersatzschlüssel), denn `docs/projektfuehrung.md` verweist schon darauf
+- [x] 2026.12.6 Phase 2b: ein Modul ist ein Ordner (web/<modul> nach modules/<modul>/web) (job ein-modul-ist-ein-ordner-110e)
+- [ ] 2026.12.6 Phase 2c: Modulvertrag `contract: 1`, Katalogformat 2 mit Ersatzschlüssel, zu neue Einträge einzeln überspringen; `docs/module-anbieten.md` nachziehen (Abschnitt Schlüsselwechsel: Ersatzschlüssel), denn `docs/projektfuehrung.md` verweist schon darauf. Dazu (Maintainer 2026-12-16, `dist/archiv-erechnung/pruefung-architektur.md` Abschnitt 4): `contract` ist die kleinste Vertragsnummer, die ein Kern verstehen muss, jedes neue Feld, Recht oder Listenwert hebt sie; die Namen für spätere Verbindungen nach außen (`connections` usw.) nur in der Doku vormerken; `egress` bleibt wie heute
+- [ ] 2026.12.6 Oberfläche fremder Module: Der Kern setzt die Content-Security-Policy selbst, ein Modul kann sie nicht mehr ersetzen, damit seine Seiten keine Daten an andere Adressen senden (Maintainer 2026-12-16; `core/internal/ingress/proxy.go`)
+- [ ] 2026.12.6 „Braucht Internet“ ehrlich benennen (Maintainer 2026-12-16): Der Text sagt, dass das Modul ins Internet **und ins eigene Netz** darf; de + en
+- [ ] Verbindungen nach außen (Release 2027.4.0, Maintainer 2026-12-16): Nur der Kern geht nach außen, die Administration trägt Adresse und Zugangsschlüssel ein, das Modul sieht den Schlüssel nie; Voraussetzung für das Modul Archiv (Paperless-ngx). Entwurf und offene Detailentscheidungen: `dist/archiv-erechnung/pruefung-architektur.md`
 - [ ] 2026.12.6 Phase 2d: templates/module, Verantwortungsstufen und Zyklus-Ausnahme in docs/projektfuehrung.md und docs/versionen.md
 - [ ] 2026.12.6 DSGVO-Hinweis beim Eintragen eines Anbieters (Maintainer 2026-12-16): Der Assistent „Anbieter hinzufügen“ sagt in einfachen Worten, dass der Verein für die Daten seiner Mitglieder verantwortlich bleibt und mit dem Anbieter meist einen Vertrag zur Auftragsverarbeitung (Art. 28 DSGVO) braucht; Texte de + en, Hilfeseite „Module anderer Anbieter“ mit
 - [ ] 2026.12.6 Ende Phase 2: Tag `sdk/v1.202612.0` setzt der Maintainer, erst wenn Modulvertrag und Katalogformat fertig sind
@@ -221,6 +224,7 @@ Entscheidungen: Ausnahme vom Halbjahres-Zyklus; `v2026.12.5` bleibt unverändert
 - [ ] 2026.12.6 Phase 3: Modulversionen, Neubau, Abnahme auf der VM (Update von 2026.12.5 und frisch)
 
 ## Nachträglich prüfen
+- [ ] Ein Modul ist ein Ordner – 7a138c11a – Deployment (scripts, Dockerfiles), Lockfile
 - [ ] Modulpfad vereinos.org und SDK als eigenes Modul – 39ff19101 – Deployment (scripts, Dockerfiles), Go-Module (SDK als eigenes Modul)
 - [ ] Fabrik mergt über Pull Requests – 1ea5b3f68 – Deployment (factory/tools merge-job, land, lib/pr.sh, fab pr; Skill, Projektführung); mit dem falschen gh getestet, noch nie gegen das echte GitHub gelaufen
 - [ ] CI, CODEOWNERS und Vorlagen auf GitHub – 91b8a7277 – Deployment (GitHub-Actions-Workflow für fremde Pull Requests, scripts/ci, scripts/check und go-run, CODEOWNERS, Skill); offen niedrig: check meldet im CI-Lauf „web übersprungen“, obwohl scripts/ci den Web-Teil danach ausführt

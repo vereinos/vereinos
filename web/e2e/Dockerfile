@@ -13,11 +13,11 @@ COPY web/package.json web/pnpm-lock.yaml web/pnpm-workspace.yaml web/.npmrc ./
 COPY web/ui/package.json ./ui/
 COPY web/app/package.json ./app/
 COPY web/topbar/package.json ./topbar/
-COPY web/chat/package.json ./chat/
-COPY web/imkerei/package.json ./imkerei/
-COPY web/beitraege/package.json ./beitraege/
-COPY web/spenden/package.json ./spenden/
-COPY web/finanzen/package.json ./finanzen/
+COPY modules/chat/web/package.json ../modules/chat/web/
+COPY modules/imkerei/web/package.json ../modules/imkerei/web/
+COPY modules/beitraege/web/package.json ../modules/beitraege/web/
+COPY modules/spenden/web/package.json ../modules/spenden/web/
+COPY modules/finanzen/web/package.json ../modules/finanzen/web/
 COPY web/e2e/package.json ./e2e/
 RUN pnpm install --frozen-lockfile --filter "@vereinos/e2e..." \
 	&& chmod -R a+rX /opt/corepack
@@ -25,11 +25,11 @@ RUN pnpm install --frozen-lockfile --filter "@vereinos/e2e..." \
 COPY web/e2e/playwright.config.ts web/e2e/allow.ts web/e2e/tsconfig.json ./e2e/
 COPY web/e2e/src ./e2e/src
 COPY web/e2e/flows ./e2e/flows
-COPY web/imkerei/src/locales ./imkerei/src/locales
-COPY web/beitraege/src/locales ./beitraege/src/locales
-COPY web/spenden/src/locales ./spenden/src/locales
-COPY web/finanzen/src/locales ./finanzen/src/locales
-COPY web/chat/src/locales ./chat/src/locales
+COPY modules/imkerei/web/src/locales ../modules/imkerei/web/src/locales
+COPY modules/beitraege/web/src/locales ../modules/beitraege/web/src/locales
+COPY modules/spenden/web/src/locales ../modules/spenden/web/src/locales
+COPY modules/finanzen/web/src/locales ../modules/finanzen/web/src/locales
+COPY modules/chat/web/src/locales ../modules/chat/web/src/locales
 COPY web/topbar/src/locales ./topbar/src/locales
 COPY web/app/src/locales ./app/src/locales
 WORKDIR /src/web/e2e

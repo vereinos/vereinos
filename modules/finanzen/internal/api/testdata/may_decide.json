@@ -1,5 +1,5 @@
 {
-  "about": "Who may confirm or decline an approval of which action (mayDecide): finanzen.lesen together with one group of deciderGroups. code is the error of POST /api/approvals/{id}/confirm and /cancel for another account's approval when want is false: read_required when only finanzen.lesen is missing, forbidden otherwise. Read by TestMayDecide (Go) and web/finanzen/src/lib/rights.test.ts, so the server and the surface keep the same table.",
+  "about": "Who may confirm or decline an approval of which action (mayDecide): finanzen.lesen together with one group of deciderGroups. code is the error of POST /api/approvals/{id}/confirm and /cancel for another account's approval when want is false: read_required when only finanzen.lesen is missing, forbidden otherwise. Read by TestMayDecide (Go) and modules/finanzen/web/src/lib/rights.test.ts, so the server and the surface keep the same table.",
   "cases": [
     {"action": "REVERSE", "rights": ["finanzen.buchen"], "want": false, "code": "read_required"},
     {"action": "REVERSE", "rights": ["finanzen.lesen", "finanzen.buchen"], "want": true},

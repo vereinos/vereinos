@@ -1,5 +1,5 @@
 /**
- * The languages of all surfaces (web/app, web/chat, web/imkerei, web/topbar):
+ * The languages of all surfaces (web/app, modules/chat/web, modules/imkerei/web, web/topbar):
  * the EU languages and Simplified Chinese. Each surface has a locale file per
  * code and its own list of offered languages. scripts/i18ncheck keeps a copy.
  */

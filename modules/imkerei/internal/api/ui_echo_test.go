@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-// toActionInput is toActionInput of web/imkerei (src/lib/actions.ts),
+// toActionInput is toActionInput of modules/imkerei/web (src/lib/actions.ts),
 // rebuilt here: an action as read becomes what the UI sends back in the
 // PATCH of an inspection. Only input fields go; a feeding sends what was
 // entered (amount and unit from enteredAmount and enteredUnit) and none

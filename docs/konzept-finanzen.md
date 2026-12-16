@@ -185,7 +185,7 @@ audit_log       id, at, sub, action (ENTRY_BOOKED|ENTRY_REVERSED|COUNT_SAVED|YEA
 13. **Haushaltsplan** (F5): je Jahr Entwurf → „beschlossen am / durch“ (danach unveränderlich, neue Version für Änderungen); Soll-Ist in Übersicht und Kassenbericht.
 14. **Import Altbestand** (F1c, Muster `spenden` S1c): Excel als CSV gespeichert (UTF-8 oder Windows-1252, Trenner `;` oder `,`), Spaltenzuordnung (Datum, Betrag bzw. Einnahme/Ausgabe getrennt, Text, Kategorie alt, Konto, Belegnummer alt) → Vorschau mit Fehlerliste je Zeile. Der **Bereich kommt aus der Zuordnung** „Kategorie alt → Kategorie neu (mit Bereich)“; dazu Sammelzuordnung markierter Zeilen und deterministische Textmuster. Import in **jedes offene Jahr** (2026, später 2027), als eine Transaktion, `source = IMPORT`, alte Belegnummer im Text; Pflicht: eingegebener Endbestand je Konto stimmt, sonst Abbruch. Hinweis im Import und in der Verfahrensdokumentation: Das Excel-Original bleibt für dieses Jahr die Grundaufzeichnung und wird mit den Papierbelegen 10 Jahre aufbewahrt (R16).
 
-Alle Texte über i18n (de, en); Material-3-Tokens aus `web/ui`; Oberfläche unter `web/finanzen`; Buchen und Zählen zuerst für das Handy.
+Alle Texte über i18n (de, en); Material-3-Tokens aus `web/ui`; Oberfläche unter `modules/finanzen/web`; Buchen und Zählen zuerst für das Handy.
 
 ## 6. Rechte und Rollen
 
@@ -270,7 +270,7 @@ Jeder Job trägt im Backlog „≤ 12 AK“. Die **Verfahrensdokumentation** `do
 | **F1b-ii** | Entwürfe mit Fristen, `late`/Nachbuchung, `cash_negative` mit Rückdatierung, Restore-Sperre, Fristlauf, Monatsanker | F1b-i |
 | **F1c** | Import aus CSV (Excel): Zuordnung Spalten und Kategorien inkl. Bereich, Sammelzuordnung, Textmuster, Fehlerliste, Endbestand-Prüfung, jedes offene Jahr | F1b-ii, R16; Beispieldatei des Excel-Kassenbuchs (erfundene Werte) liegt vor |
 | **F1d** | Jahresübersicht je Bereich/Kategorie/Kostenstelle, Ampeln (WGB, § 67a, § 19 UStG, Mittelverwendung), Kassenbericht-Druck als Entwurf, CSV | F1b-i, R6, R7, R10–R12, R15 |
-| **F2a** | Oberfläche `web/finanzen`: Kassenbuch je Konto, Buchen am Handy mit Bereichs-Chip, Storno, Konten, Kategorien; Einrichtungs-Assistent; Browserprüfung | F1b-ii |
+| **F2a** | Oberfläche `modules/finanzen/web`: Kassenbuch je Konto, Buchen am Handy mit Bereichs-Chip, Storno, Konten, Kategorien; Einrichtungs-Assistent; Browserprüfung | F1b-ii |
 | **F2b** | Oberfläche Import, Jahresübersicht, Kassenbericht | F2a, F1c, F1d |
 
 **Etappe 2 „Abschluss und Prüfung“** – vor dem Abschluss 2027:

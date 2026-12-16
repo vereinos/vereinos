@@ -1,4 +1,4 @@
-// Package webui serves the donations UI, built from web/spenden into
+// Package webui serves the donations UI, built from modules/spenden/web into
 // static/ (cd web && pnpm build). Only .gitkeep is in Git, so the module
 // compiles without a build; then / answers 404 {"error":"ui_not_built"}.
 // Copied from modules/beitraege/internal/webui (a shared package under

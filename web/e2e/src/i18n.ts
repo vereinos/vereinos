@@ -4,14 +4,21 @@ type Tree = { [key: string]: string | Tree };
 
 export type T = (key: string, vars?: Record<string, string | number>) => string;
 
+/** The packages of the core surface under web/; every other one is a module. */
+const CORE = new Set(['app', 'topbar', 'ui']);
+
 /**
- * The texts of a web package (a module surface or the top bar) in lang,
- * German by default, read from web/<package>/src/locales/<lang>.json, so
- * the flows never copy texts. The only thing taken from those packages.
+ * The texts of a web package (a module surface, the top bar or the core) in
+ * lang, German by default, read from web/<package>/src/locales/<lang>.json
+ * for the core and modules/<package>/web/src/locales/<lang>.json for a
+ * module, so the flows never copy texts. The only thing taken from those
+ * packages.
  */
 export function texts(pkg: string, lang = 'de'): T {
   if (!/^[a-z]{2,3}(-[A-Za-z]+)?$/.test(lang)) throw new Error(`not a language code: ${lang}`);
-  const file = new URL(`../../${pkg}/src/locales/${lang}.json`, import.meta.url);
+  if (!/^[a-z][a-z0-9-]*$/.test(pkg)) throw new Error(`not a package: ${pkg}`);
+  const dir = CORE.has(pkg) ? `../../${pkg}` : `../../../modules/${pkg}/web`;
+  const file = new URL(`${dir}/src/locales/${lang}.json`, import.meta.url);
   const tree = JSON.parse(readFileSync(file, 'utf8')) as Tree;
   return (key, vars = {}) => {
     let node: string | Tree | undefined = tree;

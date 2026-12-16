@@ -11,7 +11,7 @@ Code ist in Go neu geschrieben. Aus Stockkarte stammen außerdem die Daten der
 12 eingebauten Behandlungsmittel (Migration add_treatment_products) und der
 Katalog zugelassener Varroazide (VETERINARY_MEDICINES_DE, dort nach
 Universität Leipzig, Veterinärmedizinische Fakultät / VETIDATA, Stand
-2023-10-05) in internal/store/catalog.go. Die Oberfläche in web/imkerei ist
+2023-10-05) in internal/store/catalog.go. Die Oberfläche in modules/imkerei/web ist
 aus dem React-Frontend von Stockkarte (apps/frontend: Seiten der Stände,
 Völker und Durchsichten, Query-Hooks, Formulare und ihre Prüfregeln, Texte)
 und aus Typen von packages/shared-schemas übernommen und angepasst; jede

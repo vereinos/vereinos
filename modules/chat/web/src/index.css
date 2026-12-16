@@ -1,0 +1,5 @@
+@import 'tailwindcss';
+@import '@vereinos/ui/tokens.css';
+
+/* web/ui is linked through node_modules, which Tailwind skips by default. */
+@source '../../../../web/ui/src';

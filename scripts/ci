@@ -21,9 +21,11 @@ GOOS=windows ./scripts/go-run go build -o /dev/null ./core/cmd/...
 # Same digest as NODE_IMAGE in scripts/release; node:22 as of 2026-10-21.
 NODE_IMAGE=docker.io/library/node:22@sha256:63538dfe497cc29dfafdda25ada09b46db68a3f4cc205abf1f5d6bf0913f3384
 echo "→ web UI ($NODE_IMAGE)"
-# The store in .cache (ignored by Git, same file system as web/ for hard
-# links). A web/node_modules installed by a local pnpm may point to another
-# store; pnpm then stops with ERR_PNPM_UNEXPECTED_STORE. Remove it first.
+# The workspace is web/; the module UIs in modules/<id>/web belong to it and
+# come along through the mount of the whole repository. The store in .cache
+# (ignored by Git, same file system as web/ for hard links). A node_modules
+# installed by a local pnpm (web/ and modules/*/web) may point to another
+# store; pnpm then stops with ERR_PNPM_UNEXPECTED_STORE. Remove them first.
 # shellcheck disable=SC2086
 docker run --rm -u "$(id -u):$(id -g)" -v "$(pwd):/src" -w /src/web \
 	-e HOME=/tmp -e COREPACK_HOME=/tmp/corepack -e COREPACK_ENABLE_DOWNLOAD_PROMPT=0 -e CI=true \

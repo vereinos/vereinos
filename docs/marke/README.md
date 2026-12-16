@@ -15,12 +15,12 @@ Quelle aller App-Symbole ist `symbol.svg`: dasselbe Zeichen vollflächig auf 512
 
 ## Wo das Logo eingebaut ist
 
-- `web/{app,beitraege,chat,finanzen,imkerei,spenden}/public/`:
+- `web/app/public/` und `modules/{beitraege,chat,finanzen,imkerei,spenden}/web/public/`:
   - `icon.svg` (Kopie von `symbol.svg`, Favicon und Manifest),
   - `icon-192.png`, `icon-512.png` (Manifest, `any`),
   - `icon-maskable-512.png` (Manifest, `maskable`),
   - `apple-touch-icon.png` (180 × 180, ohne Transparenz, für iOS).
-- `web/*/index.html` verweist auf `icon.svg`, `icon-192.png` und `apple-touch-icon.png`, `public/manifest.webmanifest` auf SVG und PNGs.
+- `web/*/index.html` und `modules/*/web/index.html` verweisen auf `icon.svg`, `icon-192.png` und `apple-touch-icon.png`, `public/manifest.webmanifest` auf SVG und PNGs.
 - Push-Mitteilungen des Kerns (`web/app/public/sw.js`) zeigen `icon-192.png`.
 - Anmeldeseite des Kerns (`web/app/src/components/auth-layout.tsx`): Logo vor dem Namen.
 - `README.md` im Kopf: `logo.svg`, im dunklen Modus `logo-dunkel.svg`.

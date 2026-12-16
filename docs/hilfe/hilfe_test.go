@@ -409,7 +409,7 @@ func TestUILinks(t *testing.T) {
 	// sections, every page of the fees its own (four sections), the
 	// donations all six, the treasury its six; fewer means the patterns
 	// rotted.
-	for src, least := range map[string]int{"../../web/app/src": 5, "../../web/beitraege/src": 4, "../../web/spenden/src": 6, "../../web/finanzen/src": 6} {
+	for src, least := range map[string]int{"../../web/app/src": 5, "../../modules/beitraege/web/src": 4, "../../modules/spenden/web/src": 6, "../../modules/finanzen/web/src": 6} {
 		if _, err := os.Stat(src); err != nil {
 			t.Fatalf("UI sources not found: %v", err)
 		}

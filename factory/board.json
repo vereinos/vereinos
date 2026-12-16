@@ -9038,28 +9038,28 @@
       "note": "",
       "backlog": null,
       "created": "2026-12-16T15:47:36Z",
-      "updated": "2026-12-16T16:19:32Z",
-      "merge_commit": null,
+      "updated": "2026-12-16T16:40:01Z",
+      "merge_commit": "08da53305",
       "migration": null
     },
     {
       "id": "ein-modul-ist-ein-ordner-110e",
       "title": "Ein Modul ist ein Ordner",
-      "status": "spec",
-      "round": 1,
+      "status": "merged",
+      "round": 2,
       "branch": "factory/ein-modul-ist-ein-ordner-110e",
       "worktree": ".worktrees/ein-modul-ist-ein-ordner-110e",
       "reviews": {
-        "code": null,
-        "security": null,
-        "ui": null,
-        "ux": null
+        "code": "ok",
+        "security": "ok",
+        "ui": "skip",
+        "ux": "skip"
       },
-      "decision": null,
+      "decision": "merge",
       "note": "",
       "backlog": "- [~] 2026.12.6 Phase 2b: ein Modul ist ein Ordner (web/<modul> nach modules/<modul>/web) (job ein-modul-ist-ein-ordner-110e)",
       "created": "2026-12-16T16:19:27Z",
-      "updated": "2026-12-16T16:19:27Z",
+      "updated": "2026-12-16T18:22:20Z",
       "merge_commit": null,
       "migration": null
     }

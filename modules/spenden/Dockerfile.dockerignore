@@ -15,8 +15,9 @@
 !web/pnpm-workspace.yaml
 !web/.npmrc
 !web/*/package.json
+!modules/chat/web/package.json
+!modules/imkerei/web/package.json
 !web/ui/src
-!web/spenden
 **/node_modules
 sdk/**/testdata
 sdk/**/*_test.go
@@ -31,4 +32,6 @@ modules/spenden/internal/webui/static/*
 !modules/spenden/internal/webui/static/.gitkeep
 web/**/*.test.ts
 web/**/*.test.tsx
-web/spenden/src/test
+modules/spenden/web/**/*.test.ts
+modules/spenden/web/**/*.test.tsx
+modules/spenden/web/src/test

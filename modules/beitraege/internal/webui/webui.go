@@ -1,4 +1,4 @@
-// Package webui serves the fees UI, built from web/beitraege into
+// Package webui serves the fees UI, built from modules/beitraege/web into
 // static/ (cd web && pnpm build). Only .gitkeep is in Git, so the module
 // compiles without a build; then / answers 404 {"error":"ui_not_built"}.
 // Copied from modules/imkerei/internal/webui without the hosts of the map

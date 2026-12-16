@@ -22,14 +22,9 @@ web/.npmrc
 web/ui/package.json
 web/app/package.json
 web/topbar/package.json
-web/chat/package.json
-web/imkerei/package.json
-web/spenden/package.json
+modules/chat/web/package.json
+modules/imkerei/web/package.json
 web/ui/src
-web/spenden/index.html
-web/spenden/vite.config.ts
-web/spenden/public
-web/spenden/src
 !sdk/**/testdata/**
 !sdk/**/*_test.go
 !sdk/vosauth/vosauthtest/**
@@ -40,4 +35,6 @@ web/spenden/src
 !modules/spenden/internal/fakecore/**
 !web/**/*.test.ts
 !web/**/*.test.tsx
-!web/spenden/src/test/**
+!modules/spenden/web/**/*.test.ts
+!modules/spenden/web/**/*.test.tsx
+!modules/spenden/web/src/test/**

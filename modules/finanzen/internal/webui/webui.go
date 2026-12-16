@@ -1,4 +1,4 @@
-// Package webui serves the treasury UI, built from web/finanzen into
+// Package webui serves the treasury UI, built from modules/finanzen/web into
 // static/ (cd web && pnpm build). Only .gitkeep is in Git, so the module
 // compiles without a build; then / answers 404 {"error":"ui_not_built"}.
 // Copied from modules/spenden/internal/webui (a shared package under sdk/

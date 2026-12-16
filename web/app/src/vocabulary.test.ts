@@ -74,8 +74,8 @@ const EXCEPTIONS: Record<'de' | 'en', Map<string, string>> = {
 
 /**
  * Where "Konto" is a cash box, bank or booking account – the club treasury
- * (web/finanzen), direct debits (web/beitraege) and the DATEV export of the
- * beekeeping (web/imkerei) – the general rule for it gives way to the phrases
+ * (modules/finanzen/web), direct debits (modules/beitraege/web) and the DATEV
+ * export of the beekeeping (modules/imkerei/web) – the general rule for it gives way to the phrases
  * that mean a person's access to VereinOS.
  */
 const MONEY_RULES: Record<'de' | 'en', Rule[]> = {
@@ -175,25 +175,30 @@ type Surface = { rules: Record<Lang, Rule[]>; exceptions: Record<Lang, ReadonlyM
  */
 const SURFACES: Record<string, Surface> = {
   'web/app': { rules: FORBIDDEN, exceptions: EXCEPTIONS, min: 1000 },
-  'web/finanzen': { rules: MONEY_RULES, exceptions: TREASURY_EXCEPTIONS, min: 1000 },
-  'web/beitraege': { rules: MONEY_RULES, exceptions: { de: NONE, en: NONE }, min: 500 },
-  'web/imkerei': { rules: MONEY_RULES, exceptions: BEEKEEPING_EXCEPTIONS, min: 1000 },
+  'modules/finanzen/web': { rules: MONEY_RULES, exceptions: TREASURY_EXCEPTIONS, min: 1000 },
+  'modules/beitraege/web': { rules: MONEY_RULES, exceptions: { de: NONE, en: NONE }, min: 500 },
+  'modules/imkerei/web': { rules: MONEY_RULES, exceptions: BEEKEEPING_EXCEPTIONS, min: 1000 },
 };
 const GENERAL: Surface = { rules: FORBIDDEN, exceptions: { de: NONE, en: NONE }, min: 20 };
 
-// Every locale of every surface under web/ (web/app/src/locales included).
-const locales = import.meta.glob<Record<string, unknown>>('../../*/src/locales/{de,en}.json', { eager: true, import: 'default' });
+// Every locale of every surface: the core under web/ (web/app/src/locales
+// included), the modules under modules/<id>/web.
+const locales = import.meta.glob<Record<string, unknown>>(['../../*/src/locales/{de,en}.json', '../../../modules/*/web/src/locales/{de,en}.json'], {
+  eager: true,
+  import: 'default',
+});
 const checked = Object.entries(locales).map(([path, locale]) => {
-  const [, name, lang] = /\/web\/([^/]+)\/src\/locales\/(de|en)\.json$/.exec(new URL(path, import.meta.url).pathname) ?? [];
+  const [, name, lang] = /\/(web\/[^/]+|modules\/[^/]+\/web)\/src\/locales\/(de|en)\.json$/.exec(new URL(path, import.meta.url).pathname) ?? [];
   if (!name || (lang !== 'de' && lang !== 'en')) throw new Error(`unexpected locale ${path}`);
-  const surface = SURFACES[`web/${name}`] ?? GENERAL;
-  return [`web/${name}`, lang, locale, surface.rules[lang], surface.exceptions[lang], surface.min] as const;
+  const surface = SURFACES[name] ?? GENERAL;
+  return [name, lang, locale, surface.rules[lang], surface.exceptions[lang], surface.min] as const;
 });
 
 describe('the locales checked', () => {
   it('are those of every surface, in de and en', () => {
     const names = checked.map(([name, lang]) => `${name} ${lang}`);
-    for (const name of ['web/app', 'web/topbar', 'web/finanzen', 'web/spenden', 'web/chat', 'web/beitraege', 'web/imkerei']) {
+    const modules = ['finanzen', 'spenden', 'chat', 'beitraege', 'imkerei'].map((id) => `modules/${id}/web`);
+    for (const name of ['web/app', 'web/topbar', ...modules]) {
       expect(names).toContain(`${name} de`);
       expect(names).toContain(`${name} en`);
     }

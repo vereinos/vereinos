@@ -13,7 +13,7 @@ LOAD=4 scripts/flaky-repeat imkerei src/batch.test.tsx 20             # je Lauf 
 LOAD=4 SHUFFLE=1 scripts/flaky-repeat app src/pages/admin-inbox.test.tsx 20   # zusätzlich jedes Mal eine neue Reihenfolge
 ```
 
-Das Skript ruft in `web/<paket>` N-mal `pnpm exec vitest run <datei>` auf. `LOAD=n` startet zu jedem Lauf n weitere Läufe derselben Datei, die nur Last erzeugen und nicht mitzählen. `SHUFFLE=1` hängt `--sequence.shuffle` an. Am Ende steht `x/N grün`. Exit 1 heißt: mindestens ein Lauf war rot. Die Ausgaben der roten Läufe bleiben unter `.cache/flaky/` in der Repo-Wurzel (nicht in Git), die letzte Zeile nennt den Ordner. Aufräumen von Hand, wenn sie nicht mehr gebraucht werden. Läuft auch in Git Bash.
+Das Skript ruft im Paket (`web/<paket>` für den Kern, `modules/<paket>/web` für ein Modul) N-mal `pnpm exec vitest run <datei>` auf. `LOAD=n` startet zu jedem Lauf n weitere Läufe derselben Datei, die nur Last erzeugen und nicht mitzählen. `SHUFFLE=1` hängt `--sequence.shuffle` an. Am Ende steht `x/N grün`. Exit 1 heißt: mindestens ein Lauf war rot. Die Ausgaben der roten Läufe bleiben unter `.cache/flaky/` in der Repo-Wurzel (nicht in Git), die letzte Zeile nennt den Ordner. Aufräumen von Hand, wenn sie nicht mehr gebraucht werden. Läuft auch in Git Bash.
 
 Eine einzelne Datei erzeugt auf einem großen Rechner oft zu wenig Last. Am zuverlässigsten zeigt sich das Problem, wenn zwei Gesamtläufe gleichzeitig laufen: `cd web && pnpm test` in zwei Terminals.
 
@@ -30,7 +30,7 @@ go test -race -count=50 -cpu 1,4,16 -run TestConcurrentDeliverSameKey ./core/int
 Was sich bei den Fällen unten bewährt hat, in der Reihenfolge, in der man danach suchen sollte:
 
 - **Deterministische Test-Logger.** Wer im Log nach kurzen Ziffern sucht („4711“, „913“), darf dort keine Uhr haben: Der Test-Logger lässt `time` weg und setzt `duration_ms` auf einen festen Wert (`ReplaceAttr` in den `slog.HandlerOptions`). Zufällige IDs (UUIDs) werden vor der Suche durch einen Platzhalter ersetzt, wenn der Test sie vorher selbst geprüft hat. Die Marker-Suchen bleiben.
-- **`warmUp` in `beforeAll`.** Der erste Test einer Datei trägt sonst den Kaltstart (JIT, i18n, erste Komponenten). `warmUp(path, …)` rendert die Seite einmal und baut sie ab (`web/app/src/test/render.tsx`, `web/spenden/src/test/helpers.tsx`).
+- **`warmUp` in `beforeAll`.** Der erste Test einer Datei trägt sonst den Kaltstart (JIT, i18n, erste Komponenten). `warmUp(path, …)` rendert die Seite einmal und baut sie ab (`web/app/src/test/render.tsx`, `modules/spenden/web/src/test/helpers.tsx`).
 - **`until`/`eventually` statt fester `flush()`-Zahl.** Vor dem ersten Zugriff auf einen Knopf, Dialog oder eine gesendete Anfrage wartet der Test auf genau diesen Zustand. Abwesenheit wird erst auf einer fertig geladenen Seite geprüft. Gemessen wird mit `performance.now()`.
 - **Fixtur statt vieler Klicks.** Ein Zustand, der nur Voraussetzung ist (19 Regelzeilen), kommt aus den Testdaten; der Test klickt nur den Schritt, um den es geht. Viele gleichartige Klicks, deren Zwischenstände niemand prüft, laufen in einem `act()`.
 - **Fokus per Effekt statt Timer.** Ein `setTimeout(0)` im Produktcode, der auf einen Commit von React wartet, ist ein Wettlauf: Der Scheduler rendert in einer eigenen Makrotask. Ein Effekt läuft dagegen garantiert nach dem Commit. Aber: Ist die Komponente schon abgebaut, wenn der Wunsch kommt (nach einem `await`), läuft kein Effekt mehr; dann gilt der Wunsch sofort. Tests dafür brauchen einen Server, der verzögert antwortet (`FakeServer.delay`); in Mikrotasks antwortend verdeckt er den Fall.
@@ -43,7 +43,7 @@ Rechner der Messung: 24 Kerne, Linux. Auf demselben Rechner bauten gleichzeitig 
 
 ### Gesamtlauf: zu viele vitest-Worker
 
-**Vorher:** `cd web && pnpm test`, dreimal hintereinander, während jedes Mal ein zweiter `pnpm test` parallel lief (Last 28 bis 111): **0/3 grün**, die parallelen Läufe ebenfalls 0/3. Rot waren `admin-modules-manage` (5 von 6 Läufen), `admin-mail` (einmal, 19 von 20 Tests), in `web/imkerei` `src/i18n.test.tsx` und viele weitere Folgefehler. Schon ein einzelner `pnpm test` bei Last 12 war rot. Laufzeit 43 bis 49 s, aber nur bis zum Abbruch nach dem ersten roten Paket (`web/imkerei` lief dann gar nicht mehr).
+**Vorher:** `cd web && pnpm test`, dreimal hintereinander, während jedes Mal ein zweiter `pnpm test` parallel lief (Last 28 bis 111): **0/3 grün**, die parallelen Läufe ebenfalls 0/3. Rot waren `admin-modules-manage` (5 von 6 Läufen), `admin-mail` (einmal, 19 von 20 Tests), in `modules/imkerei/web` `src/i18n.test.tsx` und viele weitere Folgefehler. Schon ein einzelner `pnpm test` bei Last 12 war rot. Laufzeit 43 bis 49 s, aber nur bis zum Abbruch nach dem ersten roten Paket (`modules/imkerei/web` lief dann gar nicht mehr).
 
 **Ursache:** `pnpm -r test` startet bis zu vier Pakete gleichzeitig. vitest startet in jedem Paket so viele Worker, wie der Rechner Kerne hat (weniger einen), auf 24 Kernen also bis zu 92 jsdom-Prozesse für einen Lauf und 184 für zwei. Die Maschine ist damit vielfach überbucht, und jeder Test braucht ein Vielfaches seiner normalen Zeit.
 
@@ -55,7 +55,7 @@ Rechner der Messung: 24 Kerne, Linux. Auf demselben Rechner bauten gleichzeitig 
 | A: `pnpm -r --workspace-concurrency=1 test` | 44 s, 45 s | 77, 58, 104 s (Last 62 bis 122) | 0/3 Läufe, 1/3 Parallelläufe |
 | B: `test.maxWorkers: '50%'` in jeder vitest-Konfiguration | 36 s, 36 s | 84, 67, 56 s (Last 58 bis 87) | 0/3 Läufe, 1/3 Parallelläufe |
 
-Übernommen ist **B**. Bei gleicher Fehlerquote ist B allein um ein Fünftel schneller. Die Pakete laufen weiter gleichzeitig, und die kurzen Pakete warten nicht auf `web/app`. Beide verbleibenden roten Parallelläufe waren `web/imkerei` `src/i18n.test.tsx` (siehe [unten](#webimkereisrci18ntesttsx-und-mehrere-apps-je-test-in-webapp)).
+Übernommen ist **B**. Bei gleicher Fehlerquote ist B allein um ein Fünftel schneller. Die Pakete laufen weiter gleichzeitig, und die kurzen Pakete warten nicht auf `web/app`. Beide verbleibenden roten Parallelläufe waren `modules/imkerei/web` `src/i18n.test.tsx` (siehe [unten](#webimkereisrci18ntesttsx-und-mehrere-apps-je-test-in-webapp)).
 
 **Nachher** (Stand dieser Änderung): `cd web && pnpm test` dreimal hintereinander mit parallelem zweiten Lauf: **3/3 grün** in 78, 87 und 71 s, die Parallelläufe ebenfalls 3/3 grün (Last 15 bis 74).
 
@@ -88,17 +88,17 @@ Mit `--sequence.shuffle` ist immer der Test langsam, der gerade zuerst läuft, e
 
 **Nachher:** `LOAD=4 SHUFFLE=1 scripts/flaky-repeat app src/pages/admin-inbox.test.tsx 20`: 20/20 grün (Last 23).
 
-### `web/imkerei/src/batch.test.tsx`, „a hive that moved away …“
+### `modules/imkerei/web/src/batch.test.tsx`, „a hive that moved away …“
 
 **Vorher:** `LOAD=4 scripts/flaky-repeat imkerei src/batch.test.tsx 20`: **19/20 grün** (Last 6 bis 35), der rote Lauf mit `expected 'Umgezogenes Volk' to be 'Volk 2'`.
 
 **Ursache:** Nach „Auslassen“ (DELETE) lädt die Seite das aktuelle Volk neu (`current.refetch()`). Der Test prüfte direkt nach dem `flush()` von `click`, also nach genau sechs Makrotasks, und unter Last ist das Neuladen dann noch nicht fertig.
 
-**Behebung:** `until(cond, { timeout })` in `web/imkerei/src/test/helpers.tsx` wiederholt `flush()`, bis die Bedingung gilt (Standard 5000 ms). Der Test wartet damit auf die neue Überschrift. `flush()` bleibt unverändert.
+**Behebung:** `until(cond, { timeout })` in `modules/imkerei/web/src/test/helpers.tsx` wiederholt `flush()`, bis die Bedingung gilt (Standard 5000 ms). Der Test wartet damit auf die neue Überschrift. `flush()` bleibt unverändert.
 
 **Nachher:** `LOAD=4 scripts/flaky-repeat imkerei src/batch.test.tsx 20`: 20/20 grün (Last 23).
 
-### `web/imkerei/src/batch.test.tsx`, ganze Datei („no label …“)
+### `modules/imkerei/web/src/batch.test.tsx`, ganze Datei („no label …“)
 
 **Vorher:** Im Gesamtlauf von `./scripts/check` sporadisch rot mit `no label "…"` (Label nicht gefunden), einzeln grün. `LOAD=8 scripts/flaky-repeat imkerei src/batch.test.tsx 20` (Last 14) und `LOAD=24 … 10` (Last bis 43) waren auf diesem Rechner 20/20 und 10/10 grün, der Fehler zeigte sich also nicht direkt. Sichtbar wurde er, als `flush()` vorübergehend weniger Runden drehte: Mit 6 Runden je `flush()`, aber nur einem `flush()` in `renderApp` statt drei waren 4 von 24 Tests rot (`no label "Notizen"`, `no submit button …`), mit je einer Runde 20 von 24.
 
@@ -118,9 +118,9 @@ Mit `--sequence.shuffle` ist immer der Test langsam, der gerade zuerst läuft, e
 
 **Nachher:** `go test -race -count=50 -cpu 1,4,16 -run 'TestConcurrent' ./core/internal/inbox` grün (Last bis 34).
 
-### `web/imkerei/src/i18n.test.tsx` und mehrere Apps je Test in `web/app`
+### `modules/imkerei/web/src/i18n.test.tsx` und mehrere Apps je Test in `web/app`
 
-Betrifft die Übersetzungstests in `web/imkerei/src/i18n.test.tsx`, den Test „has no "Add module" …“ in `web/app/src/pages/admin-modules-manage.test.tsx` und die Tests „renders in X“ in `web/app/src/i18n.test.tsx`.
+Betrifft die Übersetzungstests in `modules/imkerei/web/src/i18n.test.tsx`, den Test „has no "Add module" …“ in `web/app/src/pages/admin-modules-manage.test.tsx` und die Tests „renders in X“ in `web/app/src/i18n.test.tsx`.
 
 **Vorher** (Stand `e401fa5`, Last 0,5 bis 8):
 
@@ -135,7 +135,7 @@ Mit einer einzelnen Datei war der Fehler auf diesem Rechner auch mit `LOAD=12` n
 
 **Ursache:** dasselbe Muster wie bei `admin-modules-manage`. Ein Test rendert nacheinander mehrere ganze Apps, und erst `afterEach` baut sie ab. Alle früheren Apps laufen samt Abfragen und DOM weiter, und jede weitere wird langsamer.
 
-**Behebung:** `unmountAll()` in `web/imkerei/src/test/helpers.tsx` und `web/app/src/test/render.tsx` baut alle bis dahin gerenderten Apps ab und entfernt ihre Container. `afterEach` nutzt denselben Helfer, `warmUp` auch. In `web/imkerei/src/i18n.test.tsx` baut `visit()` nach jedem Pfad ab, ebenso jede weitere Folge von `renderApp` in den Tests. „render in X“ ist geteilt: je Pfad × Sprache ein Test (`it.each`, 20 Tests) und je Fehlerzustand × Sprache einer (leer, 500, 403, 0, ohne Netz, 401, je mit den Zuständen davor wie früher in einem Test). In `web/app` prüfen die Tests jede App gleich nach ihrem Rendern und bauen sie dann ab. Jeder Test prüft weiterhin `missing` auf leer. Kein `testTimeout` wurde geändert. Die geteilten Imkerei-Tests dauern einzeln 22 bis 85 ms, „render boxes and actions“ noch 1,25 bis 1,3 s, jetzt aber mit nur einer App zur Zeit.
+**Behebung:** `unmountAll()` in `modules/imkerei/web/src/test/helpers.tsx` und `web/app/src/test/render.tsx` baut alle bis dahin gerenderten Apps ab und entfernt ihre Container. `afterEach` nutzt denselben Helfer, `warmUp` auch. In `modules/imkerei/web/src/i18n.test.tsx` baut `visit()` nach jedem Pfad ab, ebenso jede weitere Folge von `renderApp` in den Tests. „render in X“ ist geteilt: je Pfad × Sprache ein Test (`it.each`, 20 Tests) und je Fehlerzustand × Sprache einer (leer, 500, 403, 0, ohne Netz, 401, je mit den Zuständen davor wie früher in einem Test). In `web/app` prüfen die Tests jede App gleich nach ihrem Rendern und bauen sie dann ab. Jeder Test prüft weiterhin `missing` auf leer. Kein `testTimeout` wurde geändert. Die geteilten Imkerei-Tests dauern einzeln 22 bis 85 ms, „render boxes and actions“ noch 1,25 bis 1,3 s, jetzt aber mit nur einer App zur Zeit.
 
 **Nachher** (Last 0,4 bis 15):
 
@@ -197,7 +197,7 @@ Rot war nicht `second_init`, sondern `shell_ignores_SIGHUP`, mit `pty.sock: &{pt
 
 **Nachher:** `go test -count=200 -run '^TestAgentEnds$' ./core/internal/supervisor` unter Fuzz-Last: 200/200 grün (Last 66 bis 100, 383 s). Eine Rote-Quote von 1 zu 200 lässt sich mit 200 Läufen nicht sicher ausschließen; die Gegenprobe oben zeigt aber, dass der neue Test genau dieses Zeitfenster verträgt.
 
-#### `web/finanzen/src/budget.test.tsx`, Knopf „Haushaltsplan aufstellen“
+#### `modules/finanzen/web/src/budget.test.tsx`, Knopf „Haushaltsplan aufstellen“
 
 **Vorher:** `LOAD=8 scripts/flaky-repeat finanzen src/budget.test.tsx 20` (Kopie des alten Tests): 20/20 grün, bei Last 75 bis 98 mit gleichzeitigem Fuzzing. Unter Last also nicht direkt reproduziert.
 
@@ -223,13 +223,13 @@ Fünf Prüfungen, die in parallelen Fabrik-Builds vereinzelt rot und beim Wieder
 
 **Nachher:** siehe [Messwerte Go](#messwerte-go).
 
-#### `web/spenden/src/receipts.test.tsx`
+#### `modules/spenden/web/src/receipts.test.tsx`
 
 **Vorher:** Neun Zeitüberschreitungen auf einmal in einem Gesamtlauf. Laufzeiten je Test im Leerlauf (`--reporter=json`, je 3 Läufe, Last 8 bis 10; die Datei hat 23 Tests): der erste Test 159 bis 170 ms, die übrigen meist 55 bis 170 ms, „takes at most 50“ 1117 bis 1165 ms.
 
 **Ursache (belegt für die Laufzeit, für den Abbruch vermutet):** Kein `warmUp`, der erste Test trug den Kaltstart. „takes at most 50“ klickte 50 Kästchen einzeln, jeder Klick mit sechs `flush()`-Runden und einem Neuzeichnen der 52 Zeilen. Unter Last reicht das für die 5000 ms, und ein abgebrochener Test läuft weiter und zieht die folgenden mit (Muster `admin-mail`).
 
-**Behebung:** `warmUp(path, prepare, ready)` in `web/spenden/src/test/helpers.tsx`, in `beforeAll` mit `/receipts`, bis „2026-0002“ dasteht. In „takes at most 50“ laufen die ersten 49 Klicks in einem `act()`, geprüft wird danach, dass alle 49 gewählt sind; der 50. Klick und alle Prüfungen zur Grenze bleiben.
+**Behebung:** `warmUp(path, prepare, ready)` in `modules/spenden/web/src/test/helpers.tsx`, in `beforeAll` mit `/receipts`, bis „2026-0002“ dasteht. In „takes at most 50“ laufen die ersten 49 Klicks in einem `act()`, geprüft wird danach, dass alle 49 gewählt sind; der 50. Klick und alle Prüfungen zur Grenze bleiben.
 
 **Nachher** (Leerlauf, Last 6 bis 8): erster Test 100 bis 113 ms, „takes at most 50“ 724 bis 820 ms, alle übrigen unverändert. Ein Klick zeichnet die 52 Zeilen neu (etwa 12 ms in jsdom); das ist kein auffälliger Wert. `LOAD=8 scripts/flaky-repeat spenden src/receipts.test.tsx 20`: 20/20 grün (Last 17 bis 43). Zwei `cd web && pnpm test` gleichzeitig: beide grün, darin `receipts.test.tsx` (Last 35 bis 88).
 
@@ -257,13 +257,13 @@ Fünf Prüfungen, die in parallelen Fabrik-Builds vereinzelt rot und beim Wieder
 
 **Vorher:** Browserprüfung `finanzen/einrichtung`, desktop-dunkel: Nach „Speichern“ im Dialog „Anfangsbestand“ lag der Fokus einmal nicht auf „Anfangsbestand von E3 für 2026 setzen“ (drei parallele Builds).
 
-**Ursache (Wettlauf belegt, das Ereignis im Browser nicht nachgestellt):** `useReturnFocus.restore` (`web/finanzen/src/lib/return-focus.ts`) fokussierte per `setTimeout(0)`. `setOpen(null)` kommt aus dem Rückruf einer Mutation, nicht aus einem Ereignis; React rendert dann über seinen Scheduler in einer eigenen Makrotask. Läuft der Timer vorher, steht der modale `<dialog>` noch, der Knopf ist inert, `focus()` scheitert still, danach verschwindet der Dialog und der Fokus liegt auf `body`. Der neue vitest in `accounts.test.tsx` hält die Uhr an (`vi.useFakeTimers()`, kein Vorrücken) und zeichnet jeden `focus()`-Aufruf mit auf: die alte Fassung scheitert (`expected <body>… to be <button …>`), die neue besteht, und kein `focus()` fällt in eine Zeit mit `dialog[open]`.
+**Ursache (Wettlauf belegt, das Ereignis im Browser nicht nachgestellt):** `useReturnFocus.restore` (`modules/finanzen/web/src/lib/return-focus.ts`) fokussierte per `setTimeout(0)`. `setOpen(null)` kommt aus dem Rückruf einer Mutation, nicht aus einem Ereignis; React rendert dann über seinen Scheduler in einer eigenen Makrotask. Läuft der Timer vorher, steht der modale `<dialog>` noch, der Knopf ist inert, `focus()` scheitert still, danach verschwindet der Dialog und der Fokus liegt auf `body`. Der neue vitest in `accounts.test.tsx` hält die Uhr an (`vi.useFakeTimers()`, kein Vorrücken) und zeichnet jeden `focus()`-Aufruf mit auf: die alte Fassung scheitert (`expected <body>… to be <button …>`), die neue besteht, und kein `focus()` fällt in eine Zeit mit `dialog[open]`.
 
 **Behebung:** `restore` merkt sich den Wunsch und zeichnet die Komponente neu; ein Effekt des Hooks erfüllt ihn nach dem Commit, also nach dem Schließen des Dialogs (Effekte der Kinder, etwa `ConfirmDialog.close()`, laufen vorher). Kein Timer, keine Wiederholung. Ist die Komponente schon abgebaut, wenn `restore` kommt (Haushaltsplan „Verwerfen“ und „Wiederöffnen“ bestätigen rufen es erst nach `await refresh()`, und das Neuladen hat den Teil entfernt), gibt es keinen Commit mehr, auf den zu warten wäre: Der Hook merkt sich in einem Ref, ob er eingehängt ist, und gibt einen verlorenen Fokus sofort an den Rückfall bzw. die Überschrift der Seite (`#main h1`); hat ein anderes Element den Fokus, bleibt er dort. Verschwindet der Knopf erst mit einem späteren Neuzeichnen (die Liste lädt neu) oder die ganze Komponente, bevor die Person woanders hin geklickt oder den Fokus bewegt hat, bekommt ihn der Rückfall; ohne Rückfall die Überschrift der Seite, sodass der Fokus nicht auf `body` fällt. Ein `focusin` auf einem anderen Element oder ein `pointerdown` außerhalb des Knopfs beendet diese Beobachtung (Listener am Dokument, beim Abbau entfernt); `blur` am Knopf zählt nicht, weil Browser es auch beim Entfernen des Knopfs auslösen. finanzen 2026.11.75.
 
 **Runde 2 (Review):** Die erste Fassung hielt beides nicht: Ein `restore` nach dem Abbau tat nichts (Fokus auf `body`, die alte Timer-Fassung gab ihn noch an die Überschrift), und die Beobachtung endete nicht, wenn die Person ins Leere klickte; ein späteres Neuladen zog den Fokus dann an die Überschrift. Die Aussage, alle 14 Aufrufer (Hook-Instanzen) seien unbedenklich, stimmte damit nicht: Nach `await refresh()` rufen `restore` `budget.tsx` (`send`), `closing.tsx` (`Reopen.run`), `approvals.tsx` und `reserves.tsx`; `four-eyes-card.tsx` und `year-card.tsx` im Erfolgsrückruf einer Mutation, also ebenfalls nach dem Warten auf den Server. Die übrigen (`accounts`, `categories`, `setup`, `carry-correction`, `audit`, `closing` `OpenYear`) rufen es vor einem Neuladen. Seit Runde 2 ist jeder dieser Wege gleich sicher, weil der Hook den Fall „schon abgebaut“ selbst abdeckt. Belegt mit verzögertem Neuladen (`FakeServer.delay`): `budget.test.tsx` „after a discard over a slow network …“ (Planliste 30 ms) und `closing.test.tsx` „confirming over a slow network …“ (`/api/accounts` 60 ms) scheitern mit der Fassung aus Runde 1 (`condition not met within 5000 ms`, Fokus auf `body`) und bestehen mit der neuen; in `return-focus.test.tsx` scheitern 5 der 15 Tests mit der Fassung aus Runde 1 (Restore nach dem Abbau, Klick auf Text, Fokus auf anderem Element, Listener beim Abbau entfernt). Nebenbei: `focused()` im Hook-Test las `textContent` des fokussierten Elements; liegt der Fokus auf `body`, ist das der ganze Seitentext, der „Seite“ enthalten kann. Er nennt `body` jetzt ausdrücklich.
 
-**Nachher:** `web/finanzen` 45 Dateien mit 1389 Tests grün; `src/lib/return-focus.test.tsx` prüft Knopf, Rückfall, Seitenüberschrift, späteres Verschwinden und das Ende der Beobachtung, alle mit angehaltener Uhr. `./scripts/browsercheck --module finanzen` (Stand `aa6d9e7e`): Exit 0, 100/100 Abläufe grün, 227 Tests (Last 41 bis 13); danach `--flow finanzen/einrichtung` dreimal hintereinander: je 4/4 grün (Last 16 bis 49). Endstand nach Runde 2 (`904f85e9`): `web/finanzen` 48 Dateien mit 1551 Tests grün; `./scripts/browsercheck --module finanzen`: Exit 0, 104/104 Abläufe grün, 235 Tests (Last 35 bis 4).
+**Nachher:** `modules/finanzen/web` 45 Dateien mit 1389 Tests grün; `src/lib/return-focus.test.tsx` prüft Knopf, Rückfall, Seitenüberschrift, späteres Verschwinden und das Ende der Beobachtung, alle mit angehaltener Uhr. `./scripts/browsercheck --module finanzen` (Stand `aa6d9e7e`): Exit 0, 100/100 Abläufe grün, 227 Tests (Last 41 bis 13); danach `--flow finanzen/einrichtung` dreimal hintereinander: je 4/4 grün (Last 16 bis 49). Endstand nach Runde 2 (`904f85e9`): `modules/finanzen/web` 48 Dateien mit 1551 Tests grün; `./scripts/browsercheck --module finanzen`: Exit 0, 104/104 Abläufe grün, 235 Tests (Last 35 bis 4).
 
 #### `web/e2e/flows/finanzen-vorjahr/pruefung.spec.ts` und `web/e2e/flows/finanzen/pruefung.spec.ts`: Abstimmung „läuft gerade“
 
@@ -279,7 +279,7 @@ Fünf Prüfungen, die in parallelen Fabrik-Builds vereinzelt rot und beim Wieder
 
 **Vorher:** Lauf `20261202T103534Z` des Jobs F3a-v (zwei parallele Builds): In drei von vier Projekten lief `waitForResponse` auf `POST /api/inbox/sources/ehrenamt/cutoff` nach „Weiter“ in das `actionTimeout` von 10 s; danach stand der Stichtag von Ehrenamt auf dem 31.12., und `eingangskorb-verknuepfen` scheiterte in allen vier Projekten. Der Bericht dieses Laufs liegt nicht mehr vor.
 
-**Ursache (für die drei Zeitüberschreitungen belegt, für den ersten Abbruch nicht):** Das Ändern des Stichtags holt nichts ab: `Store.ChangeCutoff` (`modules/finanzen/internal/store/inboxcutoff.go`) ordnet in einer Transaktion nur die Zeilen der Quelle neu ein, ohne Netz. Gewartet wurde auf eine Anfrage, die nie ging: Der Dialog (`web/finanzen/src/components/inbox-cutoff.tsx`) schickt nichts, wenn der neue Tag dem gespeicherten gleicht, und zeigt „gleicher Tag“. Der Stichtag stand also schon auf dem 31.12., weil ein Projekt vorher zwischen „später“ und „früher“ abgebrochen war und ihn so hinterließ. Warum dieses erste Projekt abbrach, lässt sich ohne den Bericht nicht belegen.
+**Ursache (für die drei Zeitüberschreitungen belegt, für den ersten Abbruch nicht):** Das Ändern des Stichtags holt nichts ab: `Store.ChangeCutoff` (`modules/finanzen/internal/store/inboxcutoff.go`) ordnet in einer Transaktion nur die Zeilen der Quelle neu ein, ohne Netz. Gewartet wurde auf eine Anfrage, die nie ging: Der Dialog (`modules/finanzen/web/src/components/inbox-cutoff.tsx`) schickt nichts, wenn der neue Tag dem gespeicherten gleicht, und zeigt „gleicher Tag“. Der Stichtag stand also schon auf dem 31.12., weil ein Projekt vorher zwischen „später“ und „früher“ abgebrochen war und ihn so hinterließ. Warum dieses erste Projekt abbrach, lässt sich ohne den Bericht nicht belegen.
 
 **Behebung:** Die beiden Stichtagsänderungen laufen in `restoringCutoff`: Bricht ein Schritt ab, setzt `finally` (noch unter der Sperre `finanzen-inbox`) den Stichtag über die API auf den Wert vor dem Schritt zurück; ein Fehler dabei wird neben dem ursprünglichen gemeldet, nie statt seiner. Damit scheitern die übrigen Projekte und `eingangskorb-verknuepfen` nicht mehr als Folgefehler. Zugesagt ist nur das Aufräumen: Der erste Abbruch selbst bleibt möglich, und läuft der ganze Test in sein Zeitlimit, ist die Seite weg, bevor `finally` läuft. Kein Zeitlimit angehoben, kein `retry`.
 
@@ -303,10 +303,10 @@ Beim ersten Lauf fiel in `core/internal/members` eine Prüfung auf, die die Feld
 
 | Datei | Befehl | Ergebnis |
 | --- | --- | --- |
-| `web/chat/src/i18n.test.tsx` | `LOAD=4 scripts/flaky-repeat chat src/i18n.test.tsx 20` | 20/20 grün (Last 25) |
+| `modules/chat/web/src/i18n.test.tsx` | `LOAD=4 scripts/flaky-repeat chat src/i18n.test.tsx 20` | 20/20 grün (Last 25) |
 | `web/topbar/src/topbar.test.ts` | `LOAD=4 scripts/flaky-repeat topbar src/topbar.test.ts 20` | 20/20 grün (Last 44) |
 
-In keinem der Gesamtläufe dieser Messung war ein Test aus `web/chat` oder `web/topbar` rot.
+In keinem der Gesamtläufe dieser Messung war ein Test aus `modules/chat/web` oder `web/topbar` rot.
 
 ## Offen
 

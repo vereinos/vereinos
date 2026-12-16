@@ -2,9 +2,10 @@ packages:
   - ui
   - app
   - topbar
-  - chat
-  - imkerei
-  - beitraege
-  - spenden
-  - finanzen
   - e2e
+  # Module UIs live with their module (modules/<id>/web), listed one by one.
+  - ../modules/chat/web
+  - ../modules/imkerei/web
+  - ../modules/beitraege/web
+  - ../modules/spenden/web
+  - ../modules/finanzen/web

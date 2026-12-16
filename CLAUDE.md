@@ -38,7 +38,8 @@ Neue Sitzung: zuerst `docs/projektfuehrung.md`, dann `factory/stand.md` lesen (S
 ```
 core/cmd/vos-core      Kern-Server            core/internal/<paket>   Kern-Pakete (nicht von Modulen importierbar)
 core/cmd/vos           CLI                    sdk/                    Modul-Vertrag (Schema, Verträge)
-modules/<id>/          ein Modul je Ordner    web/                    Oberfläche (React), gemeinsames UI
+modules/<id>/          ein Modul je Ordner: Go-Code, module.json, Oberfläche in web/
+web/                   Kern-Oberfläche (app), ui, topbar, e2e; pnpm-Workspace, auch für modules/<id>/web
 factory/               Softwarefabrik         docs/                   Architektur, Wiki-Quellen
 packaging/             Debian-Paket, systemd-Units, install.sh
 ```

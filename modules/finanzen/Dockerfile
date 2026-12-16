@@ -6,7 +6,7 @@
 # image unnoticed. To update one: docker pull <image:tag>, then
 #   docker image inspect <image:tag> --format '{{index .RepoDigests 0}}'
 
-# The web UI (web/finanzen) with the workspace's lockfile; only the packages
+# The web UI (modules/finanzen/web) with the workspace's lockfile; only the packages
 # @vereinos/finanzen needs. node:22-alpine as for the donations.
 FROM --platform=$BUILDPLATFORM docker.io/library/node:22-alpine@sha256:0a7108bf6c7bf5de370ffb1a3ed6be93d405b43ff159f681a8d18c0e2bc2e402 AS web
 WORKDIR /src/web
@@ -14,15 +14,15 @@ ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0 CI=1
 RUN corepack enable
 COPY web/package.json web/pnpm-lock.yaml web/pnpm-workspace.yaml web/.npmrc ./
 COPY web/ui/package.json ./ui/
-COPY web/finanzen/package.json ./finanzen/
+COPY modules/finanzen/web/package.json ../modules/finanzen/web/
 RUN pnpm install --frozen-lockfile --filter "@vereinos/finanzen..."
 COPY web/ui/src ./ui/src
 # File by file, so no node_modules of the host comes along, even where the
 # builder ignores Dockerfile.dockerignore (the legacy builder).
-COPY web/finanzen/index.html web/finanzen/vite.config.ts ./finanzen/
-COPY web/finanzen/public ./finanzen/public
-COPY web/finanzen/src ./finanzen/src
-# Writes to /src/modules/finanzen/internal/webui/static (see web/finanzen/vite.config.ts).
+COPY modules/finanzen/web/index.html modules/finanzen/web/vite.config.ts ../modules/finanzen/web/
+COPY modules/finanzen/web/public ../modules/finanzen/web/public
+COPY modules/finanzen/web/src ../modules/finanzen/web/src
+# Writes to /src/modules/finanzen/internal/webui/static (see modules/finanzen/web/vite.config.ts).
 RUN pnpm --filter @vereinos/finanzen build
 # The production dependencies of the UI for LICENSE-3RD-PARTY (paths point
 # into node_modules/.pnpm, which the build stage copies).
