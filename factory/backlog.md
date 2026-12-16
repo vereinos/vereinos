@@ -205,7 +205,22 @@ Entscheidung 2026-11-13 (Maintainer, Beiträge): Beitragszahlung und Abrechnung 
 Entscheidung 2026-11-13 (Maintainer, Module aktivieren): Beim Hinzufügen eines Moduls schlägt der Kern passende Rollen für dessen Rechte vor (z. B. Kassenwart ← beitraege.*), bestätigt im Zustimmungsdialog; Module mit Pflicht-Einstellungen bringen einen eigenen Einrichtungs-Assistenten mit „Später“/„Jetzt nicht“ mit (Muster für alle Module, zuerst Beiträge).
 Entscheidung 2026-11-03 (Maintainer, weniger offene Punkte): (1) die Liste „Nachträglich prüfen“ wird gebündelt nach Thema mit Empfehlung abgearbeitet; (2) kleine Befunde „niedrig“ (Texte, toter Code, Kommentare, Benennung, Doku) behebt der builder in derselben Runde statt Folge-Einträge anzulegen; (3) nach je 3–4 Feature-Jobs ein Sammeljob für die offenen Folgen eines Moduls. Die Kategorien für die Nachprüfung bleiben vorerst unverändert (Punkt 4 zurückgestellt). Regeln in .claude/skills/factory/SKILL.md und .claude/agents/builder.md.
 
+## Release 2026.12.6 – Umbau vor der Verbreitung (Maintainer 2026-12-16)
+
+Entscheidungen: Ausnahme vom Halbjahres-Zyklus; `v2026.12.5` bleibt unverändert und wird nur als überholt gekennzeichnet; Release, Signatur, Tags und Images erst nach Abnahme durch den Maintainer. Pull Requests legt und mergt Claude mit einem vom Maintainer angemeldeten `gh`-Token (nur dieses Repo, keine Verwaltungsrechte). Verantwortungsstufen: Standard (VereinOS pflegt), Community (im Repo, benannte zuständige Person, sonst ausgemustert), Fremd (eigener Katalog, Anbieter verantwortet alles). Ersatzschlüssel für Anbieter: im Katalog angekündigt, der Kern merkt ihn sich beim ersten Abruf, ändern kann ihn nur der Ersatzschlüssel selbst.
+
+- [x] 2026.12.6 Phase 1a: GitHub-CI, CODEOWNERS und Vorlagen (job ci-codeowners-und-vorlagen-auf-github-dd15)
+- [~] 2026.12.6 Phase 1b: Fabrik mergt über Pull Requests (job fabrik-mergt-ueber-pull-requests-aecd)
+- [ ] 2026.12.6 Phase 2a: Go-Modulpfad vereinos.org/vereinos, SDK als eigenes Modul (Tags sdk/v1.JJJJMM.N), Schema-Kennungen
+- [ ] 2026.12.6 Phase 2b: ein Modul ist ein Ordner (web/<modul> nach modules/<modul>/web)
+- [ ] 2026.12.6 Phase 2c: Modulvertrag `contract: 1`, Katalogformat 2 mit Ersatzschlüssel, zu neue Einträge einzeln überspringen
+- [ ] 2026.12.6 Phase 2d: templates/module, Verantwortungsstufen und Zyklus-Ausnahme in docs/projektfuehrung.md und docs/versionen.md
+- [ ] 2026.12.6 DSGVO-Hinweis beim Eintragen eines Anbieters (Maintainer 2026-12-16): Der Assistent „Anbieter hinzufügen“ sagt in einfachen Worten, dass der Verein für die Daten seiner Mitglieder verantwortlich bleibt und mit dem Anbieter meist einen Vertrag zur Auftragsverarbeitung (Art. 28 DSGVO) braucht; Texte de + en, Hilfeseite „Module anderer Anbieter“ mit
+- [ ] 2026.12.6 Ende Phase 2: Tag `sdk/v1.202612.0` setzt der Maintainer, erst wenn Modulvertrag und Katalogformat fertig sind
+- [ ] 2026.12.6 Phase 3: Modulversionen, Neubau, Abnahme auf der VM (Update von 2026.12.5 und frisch)
+
 ## Nachträglich prüfen
+- [ ] CI, CODEOWNERS und Vorlagen auf GitHub – 91b8a7277 – Deployment (GitHub-Actions-Workflow für fremde Pull Requests, scripts/ci, scripts/check und go-run, CODEOWNERS, Skill); offen niedrig: check meldet im CI-Lauf „web übersprungen“, obwohl scripts/ci den Web-Teil danach ausführt
 - [ ] Go-Modulpfad auf github.com/vereinos/vereinos – 566e4486f – Deployment (Versions-ldflags in scripts/release, Go-Modulpfad in über 1000 Dateien)
 - [ ] Dependabot: react-router und zod aktualisieren – 3e9e288cb – Neue Abhängigkeiten (Lockfile, react-router/zod), Deployment (Modulversionen 2026.12.0, leere Pins)
 - [ ] wiki-sync: feste Projektidentität für den Commit – d84626dec – Deployment (scripts/wiki-sync)

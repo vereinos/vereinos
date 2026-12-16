@@ -1,0 +1,11 @@
+# Paths whose changes the maintainers look at before a merge: project rules,
+# licence, security policy, the factory's agents, the module contract,
+# packaging and CI. As long as there is a single maintainer, no review is
+# required by the ruleset; CONTRIBUTING.md says what applies until then.
+/docs/architektur.md @vereinos/maintainers
+/LICENSE             @vereinos/maintainers
+/SECURITY.md         @vereinos/maintainers
+/.claude/            @vereinos/maintainers
+/sdk/                @vereinos/maintainers
+/packaging/          @vereinos/maintainers
+/.github/            @vereinos/maintainers

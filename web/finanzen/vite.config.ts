@@ -104,5 +104,8 @@ export default defineConfig({
     server: { deps: { inline: ['@material/material-color-utilities'] } },
     // The tests render whole pages; under load 5 s can be short.
     testTimeout: 15000,
+    // The expected times are those of a club in Germany; without this the
+    // tests fail on a machine in UTC, such as the CI runner.
+    env: { TZ: 'Europe/Berlin' },
   },
 });

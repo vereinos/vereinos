@@ -1,0 +1,41 @@
+name: Fehler melden
+description: Etwas funktioniert nicht so, wie es soll.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Bitte keine Mitgliederdaten, Namen, Passwörter oder Schlüssel eintragen** – auch nicht auf Bildschirmfotos. Alles hier ist öffentlich lesbar.
+
+        Eine Sicherheitslücke bitte nicht hier melden, sondern per E-Mail an kontakt@vereinos.org (siehe SECURITY.md).
+  - type: textarea
+    id: ziel
+    attributes:
+      label: Was wollten Sie tun?
+      description: Zum Beispiel „Ein neues Mitglied anlegen“.
+    validations:
+      required: true
+  - type: textarea
+    id: passiert
+    attributes:
+      label: Was ist passiert?
+      description: Was haben Sie gesehen? Gab es eine Meldung? Was hätten Sie stattdessen erwartet?
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Steht unter Einstellungen → Über.
+      placeholder: 2026.12.4
+    validations:
+      required: true
+  - type: input
+    id: geraet
+    attributes:
+      label: Gerät und Browser
+      placeholder: z. B. Handy mit Android, Firefox
+  - type: textarea
+    id: bild
+    attributes:
+      label: Bildschirmfoto (freiwillig)
+      description: Hier hineinziehen. Vorher Namen und andere persönliche Angaben unkenntlich machen.

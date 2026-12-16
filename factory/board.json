@@ -8936,6 +8936,48 @@
       "updated": "2026-12-16T08:08:50Z",
       "merge_commit": "566e4486f",
       "migration": null
+    },
+    {
+      "id": "ci-codeowners-und-vorlagen-auf-github-dd15",
+      "title": "CI, CODEOWNERS und Vorlagen auf GitHub",
+      "status": "merged",
+      "round": 2,
+      "branch": "factory/ci-codeowners-und-vorlagen-auf-github-dd15",
+      "worktree": ".worktrees/ci-codeowners-und-vorlagen-auf-github-dd15",
+      "reviews": {
+        "code": "ok",
+        "security": "ok",
+        "ui": "skip",
+        "ux": "skip"
+      },
+      "decision": "merge",
+      "note": "",
+      "backlog": "- [~] 2026.12.6 Phase 1a: GitHub-CI, CODEOWNERS und Vorlagen (job ci-codeowners-und-vorlagen-auf-github-dd15)",
+      "created": "2026-12-16T10:41:32Z",
+      "updated": "2026-12-16T12:18:53Z",
+      "merge_commit": null,
+      "migration": null
+    },
+    {
+      "id": "fabrik-mergt-ueber-pull-requests-aecd",
+      "title": "Fabrik mergt ueber Pull Requests",
+      "status": "build",
+      "round": 3,
+      "branch": "factory/fabrik-mergt-ueber-pull-requests-aecd",
+      "worktree": ".worktrees/fabrik-mergt-ueber-pull-requests-aecd",
+      "reviews": {
+        "code": "changes",
+        "security": "ok",
+        "ui": "skip",
+        "ux": "skip"
+      },
+      "decision": null,
+      "note": "",
+      "backlog": "- [~] 2026.12.6 Phase 1b: Fabrik mergt über Pull Requests (job fabrik-mergt-ueber-pull-requests-aecd)",
+      "created": "2026-12-16T10:41:34Z",
+      "updated": "2026-12-16T12:14:43Z",
+      "merge_commit": null,
+      "migration": null
     }
   ]
 }

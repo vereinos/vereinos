@@ -24,10 +24,6 @@ const (
 	testIssuer    = "https://verein.example"
 )
 
-func testIngress(t *testing.T) *Ingress {
-	return &Ingress{RelayImage: otherDigest, Dir: filepath.Join(t.TempDir(), "ingress", "imkerei")}
-}
-
 func TestComposeRelay(t *testing.T) {
 	m := parseManifest(t, imkereiIngress(t))
 	ing := testIngress(t)

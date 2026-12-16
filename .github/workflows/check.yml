@@ -1,0 +1,37 @@
+# Runs scripts/ci on every pull request and push to main. pull_request runs
+# fork code with a read-only token and without secrets; pull_request_target
+# and workflow_run are forbidden (packaging/workflow_test.go).
+# Checkout is a plain git fetch instead of a third-party action: fewer moving
+# parts in the supply chain, and no token is stored in the checkout.
+name: check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    name: check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: checkout
+        run: |
+          git init -q .
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          git fetch -q --depth 1 origin "$GITHUB_SHA"
+          git checkout -q FETCH_HEAD
+          # The tag of packaging/catalog-floor, else TestCatalogFloor and
+          # TestCatalogSign skip their checks against it.
+          floor=$(cut -d' ' -f1 packaging/catalog-floor)
+          git fetch -q --depth 1 origin "refs/tags/v$floor:refs/tags/v$floor"
+      - name: ci
+        run: ./scripts/ci

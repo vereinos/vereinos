@@ -204,12 +204,6 @@ func (f *terminalFixture) create(t *testing.T) string {
 	return out.ID
 }
 
-func errorCode(body []byte) string {
-	var e struct{ Error string }
-	_ = json.Unmarshal(body, &e)
-	return e.Error
-}
-
 func TestTerminalRunArgs(t *testing.T) {
 	got := terminalRunArgs("0123456789abcdef", "sha256:abc", "/run/vereinos-supervisor/terminal/0123456789abcdef", "")
 	want := []string{

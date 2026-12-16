@@ -300,7 +300,7 @@ func f() string { return "docker.io/library/busybox" }`, 0},
 func TestImagesPinned(t *testing.T) {
 	root := ".."
 	var files []string
-	for _, pattern := range []string{"scripts/*", "modules/*/Dockerfile*", "web/e2e/Dockerfile*", "core/cmd/*/Dockerfile*", ".forgejo/workflows/*.yml"} {
+	for _, pattern := range []string{"scripts/*", "modules/*/Dockerfile*", "web/e2e/Dockerfile*", "core/cmd/*/Dockerfile*", ".github/workflows/*.yml", ".github/workflows/*.yaml"} {
 		m, err := filepath.Glob(filepath.Join(root, pattern))
 		if err != nil {
 			t.Fatal(err)
