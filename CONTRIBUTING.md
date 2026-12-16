@@ -147,7 +147,7 @@ Vor dem Wechsel: `git status` sauber und alles per Pull Request in `main` (`fact
 
 ## Oberfläche
 
-Die Oberfläche liegt in `web/` (pnpm-Workspace: `web/app` ist die App, `web/ui` das gemeinsame UI-Paket mit Material-3-Tokens). Go-Entwicklung braucht kein Node: Ohne Build liefert der Kern unter `/` eine Hinweisseite, und `./scripts/check` überspringt den Web-Schritt.
+Die Oberfläche liegt in `web/` (pnpm-Workspace: `web/app` ist die App, `web/ui` das gemeinsame UI-Paket mit Material-3-Tokens). Die Oberfläche eines Moduls liegt in seinem Ordner unter `modules/<id>/web` und gehört zum selben Workspace; `pnpm` ruft man trotzdem immer in `web/` auf. Go-Entwicklung braucht kein Node: Ohne Build liefert der Kern unter `/` eine Hinweisseite, und `./scripts/check` überspringt den Web-Schritt.
 
 Voraussetzung: Node 22 und pnpm (`corepack enable` aktiviert die in `web/package.json` festgelegte pnpm-Version; alternativ `npm install -g pnpm`).
 
@@ -355,13 +355,13 @@ Exit-Code 1 bei kaputter Eingabe (Binary ohne Build-Info, kaputtes JSON), 2 bei 
 
 ## Übersetzen
 
-Quelltexte schreiben wir auf Deutsch und Englisch, alle weiteren Sprachen kommen über [Codeberg Translate](https://translate.codeberg.org) (Weblate). Dabei sind die Hauptoberfläche `web/app`, der Chat `web/chat`, die Imkerei `web/imkerei`, die Topbar `web/topbar`, die ersten Go-Texte des Kerns (`core/internal/i18n/locales`: Test-Mail, Auskunftsbericht, Verarbeitungsverzeichnis) und die eingebaute Hilfe (`docs/hilfe`); Module ohne TypeScript-Oberfläche, die übrigen Go-Texte des Kerns und die der Module folgen.
+Quelltexte schreiben wir auf Deutsch und Englisch, alle weiteren Sprachen kommen über [Codeberg Translate](https://translate.codeberg.org) (Weblate). Dabei sind die Hauptoberfläche `web/app`, der Chat `modules/chat/web`, die Imkerei `modules/imkerei/web`, die Topbar `web/topbar`, die ersten Go-Texte des Kerns (`core/internal/i18n/locales`: Test-Mail, Auskunftsbericht, Verarbeitungsverzeichnis) und die eingebaute Hilfe (`docs/hilfe`); Module ohne TypeScript-Oberfläche, die übrigen Go-Texte des Kerns und die der Module folgen.
 
-**Dateien:** `web/<paket>/src/locales/<code>.json` (`app`, `chat`, `imkerei`, `topbar`) und `core/internal/i18n/locales/<code>.json` (Kern, in Go eingebettet) im Format i18next JSON v4, verschachtelt. Es gibt in jedem Paket eine Datei je EU-Amtssprache und `zh-Hans` (Chinesisch, vereinfacht); die Liste steht in `web/ui/src/lib/languages.ts` (`LANGUAGES`) und in `scripts/i18ncheck`. Eine neue Sprache beginnt als `{}`. Fehlende oder leere Texte zeigt die Oberfläche auf Englisch, nie als Schlüssel; der Kern (`i18n.T`) fällt auf Englisch, dann Deutsch zurück. Platzhalter heißen `{{name}}`, Plurale `<schlüssel>_one`, `_other` und je nach Sprache `_zero`, `_two`, `_few`, `_many`.
+**Dateien:** `web/<paket>/src/locales/<code>.json` (`app`, `topbar`), `modules/<id>/web/src/locales/<code>.json` (`chat`, `imkerei`) und `core/internal/i18n/locales/<code>.json` (Kern, in Go eingebettet) im Format i18next JSON v4, verschachtelt. Es gibt in jedem Paket eine Datei je EU-Amtssprache und `zh-Hans` (Chinesisch, vereinfacht); die Liste steht in `web/ui/src/lib/languages.ts` (`LANGUAGES`) und in `scripts/i18ncheck`. Eine neue Sprache beginnt als `{}`. Fehlende oder leere Texte zeigt die Oberfläche auf Englisch, nie als Schlüssel; der Kern (`i18n.T`) fällt auf Englisch, dann Deutsch zurück. Platzhalter heißen `{{name}}`, Plurale `<schlüssel>_one`, `_other` und je nach Sprache `_zero`, `_two`, `_few`, `_many`.
 
 **Hilfe:** `docs/hilfe/<code>/<seite>.md`, Markdown, in Go eingebettet. Quelle sind `de/` und `en/`; weitere Sprachen haben keine Platzhalterdateien, Weblate legt eine Seite aus der Vorlage `en/` an, sobald jemand sie übersetzt. Fehlt eine Seite in einer Sprache, liefert der Kern sie auf Englisch, dann auf Deutsch, Seite für Seite; `lang` in der Antwort nennt die gelieferte Sprache. Überschriften `## Titel {#id}` behalten ihre `{#id}`: Die Oberfläche verlinkt darauf.
 
-**Prüfung:** `./scripts/check` ruft `go run ./scripts/i18ncheck web/app/src/locales web/chat/src/locales web/imkerei/src/locales web/topbar/src/locales core/internal/i18n/locales` auf und bricht ab bei
+**Prüfung:** `./scripts/check` ruft `go run ./scripts/i18ncheck web/app/src/locales modules/chat/web/src/locales modules/imkerei/web/src/locales modules/beitraege/web/src/locales modules/spenden/web/src/locales modules/finanzen/web/src/locales web/topbar/src/locales core/internal/i18n/locales` auf und bricht ab bei
 
 - Schlüsseln nur in `de.json` oder nur in `en.json` und bei leeren Texten in diesen beiden,
 - Schlüsseln einer anderen Sprache, die `en.json` nicht kennt (zusätzliche Pluralformen sind erlaubt, wenn `<schlüssel>_other` in Englisch existiert),
@@ -382,8 +382,8 @@ Einmalig durch einen Menschen mit Admin-Rechten am GitHub-Repository:
    | Komponente | Dateimaske | Monolinguale Basisdatei und Vorlage für neue Übersetzungen |
    |---|---|---|
    | `web-app` | `web/app/src/locales/*.json` | `web/app/src/locales/en.json` |
-   | `web-chat` | `web/chat/src/locales/*.json` | `web/chat/src/locales/en.json` |
-   | `web-imkerei` | `web/imkerei/src/locales/*.json` | `web/imkerei/src/locales/en.json` |
+   | `web-chat` | `modules/chat/web/src/locales/*.json` | `modules/chat/web/src/locales/en.json` |
+   | `web-imkerei` | `modules/imkerei/web/src/locales/*.json` | `modules/imkerei/web/src/locales/en.json` |
    | `web-topbar` | `web/topbar/src/locales/*.json` | `web/topbar/src/locales/en.json` |
    | `core` | `core/internal/i18n/locales/*.json` | `core/internal/i18n/locales/en.json` |
 
@@ -406,5 +406,5 @@ Einmalig durch einen Menschen mit Admin-Rechten am GitHub-Repository:
 
 - `de.json` und `en.json` sowie `docs/hilfe/de/` und `docs/hilfe/en/` ändern wir nur per Pull Request im Code, nie in Weblate.
 - Maschinelle Übersetzung (z. B. DeepL in Weblate) nur als Vorschlag, den ein Mensch prüft. Nie automatisch übernehmen, keine maschinellen Übersetzungen ins Repository.
-- Jedes Paket hat eine eigene Liste `OFFERED` (`web/app/src/i18n.ts`, `web/chat/src/i18n.ts`, `web/imkerei/src/i18n.ts`, `web/topbar/src/i18n.ts`). Nur diese Sprachen wählt die Oberfläche aus der Browser-Sprache, in der Hauptoberfläche stehen nur sie zur Auswahl (Einstellungen, Einrichtungsassistent); sonst gilt Englisch. Eine Sprache kommt in einem Paket dazu, wenn `scripts/i18ncheck` für sie mindestens **90 %** meldet; das trägt ein Mensch von Hand ein, ebenso das Entfernen, wenn sie dauerhaft darunter fällt.
+- Jedes Paket hat eine eigene Liste `OFFERED` (`web/app/src/i18n.ts`, `modules/chat/web/src/i18n.ts`, `modules/imkerei/web/src/i18n.ts`, `web/topbar/src/i18n.ts`). Nur diese Sprachen wählt die Oberfläche aus der Browser-Sprache, in der Hauptoberfläche stehen nur sie zur Auswahl (Einstellungen, Einrichtungsassistent); sonst gilt Englisch. Eine Sprache kommt in einem Paket dazu, wenn `scripts/i18ncheck` für sie mindestens **90 %** meldet; das trägt ein Mensch von Hand ein, ebenso das Entfernen, wenn sie dauerhaft darunter fällt.
 - Übersetzungen sind fremder Inhalt: Sie werden nie als HTML gerendert, und die Prüfung lässt nur Text zu. Hilfe-Markdown rendert der Kern ohne Raw-HTML; ein Go-Test in `docs/hilfe` (läuft in `./scripts/check`) lehnt eine übersetzte Seite ab, deren Ordner kein Sprachcode ist, die es in `en/` nicht gibt, deren `##`-IDs nach Menge oder Reihenfolge von `en` abweichen, die Raw-HTML oder Bilder enthält oder ein Linkziel, das nicht auch in der `en`-Seite steht.

@@ -22,7 +22,7 @@ import (
 // of its components.
 const ownModule = "vereinos.org/vereinos"
 
-// workspacePrefix names the npm packages of the web workspace (web/*).
+// workspacePrefix names the npm packages of the web workspace (web/* and modules/*/web).
 const workspacePrefix = "@vereinos/"
 
 // The parts of CycloneDX 1.6 the generator writes; field order is the

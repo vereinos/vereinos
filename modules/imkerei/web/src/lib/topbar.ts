@@ -1,4 +1,4 @@
-// Copied from web/chat/src/lib/topbar.ts; loadNav is new here.
+// Copied from modules/chat/web/src/lib/topbar.ts; loadNav is new here.
 /**
  * The shared top bar <vos-topbar> comes as script from the core
  * (sdk/topbar.md). Only an absolute http(s) address of the core counts;

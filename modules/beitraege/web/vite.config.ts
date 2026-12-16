@@ -9,7 +9,7 @@ import { defineConfig } from 'vitest/config';
 
 // The module embeds this directory (modules/beitraege/internal/webui). Only
 // .gitkeep is in Git.
-const outDir = fileURLToPath(new URL('../../modules/beitraege/internal/webui/static', import.meta.url));
+const outDir = fileURLToPath(new URL('../internal/webui/static', import.meta.url));
 
 // Empties outDir except .gitkeep, so the tracked placeholder survives every build
 // (emptyOutDir would delete it) and git status stays clean. Node only, no shell.
@@ -71,6 +71,10 @@ function serviceWorker(): Plugin {
 // The module for `pnpm dev` (modules/beitraege/README.md, "Entwicklung der Oberfläche").
 const beitraege = process.env.VOS_BEITRAEGE_DEV_SERVER ?? 'http://127.0.0.1:8080';
 
+// The pnpm workspace is web/, not a parent of this folder, so Vite would not
+// find it and would refuse the shared packages (@vereinos/ui, @vereinos/topbar).
+const workspace = fileURLToPath(new URL('../../../web', import.meta.url));
+
 export default defineConfig({
   plugins: [react(), tailwindcss(), cleanOutDir(), serviceWorker()],
   resolve: {
@@ -79,6 +83,7 @@ export default defineConfig({
   server: {
     port: 5176,
     proxy: { '/api': beitraege, '/login': beitraege, '/callback': beitraege, '/logout': beitraege },
+    fs: { allow: [workspace, '.'] },
   },
   build: {
     outDir,

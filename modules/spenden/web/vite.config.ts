@@ -9,7 +9,7 @@ import { defineConfig } from 'vitest/config';
 
 // The module embeds this directory (modules/spenden/internal/webui). Only
 // .gitkeep is in Git.
-const outDir = fileURLToPath(new URL('../../modules/spenden/internal/webui/static', import.meta.url));
+const outDir = fileURLToPath(new URL('../internal/webui/static', import.meta.url));
 
 // Empties outDir except .gitkeep, so the tracked placeholder survives every build
 // (emptyOutDir would delete it) and git status stays clean. Node only, no shell.
@@ -71,6 +71,10 @@ function serviceWorker(): Plugin {
 // The module for `pnpm dev` (modules/spenden/README.md, "Entwicklung der Oberfläche").
 const spenden = process.env.VOS_SPENDEN_DEV_SERVER ?? 'http://127.0.0.1:8080';
 
+// The pnpm workspace is web/, not a parent of this folder, so Vite would not
+// find it and would refuse the shared packages (@vereinos/ui, @vereinos/topbar).
+const workspace = fileURLToPath(new URL('../../../web', import.meta.url));
+
 export default defineConfig({
   plugins: [react(), tailwindcss(), cleanOutDir(), serviceWorker()],
   resolve: {
@@ -79,10 +83,10 @@ export default defineConfig({
   server: {
     port: 5177,
     proxy: { '/api': spenden, '/login': spenden, '/callback': spenden, '/logout': spenden },
-    // The workspace (the default) and the folder of the module (open source
-    // anyway) for its README, whose tables of codes the tests compare with
-    // the texts (i18n.test.tsx); a single file is not enough for "?raw".
-    fs: { allow: ['..', fileURLToPath(new URL('../../modules/spenden', import.meta.url))] },
+    // The workspace and the folder of the module (open source anyway) for its
+    // README, whose tables of codes the tests compare with the texts
+    // (i18n.test.tsx); a single file is not enough for "?raw".
+    fs: { allow: [workspace, '..'] },
   },
   build: {
     outDir,

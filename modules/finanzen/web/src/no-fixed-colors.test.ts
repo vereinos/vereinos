@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 // Acceptance rule: colours only come from the M3 tokens in @vereinos/ui
-// (as web/chat/src/no-fixed-colors.test.ts).
+// (as modules/chat/web/src/no-fixed-colors.test.ts).
 const sources = import.meta.glob(['./**/*.{ts,tsx,css}', '!./**/*.test.{ts,tsx}'], {
   query: '?raw',
   import: 'default',

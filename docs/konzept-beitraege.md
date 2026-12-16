@@ -99,7 +99,7 @@ audit             id, at, sub, action (IBAN_SHOWN|FILE_DOWNLOADED|CREDITOR_CHANG
 9. **Abrechnung je Abteilung:** Soll, Ist, offen je Abteilung, Beitragsart und Zeitraum; CSV; DATEV optional (E8). **Kassenprüfung:** Auswertung „Mandate seit dem letzten Lauf angelegt oder geändert“ mit `created_by_sub`/`updated_by_sub` und Gläubiger-Änderungen aus `audit`.
 10. **Kontoinhaber ohne Mitgliedschaft:** im Mandat-Detail „Kontoinhaber: Auskunft“ (Druck mit Name, IBAN, Referenz, Einzügen) und „Sperren“ (`REVOKED`, löscht nach Frist) – Weg für Art. 15/17 über die Kassenwartin (R7).
 
-Alle Texte über i18n (de, en), Material-3-Tokens aus `web/ui`, Oberfläche unter `web/beitraege`, Desktop zuerst, Listen am Handy lesbar.
+Alle Texte über i18n (de, en), Material-3-Tokens aus `web/ui`, Oberfläche unter `modules/beitraege/web`, Desktop zuerst, Listen am Handy lesbar.
 
 ## 6. Rechte
 

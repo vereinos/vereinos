@@ -2,7 +2,7 @@ import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 
 /**
- * A question with "Ja" and "Nein" (as in web/spenden); the error (already
+ * A question with "Ja" and "Nein" (as in modules/spenden/web); the error (already
  * translated) stands at the question.
  */
 export function YesNo({

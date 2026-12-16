@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import de from './locales/de.json';
 import en from './locales/en.json';
-import helpDe from '../../../docs/hilfe/de/finanzen-ruecklagen.md?raw';
-import helpEn from '../../../docs/hilfe/en/finanzen-ruecklagen.md?raw';
-import historyDe from '../../../docs/hilfe/de/finanzen-ruecklagen-verlauf.md?raw';
-import historyEn from '../../../docs/hilfe/en/finanzen-ruecklagen-verlauf.md?raw';
+import helpDe from '../../../../docs/hilfe/de/finanzen-ruecklagen.md?raw';
+import helpEn from '../../../../docs/hilfe/en/finanzen-ruecklagen.md?raw';
+import historyDe from '../../../../docs/hilfe/de/finanzen-ruecklagen-verlauf.md?raw';
+import historyEn from '../../../../docs/hilfe/en/finanzen-ruecklagen-verlauf.md?raw';
 import { activeItem } from './lib/nav';
 import { reserveMovesCSVName } from './lib/reserves';
 import { FakeServer } from './test/fake-server';

@@ -1,4 +1,4 @@
-// Copied from web/beitraege/src/components/top-bar.tsx, current="finanzen".
+// Copied from modules/beitraege/web/src/components/top-bar.tsx, current="finanzen".
 import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { coreOrigin, loadTopbar } from '@/lib/topbar';

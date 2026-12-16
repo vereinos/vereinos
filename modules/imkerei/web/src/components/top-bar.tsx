@@ -1,4 +1,4 @@
-// Copied from web/chat/src/components/top-bar.tsx, current="imkerei".
+// Copied from modules/chat/web/src/components/top-bar.tsx, current="imkerei".
 import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { coreOrigin, loadTopbar } from '@/lib/topbar';

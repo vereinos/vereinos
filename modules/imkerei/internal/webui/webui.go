@@ -1,4 +1,4 @@
-// Package webui serves the beekeeping UI, built from web/imkerei into
+// Package webui serves the beekeeping UI, built from modules/imkerei/web into
 // static/ (cd web && pnpm build). Only .gitkeep is in Git, so the module
 // compiles without a build; then / answers 404 {"error":"ui_not_built"}.
 // Copied from modules/chat/internal/webui (a shared package is a follow-up).

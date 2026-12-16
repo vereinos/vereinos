@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import helpDe from '../../../docs/hilfe/de/finanzen-festkasse.md?raw';
-import helpEn from '../../../docs/hilfe/en/finanzen-festkasse.md?raw';
+import helpDe from '../../../../docs/hilfe/de/finanzen-festkasse.md?raw';
+import helpEn from '../../../../docs/hilfe/en/finanzen-festkasse.md?raw';
 import de from './locales/de.json';
 import en from './locales/en.json';
 import { createI18n } from './i18n';

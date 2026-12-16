@@ -1,6 +1,6 @@
 import { goTo } from './navigate';
 
-// As web/imkerei/src/lib/session.ts, without local drafts: a 401 sends the
+// As modules/imkerei/web/src/lib/session.ts, without local drafts: a 401 sends the
 // browser to /login once. If it comes back and still gets 401 within a
 // minute, something is broken (the core refuses, a cookie is blocked):
 // then it stays here and the UI offers the sign-in by hand instead of

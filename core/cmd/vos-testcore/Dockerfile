@@ -14,8 +14,8 @@ COPY web/package.json web/pnpm-lock.yaml web/pnpm-workspace.yaml web/.npmrc ./
 COPY web/ui/package.json ./ui/
 COPY web/app/package.json ./app/
 COPY web/topbar/package.json ./topbar/
-COPY web/chat/package.json ./chat/
-COPY web/imkerei/package.json ./imkerei/
+COPY modules/chat/web/package.json ../modules/chat/web/
+COPY modules/imkerei/web/package.json ../modules/imkerei/web/
 COPY web/e2e/package.json ./e2e/
 RUN pnpm install --frozen-lockfile --filter "@vereinos/topbar..."
 COPY web/ui/src ./ui/src

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import manifest from '../../../modules/spenden/module.json';
+import manifest from '../../../../modules/spenden/module.json';
 import { NAV_ITEMS } from './lib/nav';
 import de from './locales/de.json';
 import en from './locales/en.json';

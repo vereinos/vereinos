@@ -176,7 +176,7 @@ describe('sources', () => {
 // The table "Codes" and "Hinweise" of the receipts in the README are the
 // source of the texts (S4b): every code and hint has its text, word for
 // word (backticks of the README aside).
-import readme from '../../../modules/spenden/README.md?raw';
+import readme from '../../../../modules/spenden/README.md?raw';
 
 /** The rows `code` | de / en of the table after heading in the README. */
 function readmeTable(heading: string): Map<string, [string, string]> {

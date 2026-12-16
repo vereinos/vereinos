@@ -3,7 +3,7 @@ import type { FakeServer } from './fake-server';
 
 export type FakeWindow = { opener: unknown; closed: boolean; location: { href: string }; document: { readyState: string }; close: () => void };
 
-/** What the stubbed window.open and object URLs saw (as web/spenden/src/test/print.ts). */
+/** What the stubbed window.open and object URLs saw (as modules/spenden/web/src/test/print.ts). */
 export interface Printing {
   window: FakeWindow;
   /** window.open answers null: a blocked pop-up. */

@@ -157,7 +157,7 @@ const booking = Object.fromEntries(
 );
 
 // The README names the codes of every route; each code the UI knows is one of them.
-import readme from '../../../modules/finanzen/README.md?raw';
+import readme from '../../../../modules/finanzen/README.md?raw';
 
 describe('error texts', () => {
   it.each(ERROR_CODES)('%s has a text of its own in de and en and is a code of the README', (code) => {

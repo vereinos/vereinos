@@ -10,12 +10,12 @@ import (
 )
 
 // TestUIWording: the German texts of the overview in the UI
-// (web/finanzen/src/locales/de.json, overview.*) say word for word what
+// (modules/finanzen/web/src/locales/de.json, overview.*) say word for word what
 // the page to print says: names, states, reasons, red sentences, the
 // yellow sentence and the notes. The sentence on § 23a UStG with its
 // amount of the year stays on paper only.
 func TestUIWording(t *testing.T) {
-	raw, err := os.ReadFile("../../../../web/finanzen/src/locales/de.json")
+	raw, err := os.ReadFile("../../web/src/locales/de.json")
 	if err != nil {
 		t.Fatalf("locales of the UI: %v", err)
 	}
@@ -88,7 +88,7 @@ func TestUIWording(t *testing.T) {
 // are the words of the UI (overview.plan.*, budget.body.*), the values
 // on paper as %d and %s, in the UI as {{…}} (F5-iii-b AK 10).
 func TestPlanWording(t *testing.T) {
-	raw, err := os.ReadFile("../../../../web/finanzen/src/locales/de.json")
+	raw, err := os.ReadFile("../../web/src/locales/de.json")
 	if err != nil {
 		t.Fatalf("locales of the UI: %v", err)
 	}

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import manifest from '../../../modules/finanzen/module.json';
+import manifest from '../../../../modules/finanzen/module.json';
 import de from './locales/de.json';
 import en from './locales/en.json';
 import { confirmTone } from './lib/approvals';

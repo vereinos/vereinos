@@ -1,4 +1,4 @@
-// Copied from web/imkerei/src/lib/topbar.ts.
+// Copied from modules/imkerei/web/src/lib/topbar.ts.
 /**
  * The shared top bar <vos-topbar> comes as script from the core
  * (sdk/topbar.md). Only an absolute http(s) address of the core counts;

@@ -24,9 +24,13 @@ case $load in '' | *[!0-9]*) echo "LOAD must be a number" >&2; exit 2 ;; esac
 [ "$runs" -ge 1 ] || usage
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
-dir="$root/web/$pkg"
-[ -d "$dir" ] || { echo "no package web/$pkg" >&2; exit 2; }
-[ -f "$dir/$file" ] || { echo "no file web/$pkg/$file" >&2; exit 2; }
+# A core package lives in web/<package>, a module surface in modules/<package>/web.
+case $pkg in '' | *[!a-z0-9-]*) echo "not a package: $pkg" >&2; exit 2 ;; esac
+rel="web/$pkg"
+[ -d "$root/$rel" ] || rel="modules/$pkg/web"
+dir="$root/$rel"
+[ -d "$dir" ] || { echo "no package web/$pkg or modules/$pkg/web" >&2; exit 2; }
+[ -f "$dir/$file" ] || { echo "no file $rel/$file" >&2; exit 2; }
 cd "$dir"
 
 set -- run "$file"

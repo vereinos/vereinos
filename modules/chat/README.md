@@ -14,7 +14,7 @@ Kurz Bescheid sagen im Verein, ohne WhatsApp-Gruppe: Gespräche zu zweit und in 
 
 ## Aufbau
 
-Go wie der Kern, im Go-Modul des Repositorys (kein eigenes `go.mod`), nur Standardbibliothek, `modernc.org/sqlite` und die Go-Pakete aus `sdk/`. Aus `core/` importiert der Chat nichts (ein Test prüft das); mit dem Kern spricht er nur über `VOS_CORE_URL`. Die Oberfläche ist das Paket `web/chat` (`@vereinos/chat`) im pnpm-Workspace unter `web/`, React mit `web/ui` wie die Oberfläche des Kerns; ihr Build wird ins Programm eingebettet.
+Go wie der Kern, im Go-Modul des Repositorys (kein eigenes `go.mod`), nur Standardbibliothek, `modernc.org/sqlite` und die Go-Pakete aus `sdk/`. Aus `core/` importiert der Chat nichts (ein Test prüft das); mit dem Kern spricht er nur über `VOS_CORE_URL`. Die Oberfläche ist das Paket `modules/chat/web` (`@vereinos/chat`) im pnpm-Workspace unter `web/`, React mit `web/ui` wie die Oberfläche des Kerns; ihr Build wird ins Programm eingebettet.
 
 | Paket | Aufgabe |
 | --- | --- |
@@ -25,7 +25,7 @@ Go wie der Kern, im Go-Modul des Repositorys (kein eigenes `go.mod`), nur Standa
 | `internal/directory` | Mitgliederverzeichnis des Kerns (Anzeigenamen), nur im Arbeitsspeicher |
 | `internal/roles` | Rollenverzeichnis des Kerns (Rollen und ihre aktiven Inhaber), nur im Arbeitsspeicher |
 | `internal/reconcile` | Abgleich der Gruppen mit Mitglieder- und Rollenverzeichnis |
-| `internal/webui` | eingebettete Oberfläche aus `static/` (Build von `web/chat`) |
+| `internal/webui` | eingebettete Oberfläche aus `static/` (Build von `modules/chat/web`) |
 | `internal/store` | SQLite mit Migrationen (`migrations/NNNN_*.sql`) |
 | `internal/files` | Ablage der Dateien im Volume, Typprüfung, Auslieferung, Aufräumen |
 | `internal/api` | JSON-API unter `/api/v1` |
@@ -42,9 +42,9 @@ Go wie der Kern, im Go-Modul des Repositorys (kein eigenes `go.mod`), nur Standa
 docker build -f modules/chat/Dockerfile -t ghcr.io/vereinos/vereinos-chat:2026.11.7 .
 ```
 
-Build-Kontext ist die Wurzel des Repositorys; `Dockerfile.dockerignore` lässt nur durch, was der Bau braucht (`go.mod`, `go.sum`, `modules/chat`, die Workspace-Dateien unter `web/`, `web/*/package.json`, `web/ui/src`, `web/chat`, ohne `node_modules` und Tests). Zwei Bau-Stufen, beide per Digest gepinnt: `node:22-alpine` installiert mit Corepack und `pnpm install --frozen-lockfile --filter @vereinos/chat...` nur, was die Oberfläche braucht, und baut sie; `golang:1.27` übersetzt das Programm mit der eingebetteten Oberfläche. Das Image ist `scratch` mit einem statischen Programm (etwa 5,5 MB), läuft als `65532:65532` und hat `GOMEMLIMIT=64MiB`. `/data` gehört 65532; ein neues Volume übernimmt das.
+Build-Kontext ist die Wurzel des Repositorys; `Dockerfile.dockerignore` lässt nur durch, was der Bau braucht (`go.mod`, `go.sum`, `modules/chat`, die Workspace-Dateien unter `web/`, `web/*/package.json`, `modules/imkerei/web/package.json`, `web/ui/src`, `modules/chat/web`, ohne `node_modules` und Tests). Zwei Bau-Stufen, beide per Digest gepinnt: `node:22-alpine` installiert mit Corepack und `pnpm install --frozen-lockfile --filter @vereinos/chat...` nur, was die Oberfläche braucht, und baut sie; `golang:1.27` übersetzt das Programm mit der eingebetteten Oberfläche. Das Image ist `scratch` mit einem statischen Programm (etwa 5,5 MB), läuft als `65532:65532` und hat `GOMEMLIMIT=64MiB`. `/data` gehört 65532; ein neues Volume übernimmt das.
 
-Tests: `./scripts/check` prüft den Chat mit (gofmt, vet, Go-Tests, Manifest und über `pnpm -r` Typen und Tests von `web/chat`). Den Bau des Images prüft ein Test nur auf Wunsch, weil sonst jeder Lauf ein Image baut; er startet das Image auch, ruft `/` ab und lädt danach mit einem nachgebauten Kern eine Datei in ein frisches Volume hoch (als Nutzer `65532`, Rechte `0700`/`0600`; dafür `--network host`, also Linux):
+Tests: `./scripts/check` prüft den Chat mit (gofmt, vet, Go-Tests, Manifest und über `pnpm -r` Typen und Tests von `modules/chat/web`). Den Bau des Images prüft ein Test nur auf Wunsch, weil sonst jeder Lauf ein Image baut; er startet das Image auch, ruft `/` ab und lädt danach mit einem nachgebauten Kern eine Datei in ein frisches Volume hoch (als Nutzer `65532`, Rechte `0700`/`0600`; dafür `--network host`, also Linux):
 
 ```sh
 VOS_CHAT_IMAGE_TEST=1 go test ./modules/chat/cmd/vos-chat -run TestImage   # braucht lokales Go und Docker
@@ -80,9 +80,9 @@ Ab 840 px Breite (Material 3 „expanded“) stehen Liste (360 px) und Verlauf n
 ## Entwicklung der Oberfläche
 
 ```sh
-cd web && pnpm install                    # einmalig, Workspace mit web/chat
-cd web/chat && pnpm dev                   # Vite auf http://localhost:5174, /api, /login, /callback, /logout an den Chat
-cd web/chat && pnpm test                  # vitest; pnpm typecheck für TypeScript
+cd web && pnpm install                    # einmalig, Workspace mit modules/chat/web
+cd modules/chat/web && pnpm dev           # Vite auf http://localhost:5174, /api, /login, /callback, /logout an den Chat
+cd modules/chat/web && pnpm test          # vitest; pnpm typecheck für TypeScript
 cd web && pnpm build                      # baut auch nach modules/chat/internal/webui/static/ (nicht in Git)
 ```
 

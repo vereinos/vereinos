@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import helpDe from '../../../docs/hilfe/de/finanzen-eingangskorb.md?raw';
-import helpLinkDe from '../../../docs/hilfe/de/finanzen-eingangskorb-verknuepfen.md?raw';
-import helpEn from '../../../docs/hilfe/en/finanzen-eingangskorb.md?raw';
-import helpLinkEn from '../../../docs/hilfe/en/finanzen-eingangskorb-verknuepfen.md?raw';
+import helpDe from '../../../../docs/hilfe/de/finanzen-eingangskorb.md?raw';
+import helpLinkDe from '../../../../docs/hilfe/de/finanzen-eingangskorb-verknuepfen.md?raw';
+import helpEn from '../../../../docs/hilfe/en/finanzen-eingangskorb.md?raw';
+import helpLinkEn from '../../../../docs/hilfe/en/finanzen-eingangskorb-verknuepfen.md?raw';
 import { createI18n } from './i18n';
 import { ApiError } from './lib/api';
 import { inboxErrorKey, needsReload } from './lib/inbox';

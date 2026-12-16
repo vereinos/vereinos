@@ -1,6 +1,6 @@
 import { act } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import readme from '../../../modules/finanzen/README.md?raw';
+import readme from '../../../../modules/finanzen/README.md?raw';
 import de from './locales/de.json';
 import en from './locales/en.json';
 import { createI18n } from './i18n';

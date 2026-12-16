@@ -14,7 +14,7 @@ import { HelpLink } from './page';
 import { ChangeError } from './states';
 import { focusFirstError, YesNo } from './yes-no';
 
-/** The role notified when notify_role is empty; the field shows it as placeholder (as in web/spenden). */
+/** The role notified when notify_role is empty; the field shows it as placeholder (as in modules/spenden/web). */
 export const DEFAULT_ROLE = 'vorstand';
 
 /** The body of PUT /api/settings: an empty role is the default role (null). */

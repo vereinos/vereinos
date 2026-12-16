@@ -4,7 +4,7 @@ import { Button } from '@vereinos/ui/components/button';
 /**
  * Asks before something is removed, in a native modal <dialog> (no
  * library: those add <style> elements the CSP blocks), after the pattern
- * of web/imkerei, which the workspaces keep apart. The focus starts on
+ * of modules/imkerei/web, which the workspaces keep apart. The focus starts on
  * cancel; Escape cancels too. Closed, the focus goes back to the element
  * that opened it, or, if that is gone (the member removed), to fallback.
  */

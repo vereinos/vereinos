@@ -14,8 +14,8 @@
 !web/pnpm-workspace.yaml
 !web/.npmrc
 !web/*/package.json
+!modules/imkerei/web/package.json
 !web/ui/src
-!web/chat
 **/node_modules
 sdk/**/testdata
 sdk/**/*_test.go
@@ -30,4 +30,6 @@ modules/chat/internal/webui/static/*
 !modules/chat/internal/webui/static/.gitkeep
 web/**/*.test.ts
 web/**/*.test.tsx
-web/chat/src/test
+modules/chat/web/**/*.test.ts
+modules/chat/web/**/*.test.tsx
+modules/chat/web/src/test

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 // The real <vos-nav> of the core (web/topbar), so the menu below merges the
 // pages of the group as in the browser.
 import '@vereinos/topbar/nav';
-import manifest from '../../../modules/finanzen/module.json';
+import manifest from '../../../../modules/finanzen/module.json';
 import { MENU_GROUP } from './components/app-nav';
 import { NAV_ITEMS } from './lib/nav';
 import de from './locales/de.json';

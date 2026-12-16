@@ -1,7 +1,8 @@
 #!/bin/sh
 # Builds the icons of VereinOS from docs/marke/symbol.svg, with Docker as the
 # only tool (Debian packages librsvg2-bin, inkscape and optipng in a pinned
-# image). For every web UI with a manifest (web/*/public/manifest.webmanifest):
+# image). For every web UI with a manifest (web/*/public/manifest.webmanifest
+# and modules/*/web/public/manifest.webmanifest):
 # icon.svg (a copy of the symbol), icon-192.png, icon-512.png,
 # icon-maskable-512.png and apple-touch-icon.png (180x180, without alpha).
 # Also the repository preview: docs/marke/vorschau-quelle.svg becomes
@@ -47,7 +48,7 @@ docker run --rm -v "$src:/src" -w /src -e VOS_UID="$uid" -e VOS_GID="$gid" "$DEB
 			# Lossless; drops the alpha channel of opaque images and all metadata.
 			optipng -quiet -o2 -strip all "$4"
 		}
-		for manifest in web/*/public/manifest.webmanifest; do
+		for manifest in web/*/public/manifest.webmanifest modules/*/web/public/manifest.webmanifest; do
 			public=${manifest%/manifest.webmanifest}
 			echo "→ $public"
 			cp docs/marke/symbol.svg "$public/icon.svg"

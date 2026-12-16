@@ -7,7 +7,7 @@ import type { Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
 
 // vos-chat embeds this directory (modules/chat/internal/webui). Only .gitkeep is in Git.
-const outDir = fileURLToPath(new URL('../../modules/chat/internal/webui/static', import.meta.url));
+const outDir = fileURLToPath(new URL('../internal/webui/static', import.meta.url));
 
 // Empties outDir except .gitkeep, so the tracked placeholder survives every build
 // (emptyOutDir would delete it) and git status stays clean. Node only, no shell.
@@ -29,6 +29,10 @@ function cleanOutDir(): Plugin {
 // The chat server for `pnpm dev` (modules/chat/README.md, "Entwicklung").
 const chat = process.env.VOS_CHAT_DEV_SERVER ?? 'http://127.0.0.1:8080';
 
+// The pnpm workspace is web/, not a parent of this folder, so Vite would not
+// find it and would refuse the shared packages (@vereinos/ui, @vereinos/topbar).
+const workspace = fileURLToPath(new URL('../../../web', import.meta.url));
+
 export default defineConfig({
   plugins: [react(), tailwindcss(), cleanOutDir()],
   resolve: {
@@ -37,6 +41,7 @@ export default defineConfig({
   server: {
     port: 5174,
     proxy: { '/api': chat, '/login': chat, '/callback': chat, '/logout': chat },
+    fs: { allow: [workspace, '.'] },
   },
   build: {
     outDir,

@@ -10,24 +10,33 @@ import { fileURLToPath } from 'node:url';
 import { iconProblems, pngInfo, svgProblems } from './icons.ts';
 
 const WEB = fileURLToPath(new URL('../../', import.meta.url));
-const SURFACES = readdirSync(WEB)
-  .filter((d) => existsSync(path.join(WEB, d, 'public', 'manifest.webmanifest')))
+const ROOT = path.join(WEB, '..');
+const withManifest = (dir: string) => existsSync(path.join(dir, 'public', 'manifest.webmanifest'));
+// The web UIs by their folder from the root: the core under web/, the
+// modules under modules/<id>/web.
+const SURFACES = [
+  ...readdirSync(WEB).map((d) => path.join('web', d)),
+  ...readdirSync(path.join(ROOT, 'modules')).map((id) => path.join('modules', id, 'web')),
+]
+  .filter((d) => withManifest(path.join(ROOT, d)))
+  .map((d) => d.split(path.sep).join('/'))
   .sort();
 
 test('every web UI with a manifest is checked', () => {
-  assert.deepEqual(SURFACES, ['app', 'beitraege', 'chat', 'finanzen', 'imkerei', 'spenden']);
+  const modules = ['beitraege', 'chat', 'finanzen', 'imkerei', 'spenden'].map((id) => `modules/${id}/web`);
+  assert.deepEqual(SURFACES, [...modules, 'web/app']);
 });
 
 for (const surface of SURFACES) {
   test(`${surface}: every icon exists, PNG sizes match, maskable and apple-touch-icon are there`, () => {
-    assert.deepEqual(iconProblems(path.join(WEB, surface)), []);
+    assert.deepEqual(iconProblems(path.join(ROOT, surface)), []);
   });
 }
 
 test('the icon.svg of all web UIs are the same file as docs/marke/symbol.svg', () => {
-  const symbol = readFileSync(path.join(WEB, '..', 'docs', 'marke', 'symbol.svg'));
+  const symbol = readFileSync(path.join(ROOT, 'docs', 'marke', 'symbol.svg'));
   for (const surface of SURFACES) {
-    assert.ok(readFileSync(path.join(WEB, surface, 'public', 'icon.svg')).equals(symbol), `${surface}/public/icon.svg differs`);
+    assert.ok(readFileSync(path.join(ROOT, surface, 'public', 'icon.svg')).equals(symbol), `${surface}/public/icon.svg differs`);
   }
   assert.deepEqual(svgProblems(symbol.toString('utf8')), []);
 });

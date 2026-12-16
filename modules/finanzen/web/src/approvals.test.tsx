@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import helpDe from '../../../docs/hilfe/de/finanzen-freigaben.md?raw';
-import helpEn from '../../../docs/hilfe/en/finanzen-freigaben.md?raw';
+import helpDe from '../../../../docs/hilfe/de/finanzen-freigaben.md?raw';
+import helpEn from '../../../../docs/hilfe/en/finanzen-freigaben.md?raw';
 import { createI18n } from './i18n';
 import { ApiError } from './lib/api';
 import { errorKey } from './lib/errors';

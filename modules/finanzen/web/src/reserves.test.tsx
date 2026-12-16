@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import de from './locales/de.json';
 import en from './locales/en.json';
-import helpDe from '../../../docs/hilfe/de/finanzen-ruecklagen.md?raw';
-import helpEn from '../../../docs/hilfe/en/finanzen-ruecklagen.md?raw';
+import helpDe from '../../../../docs/hilfe/de/finanzen-ruecklagen.md?raw';
+import helpEn from '../../../../docs/hilfe/en/finanzen-ruecklagen.md?raw';
 import { createI18n } from './i18n';
 import { ApiError } from './lib/api';
 import { ERROR_CODES, errorKey } from './lib/errors';

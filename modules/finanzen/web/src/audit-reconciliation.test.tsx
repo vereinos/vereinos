@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import helpDe from '../../../docs/hilfe/de/finanzen-abstimmung.md?raw';
+import helpDe from '../../../../docs/hilfe/de/finanzen-abstimmung.md?raw';
 import de from './locales/de.json';
 import { createI18n } from './i18n';
 import en from './locales/en.json';
-import helpRecordDe from '../../../docs/hilfe/de/finanzen-abstimmung-festhalten.md?raw';
+import helpRecordDe from '../../../../docs/hilfe/de/finanzen-abstimmung-festhalten.md?raw';
 import { inboxListHref, RECORD_ERRORS, recordedState, shownGroups, sourceFinding, type SourceFinding } from './pages/audit-reconciliation';
 import { FakeServer } from './test/fake-server';
 import { button, click, field, openDialog, plain, queryButton, renderApp, type, until, type Rendered } from './test/helpers';

@@ -1,4 +1,4 @@
-// Service worker of the fees UI, without a library (as web/imkerei/public/sw.js).
+// Service worker of the fees UI, without a library (as modules/imkerei/web/public/sw.js).
 // It keeps only the app shell (index.html, assets/*, icons) in the cache
 // beitraege-<build>, never an answer of the API: no personal data on the
 // device, and nothing is written offline. Navigations go to the network

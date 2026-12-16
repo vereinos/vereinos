@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import helpDe from '../../../docs/hilfe/de/finanzen-eingangskorb-trennen.md?raw';
-import helpEn from '../../../docs/hilfe/en/finanzen-eingangskorb-trennen.md?raw';
+import helpDe from '../../../../docs/hilfe/de/finanzen-eingangskorb-trennen.md?raw';
+import helpEn from '../../../../docs/hilfe/en/finanzen-eingangskorb-trennen.md?raw';
 import { createI18n } from './i18n';
 import { ApiError } from './lib/api';
 import { inboxErrorKey, sourceProblem } from './lib/inbox';

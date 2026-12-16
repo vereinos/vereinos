@@ -1,4 +1,4 @@
-// Copied from web/imkerei/src/components/top-bar.tsx, current="beitraege".
+// Copied from modules/imkerei/web/src/components/top-bar.tsx, current="beitraege".
 import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { coreOrigin, loadTopbar } from '@/lib/topbar';

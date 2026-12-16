@@ -24,7 +24,7 @@ declare module 'react' {
 
 /**
  * The shared module menu of VereinOS (sdk/nav.md): a bar at the bottom on
- * phones, a rail on the left from 600 px. As in web/imkerei; every entry
+ * phones, a rail on the left from 600 px. As in modules/imkerei/web; every entry
  * needs access, which the app has checked before; an entry with needs
  * also that permission. The menu group "finanzen" (sdk/nav.md#menügruppe)
  * puts the pages of the group first; the own "/" has the address of the

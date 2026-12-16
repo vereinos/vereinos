@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import helpDe from '../../../docs/hilfe/de/finanzen-eingangskorb.md?raw';
-import helpDecideDe from '../../../docs/hilfe/de/finanzen-eingangskorb-entscheiden.md?raw';
-import helpLinkDe from '../../../docs/hilfe/de/finanzen-eingangskorb-verknuepfen.md?raw';
+import helpDe from '../../../../docs/hilfe/de/finanzen-eingangskorb.md?raw';
+import helpDecideDe from '../../../../docs/hilfe/de/finanzen-eingangskorb-entscheiden.md?raw';
+import helpLinkDe from '../../../../docs/hilfe/de/finanzen-eingangskorb-verknuepfen.md?raw';
 import { createI18n } from './i18n';
 import { ApiError } from './lib/api';
 import { bookBlock, conflictDiff, filterOf, filterParams, INBOX_ERROR_CODES, inboxErrorKey, listQuery, resultText, sourceProblem } from './lib/inbox';

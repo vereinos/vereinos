@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ACTION_CLOSE_YEAR, ACTION_FOUR_EYES_OFF, ACTION_REVERSE, type Me, RIGHT_AUDIT, RIGHT_BOOK, RIGHT_CLOSE, RIGHT_CONFIRM, RIGHT_READ, RIGHT_SETUP, RIGHT_SUB_CASH } from '@/types';
-import shared from '../../../../modules/finanzen/internal/api/testdata/may_decide.json';
+import shared from '../../../../../modules/finanzen/internal/api/testdata/may_decide.json';
 import { permissionsOf } from './rights';
 
 type Case = [name: string, rights: string[], subCash: Me['sub_cash'], bookAccounts: 'all' | string[], book: boolean, scoped: boolean];

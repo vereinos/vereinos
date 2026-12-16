@@ -1,11 +1,11 @@
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import helpDe from '../../../docs/hilfe/de/finanzen-abschluss.md?raw';
-import helpEn from '../../../docs/hilfe/en/finanzen-abschluss.md?raw';
-import decideDe from '../../../docs/hilfe/de/finanzen-eingangskorb-entscheiden.md?raw';
-import decideEn from '../../../docs/hilfe/en/finanzen-eingangskorb-entscheiden.md?raw';
-import beitraegeManifest from '../../../modules/beitraege/module.json';
-import spendenManifest from '../../../modules/spenden/module.json';
+import helpDe from '../../../../docs/hilfe/de/finanzen-abschluss.md?raw';
+import helpEn from '../../../../docs/hilfe/en/finanzen-abschluss.md?raw';
+import decideDe from '../../../../docs/hilfe/de/finanzen-eingangskorb-entscheiden.md?raw';
+import decideEn from '../../../../docs/hilfe/en/finanzen-eingangskorb-entscheiden.md?raw';
+import beitraegeManifest from '../../../../modules/beitraege/module.json';
+import spendenManifest from '../../../../modules/spenden/module.json';
 import de from './locales/de.json';
 import en from './locales/en.json';
 import { createI18n } from './i18n';

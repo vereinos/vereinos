@@ -156,10 +156,10 @@ func golden(t *testing.T, name, page string) {
 }
 
 // TestAuditRightNames: the report names the rights in the words of the UI
-// (audit.right in web/finanzen/src/locales/de.json), every right of
+// (audit.right in modules/finanzen/web/src/locales/de.json), every right of
 // store.AuditorRights and no other.
 func TestAuditRightNames(t *testing.T) {
-	raw, err := os.ReadFile("../../../../web/finanzen/src/locales/de.json")
+	raw, err := os.ReadFile("../../web/src/locales/de.json")
 	if err != nil {
 		t.Fatalf("locales of the UI: %v", err)
 	}
@@ -422,11 +422,11 @@ func TestAuditReconciliationDisconnected(t *testing.T) {
 
 // TestReconcileWording: why a source is not checked says on paper what
 // the audit page says (reconciliation.state.* in
-// web/finanzen/src/locales/de.json). The rest of the section has words of
+// modules/finanzen/web/src/locales/de.json). The rest of the section has words of
 // its own for readers who never saw the page: no word of the software,
 // every verdict with "zu diesem Zeitpunkt" or as not to be told.
 func TestReconcileWording(t *testing.T) {
-	raw, err := os.ReadFile("../../../../web/finanzen/src/locales/de.json")
+	raw, err := os.ReadFile("../../web/src/locales/de.json")
 	if err != nil {
 		t.Fatal(err)
 	}

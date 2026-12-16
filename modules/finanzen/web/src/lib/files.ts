@@ -1,6 +1,6 @@
 // A file to save comes as Blob (lib/api.ts) and is never stored: it lives
 // only in the download of the user, its object URL is revoked right after
-// (as web/beitraege/src/lib/files.ts).
+// (as modules/beitraege/web/src/lib/files.ts).
 
 /** Saves blob as file name through a link with download; the object URL is revoked right after the click. */
 export function saveFile(blob: Blob, name: string): void {

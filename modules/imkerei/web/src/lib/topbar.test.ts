@@ -1,4 +1,4 @@
-// Copied from web/chat/src/lib/topbar.test.ts.
+// Copied from modules/chat/web/src/lib/topbar.test.ts.
 import { describe, expect, it } from 'vitest';
 import { coreOrigin, loadNav, loadTopbar } from './topbar';
 

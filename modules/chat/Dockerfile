@@ -5,7 +5,7 @@
 # image unnoticed. To update one: docker pull <image:tag>, then
 #   docker image inspect <image:tag> --format '{{index .RepoDigests 0}}'
 
-# The web UI (web/chat) with the workspace's lockfile; only the packages
+# The web UI (modules/chat/web) with the workspace's lockfile; only the packages
 # @vereinos/chat needs. node:22-alpine as of 2026-09-23.
 FROM --platform=$BUILDPLATFORM docker.io/library/node:22-alpine@sha256:0a7108bf6c7bf5de370ffb1a3ed6be93d405b43ff159f681a8d18c0e2bc2e402 AS web
 WORKDIR /src/web
@@ -15,16 +15,16 @@ COPY web/package.json web/pnpm-lock.yaml web/pnpm-workspace.yaml web/.npmrc ./
 COPY web/ui/package.json ./ui/
 COPY web/app/package.json ./app/
 COPY web/topbar/package.json ./topbar/
-COPY web/chat/package.json ./chat/
-COPY web/imkerei/package.json ./imkerei/
+COPY modules/chat/web/package.json ../modules/chat/web/
+COPY modules/imkerei/web/package.json ../modules/imkerei/web/
 RUN pnpm install --frozen-lockfile --filter "@vereinos/chat..."
 COPY web/ui/src ./ui/src
 # File by file, so no node_modules of the host comes along, even where the
 # builder ignores Dockerfile.dockerignore (the legacy builder).
-COPY web/chat/index.html web/chat/vite.config.ts ./chat/
-COPY web/chat/public ./chat/public
-COPY web/chat/src ./chat/src
-# Writes to /src/modules/chat/internal/webui/static (see web/chat/vite.config.ts).
+COPY modules/chat/web/index.html modules/chat/web/vite.config.ts ../modules/chat/web/
+COPY modules/chat/web/public ../modules/chat/web/public
+COPY modules/chat/web/src ../modules/chat/web/src
+# Writes to /src/modules/chat/internal/webui/static (see modules/chat/web/vite.config.ts).
 RUN pnpm --filter @vereinos/chat build
 # The production dependencies of the UI for LICENSE-3RD-PARTY (paths point
 # into node_modules/.pnpm, which the build stage copies).

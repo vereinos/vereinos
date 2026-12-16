@@ -9,7 +9,7 @@ import { defineConfig } from 'vitest/config';
 
 // The module embeds this directory (modules/finanzen/internal/webui). Only
 // .gitkeep is in Git.
-const outDir = fileURLToPath(new URL('../../modules/finanzen/internal/webui/static', import.meta.url));
+const outDir = fileURLToPath(new URL('../internal/webui/static', import.meta.url));
 
 // Empties outDir except .gitkeep, so the tracked placeholder survives every build
 // (emptyOutDir would delete it) and git status stays clean. Node only, no shell.
@@ -71,6 +71,10 @@ function serviceWorker(): Plugin {
 // The module for `pnpm dev` (modules/finanzen/README.md, "Entwicklung der Oberfläche").
 const finanzen = process.env.VOS_FINANZEN_DEV_SERVER ?? 'http://127.0.0.1:8080';
 
+// The pnpm workspace is web/, not a parent of this folder, so Vite would not
+// find it and would refuse the shared packages (@vereinos/ui, @vereinos/topbar).
+const workspace = fileURLToPath(new URL('../../../web', import.meta.url));
+
 export default defineConfig({
   plugins: [react(), tailwindcss(), cleanOutDir(), serviceWorker()],
   resolve: {
@@ -79,11 +83,11 @@ export default defineConfig({
   server: {
     port: 5178,
     proxy: { '/api': finanzen, '/login': finanzen, '/callback': finanzen, '/logout': finanzen },
-    // The workspace (the default) and the folder of the module (open source
-    // anyway) for its README, whose tables of codes the tests compare with
+    // The workspace and the folder of the module (open source anyway) for its
+    // README, whose tables of codes the tests compare with
     // the texts (i18n.test.tsx); a single file is not enough for "?raw".
     // The help pages (public as well), whose sections the links of the pages must hit (reserves.test.tsx).
-    fs: { allow: ['..', fileURLToPath(new URL('../../modules/finanzen', import.meta.url)), fileURLToPath(new URL('../../docs/hilfe', import.meta.url))] },
+    fs: { allow: [workspace, '..', fileURLToPath(new URL('../../../docs/hilfe', import.meta.url))] },
   },
   build: {
     outDir,

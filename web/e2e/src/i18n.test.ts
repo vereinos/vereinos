@@ -17,3 +17,10 @@ test('a missing text names the file', () => {
 test('only a language code picks the file', () => {
   assert.throws(() => texts('chat', '../de'), /not a language code/);
 });
+
+test('the core packages are read from web/, the modules from modules/<id>/web', () => {
+  assert.equal(texts('app', 'en')('app.name'), 'VereinOS');
+  assert.equal(texts('imkerei', 'en')('app.name'), 'Beekeeping');
+  assert.throws(() => texts('../app'), /not a package/);
+  assert.throws(() => texts('gibt-es-nicht'), /ENOENT/);
+});
