@@ -7,8 +7,8 @@ import (
 	"path/filepath"
 	"time"
 
-	"codeberg.org/oerm/vereinos/core/internal/access"
-	"codeberg.org/oerm/vereinos/core/internal/terminal"
+	"github.com/vereinos/vereinos/core/internal/access"
+	"github.com/vereinos/vereinos/core/internal/terminal"
 )
 
 // terminalStopSlack is added to the cleanup budget of a terminal at

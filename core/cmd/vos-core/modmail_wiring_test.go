@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"codeberg.org/oerm/vereinos/core/internal/manifest"
-	"codeberg.org/oerm/vereinos/core/internal/modmail"
-	"codeberg.org/oerm/vereinos/core/internal/oidc"
+	"github.com/vereinos/vereinos/core/internal/manifest"
+	"github.com/vereinos/vereinos/core/internal/modmail"
+	"github.com/vereinos/vereinos/core/internal/oidc"
 )
 
 // Through the real core: the back channel takes module mail with

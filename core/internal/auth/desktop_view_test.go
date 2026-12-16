@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"codeberg.org/oerm/vereinos/core/internal/audit"
+	"github.com/vereinos/vereinos/core/internal/audit"
 )
 
 func TestDesktopView(t *testing.T) {

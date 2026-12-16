@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"codeberg.org/oerm/vereinos/core/internal/access"
-	"codeberg.org/oerm/vereinos/core/internal/audit"
-	"codeberg.org/oerm/vereinos/core/internal/desk"
+	"github.com/vereinos/vereinos/core/internal/access"
+	"github.com/vereinos/vereinos/core/internal/audit"
+	"github.com/vereinos/vereinos/core/internal/desk"
 )
 
 // guestTom is a guest: rightsMap takes IDs that start with "guest" for guests.

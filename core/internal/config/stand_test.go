@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"testing"
 
-	"codeberg.org/oerm/vereinos/core/internal/stand"
+	"github.com/vereinos/vereinos/core/internal/stand"
 )
 
 // The keys a transport carries (stand.TransportableConfig) have their

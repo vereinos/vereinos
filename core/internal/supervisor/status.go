@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"codeberg.org/oerm/vereinos/core/internal/manifest"
+	"github.com/vereinos/vereinos/core/internal/manifest"
 )
 
 // stateUnknown is the container state when Docker could not tell it.

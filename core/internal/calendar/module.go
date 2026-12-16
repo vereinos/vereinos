@@ -9,11 +9,11 @@ import (
 	"slices"
 	"time"
 
-	"codeberg.org/oerm/vereinos/core/internal/access"
-	"codeberg.org/oerm/vereinos/core/internal/manifest"
-	"codeberg.org/oerm/vereinos/core/internal/oidc"
-	"codeberg.org/oerm/vereinos/core/internal/pace"
-	"codeberg.org/oerm/vereinos/core/internal/routes"
+	"github.com/vereinos/vereinos/core/internal/access"
+	"github.com/vereinos/vereinos/core/internal/manifest"
+	"github.com/vereinos/vereinos/core/internal/oidc"
+	"github.com/vereinos/vereinos/core/internal/pace"
+	"github.com/vereinos/vereinos/core/internal/routes"
 )
 
 // ModulePrefix is where modules put and cancel events (sdk/calendar.md).

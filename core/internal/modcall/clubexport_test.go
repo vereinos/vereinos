@@ -4,8 +4,8 @@ import (
 	"net/url"
 	"testing"
 
-	"codeberg.org/oerm/vereinos/core/internal/ingress"
-	"codeberg.org/oerm/vereinos/sdk/vosconform"
+	"github.com/vereinos/vereinos/core/internal/ingress"
+	"github.com/vereinos/vereinos/sdk/vosconform"
 )
 
 func TestClubExportTarget(t *testing.T) {

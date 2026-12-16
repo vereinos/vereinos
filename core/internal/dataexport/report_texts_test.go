@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"codeberg.org/oerm/vereinos/core/internal/i18n"
-	"codeberg.org/oerm/vereinos/core/internal/records"
+	"github.com/vereinos/vereinos/core/internal/i18n"
+	"github.com/vereinos/vereinos/core/internal/records"
 )
 
 // countKeys are the keys of Counted in the core's sections.

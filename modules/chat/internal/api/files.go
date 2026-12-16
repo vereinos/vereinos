@@ -15,8 +15,8 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"codeberg.org/oerm/vereinos/modules/chat/internal/files"
-	"codeberg.org/oerm/vereinos/modules/chat/internal/store"
+	"github.com/vereinos/vereinos/modules/chat/internal/files"
+	"github.com/vereinos/vereinos/modules/chat/internal/store"
 )
 
 // Limits of files. The core's ingress takes at most 10 MiB and 30 s per

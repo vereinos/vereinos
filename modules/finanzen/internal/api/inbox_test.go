@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"codeberg.org/oerm/vereinos/modules/finanzen/internal/fakecore"
-	"codeberg.org/oerm/vereinos/modules/finanzen/internal/store"
+	"github.com/vereinos/vereinos/modules/finanzen/internal/fakecore"
+	"github.com/vereinos/vereinos/modules/finanzen/internal/store"
 )
 
 const inboxEpoch = "epoch-aaaaaaaaaaaaaaaa"

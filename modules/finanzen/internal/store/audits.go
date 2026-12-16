@@ -16,7 +16,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"codeberg.org/oerm/vereinos/modules/finanzen/internal/retention"
+	"github.com/vereinos/vereinos/modules/finanzen/internal/retention"
 )
 
 // The audit of a fiscal year (F4b, docs/finanzen-verfahren.md section

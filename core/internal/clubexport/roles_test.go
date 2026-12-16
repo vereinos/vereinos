@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"codeberg.org/oerm/vereinos/core/internal/access"
-	"codeberg.org/oerm/vereinos/core/internal/members"
-	"codeberg.org/oerm/vereinos/core/internal/roles"
+	"github.com/vereinos/vereinos/core/internal/access"
+	"github.com/vereinos/vereinos/core/internal/members"
+	"github.com/vereinos/vereinos/core/internal/roles"
 )
 
 const (

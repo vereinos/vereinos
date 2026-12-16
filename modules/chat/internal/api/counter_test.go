@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"codeberg.org/oerm/vereinos/modules/chat/internal/counter"
-	"codeberg.org/oerm/vereinos/modules/chat/internal/events"
-	"codeberg.org/oerm/vereinos/modules/chat/internal/fakecore"
+	"github.com/vereinos/vereinos/modules/chat/internal/counter"
+	"github.com/vereinos/vereinos/modules/chat/internal/events"
+	"github.com/vereinos/vereinos/modules/chat/internal/fakecore"
 )
 
 // counterEnv is an API that reports the sums to a fake core; only flush

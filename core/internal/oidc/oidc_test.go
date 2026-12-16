@@ -13,7 +13,7 @@ import (
 	"strings"
 	"testing"
 
-	"codeberg.org/oerm/vereinos/core/internal/audit"
+	"github.com/vereinos/vereinos/core/internal/audit"
 )
 
 // The whole flow authorize → token → userinfo: the ID token verifies

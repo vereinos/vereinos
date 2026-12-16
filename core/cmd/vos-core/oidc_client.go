@@ -13,12 +13,12 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"codeberg.org/oerm/vereinos/core/internal/audit"
-	"codeberg.org/oerm/vereinos/core/internal/ingress"
-	"codeberg.org/oerm/vereinos/core/internal/manifest"
-	"codeberg.org/oerm/vereinos/core/internal/oidc"
-	"codeberg.org/oerm/vereinos/core/internal/roles"
-	"codeberg.org/oerm/vereinos/core/internal/store"
+	"github.com/vereinos/vereinos/core/internal/audit"
+	"github.com/vereinos/vereinos/core/internal/ingress"
+	"github.com/vereinos/vereinos/core/internal/manifest"
+	"github.com/vereinos/vereinos/core/internal/oidc"
+	"github.com/vereinos/vereinos/core/internal/roles"
+	"github.com/vereinos/vereinos/core/internal/store"
 )
 
 // cliActor is the audit actor of server commands run on the host.

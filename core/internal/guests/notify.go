@@ -3,8 +3,8 @@ package guests
 import (
 	"context"
 
-	"codeberg.org/oerm/vereinos/core/internal/i18n"
-	"codeberg.org/oerm/vereinos/core/internal/notify"
+	"github.com/vereinos/vereinos/core/internal/i18n"
+	"github.com/vereinos/vereinos/core/internal/notify"
 )
 
 // Source is the sender of the notifications of this package.

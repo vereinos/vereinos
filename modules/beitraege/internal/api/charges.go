@@ -8,8 +8,8 @@ import (
 	"strconv"
 	"strings"
 
-	"codeberg.org/oerm/vereinos/modules/beitraege/internal/session"
-	"codeberg.org/oerm/vereinos/modules/beitraege/internal/store"
+	"github.com/vereinos/vereinos/modules/beitraege/internal/session"
+	"github.com/vereinos/vereinos/modules/beitraege/internal/store"
 )
 
 // snapshot reads memberships and register from the core for one run;

@@ -9,10 +9,10 @@ import (
 	"testing"
 	"time"
 
-	"codeberg.org/oerm/vereinos/core/internal/ingress"
-	"codeberg.org/oerm/vereinos/core/internal/jws"
-	"codeberg.org/oerm/vereinos/sdk/vosconform"
-	"codeberg.org/oerm/vereinos/sdk/vosconform/conformtest"
+	"github.com/vereinos/vereinos/core/internal/ingress"
+	"github.com/vereinos/vereinos/core/internal/jws"
+	"github.com/vereinos/vereinos/sdk/vosconform"
+	"github.com/vereinos/vereinos/sdk/vosconform/conformtest"
 )
 
 func TestMCPToolTarget(t *testing.T) {

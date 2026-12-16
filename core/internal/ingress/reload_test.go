@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"codeberg.org/oerm/vereinos/core/internal/server"
+	"github.com/vereinos/vereinos/core/internal/server"
 )
 
 // Build takes over a module that did not change, with its transport and

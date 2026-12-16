@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"codeberg.org/oerm/vereinos/core/internal/access"
-	"codeberg.org/oerm/vereinos/core/internal/audit"
-	"codeberg.org/oerm/vereinos/core/internal/groups"
-	"codeberg.org/oerm/vereinos/core/internal/mail"
+	"github.com/vereinos/vereinos/core/internal/access"
+	"github.com/vereinos/vereinos/core/internal/audit"
+	"github.com/vereinos/vereinos/core/internal/groups"
+	"github.com/vereinos/vereinos/core/internal/mail"
 )
 
 // AC 1: a department with a sub-department; preview and run leave out the

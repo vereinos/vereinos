@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"codeberg.org/oerm/vereinos/modules/spenden/internal/fakecore"
+	"github.com/vereinos/vereinos/modules/spenden/internal/fakecore"
 )
 
 type clubClock struct {

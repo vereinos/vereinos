@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"codeberg.org/oerm/vereinos/modules/imkerei/internal/api"
+	"github.com/vereinos/vereinos/modules/imkerei/internal/api"
 )
 
 var update = flag.Bool("update", false, "write the golden files in testdata")

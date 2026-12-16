@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"codeberg.org/oerm/vereinos/modules/spenden/internal/store"
+	"github.com/vereinos/vereinos/modules/spenden/internal/store"
 )
 
 // TestRights: every route of /api without a session 401, without its right

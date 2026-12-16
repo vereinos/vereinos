@@ -10,10 +10,10 @@ import (
 	"net/http"
 	"time"
 
-	"codeberg.org/oerm/vereinos/core/internal/access"
-	"codeberg.org/oerm/vereinos/core/internal/audit"
-	"codeberg.org/oerm/vereinos/core/internal/departments"
-	"codeberg.org/oerm/vereinos/core/internal/routes"
+	"github.com/vereinos/vereinos/core/internal/access"
+	"github.com/vereinos/vereinos/core/internal/audit"
+	"github.com/vereinos/vereinos/core/internal/departments"
+	"github.com/vereinos/vereinos/core/internal/routes"
 )
 
 // Where the API is mounted: the groups, and the groups of a member, a path

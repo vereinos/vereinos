@@ -10,12 +10,12 @@ import (
 	"strings"
 	"testing"
 
-	"codeberg.org/oerm/vereinos/core/internal/access"
-	"codeberg.org/oerm/vereinos/core/internal/audit"
-	"codeberg.org/oerm/vereinos/core/internal/groups"
-	"codeberg.org/oerm/vereinos/core/internal/modules"
-	"codeberg.org/oerm/vereinos/core/internal/roles"
-	"codeberg.org/oerm/vereinos/core/internal/stand"
+	"github.com/vereinos/vereinos/core/internal/access"
+	"github.com/vereinos/vereinos/core/internal/audit"
+	"github.com/vereinos/vereinos/core/internal/groups"
+	"github.com/vereinos/vereinos/core/internal/modules"
+	"github.com/vereinos/vereinos/core/internal/roles"
+	"github.com/vereinos/vereinos/core/internal/stand"
 )
 
 // withRoles is prod with a new role kasse and imker renamed, one right

@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"codeberg.org/oerm/vereinos/modules/imkerei/internal/api"
+	"github.com/vereinos/vereinos/modules/imkerei/internal/api"
 )
 
 // accountOf is the value GET /api/me hands the UI for u.

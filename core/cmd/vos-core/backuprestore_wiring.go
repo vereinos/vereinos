@@ -8,10 +8,10 @@ import (
 	"slices"
 	"time"
 
-	"codeberg.org/oerm/vereinos/core/internal/access"
-	"codeberg.org/oerm/vereinos/core/internal/backup"
-	"codeberg.org/oerm/vereinos/core/internal/backuprestore"
-	"codeberg.org/oerm/vereinos/core/internal/modules"
+	"github.com/vereinos/vereinos/core/internal/access"
+	"github.com/vereinos/vereinos/core/internal/backup"
+	"github.com/vereinos/vereinos/core/internal/backuprestore"
+	"github.com/vereinos/vereinos/core/internal/modules"
 )
 
 // backupRestoreTestOptions lets tests point the restore at their own

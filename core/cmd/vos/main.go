@@ -16,8 +16,8 @@ import (
 	"strings"
 	"syscall"
 
-	"codeberg.org/oerm/vereinos/core/internal/manifest"
-	"codeberg.org/oerm/vereinos/core/internal/version"
+	"github.com/vereinos/vereinos/core/internal/manifest"
+	"github.com/vereinos/vereinos/core/internal/version"
 )
 
 const usage = `vos – VereinOS administration

@@ -15,7 +15,7 @@ import (
 	"testing/fstest"
 	"time"
 
-	"codeberg.org/oerm/vereinos/sdk/vosdatakey"
+	"github.com/vereinos/vereinos/sdk/vosdatakey"
 )
 
 // clockStore is a store whose clock is noon of a day in Berlin.

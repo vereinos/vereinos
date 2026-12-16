@@ -12,8 +12,8 @@ import (
 	"testing/fstest"
 	"time"
 
-	"codeberg.org/oerm/vereinos/modules/spenden/internal/exemption"
-	"codeberg.org/oerm/vereinos/sdk/vosdatakey"
+	"github.com/vereinos/vereinos/modules/spenden/internal/exemption"
+	"github.com/vereinos/vereinos/sdk/vosdatakey"
 )
 
 func i64(v int64) *int64 { return &v }

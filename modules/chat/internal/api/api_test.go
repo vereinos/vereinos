@@ -14,10 +14,10 @@ import (
 	"testing"
 	"time"
 
-	"codeberg.org/oerm/vereinos/modules/chat/internal/directory"
-	"codeberg.org/oerm/vereinos/modules/chat/internal/events"
-	"codeberg.org/oerm/vereinos/modules/chat/internal/files"
-	"codeberg.org/oerm/vereinos/modules/chat/internal/store"
+	"github.com/vereinos/vereinos/modules/chat/internal/directory"
+	"github.com/vereinos/vereinos/modules/chat/internal/events"
+	"github.com/vereinos/vereinos/modules/chat/internal/files"
+	"github.com/vereinos/vereinos/modules/chat/internal/store"
 )
 
 const moduleURL = "https://chat-k7m2qx9a.verein.example"

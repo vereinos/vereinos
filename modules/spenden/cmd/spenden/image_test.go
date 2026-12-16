@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"codeberg.org/oerm/vereinos/modules/spenden/internal/fakecore"
+	"github.com/vereinos/vereinos/modules/spenden/internal/fakecore"
 )
 
 // TestImage builds the image, checks size and user, runs it read-only as

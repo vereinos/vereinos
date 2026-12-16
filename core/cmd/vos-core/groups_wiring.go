@@ -6,17 +6,17 @@ import (
 	"errors"
 	"fmt"
 
-	"codeberg.org/oerm/vereinos/core/internal/access"
-	"codeberg.org/oerm/vereinos/core/internal/audit"
-	"codeberg.org/oerm/vereinos/core/internal/dataexport"
-	"codeberg.org/oerm/vereinos/core/internal/departments"
-	"codeberg.org/oerm/vereinos/core/internal/groups"
-	"codeberg.org/oerm/vereinos/core/internal/guests"
-	"codeberg.org/oerm/vereinos/core/internal/members"
-	"codeberg.org/oerm/vereinos/core/internal/rolereach"
-	"codeberg.org/oerm/vereinos/core/internal/roles"
-	"codeberg.org/oerm/vereinos/core/internal/server"
-	"codeberg.org/oerm/vereinos/core/internal/store"
+	"github.com/vereinos/vereinos/core/internal/access"
+	"github.com/vereinos/vereinos/core/internal/audit"
+	"github.com/vereinos/vereinos/core/internal/dataexport"
+	"github.com/vereinos/vereinos/core/internal/departments"
+	"github.com/vereinos/vereinos/core/internal/groups"
+	"github.com/vereinos/vereinos/core/internal/guests"
+	"github.com/vereinos/vereinos/core/internal/members"
+	"github.com/vereinos/vereinos/core/internal/rolereach"
+	"github.com/vereinos/vereinos/core/internal/roles"
+	"github.com/vereinos/vereinos/core/internal/server"
+	"github.com/vereinos/vereinos/core/internal/store"
 )
 
 // groupResolver tells roles which members are in which group (package

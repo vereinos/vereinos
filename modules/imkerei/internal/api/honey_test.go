@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"codeberg.org/oerm/vereinos/modules/imkerei/internal/api"
+	"github.com/vereinos/vereinos/modules/imkerei/internal/api"
 )
 
 // lena may only read apiaries.

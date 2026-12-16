@@ -4,12 +4,12 @@ import (
 	"context"
 	"net/http"
 
-	"codeberg.org/oerm/vereinos/core/internal/audit"
-	"codeberg.org/oerm/vereinos/core/internal/calendar"
-	"codeberg.org/oerm/vereinos/core/internal/desk"
-	"codeberg.org/oerm/vereinos/core/internal/oidc"
-	"codeberg.org/oerm/vereinos/core/internal/server"
-	"codeberg.org/oerm/vereinos/core/internal/store"
+	"github.com/vereinos/vereinos/core/internal/audit"
+	"github.com/vereinos/vereinos/core/internal/calendar"
+	"github.com/vereinos/vereinos/core/internal/desk"
+	"github.com/vereinos/vereinos/core/internal/oidc"
+	"github.com/vereinos/vereinos/core/internal/server"
+	"github.com/vereinos/vereinos/core/internal/store"
 )
 
 // wireCalendar mounts the calendar (docs/kalender.md): it builds the

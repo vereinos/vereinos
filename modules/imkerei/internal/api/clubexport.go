@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"strings"
 
-	"codeberg.org/oerm/vereinos/modules/imkerei/internal/store"
+	"github.com/vereinos/vereinos/modules/imkerei/internal/store"
 )
 
 // The kinds of provides.exports in module.json, served by

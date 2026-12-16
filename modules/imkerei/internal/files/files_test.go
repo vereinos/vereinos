@@ -24,8 +24,8 @@ import (
 	"testing"
 	"time"
 
-	"codeberg.org/oerm/vereinos/modules/imkerei/internal/files"
-	"codeberg.org/oerm/vereinos/modules/imkerei/internal/store"
+	"github.com/vereinos/vereinos/modules/imkerei/internal/files"
+	"github.com/vereinos/vereinos/modules/imkerei/internal/store"
 )
 
 var day = time.Date(2026, 9, 1, 10, 0, 0, 0, time.UTC)

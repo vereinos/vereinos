@@ -7,10 +7,10 @@ import (
 	"testing"
 	"time"
 
-	"codeberg.org/oerm/vereinos/core/internal/ledgerfwd"
-	"codeberg.org/oerm/vereinos/core/internal/manifest"
-	"codeberg.org/oerm/vereinos/core/internal/oidc"
-	"codeberg.org/oerm/vereinos/sdk/vosconform"
+	"github.com/vereinos/vereinos/core/internal/ledgerfwd"
+	"github.com/vereinos/vereinos/core/internal/manifest"
+	"github.com/vereinos/vereinos/core/internal/oidc"
+	"github.com/vereinos/vereinos/sdk/vosconform"
 )
 
 // The sources of booking suggestions through the real core: the back

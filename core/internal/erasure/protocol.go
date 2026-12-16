@@ -9,8 +9,8 @@ import (
 	"strconv"
 	"time"
 
-	"codeberg.org/oerm/vereinos/core/internal/audit"
-	"codeberg.org/oerm/vereinos/core/internal/ingress"
+	"github.com/vereinos/vereinos/core/internal/audit"
+	"github.com/vereinos/vereinos/core/internal/ingress"
 )
 
 // The protocol of the erasures for the administration: the open erasures

@@ -19,10 +19,10 @@ import (
 	"testing"
 	"time"
 
-	"codeberg.org/oerm/vereinos/core/internal/access"
-	"codeberg.org/oerm/vereinos/core/internal/notify"
-	"codeberg.org/oerm/vereinos/core/internal/store"
-	"codeberg.org/oerm/vereinos/core/internal/store/storetest"
+	"github.com/vereinos/vereinos/core/internal/access"
+	"github.com/vereinos/vereinos/core/internal/notify"
+	"github.com/vereinos/vereinos/core/internal/store"
+	"github.com/vereinos/vereinos/core/internal/store/storetest"
 )
 
 var testKey = bytes.Repeat([]byte{7}, 32)

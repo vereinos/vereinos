@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"codeberg.org/oerm/vereinos/modules/spenden/internal/exemption"
-	"codeberg.org/oerm/vereinos/modules/spenden/internal/store"
+	"github.com/vereinos/vereinos/modules/spenden/internal/exemption"
+	"github.com/vereinos/vereinos/modules/spenden/internal/store"
 )
 
 // inKindNumbered is numbered as the receipt of a gift in kind worth

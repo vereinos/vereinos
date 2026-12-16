@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"codeberg.org/oerm/vereinos/core/internal/access"
+	"github.com/vereinos/vereinos/core/internal/access"
 )
 
 // The token of a device session changes once a day (DeviceRotateInterval)

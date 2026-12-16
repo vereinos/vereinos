@@ -18,10 +18,10 @@ import (
 	"testing"
 	"time"
 
-	"codeberg.org/oerm/vereinos/core/internal/access"
-	"codeberg.org/oerm/vereinos/core/internal/auth/authtest"
-	"codeberg.org/oerm/vereinos/core/internal/clientaddr"
-	"codeberg.org/oerm/vereinos/core/internal/store/storetest"
+	"github.com/vereinos/vereinos/core/internal/access"
+	"github.com/vereinos/vereinos/core/internal/auth/authtest"
+	"github.com/vereinos/vereinos/core/internal/clientaddr"
+	"github.com/vereinos/vereinos/core/internal/store/storetest"
 )
 
 func TestNewRejectsBadPublicURL(t *testing.T) {

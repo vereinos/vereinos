@@ -3,10 +3,10 @@ package main
 import (
 	"context"
 
-	"codeberg.org/oerm/vereinos/core/internal/notify"
-	"codeberg.org/oerm/vereinos/core/internal/push"
-	"codeberg.org/oerm/vereinos/core/internal/server"
-	"codeberg.org/oerm/vereinos/core/internal/store"
+	"github.com/vereinos/vereinos/core/internal/notify"
+	"github.com/vereinos/vereinos/core/internal/push"
+	"github.com/vereinos/vereinos/core/internal/server"
+	"github.com/vereinos/vereinos/core/internal/store"
 )
 
 // newPush builds web push (docs/benachrichtigungen.md#push): the VAPID key

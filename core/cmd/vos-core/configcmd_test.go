@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"codeberg.org/oerm/vereinos/core/internal/config"
+	"github.com/vereinos/vereinos/core/internal/config"
 )
 
 func runConfigCmd(environ []string, args ...string) (int, string, string) {

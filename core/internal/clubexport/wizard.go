@@ -9,8 +9,8 @@ import (
 	"slices"
 	"time"
 
-	"codeberg.org/oerm/vereinos/core/internal/members"
-	"codeberg.org/oerm/vereinos/core/internal/store"
+	"github.com/vereinos/vereinos/core/internal/members"
+	"github.com/vereinos/vereinos/core/internal/store"
 )
 
 // Limits of the wizard state.

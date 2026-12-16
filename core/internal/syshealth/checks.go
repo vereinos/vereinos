@@ -10,8 +10,8 @@ import (
 	"syscall"
 	"time"
 
-	"codeberg.org/oerm/vereinos/core/internal/certs"
-	"codeberg.org/oerm/vereinos/core/internal/modules"
+	"github.com/vereinos/vereinos/core/internal/certs"
+	"github.com/vereinos/vereinos/core/internal/modules"
 )
 
 // Thresholds of the checks (docs/systemzustand.md).

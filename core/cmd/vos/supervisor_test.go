@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"codeberg.org/oerm/vereinos/core/internal/version"
+	"github.com/vereinos/vereinos/core/internal/version"
 )
 
 // runAs runs the CLI as argv0 with args.

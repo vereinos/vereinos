@@ -7,10 +7,10 @@ import (
 	"strings"
 	"testing"
 
-	"codeberg.org/oerm/vereinos/core/internal/i18n"
-	"codeberg.org/oerm/vereinos/core/internal/records"
-	"codeberg.org/oerm/vereinos/sdk/contracts"
-	"codeberg.org/oerm/vereinos/sdk/vosconform"
+	"github.com/vereinos/vereinos/core/internal/i18n"
+	"github.com/vereinos/vereinos/core/internal/records"
+	"github.com/vereinos/vereinos/sdk/contracts"
+	"github.com/vereinos/vereinos/sdk/vosconform"
 )
 
 func testRegister(lang string) Register {

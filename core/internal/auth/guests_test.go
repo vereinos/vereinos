@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"codeberg.org/oerm/vereinos/core/internal/routes"
+	"github.com/vereinos/vereinos/core/internal/routes"
 )
 
 // guestSession adds a guest account with a device session (the way of

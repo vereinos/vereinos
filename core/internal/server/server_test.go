@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"codeberg.org/oerm/vereinos/core/internal/clientaddr"
-	"codeberg.org/oerm/vereinos/core/internal/ingress"
+	"github.com/vereinos/vereinos/core/internal/clientaddr"
+	"github.com/vereinos/vereinos/core/internal/ingress"
 )
 
 func TestHealth(t *testing.T) {

@@ -7,7 +7,7 @@ import (
 	"net/url"
 	"time"
 
-	"codeberg.org/oerm/vereinos/core/internal/store"
+	"github.com/vereinos/vereinos/core/internal/store"
 )
 
 // Export is what web push stores about an account, for the access report

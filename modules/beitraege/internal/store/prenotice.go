@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"time"
 
-	"codeberg.org/oerm/vereinos/modules/beitraege/internal/sepa"
+	"github.com/vereinos/vereinos/modules/beitraege/internal/sepa"
 )
 
 // PrenoticeList is the source of a pre-notification written by the list

@@ -15,7 +15,7 @@ import (
 	"strings"
 	"time"
 
-	"codeberg.org/oerm/vereinos/core/internal/version"
+	"github.com/vereinos/vereinos/core/internal/version"
 )
 
 const (

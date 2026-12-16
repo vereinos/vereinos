@@ -9,8 +9,8 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"codeberg.org/oerm/vereinos/modules/beitraege/internal/printout"
-	"codeberg.org/oerm/vereinos/modules/beitraege/internal/webui"
+	"github.com/vereinos/vereinos/modules/beitraege/internal/printout"
+	"github.com/vereinos/vereinos/modules/beitraege/internal/webui"
 )
 
 // TestMe: the rights of the session and the core, no name or subject.

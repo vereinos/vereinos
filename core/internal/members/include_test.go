@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"codeberg.org/oerm/vereinos/core/internal/access"
+	"github.com/vereinos/vereinos/core/internal/access"
 )
 
 // scopeAuth is fakeAuth that answers reading with a scope.

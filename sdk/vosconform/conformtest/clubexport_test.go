@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"codeberg.org/oerm/vereinos/sdk/vosauth/vosauthtest"
-	"codeberg.org/oerm/vereinos/sdk/vosconform"
+	"github.com/vereinos/vereinos/sdk/vosauth/vosauthtest"
+	"github.com/vereinos/vereinos/sdk/vosconform"
 )
 
 // hiveModule keeps vos-club-export.v1 for the kind hives with two rows

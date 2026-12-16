@@ -20,8 +20,8 @@ import (
 	"strings"
 	"time"
 
-	"codeberg.org/oerm/vereinos/core/internal/audit"
-	"codeberg.org/oerm/vereinos/core/internal/i18n"
+	"github.com/vereinos/vereinos/core/internal/audit"
+	"github.com/vereinos/vereinos/core/internal/i18n"
 )
 
 // Time limits of one SMTP session.

@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"codeberg.org/oerm/vereinos/core/internal/manifest"
+	"github.com/vereinos/vereinos/core/internal/manifest"
 )
 
 // muteAll is the kind of a mute row that mutes a whole source.

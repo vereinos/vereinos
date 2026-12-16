@@ -12,8 +12,8 @@ import (
 	"strings"
 	"time"
 
-	"codeberg.org/oerm/vereinos/modules/finanzen/internal/importcsv"
-	"codeberg.org/oerm/vereinos/modules/finanzen/internal/retention"
+	"github.com/vereinos/vereinos/modules/finanzen/internal/importcsv"
+	"github.com/vereinos/vereinos/modules/finanzen/internal/retention"
 )
 
 // ImportTimeout bounds the one transaction of an import (F1c); past it

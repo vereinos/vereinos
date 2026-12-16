@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"codeberg.org/oerm/vereinos/modules/spenden/internal/store"
+	"github.com/vereinos/vereinos/modules/spenden/internal/store"
 )
 
 // runPart is the answer of one call of POST /api/receipts/runs.

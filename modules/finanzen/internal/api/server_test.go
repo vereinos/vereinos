@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"testing"
 
-	"codeberg.org/oerm/vereinos/modules/finanzen/internal/session"
+	"github.com/vereinos/vereinos/modules/finanzen/internal/session"
 )
 
 // TestRouteAllows: the right of a route is fail-closed: a route without

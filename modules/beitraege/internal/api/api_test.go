@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"codeberg.org/oerm/vereinos/modules/beitraege/internal/store"
+	"github.com/vereinos/vereinos/modules/beitraege/internal/store"
 )
 
 // roleCase is a route of /api with a request that succeeds with the right.

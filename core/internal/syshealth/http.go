@@ -7,8 +7,8 @@ import (
 	"net/http"
 	"time"
 
-	"codeberg.org/oerm/vereinos/core/internal/access"
-	"codeberg.org/oerm/vereinos/core/internal/routes"
+	"github.com/vereinos/vereinos/core/internal/access"
+	"github.com/vereinos/vereinos/core/internal/routes"
 )
 
 // HealthPath is the API of the state; it needs core.system.read.

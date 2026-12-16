@@ -7,11 +7,11 @@ import (
 	"net/http"
 	"slices"
 
-	"codeberg.org/oerm/vereinos/core/internal/desk"
-	"codeberg.org/oerm/vereinos/core/internal/manifest"
-	"codeberg.org/oerm/vereinos/core/internal/oidc"
-	"codeberg.org/oerm/vereinos/core/internal/store"
-	"codeberg.org/oerm/vereinos/core/internal/tiles"
+	"github.com/vereinos/vereinos/core/internal/desk"
+	"github.com/vereinos/vereinos/core/internal/manifest"
+	"github.com/vereinos/vereinos/core/internal/oidc"
+	"github.com/vereinos/vereinos/core/internal/store"
+	"github.com/vereinos/vereinos/core/internal/tiles"
 )
 
 // newTiles builds the tile data service, registers its source core.tiles

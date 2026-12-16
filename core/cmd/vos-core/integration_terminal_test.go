@@ -21,10 +21,10 @@ import (
 
 	"github.com/coder/websocket"
 
-	"codeberg.org/oerm/vereinos/core/internal/members"
-	"codeberg.org/oerm/vereinos/core/internal/store/storetest"
-	"codeberg.org/oerm/vereinos/core/internal/supervisor"
-	"codeberg.org/oerm/vereinos/core/internal/terminal"
+	"github.com/vereinos/vereinos/core/internal/members"
+	"github.com/vereinos/vereinos/core/internal/store/storetest"
+	"github.com/vereinos/vereinos/core/internal/supervisor"
+	"github.com/vereinos/vereinos/core/internal/terminal"
 )
 
 // terminalScope is the label the supervisor of the tests sets on its
@@ -95,7 +95,7 @@ func TestIntegrationTerminalCore(t *testing.T) {
 	}
 	bin := t.TempDir()
 	for _, p := range []string{"vos-supervisor", "vos"} {
-		cmd := exec.CommandContext(ctx, gobin, "build", "-o", filepath.Join(bin, p), "codeberg.org/oerm/vereinos/core/cmd/"+p)
+		cmd := exec.CommandContext(ctx, gobin, "build", "-o", filepath.Join(bin, p), "github.com/vereinos/vereinos/core/cmd/"+p)
 		cmd.Env = append(os.Environ(), "CGO_ENABLED=0")
 		if msg, err := cmd.CombinedOutput(); err != nil {
 			t.Fatalf("build %s: %v\n%s", p, err, msg)

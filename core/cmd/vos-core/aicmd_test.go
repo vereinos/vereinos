@@ -13,12 +13,12 @@ import (
 	"testing"
 	"time"
 
-	"codeberg.org/oerm/vereinos/core/internal/ai"
-	"codeberg.org/oerm/vereinos/core/internal/audit"
-	"codeberg.org/oerm/vereinos/core/internal/auth"
-	"codeberg.org/oerm/vereinos/core/internal/modcall"
-	"codeberg.org/oerm/vereinos/core/internal/records"
-	"codeberg.org/oerm/vereinos/core/internal/ropa"
+	"github.com/vereinos/vereinos/core/internal/ai"
+	"github.com/vereinos/vereinos/core/internal/audit"
+	"github.com/vereinos/vereinos/core/internal/auth"
+	"github.com/vereinos/vereinos/core/internal/modcall"
+	"github.com/vereinos/vereinos/core/internal/records"
+	"github.com/vereinos/vereinos/core/internal/ropa"
 )
 
 // Test value only; never a real key.

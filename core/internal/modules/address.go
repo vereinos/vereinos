@@ -8,8 +8,8 @@ import (
 	"slices"
 	"time"
 
-	"codeberg.org/oerm/vereinos/core/internal/audit"
-	"codeberg.org/oerm/vereinos/core/internal/manifest"
+	"github.com/vereinos/vereinos/core/internal/audit"
+	"github.com/vereinos/vereinos/core/internal/manifest"
 )
 
 // ActionAddressConsented is the audit action of the consent of a person

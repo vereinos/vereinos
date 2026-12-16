@@ -27,16 +27,16 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"codeberg.org/oerm/vereinos/core/internal/access"
-	"codeberg.org/oerm/vereinos/core/internal/audit"
-	"codeberg.org/oerm/vereinos/core/internal/departments"
-	"codeberg.org/oerm/vereinos/core/internal/groups"
-	"codeberg.org/oerm/vereinos/core/internal/modules"
-	"codeberg.org/oerm/vereinos/core/internal/roles"
-	"codeberg.org/oerm/vereinos/core/internal/routes"
-	"codeberg.org/oerm/vereinos/core/internal/stand"
-	"codeberg.org/oerm/vereinos/core/internal/store"
-	"codeberg.org/oerm/vereinos/core/internal/terminal"
+	"github.com/vereinos/vereinos/core/internal/access"
+	"github.com/vereinos/vereinos/core/internal/audit"
+	"github.com/vereinos/vereinos/core/internal/departments"
+	"github.com/vereinos/vereinos/core/internal/groups"
+	"github.com/vereinos/vereinos/core/internal/modules"
+	"github.com/vereinos/vereinos/core/internal/roles"
+	"github.com/vereinos/vereinos/core/internal/routes"
+	"github.com/vereinos/vereinos/core/internal/stand"
+	"github.com/vereinos/vereinos/core/internal/store"
+	"github.com/vereinos/vereinos/core/internal/terminal"
 )
 
 // Endpoints, all for access.TransportApply.

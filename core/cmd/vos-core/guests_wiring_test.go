@@ -8,13 +8,13 @@ import (
 	"strings"
 	"testing"
 
-	"codeberg.org/oerm/vereinos/core/internal/auth"
-	"codeberg.org/oerm/vereinos/core/internal/club"
-	"codeberg.org/oerm/vereinos/core/internal/dataexport"
-	"codeberg.org/oerm/vereinos/core/internal/guests"
-	"codeberg.org/oerm/vereinos/core/internal/members"
-	"codeberg.org/oerm/vereinos/core/internal/routes"
-	"codeberg.org/oerm/vereinos/core/internal/store/storetest"
+	"github.com/vereinos/vereinos/core/internal/auth"
+	"github.com/vereinos/vereinos/core/internal/club"
+	"github.com/vereinos/vereinos/core/internal/dataexport"
+	"github.com/vereinos/vereinos/core/internal/guests"
+	"github.com/vereinos/vereinos/core/internal/members"
+	"github.com/vereinos/vereinos/core/internal/routes"
+	"github.com/vereinos/vereinos/core/internal/store/storetest"
 )
 
 // guestEnv is vos-core with an admin who is a member and a guest of it,

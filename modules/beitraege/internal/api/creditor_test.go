@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"codeberg.org/oerm/vereinos/modules/beitraege/internal/printout"
-	"codeberg.org/oerm/vereinos/modules/beitraege/internal/store"
+	"github.com/vereinos/vereinos/modules/beitraege/internal/printout"
+	"github.com/vereinos/vereinos/modules/beitraege/internal/store"
 )
 
 var update = flag.Bool("update", false, "rewrite the golden files of the pages to print")

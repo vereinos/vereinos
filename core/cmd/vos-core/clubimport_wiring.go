@@ -6,11 +6,11 @@ import (
 	"fmt"
 	"log/slog"
 
-	"codeberg.org/oerm/vereinos/core/internal/access"
-	"codeberg.org/oerm/vereinos/core/internal/ai"
-	"codeberg.org/oerm/vereinos/core/internal/audit"
-	"codeberg.org/oerm/vereinos/core/internal/clubimport"
-	"codeberg.org/oerm/vereinos/core/internal/server"
+	"github.com/vereinos/vereinos/core/internal/access"
+	"github.com/vereinos/vereinos/core/internal/ai"
+	"github.com/vereinos/vereinos/core/internal/audit"
+	"github.com/vereinos/vereinos/core/internal/clubimport"
+	"github.com/vereinos/vereinos/core/internal/server"
 )
 
 // newClubImport builds the import of the member list (docs/import.md).

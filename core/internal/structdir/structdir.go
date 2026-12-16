@@ -37,9 +37,9 @@ import (
 	"strings"
 	"time"
 
-	"codeberg.org/oerm/vereinos/core/internal/manifest"
-	"codeberg.org/oerm/vereinos/core/internal/moduledir"
-	"codeberg.org/oerm/vereinos/core/internal/store"
+	"github.com/vereinos/vereinos/core/internal/manifest"
+	"github.com/vereinos/vereinos/core/internal/moduledir"
+	"github.com/vereinos/vereinos/core/internal/store"
 )
 
 // The paths modules read.

@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"codeberg.org/oerm/vereinos/modules/imkerei/internal/api"
-	"codeberg.org/oerm/vereinos/modules/imkerei/internal/store"
+	"github.com/vereinos/vereinos/modules/imkerei/internal/api"
+	"github.com/vereinos/vereinos/modules/imkerei/internal/store"
 )
 
 // withRecords is u with the right for the medicine record.

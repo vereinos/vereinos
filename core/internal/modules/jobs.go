@@ -17,7 +17,7 @@ import (
 	"strings"
 	"time"
 
-	"codeberg.org/oerm/vereinos/core/internal/manifest"
+	"github.com/vereinos/vereinos/core/internal/manifest"
 )
 
 // Endpoints of vos-supervisor serve; the host is not used.

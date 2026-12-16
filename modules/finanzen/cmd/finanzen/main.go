@@ -18,16 +18,16 @@ import (
 	"syscall"
 	"time"
 
-	"codeberg.org/oerm/vereinos/modules/finanzen/internal/api"
-	"codeberg.org/oerm/vereinos/modules/finanzen/internal/approvalnotice"
-	"codeberg.org/oerm/vereinos/modules/finanzen/internal/coredir"
-	"codeberg.org/oerm/vereinos/modules/finanzen/internal/daily"
-	"codeberg.org/oerm/vereinos/modules/finanzen/internal/inbox"
-	"codeberg.org/oerm/vereinos/modules/finanzen/internal/notify"
-	"codeberg.org/oerm/vereinos/modules/finanzen/internal/session"
-	"codeberg.org/oerm/vereinos/modules/finanzen/internal/store"
-	"codeberg.org/oerm/vereinos/sdk/vosauth"
-	"codeberg.org/oerm/vereinos/sdk/vosdatakey"
+	"github.com/vereinos/vereinos/modules/finanzen/internal/api"
+	"github.com/vereinos/vereinos/modules/finanzen/internal/approvalnotice"
+	"github.com/vereinos/vereinos/modules/finanzen/internal/coredir"
+	"github.com/vereinos/vereinos/modules/finanzen/internal/daily"
+	"github.com/vereinos/vereinos/modules/finanzen/internal/inbox"
+	"github.com/vereinos/vereinos/modules/finanzen/internal/notify"
+	"github.com/vereinos/vereinos/modules/finanzen/internal/session"
+	"github.com/vereinos/vereinos/modules/finanzen/internal/store"
+	"github.com/vereinos/vereinos/sdk/vosauth"
+	"github.com/vereinos/vereinos/sdk/vosdatakey"
 )
 
 // config is the environment of the module (docs/supervisor.md).

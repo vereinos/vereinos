@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"codeberg.org/oerm/vereinos/sdk/vosauth"
-	"codeberg.org/oerm/vereinos/sdk/vosconform"
+	"github.com/vereinos/vereinos/sdk/vosauth"
+	"github.com/vereinos/vereinos/sdk/vosconform"
 )
 
 // MaxClubExportPages is how many pages the core reads of one export, and

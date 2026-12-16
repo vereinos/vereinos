@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"codeberg.org/oerm/vereinos/modules/imkerei/internal/store"
+	"github.com/vereinos/vereinos/modules/imkerei/internal/store"
 )
 
 // TestFeedingOut: an amount in L or ml shows in ml below 1 L, else in L

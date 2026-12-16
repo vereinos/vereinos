@@ -24,12 +24,12 @@ import (
 	"sync/atomic"
 	"time"
 
-	"codeberg.org/oerm/vereinos/core/internal/access"
-	"codeberg.org/oerm/vereinos/core/internal/i18n"
-	"codeberg.org/oerm/vereinos/core/internal/ingress"
-	"codeberg.org/oerm/vereinos/core/internal/jws"
-	"codeberg.org/oerm/vereinos/core/internal/manifest"
-	"codeberg.org/oerm/vereinos/core/internal/topbar"
+	"github.com/vereinos/vereinos/core/internal/access"
+	"github.com/vereinos/vereinos/core/internal/i18n"
+	"github.com/vereinos/vereinos/core/internal/ingress"
+	"github.com/vereinos/vereinos/core/internal/jws"
+	"github.com/vereinos/vereinos/core/internal/manifest"
+	"github.com/vereinos/vereinos/core/internal/topbar"
 )
 
 // Paths of the test core beside those of the real core.

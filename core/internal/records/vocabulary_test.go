@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"codeberg.org/oerm/vereinos/core/internal/vocabulary"
+	"github.com/vereinos/vereinos/core/internal/vocabulary"
 )
 
 // keptWords are texts of the register that keep a forbidden word on

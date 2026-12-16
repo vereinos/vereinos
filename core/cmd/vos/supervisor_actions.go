@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"time"
 
-	"codeberg.org/oerm/vereinos/core/internal/manifest"
+	"github.com/vereinos/vereinos/core/internal/manifest"
 )
 
 // The commands of vos-supervisor that change something: the shell only

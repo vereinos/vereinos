@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"codeberg.org/oerm/vereinos/modules/finanzen/internal/inbox"
-	"codeberg.org/oerm/vereinos/modules/finanzen/internal/store"
+	"github.com/vereinos/vereinos/modules/finanzen/internal/inbox"
+	"github.com/vereinos/vereinos/modules/finanzen/internal/store"
 )
 
 // disconnect posts disconnecting beitraege with open as sub-kasse.

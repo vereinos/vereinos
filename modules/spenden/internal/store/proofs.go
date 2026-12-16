@@ -9,7 +9,7 @@ import (
 	"fmt"
 	"time"
 
-	"codeberg.org/oerm/vereinos/modules/spenden/internal/retention"
+	"github.com/vereinos/vereinos/modules/spenden/internal/retention"
 )
 
 // SimpleProofLimitCents is the greatest amount of one donation the

@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"codeberg.org/oerm/vereinos/modules/imkerei/internal/api"
-	"codeberg.org/oerm/vereinos/modules/imkerei/internal/directory"
-	"codeberg.org/oerm/vereinos/modules/imkerei/internal/store"
+	"github.com/vereinos/vereinos/modules/imkerei/internal/api"
+	"github.com/vereinos/vereinos/modules/imkerei/internal/directory"
+	"github.com/vereinos/vereinos/modules/imkerei/internal/store"
 )
 
 // shared is Anna's apiary A with hive H, its inspection I, its action X,

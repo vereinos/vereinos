@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"codeberg.org/oerm/vereinos/modules/imkerei/internal/session"
-	"codeberg.org/oerm/vereinos/modules/imkerei/internal/store"
+	"github.com/vereinos/vereinos/modules/imkerei/internal/session"
+	"github.com/vereinos/vereinos/modules/imkerei/internal/store"
 )
 
 // Limits of the boxes of a hive.

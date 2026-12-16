@@ -9,9 +9,9 @@ import (
 	"path"
 	"strings"
 
-	"codeberg.org/oerm/vereinos/core/internal/config"
-	"codeberg.org/oerm/vereinos/core/internal/routes"
-	"codeberg.org/oerm/vereinos/core/internal/webui"
+	"github.com/vereinos/vereinos/core/internal/config"
+	"github.com/vereinos/vereinos/core/internal/routes"
+	"github.com/vereinos/vereinos/core/internal/webui"
 )
 
 // Option adds routes to the handler built by NewHandler or changes how it

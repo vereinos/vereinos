@@ -1,8 +1,8 @@
 package ropa
 
 import (
-	"codeberg.org/oerm/vereinos/core/internal/i18n"
-	"codeberg.org/oerm/vereinos/core/internal/records"
+	"github.com/vereinos/vereinos/core/internal/i18n"
+	"github.com/vereinos/vereinos/core/internal/records"
 )
 
 // HelpPath is the help page on the register, named at the end of the

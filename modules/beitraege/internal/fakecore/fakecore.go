@@ -21,7 +21,7 @@ import (
 	"testing"
 	"time"
 
-	"codeberg.org/oerm/vereinos/sdk/vosauth/vosauthtest"
+	"github.com/vereinos/vereinos/sdk/vosauth/vosauthtest"
 )
 
 var b64 = base64.RawURLEncoding

@@ -18,7 +18,7 @@ import (
 	"testing"
 	"time"
 
-	"codeberg.org/oerm/vereinos/core/internal/backup"
+	"github.com/vereinos/vereinos/core/internal/backup"
 )
 
 func (s served) post(t *testing.T, path, body string) (int, []byte) {

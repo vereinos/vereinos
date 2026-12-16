@@ -21,7 +21,7 @@ import (
 	"strings"
 	"time"
 
-	"codeberg.org/oerm/vereinos/core/internal/ingress"
+	"github.com/vereinos/vereinos/core/internal/ingress"
 )
 
 // Limits; dial and header limits are those of the ingress proxy

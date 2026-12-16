@@ -20,7 +20,7 @@ import (
 	"testing"
 	"time"
 
-	"codeberg.org/oerm/vereinos/core/internal/termframe"
+	"github.com/vereinos/vereinos/core/internal/termframe"
 )
 
 // agentRun is an agent of a test with its log and its client connection.

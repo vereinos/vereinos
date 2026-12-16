@@ -9,7 +9,7 @@ package retention
 import (
 	"time"
 
-	"codeberg.org/oerm/vereinos/modules/spenden/internal/exemption"
+	"github.com/vereinos/vereinos/modules/spenden/internal/exemption"
 )
 
 const (

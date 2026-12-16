@@ -10,9 +10,9 @@ import (
 	"strings"
 	"testing"
 
-	"codeberg.org/oerm/vereinos/modules/finanzen/internal/fakecore"
-	"codeberg.org/oerm/vereinos/modules/finanzen/internal/limits"
-	"codeberg.org/oerm/vereinos/modules/finanzen/internal/printout"
+	"github.com/vereinos/vereinos/modules/finanzen/internal/fakecore"
+	"github.com/vereinos/vereinos/modules/finanzen/internal/limits"
+	"github.com/vereinos/vereinos/modules/finanzen/internal/printout"
 )
 
 // overviewBooks are newBooks with an income on the cash box, an expense

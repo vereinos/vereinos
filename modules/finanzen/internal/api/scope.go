@@ -6,9 +6,9 @@ import (
 	"net/http"
 	"slices"
 
-	"codeberg.org/oerm/vereinos/modules/finanzen/internal/notify"
-	"codeberg.org/oerm/vereinos/modules/finanzen/internal/session"
-	"codeberg.org/oerm/vereinos/modules/finanzen/internal/store"
+	"github.com/vereinos/vereinos/modules/finanzen/internal/notify"
+	"github.com/vereinos/vereinos/modules/finanzen/internal/session"
+	"github.com/vereinos/vereinos/modules/finanzen/internal/store"
 )
 
 // ScopeKind is the kind of notification of provides.notifications sent

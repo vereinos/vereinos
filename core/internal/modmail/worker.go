@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"time"
 
-	"codeberg.org/oerm/vereinos/core/internal/audit"
-	"codeberg.org/oerm/vereinos/core/internal/mail"
+	"github.com/vereinos/vereinos/core/internal/audit"
+	"github.com/vereinos/vereinos/core/internal/mail"
 )
 
 // idleWait is how long the worker waits without a kick before it looks

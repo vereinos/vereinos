@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"codeberg.org/oerm/vereinos/sdk/vosdatakey"
+	"github.com/vereinos/vereinos/sdk/vosdatakey"
 )
 
 func key(t *testing.T, b byte) *vosdatakey.Key {

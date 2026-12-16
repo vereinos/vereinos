@@ -7,10 +7,10 @@ import (
 	"testing"
 	"time"
 
-	"codeberg.org/oerm/vereinos/core/internal/audit"
-	"codeberg.org/oerm/vereinos/core/internal/erasure"
-	"codeberg.org/oerm/vereinos/core/internal/modules"
-	"codeberg.org/oerm/vereinos/core/internal/oidc"
+	"github.com/vereinos/vereinos/core/internal/audit"
+	"github.com/vereinos/vereinos/core/internal/erasure"
+	"github.com/vereinos/vereinos/core/internal/modules"
+	"github.com/vereinos/vereinos/core/internal/oidc"
 )
 
 // Acceptance 9 and 10 through the real handler: the rollback of a

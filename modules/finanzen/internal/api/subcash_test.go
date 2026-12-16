@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"codeberg.org/oerm/vereinos/modules/finanzen/internal/coredir"
-	"codeberg.org/oerm/vereinos/modules/finanzen/internal/session"
-	"codeberg.org/oerm/vereinos/modules/finanzen/internal/store"
+	"github.com/vereinos/vereinos/modules/finanzen/internal/coredir"
+	"github.com/vereinos/vereinos/modules/finanzen/internal/session"
+	"github.com/vereinos/vereinos/modules/finanzen/internal/store"
 )
 
 // subCashBooks is books with the cash box K3 beside K1, both assigned to

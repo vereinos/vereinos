@@ -4,10 +4,10 @@ import (
 	"mime"
 	"net/http"
 
-	"codeberg.org/oerm/vereinos/modules/finanzen/internal/limits"
-	"codeberg.org/oerm/vereinos/modules/finanzen/internal/printout"
-	"codeberg.org/oerm/vereinos/modules/finanzen/internal/session"
-	"codeberg.org/oerm/vereinos/modules/finanzen/internal/store"
+	"github.com/vereinos/vereinos/modules/finanzen/internal/limits"
+	"github.com/vereinos/vereinos/modules/finanzen/internal/printout"
+	"github.com/vereinos/vereinos/modules/finanzen/internal/session"
+	"github.com/vereinos/vereinos/modules/finanzen/internal/store"
 )
 
 // The notes of every overview; the UI words them (finanzen.overview.*).

@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"codeberg.org/oerm/vereinos/modules/imkerei/internal/api"
-	"codeberg.org/oerm/vereinos/modules/imkerei/internal/webui"
+	"github.com/vereinos/vereinos/modules/imkerei/internal/api"
+	"github.com/vereinos/vereinos/modules/imkerei/internal/webui"
 )
 
 // TestMeMap: GET /api/me names the tile server and the attribution, or

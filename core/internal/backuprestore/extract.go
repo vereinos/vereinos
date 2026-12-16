@@ -12,9 +12,9 @@ import (
 
 	"filippo.io/age"
 
-	"codeberg.org/oerm/vereinos/core/internal/auth"
-	"codeberg.org/oerm/vereinos/core/internal/backup"
-	"codeberg.org/oerm/vereinos/core/internal/store"
+	"github.com/vereinos/vereinos/core/internal/auth"
+	"github.com/vereinos/vereinos/core/internal/backup"
+	"github.com/vereinos/vereinos/core/internal/store"
 )
 
 var inboxPDFName = regexp.MustCompile(`^inbox/[0-9a-f]{64}\.pdf$`)

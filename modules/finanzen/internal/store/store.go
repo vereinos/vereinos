@@ -22,8 +22,8 @@ import (
 	"sync"
 	"time"
 
-	"codeberg.org/oerm/vereinos/modules/finanzen/internal/retention"
-	"codeberg.org/oerm/vereinos/sdk/vosdatakey"
+	"github.com/vereinos/vereinos/modules/finanzen/internal/retention"
+	"github.com/vereinos/vereinos/sdk/vosdatakey"
 
 	_ "modernc.org/sqlite" // registers the cgo-free "sqlite" driver
 )

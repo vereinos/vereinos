@@ -14,7 +14,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"codeberg.org/oerm/vereinos/core/internal/store"
+	"github.com/vereinos/vereinos/core/internal/store"
 )
 
 // Retention bounds. The lower bound matches the delete trigger in

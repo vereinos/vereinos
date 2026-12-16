@@ -15,8 +15,8 @@ import (
 	"testing"
 	"time"
 
-	"codeberg.org/oerm/vereinos/core/internal/ai/pseudo"
-	"codeberg.org/oerm/vereinos/core/internal/clubimport"
+	"github.com/vereinos/vereinos/core/internal/ai/pseudo"
+	"github.com/vereinos/vereinos/core/internal/clubimport"
 )
 
 // The sample of a member list: the values must never leave in plain text.

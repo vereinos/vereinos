@@ -3,8 +3,8 @@ package api
 import (
 	"net/http"
 
-	"codeberg.org/oerm/vereinos/modules/imkerei/internal/session"
-	"codeberg.org/oerm/vereinos/modules/imkerei/internal/store"
+	"github.com/vereinos/vereinos/modules/imkerei/internal/session"
+	"github.com/vereinos/vereinos/modules/imkerei/internal/store"
 )
 
 // Levels of a hive in the round (hiveStatusLevelSchema of Stockkarte);

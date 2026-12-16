@@ -11,8 +11,8 @@ import (
 	"strings"
 	"testing"
 
-	"codeberg.org/oerm/vereinos/core/internal/restoreproto"
-	"codeberg.org/oerm/vereinos/core/internal/updateproto"
+	"github.com/vereinos/vereinos/core/internal/restoreproto"
+	"github.com/vereinos/vereinos/core/internal/updateproto"
 )
 
 const testAccount = "11111111-1111-4111-8111-111111111111"

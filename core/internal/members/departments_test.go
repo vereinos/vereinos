@@ -15,8 +15,8 @@ import (
 	"strings"
 	"testing"
 
-	"codeberg.org/oerm/vereinos/core/internal/access"
-	"codeberg.org/oerm/vereinos/core/internal/store"
+	"github.com/vereinos/vereinos/core/internal/access"
+	"github.com/vereinos/vereinos/core/internal/store"
 )
 
 const (
@@ -191,7 +191,7 @@ func TestUpdateJoinedAfterDepartmentStart(t *testing.T) {
 // Criterion 6: members depends neither on departments nor on groups, not
 // even indirectly; vos-core wires the filters.
 func TestMembersDoesNotImportDepartments(t *testing.T) {
-	const module = "codeberg.org/oerm/vereinos/"
+	const module = "github.com/vereinos/vereinos/"
 	root, err := filepath.Abs("../../..")
 	if err != nil {
 		t.Fatal(err)

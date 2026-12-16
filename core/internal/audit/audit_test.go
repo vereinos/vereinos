@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"codeberg.org/oerm/vereinos/core/internal/store"
-	"codeberg.org/oerm/vereinos/core/internal/store/storetest"
+	"github.com/vereinos/vereinos/core/internal/store"
+	"github.com/vereinos/vereinos/core/internal/store/storetest"
 )
 
 const day = 24 * time.Hour

@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"codeberg.org/oerm/vereinos/core/internal/members"
+	"github.com/vereinos/vereinos/core/internal/members"
 )
 
 // xlsxEntries are the parts of every XLSX file, in their order.

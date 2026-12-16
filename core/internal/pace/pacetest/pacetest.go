@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"codeberg.org/oerm/vereinos/core/internal/pace"
+	"github.com/vereinos/vereinos/core/internal/pace"
 )
 
 // stopped is the time of the stopped clock.

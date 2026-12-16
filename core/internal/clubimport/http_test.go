@@ -17,12 +17,12 @@ import (
 	"testing"
 	"time"
 
-	"codeberg.org/oerm/vereinos/core/internal/audit"
-	"codeberg.org/oerm/vereinos/core/internal/calendar"
-	"codeberg.org/oerm/vereinos/core/internal/clubexport"
-	"codeberg.org/oerm/vereinos/core/internal/desk"
-	"codeberg.org/oerm/vereinos/core/internal/members"
-	"codeberg.org/oerm/vereinos/core/internal/roles"
+	"github.com/vereinos/vereinos/core/internal/audit"
+	"github.com/vereinos/vereinos/core/internal/calendar"
+	"github.com/vereinos/vereinos/core/internal/clubexport"
+	"github.com/vereinos/vereinos/core/internal/desk"
+	"github.com/vereinos/vereinos/core/internal/members"
+	"github.com/vereinos/vereinos/core/internal/roles"
 )
 
 const (

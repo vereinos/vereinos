@@ -12,7 +12,7 @@ import (
 // The supervisor must not reach into the core: no database, sign-in or
 // OIDC packages (docs/supervisor.md).
 func TestNoCoreImports(t *testing.T) {
-	const internal = "codeberg.org/oerm/vereinos/core/internal/"
+	const internal = "github.com/vereinos/vereinos/core/internal/"
 	allowed := map[string]bool{internal + "manifest": true, internal + "supervisor": true,
 		// Frames on pty.sock, shared with the core; standard library only.
 		internal + "termframe": true,

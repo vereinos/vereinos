@@ -18,8 +18,8 @@ import (
 	"testing"
 	"time"
 
-	"codeberg.org/oerm/vereinos/core/internal/sshsig/sshsigtest"
-	"codeberg.org/oerm/vereinos/core/internal/updateproto"
+	"github.com/vereinos/vereinos/core/internal/sshsig/sshsigtest"
+	"github.com/vereinos/vereinos/core/internal/updateproto"
 )
 
 const (

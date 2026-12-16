@@ -3,7 +3,7 @@ package dataexport
 import (
 	"encoding/json"
 
-	"codeberg.org/oerm/vereinos/core/internal/records"
+	"github.com/vereinos/vereinos/core/internal/records"
 )
 
 // sectionRecords names the records of records.Core each section shows in

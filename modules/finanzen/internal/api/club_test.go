@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"codeberg.org/oerm/vereinos/modules/finanzen/internal/fakecore"
+	"github.com/vereinos/vereinos/modules/finanzen/internal/fakecore"
 )
 
 // TestClubNameOnPrintouts (K-S2): every page to print and GET /api/me

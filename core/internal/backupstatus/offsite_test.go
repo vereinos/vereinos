@@ -18,10 +18,10 @@ import (
 	"testing"
 	"time"
 
-	"codeberg.org/oerm/vereinos/core/internal/audit"
-	"codeberg.org/oerm/vereinos/core/internal/auth"
-	"codeberg.org/oerm/vereinos/core/internal/offsite"
-	"codeberg.org/oerm/vereinos/core/internal/offsite/offsitetest"
+	"github.com/vereinos/vereinos/core/internal/audit"
+	"github.com/vereinos/vereinos/core/internal/auth"
+	"github.com/vereinos/vereinos/core/internal/offsite"
+	"github.com/vereinos/vereinos/core/internal/offsite/offsitetest"
 )
 
 // clock is a settable time for the tests of the setup.

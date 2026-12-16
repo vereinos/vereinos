@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"codeberg.org/oerm/vereinos/core/internal/backup"
+	"github.com/vereinos/vereinos/core/internal/backup"
 )
 
 // BackupsPath is the endpoint with the module backups in the backup

@@ -5,8 +5,8 @@ import (
 	"strconv"
 	"strings"
 
-	"codeberg.org/oerm/vereinos/core/internal/departments"
-	"codeberg.org/oerm/vereinos/core/internal/groups"
+	"github.com/vereinos/vereinos/core/internal/departments"
+	"github.com/vereinos/vereinos/core/internal/groups"
 )
 
 // GroupSource reads the groups of members (groups.Service). Every read is

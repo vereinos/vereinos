@@ -20,10 +20,10 @@ import (
 	"testing"
 	"time"
 
-	"codeberg.org/oerm/vereinos/core/internal/auth"
-	"codeberg.org/oerm/vereinos/core/internal/certs"
-	"codeberg.org/oerm/vereinos/core/internal/certs/acmetest"
-	"codeberg.org/oerm/vereinos/core/internal/config"
+	"github.com/vereinos/vereinos/core/internal/auth"
+	"github.com/vereinos/vereinos/core/internal/certs"
+	"github.com/vereinos/vereinos/core/internal/certs/acmetest"
+	"github.com/vereinos/vereinos/core/internal/config"
 )
 
 // runTLSCmd runs `vos-core tls args…` as the owner of core.db.

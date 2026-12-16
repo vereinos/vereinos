@@ -11,7 +11,7 @@ import (
 )
 
 const (
-	repoModule = "codeberg.org/oerm/vereinos/"
+	repoModule = "github.com/vereinos/vereinos/"
 	ownPrefix  = repoModule + "modules/chat/"
 )
 

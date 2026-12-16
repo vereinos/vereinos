@@ -18,8 +18,8 @@ import (
 	"time"
 	"unicode"
 
-	"codeberg.org/oerm/vereinos/core/internal/clientaddr"
-	"codeberg.org/oerm/vereinos/core/internal/manifest"
+	"github.com/vereinos/vereinos/core/internal/clientaddr"
+	"github.com/vereinos/vereinos/core/internal/manifest"
 )
 
 // Limits of the proxy (docs/ingress.md).

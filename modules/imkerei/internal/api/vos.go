@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"time"
 
-	"codeberg.org/oerm/vereinos/modules/imkerei/internal/store"
+	"github.com/vereinos/vereinos/modules/imkerei/internal/store"
 )
 
 // The endpoints /vos/* for the core. They run behind vosauth.CallGuard:

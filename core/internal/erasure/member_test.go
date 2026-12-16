@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"codeberg.org/oerm/vereinos/core/internal/modcall"
+	"github.com/vereinos/vereinos/core/internal/modcall"
 )
 
 const (

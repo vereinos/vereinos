@@ -4,9 +4,9 @@ import (
 	"net/http"
 	"strings"
 
-	"codeberg.org/oerm/vereinos/modules/beitraege/internal/printout"
-	"codeberg.org/oerm/vereinos/modules/beitraege/internal/session"
-	"codeberg.org/oerm/vereinos/modules/beitraege/internal/store"
+	"github.com/vereinos/vereinos/modules/beitraege/internal/printout"
+	"github.com/vereinos/vereinos/modules/beitraege/internal/session"
+	"github.com/vereinos/vereinos/modules/beitraege/internal/store"
 )
 
 // invalidField answers 400 invalid with the query parameter at fault.

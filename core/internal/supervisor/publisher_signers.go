@@ -5,7 +5,7 @@ import (
 	"slices"
 	"strings"
 
-	"codeberg.org/oerm/vereinos/core/internal/sshsig"
+	"github.com/vereinos/vereinos/core/internal/sshsig"
 )
 
 // publisherPattern is the form of the name of a publisher other than

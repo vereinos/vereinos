@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"codeberg.org/oerm/vereinos/modules/spenden/internal/fakecore"
+	"github.com/vereinos/vereinos/modules/spenden/internal/fakecore"
 )
 
 // TestCoreClub: GET /api/settings/core-club needs spenden.einrichten and

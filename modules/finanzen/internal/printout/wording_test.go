@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"codeberg.org/oerm/vereinos/modules/finanzen/internal/limits"
+	"github.com/vereinos/vereinos/modules/finanzen/internal/limits"
 )
 
 // TestUIWording: the German texts of the overview in the UI

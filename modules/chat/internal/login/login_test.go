@@ -13,10 +13,10 @@ import (
 	"testing"
 	"time"
 
-	"codeberg.org/oerm/vereinos/modules/chat/internal/fakecore"
-	"codeberg.org/oerm/vereinos/modules/chat/internal/store"
-	"codeberg.org/oerm/vereinos/sdk/vosauth"
-	"codeberg.org/oerm/vereinos/sdk/vosauth/vosauthtest"
+	"github.com/vereinos/vereinos/modules/chat/internal/fakecore"
+	"github.com/vereinos/vereinos/modules/chat/internal/store"
+	"github.com/vereinos/vereinos/sdk/vosauth"
+	"github.com/vereinos/vereinos/sdk/vosauth/vosauthtest"
 )
 
 const issuer = "https://verein.example"

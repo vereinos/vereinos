@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"time"
 
-	"codeberg.org/oerm/vereinos/core/internal/store"
+	"github.com/vereinos/vereinos/core/internal/store"
 )
 
 // Details of a purge event.

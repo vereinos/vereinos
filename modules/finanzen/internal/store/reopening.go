@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"time"
 
-	"codeberg.org/oerm/vereinos/modules/finanzen/internal/retention"
+	"github.com/vereinos/vereinos/modules/finanzen/internal/retention"
 )
 
 // Reopening a closed fiscal year (F4a-ii, docs/finanzen-verfahren.md

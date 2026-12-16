@@ -17,8 +17,8 @@ import (
 	"strconv"
 	"strings"
 
-	"codeberg.org/oerm/vereinos/core/internal/manifest"
-	"codeberg.org/oerm/vereinos/core/internal/oidc"
+	"github.com/vereinos/vereinos/core/internal/manifest"
+	"github.com/vereinos/vereinos/core/internal/oidc"
 )
 
 // Clients authenticates modules with the secret of their OIDC client and

@@ -13,7 +13,7 @@ import (
 	"strconv"
 	"time"
 
-	"codeberg.org/oerm/vereinos/modules/finanzen/internal/retention"
+	"github.com/vereinos/vereinos/modules/finanzen/internal/retention"
 )
 
 // Four eyes (F4d-i, F4d-ii, F4d-viii, docs/finanzen-verfahren.md section

@@ -7,11 +7,11 @@ import (
 	"strings"
 	"testing"
 
-	"codeberg.org/oerm/vereinos/core/internal/audit"
-	"codeberg.org/oerm/vereinos/core/internal/auth"
-	"codeberg.org/oerm/vereinos/core/internal/dataexport"
-	"codeberg.org/oerm/vereinos/core/internal/guests"
-	"codeberg.org/oerm/vereinos/core/internal/roles"
+	"github.com/vereinos/vereinos/core/internal/audit"
+	"github.com/vereinos/vereinos/core/internal/auth"
+	"github.com/vereinos/vereinos/core/internal/dataexport"
+	"github.com/vereinos/vereinos/core/internal/guests"
+	"github.com/vereinos/vereinos/core/internal/roles"
 )
 
 // guestAccountID returns the ID of the only guest account.

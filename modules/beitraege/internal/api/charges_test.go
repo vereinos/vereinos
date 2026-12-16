@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"codeberg.org/oerm/vereinos/modules/beitraege/internal/fakecore"
-	"codeberg.org/oerm/vereinos/modules/beitraege/internal/store"
+	"github.com/vereinos/vereinos/modules/beitraege/internal/fakecore"
+	"github.com/vereinos/vereinos/modules/beitraege/internal/store"
 )
 
 func membership(member, dep, feeType, from string) fakecore.Membership {

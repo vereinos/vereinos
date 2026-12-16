@@ -236,7 +236,7 @@ func buildSupervisor(t *testing.T, ctx context.Context) string {
 		t.Skip("the go command is needed to build the relay")
 	}
 	out := filepath.Join(t.TempDir(), "vos-supervisor")
-	cmd := exec.CommandContext(ctx, gobin, "build", "-o", out, "codeberg.org/oerm/vereinos/core/cmd/vos-supervisor")
+	cmd := exec.CommandContext(ctx, gobin, "build", "-o", out, "github.com/vereinos/vereinos/core/cmd/vos-supervisor")
 	cmd.Env = append(os.Environ(), "CGO_ENABLED=0")
 	if msg, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("build vos-supervisor: %v\n%s", err, msg)

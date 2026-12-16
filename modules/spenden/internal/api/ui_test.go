@@ -8,8 +8,8 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"codeberg.org/oerm/vereinos/modules/spenden/internal/printout"
-	"codeberg.org/oerm/vereinos/modules/spenden/internal/webui"
+	"github.com/vereinos/vereinos/modules/spenden/internal/printout"
+	"github.com/vereinos/vereinos/modules/spenden/internal/webui"
 )
 
 // TestMe: without a session 401; with a session, whatever its rights,

@@ -9,12 +9,12 @@ import (
 	"strings"
 	"testing"
 
-	"codeberg.org/oerm/vereinos/core/internal/audit"
-	"codeberg.org/oerm/vereinos/core/internal/desk"
-	"codeberg.org/oerm/vereinos/core/internal/inbox"
-	"codeberg.org/oerm/vereinos/core/internal/notify"
-	"codeberg.org/oerm/vereinos/core/internal/store/storetest"
-	"codeberg.org/oerm/vereinos/core/internal/topbar"
+	"github.com/vereinos/vereinos/core/internal/audit"
+	"github.com/vereinos/vereinos/core/internal/desk"
+	"github.com/vereinos/vereinos/core/internal/inbox"
+	"github.com/vereinos/vereinos/core/internal/notify"
+	"github.com/vereinos/vereinos/core/internal/store/storetest"
+	"github.com/vereinos/vereinos/core/internal/topbar"
 )
 
 func testPDF(s string) []byte { return []byte("%PDF-1.7\n" + s + "\n%%EOF\n") }

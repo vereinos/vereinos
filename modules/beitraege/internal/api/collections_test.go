@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"codeberg.org/oerm/vereinos/modules/beitraege/internal/store"
-	"codeberg.org/oerm/vereinos/sdk/vosconform/conformtest"
+	"github.com/vereinos/vereinos/modules/beitraege/internal/store"
+	"github.com/vereinos/vereinos/sdk/vosconform/conformtest"
 )
 
 // collectable gives the club creditor data and Anna a mandate and an

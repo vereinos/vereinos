@@ -8,10 +8,10 @@ import (
 	"strings"
 	"time"
 
-	"codeberg.org/oerm/vereinos/modules/spenden/internal/coredir"
-	"codeberg.org/oerm/vereinos/modules/spenden/internal/printout"
-	"codeberg.org/oerm/vereinos/modules/spenden/internal/session"
-	"codeberg.org/oerm/vereinos/modules/spenden/internal/store"
+	"github.com/vereinos/vereinos/modules/spenden/internal/coredir"
+	"github.com/vereinos/vereinos/modules/spenden/internal/printout"
+	"github.com/vereinos/vereinos/modules/spenden/internal/session"
+	"github.com/vereinos/vereinos/modules/spenden/internal/store"
 )
 
 // receiptInput is POST /api/receipts and /api/receipts/preview.

@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"codeberg.org/oerm/vereinos/modules/finanzen/internal/limits"
-	"codeberg.org/oerm/vereinos/modules/finanzen/internal/retention"
+	"github.com/vereinos/vereinos/modules/finanzen/internal/limits"
+	"github.com/vereinos/vereinos/modules/finanzen/internal/retention"
 )
 
 // Reserves under § 62 Abs. 1 Nr. 1–3 AO (F6-i, docs/finanzen-verfahren.md

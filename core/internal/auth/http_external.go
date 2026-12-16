@@ -5,7 +5,7 @@ import (
 	"errors"
 	"net/http"
 
-	"codeberg.org/oerm/vereinos/core/internal/access"
+	"github.com/vereinos/vereinos/core/internal/access"
 )
 
 // routeExternal adds the routes of the external sign-in under Prefix.

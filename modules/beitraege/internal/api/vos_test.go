@@ -11,9 +11,9 @@ import (
 	"strings"
 	"testing"
 
-	"codeberg.org/oerm/vereinos/modules/beitraege/internal/store"
-	"codeberg.org/oerm/vereinos/sdk/vosconform"
-	"codeberg.org/oerm/vereinos/sdk/vosconform/conformtest"
+	"github.com/vereinos/vereinos/modules/beitraege/internal/store"
+	"github.com/vereinos/vereinos/sdk/vosconform"
+	"github.com/vereinos/vereinos/sdk/vosconform/conformtest"
 )
 
 // family sets up Anna paying by direct debit for her children Ben and

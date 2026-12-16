@@ -16,12 +16,12 @@ import (
 	"strings"
 	"time"
 
-	"codeberg.org/oerm/vereinos/modules/chat/internal/counter"
-	"codeberg.org/oerm/vereinos/modules/chat/internal/events"
-	"codeberg.org/oerm/vereinos/modules/chat/internal/files"
-	"codeberg.org/oerm/vereinos/modules/chat/internal/store"
-	"codeberg.org/oerm/vereinos/modules/chat/internal/subject"
-	"codeberg.org/oerm/vereinos/sdk/vosauth"
+	"github.com/vereinos/vereinos/modules/chat/internal/counter"
+	"github.com/vereinos/vereinos/modules/chat/internal/events"
+	"github.com/vereinos/vereinos/modules/chat/internal/files"
+	"github.com/vereinos/vereinos/modules/chat/internal/store"
+	"github.com/vereinos/vereinos/modules/chat/internal/subject"
+	"github.com/vereinos/vereinos/sdk/vosauth"
 )
 
 // Store is what the endpoints need of the database (*store.Store).

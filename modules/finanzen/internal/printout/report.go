@@ -22,8 +22,8 @@ import (
 	"strings"
 	"time"
 
-	"codeberg.org/oerm/vereinos/modules/finanzen/internal/limits"
-	"codeberg.org/oerm/vereinos/modules/finanzen/internal/store"
+	"github.com/vereinos/vereinos/modules/finanzen/internal/limits"
+	"github.com/vereinos/vereinos/modules/finanzen/internal/store"
 )
 
 //go:embed report.css

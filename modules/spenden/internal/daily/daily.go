@@ -14,9 +14,9 @@ import (
 	"log/slog"
 	"time"
 
-	"codeberg.org/oerm/vereinos/modules/spenden/internal/exemption"
-	"codeberg.org/oerm/vereinos/modules/spenden/internal/notify"
-	"codeberg.org/oerm/vereinos/modules/spenden/internal/store"
+	"github.com/vereinos/vereinos/modules/spenden/internal/exemption"
+	"github.com/vereinos/vereinos/modules/spenden/internal/notify"
+	"github.com/vereinos/vereinos/modules/spenden/internal/store"
 )
 
 // Every is how often the run repeats.

@@ -20,10 +20,10 @@ import (
 	"testing/fstest"
 	"time"
 
-	"codeberg.org/oerm/vereinos/modules/chat/internal/config"
-	"codeberg.org/oerm/vereinos/modules/chat/internal/fakecore"
-	"codeberg.org/oerm/vereinos/modules/chat/internal/retention"
-	"codeberg.org/oerm/vereinos/modules/chat/internal/webui"
+	"github.com/vereinos/vereinos/modules/chat/internal/config"
+	"github.com/vereinos/vereinos/modules/chat/internal/fakecore"
+	"github.com/vereinos/vereinos/modules/chat/internal/retention"
+	"github.com/vereinos/vereinos/modules/chat/internal/webui"
 )
 
 const (

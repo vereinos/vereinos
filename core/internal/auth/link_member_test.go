@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"testing"
 
-	"codeberg.org/oerm/vereinos/core/internal/audit"
+	"github.com/vereinos/vereinos/core/internal/audit"
 )
 
 func (e *lockEnv) linkMember(accountID, memberID string) error {

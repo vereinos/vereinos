@@ -12,7 +12,7 @@ import (
 	"sync"
 	"testing"
 
-	"codeberg.org/oerm/vereinos/core/internal/access"
+	"github.com/vereinos/vereinos/core/internal/access"
 )
 
 // hostRights is a Rights whose rights change while a test runs: accMember

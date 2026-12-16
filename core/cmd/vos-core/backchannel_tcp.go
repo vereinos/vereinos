@@ -9,8 +9,8 @@ import (
 	"strconv"
 	"strings"
 
-	"codeberg.org/oerm/vereinos/core/internal/config"
-	"codeberg.org/oerm/vereinos/core/internal/ingress"
+	"github.com/vereinos/vereinos/core/internal/config"
+	"github.com/vereinos/vereinos/core/internal/ingress"
 )
 
 // Development with Docker Desktop (dev_relay_ports = B): unix sockets do

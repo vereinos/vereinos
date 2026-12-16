@@ -5,7 +5,7 @@ import (
 	"net/url"
 	"strconv"
 
-	"codeberg.org/oerm/vereinos/modules/beitraege/internal/store"
+	"github.com/vereinos/vereinos/modules/beitraege/internal/store"
 )
 
 // The booking suggestions for the cash book (provides.ledger,

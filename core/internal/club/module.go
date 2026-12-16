@@ -6,7 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 
-	"codeberg.org/oerm/vereinos/core/internal/moduledir"
+	"github.com/vereinos/vereinos/core/internal/moduledir"
 )
 
 // ModulePath is where modules read the name of the club over the back

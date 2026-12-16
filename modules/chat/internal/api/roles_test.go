@@ -5,10 +5,10 @@ import (
 	"net/http"
 	"testing"
 
-	"codeberg.org/oerm/vereinos/modules/chat/internal/events"
-	"codeberg.org/oerm/vereinos/modules/chat/internal/fakecore"
-	"codeberg.org/oerm/vereinos/modules/chat/internal/roles"
-	"codeberg.org/oerm/vereinos/modules/chat/internal/store"
+	"github.com/vereinos/vereinos/modules/chat/internal/events"
+	"github.com/vereinos/vereinos/modules/chat/internal/fakecore"
+	"github.com/vereinos/vereinos/modules/chat/internal/roles"
+	"github.com/vereinos/vereinos/modules/chat/internal/store"
 )
 
 // newRolesEnv is an API with the role directory of a fake core: trainer

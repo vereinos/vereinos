@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"codeberg.org/oerm/vereinos/core/internal/termframe"
+	"github.com/vereinos/vereinos/core/internal/termframe"
 )
 
 // fatalTB records Fatal instead of ending the test.

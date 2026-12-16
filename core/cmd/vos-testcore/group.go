@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 
-	"codeberg.org/oerm/vereinos/core/internal/manifest"
+	"github.com/vereinos/vereinos/core/internal/manifest"
 )
 
 // The menu group "Finanzen" in the browser check (flow sdk/group,

@@ -13,8 +13,8 @@ import (
 	"os/signal"
 	"syscall"
 
-	"codeberg.org/oerm/vereinos/core/internal/supervisor"
-	"codeberg.org/oerm/vereinos/core/internal/version"
+	"github.com/vereinos/vereinos/core/internal/supervisor"
+	"github.com/vereinos/vereinos/core/internal/version"
 )
 
 func main() {

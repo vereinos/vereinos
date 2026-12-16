@@ -17,13 +17,13 @@ import (
 	"testing/fstest"
 	"time"
 
-	"codeberg.org/oerm/vereinos/modules/beitraege/internal/coredir"
-	"codeberg.org/oerm/vereinos/modules/beitraege/internal/crypt"
-	"codeberg.org/oerm/vereinos/modules/beitraege/internal/fakecore"
-	"codeberg.org/oerm/vereinos/modules/beitraege/internal/session"
-	"codeberg.org/oerm/vereinos/modules/beitraege/internal/store"
-	"codeberg.org/oerm/vereinos/modules/beitraege/internal/webui"
-	"codeberg.org/oerm/vereinos/sdk/vosauth"
+	"github.com/vereinos/vereinos/modules/beitraege/internal/coredir"
+	"github.com/vereinos/vereinos/modules/beitraege/internal/crypt"
+	"github.com/vereinos/vereinos/modules/beitraege/internal/fakecore"
+	"github.com/vereinos/vereinos/modules/beitraege/internal/session"
+	"github.com/vereinos/vereinos/modules/beitraege/internal/store"
+	"github.com/vereinos/vereinos/modules/beitraege/internal/webui"
+	"github.com/vereinos/vereinos/sdk/vosauth"
 )
 
 const (

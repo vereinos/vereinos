@@ -20,7 +20,7 @@ import (
 	"filippo.io/age"
 	_ "modernc.org/sqlite" // only for TestVolumeBackupKeepsWAL
 
-	"codeberg.org/oerm/vereinos/core/internal/backup"
+	"github.com/vereinos/vereinos/core/internal/backup"
 )
 
 // personalName stands for a file name in a volume that must never reach a

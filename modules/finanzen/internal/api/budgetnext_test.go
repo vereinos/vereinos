@@ -9,7 +9,7 @@ import (
 	"slices"
 	"testing"
 
-	"codeberg.org/oerm/vereinos/modules/finanzen/internal/store"
+	"github.com/vereinos/vereinos/modules/finanzen/internal/store"
 )
 
 // TestBudgetNextYear: with the years 2025 and 2026 the budget of 2027 is

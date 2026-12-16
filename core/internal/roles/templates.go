@@ -3,7 +3,7 @@ package roles
 import (
 	"slices"
 
-	"codeberg.org/oerm/vereinos/core/internal/access"
+	"github.com/vereinos/vereinos/core/internal/access"
 )
 
 // Template is a ready-made role of the core (docs/rollen.md,

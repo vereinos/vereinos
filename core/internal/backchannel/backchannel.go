@@ -25,7 +25,7 @@ import (
 	"sync"
 	"time"
 
-	"codeberg.org/oerm/vereinos/core/internal/oidc"
+	"github.com/vereinos/vereinos/core/internal/oidc"
 )
 
 // Limits of the back channel.

@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"slices"
 
-	"codeberg.org/oerm/vereinos/modules/finanzen/internal/store"
+	"github.com/vereinos/vereinos/modules/finanzen/internal/store"
 )
 
 // The German words of the section Rücklagen of the cash report (F6-i).

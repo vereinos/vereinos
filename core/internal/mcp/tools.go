@@ -8,9 +8,9 @@ import (
 	"github.com/google/jsonschema-go/jsonschema"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"codeberg.org/oerm/vereinos/core/internal/access"
-	"codeberg.org/oerm/vereinos/core/internal/calendar"
-	"codeberg.org/oerm/vereinos/core/internal/members"
+	"github.com/vereinos/vereinos/core/internal/access"
+	"github.com/vereinos/vereinos/core/internal/calendar"
+	"github.com/vereinos/vereinos/core/internal/members"
 )
 
 // tool is a tool of the core or of a module. Beside core.mcp.use it may

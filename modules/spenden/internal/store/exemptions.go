@@ -9,7 +9,7 @@ import (
 	"slices"
 	"time"
 
-	"codeberg.org/oerm/vereinos/modules/spenden/internal/exemption"
+	"github.com/vereinos/vereinos/modules/spenden/internal/exemption"
 )
 
 // Exemption is a notice of the tax office.

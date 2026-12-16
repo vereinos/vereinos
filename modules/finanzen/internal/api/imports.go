@@ -10,9 +10,9 @@ import (
 	"slices"
 	"strconv"
 
-	"codeberg.org/oerm/vereinos/modules/finanzen/internal/importcsv"
-	"codeberg.org/oerm/vereinos/modules/finanzen/internal/session"
-	"codeberg.org/oerm/vereinos/modules/finanzen/internal/store"
+	"github.com/vereinos/vereinos/modules/finanzen/internal/importcsv"
+	"github.com/vereinos/vereinos/modules/finanzen/internal/session"
+	"github.com/vereinos/vereinos/modules/finanzen/internal/store"
 )
 
 // MaxImportBody bounds the body of the two POST routes of the import

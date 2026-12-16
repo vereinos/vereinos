@@ -22,7 +22,7 @@ import (
 	"testing"
 	"time"
 
-	"codeberg.org/oerm/vereinos/core/internal/termframe"
+	"github.com/vereinos/vereinos/core/internal/termframe"
 )
 
 // TestIntegrationTerminal starts terminals through the API of serve with
@@ -43,7 +43,7 @@ func TestIntegrationTerminal(t *testing.T) {
 	}
 	bin := t.TempDir()
 	for _, p := range []string{"vos-supervisor", "vos"} {
-		cmd := exec.CommandContext(ctx, gobin, "build", "-o", filepath.Join(bin, p), "codeberg.org/oerm/vereinos/core/cmd/"+p)
+		cmd := exec.CommandContext(ctx, gobin, "build", "-o", filepath.Join(bin, p), "github.com/vereinos/vereinos/core/cmd/"+p)
 		cmd.Env = append(os.Environ(), "CGO_ENABLED=0")
 		if msg, err := cmd.CombinedOutput(); err != nil {
 			t.Fatalf("build %s: %v\n%s", p, err, msg)

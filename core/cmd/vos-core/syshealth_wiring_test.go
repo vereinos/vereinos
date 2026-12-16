@@ -9,12 +9,12 @@ import (
 	"testing"
 	"time"
 
-	"codeberg.org/oerm/vereinos/core/internal/backup"
-	"codeberg.org/oerm/vereinos/core/internal/backupstatus"
+	"github.com/vereinos/vereinos/core/internal/backup"
+	"github.com/vereinos/vereinos/core/internal/backupstatus"
 
-	"codeberg.org/oerm/vereinos/core/internal/store/storetest"
-	"codeberg.org/oerm/vereinos/core/internal/syshealth"
-	"codeberg.org/oerm/vereinos/core/internal/transport"
+	"github.com/vereinos/vereinos/core/internal/store/storetest"
+	"github.com/vereinos/vereinos/core/internal/syshealth"
+	"github.com/vereinos/vereinos/core/internal/transport"
 )
 
 // The state through the real handler: 401 without sign-in, 403 without

@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"codeberg.org/oerm/vereinos/modules/spenden/internal/fakecore"
-	"codeberg.org/oerm/vereinos/sdk/vosconform"
+	"github.com/vereinos/vereinos/modules/spenden/internal/fakecore"
+	"github.com/vereinos/vereinos/sdk/vosconform"
 )
 
 // TestAddresses: 250 members are three requests of at most 100, each

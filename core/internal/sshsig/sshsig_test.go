@@ -14,7 +14,7 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
-	"codeberg.org/oerm/vereinos/core/internal/sshsig/sshsigtest"
+	"github.com/vereinos/vereinos/core/internal/sshsig/sshsigtest"
 )
 
 var updateSSHSig = flag.Bool("update-sshsig", false, "write new fixtures to testdata with ssh-keygen")

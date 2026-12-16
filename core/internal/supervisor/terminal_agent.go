@@ -14,7 +14,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"codeberg.org/oerm/vereinos/core/internal/termframe"
+	"github.com/vereinos/vereinos/core/internal/termframe"
 )
 
 // The terminal agent is the entry point of a terminal container: it waits

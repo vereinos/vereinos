@@ -13,7 +13,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"codeberg.org/oerm/vereinos/core/internal/manifest"
+	"github.com/vereinos/vereinos/core/internal/manifest"
 )
 
 // DefaultCatalog is where the package installs the module catalog:

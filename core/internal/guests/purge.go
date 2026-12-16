@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"time"
 
-	"codeberg.org/oerm/vereinos/core/internal/auth"
+	"github.com/vereinos/vereinos/core/internal/auth"
 )
 
 // PurgeResult says what Purge did, in numbers only.

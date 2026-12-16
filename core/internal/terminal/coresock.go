@@ -5,7 +5,7 @@ import (
 	"path"
 	"strings"
 
-	"codeberg.org/oerm/vereinos/core/internal/auth"
+	"github.com/vereinos/vereinos/core/internal/auth"
 )
 
 // CoreHost is the only Host the shell may send on core.sock: the default

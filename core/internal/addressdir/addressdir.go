@@ -35,12 +35,12 @@ import (
 	"strconv"
 	"strings"
 
-	"codeberg.org/oerm/vereinos/core/internal/access"
-	"codeberg.org/oerm/vereinos/core/internal/audit"
-	"codeberg.org/oerm/vereinos/core/internal/manifest"
-	"codeberg.org/oerm/vereinos/core/internal/moduledir"
-	"codeberg.org/oerm/vereinos/core/internal/pace"
-	"codeberg.org/oerm/vereinos/core/internal/store"
+	"github.com/vereinos/vereinos/core/internal/access"
+	"github.com/vereinos/vereinos/core/internal/audit"
+	"github.com/vereinos/vereinos/core/internal/manifest"
+	"github.com/vereinos/vereinos/core/internal/moduledir"
+	"github.com/vereinos/vereinos/core/internal/pace"
+	"github.com/vereinos/vereinos/core/internal/store"
 )
 
 // Path is where modules ask for addresses.

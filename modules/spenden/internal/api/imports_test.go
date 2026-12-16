@@ -13,10 +13,10 @@ import (
 	"testing"
 	"time"
 
-	"codeberg.org/oerm/vereinos/modules/spenden/internal/coredir"
-	"codeberg.org/oerm/vereinos/modules/spenden/internal/daily"
-	"codeberg.org/oerm/vereinos/modules/spenden/internal/importcsv"
-	"codeberg.org/oerm/vereinos/modules/spenden/internal/store"
+	"github.com/vereinos/vereinos/modules/spenden/internal/coredir"
+	"github.com/vereinos/vereinos/modules/spenden/internal/daily"
+	"github.com/vereinos/vereinos/modules/spenden/internal/importcsv"
+	"github.com/vereinos/vereinos/modules/spenden/internal/store"
 )
 
 const importHeader = "Mitgliedsnummer;Name;Straße;PLZ;Ort;Datum;Betrag;Zahlart;Zweck;Gegenleistung;Pflichtzahlung"

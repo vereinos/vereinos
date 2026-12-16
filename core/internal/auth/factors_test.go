@@ -17,8 +17,8 @@ import (
 	"testing"
 	"time"
 
-	"codeberg.org/oerm/vereinos/core/internal/access"
-	"codeberg.org/oerm/vereinos/core/internal/auth/authtest"
+	"github.com/vereinos/vereinos/core/internal/access"
+	"github.com/vereinos/vereinos/core/internal/auth/authtest"
 )
 
 // ceremonyWith answers a begin response with authenticator a and sends

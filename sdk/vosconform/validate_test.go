@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"codeberg.org/oerm/vereinos/sdk/contracts"
+	"github.com/vereinos/vereinos/sdk/contracts"
 )
 
 const text = `{"de":"Text","en":"text"}`
@@ -228,7 +228,7 @@ func TestImports(t *testing.T) {
 		}
 		for _, imp := range parsed.Imports {
 			path, _ := strconv.Unquote(imp.Path.Value)
-			if strings.HasPrefix(path, "codeberg.org/oerm/vereinos/") && !strings.HasPrefix(path, "codeberg.org/oerm/vereinos/sdk/") {
+			if strings.HasPrefix(path, "github.com/vereinos/vereinos/") && !strings.HasPrefix(path, "github.com/vereinos/vereinos/sdk/") {
 				t.Errorf("%s imports %s", f, path)
 			}
 			// The core links this package: testing belongs in conformtest.

@@ -38,7 +38,7 @@ COPY sdk ./sdk
 COPY docs/hilfe ./docs/hilfe
 COPY --from=web /src/core/internal/webui/static ./core/internal/webui/static
 RUN go build -trimpath -buildvcs=false \
-	-ldflags "-s -w -buildid= -X codeberg.org/oerm/vereinos/core/internal/version.Version=browsercheck" \
+	-ldflags "-s -w -buildid= -X github.com/vereinos/vereinos/core/internal/version.Version=browsercheck" \
 	-o /out/vos-core ./core/cmd/vos-core \
 	&& install -d -m 0700 /out/data
 

@@ -8,7 +8,7 @@ import (
 	"net/http"
 	"slices"
 
-	"codeberg.org/oerm/vereinos/core/internal/access"
+	"github.com/vereinos/vereinos/core/internal/access"
 )
 
 // MeRightsPath is where the own core rights of the signed-in account are

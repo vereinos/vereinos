@@ -9,11 +9,11 @@ import (
 	"strings"
 	"testing"
 
-	"codeberg.org/oerm/vereinos/core/internal/coreupdate"
-	"codeberg.org/oerm/vereinos/core/internal/coreupdate/coreupdatetest"
-	"codeberg.org/oerm/vereinos/core/internal/sshsig/sshsigtest"
-	"codeberg.org/oerm/vereinos/core/internal/stand"
-	"codeberg.org/oerm/vereinos/core/internal/updateproto"
+	"github.com/vereinos/vereinos/core/internal/coreupdate"
+	"github.com/vereinos/vereinos/core/internal/coreupdate/coreupdatetest"
+	"github.com/vereinos/vereinos/core/internal/sshsig/sshsigtest"
+	"github.com/vereinos/vereinos/core/internal/stand"
+	"github.com/vereinos/vereinos/core/internal/updateproto"
 )
 
 // newCoreTarget is test with core 2026.11.2: the plan needs core_update.

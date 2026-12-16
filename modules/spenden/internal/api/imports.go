@@ -7,10 +7,10 @@ import (
 	"strconv"
 	"time"
 
-	"codeberg.org/oerm/vereinos/modules/spenden/internal/importcsv"
-	"codeberg.org/oerm/vereinos/modules/spenden/internal/retention"
-	"codeberg.org/oerm/vereinos/modules/spenden/internal/session"
-	"codeberg.org/oerm/vereinos/modules/spenden/internal/store"
+	"github.com/vereinos/vereinos/modules/spenden/internal/importcsv"
+	"github.com/vereinos/vereinos/modules/spenden/internal/retention"
+	"github.com/vereinos/vereinos/modules/spenden/internal/session"
+	"github.com/vereinos/vereinos/modules/spenden/internal/store"
 )
 
 // The codes of the import beside those of importcsv: errors of a row,

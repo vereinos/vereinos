@@ -4,8 +4,8 @@ import (
 	"net/http"
 	"testing"
 
-	"codeberg.org/oerm/vereinos/core/internal/mail"
-	"codeberg.org/oerm/vereinos/core/internal/store/storetest"
+	"github.com/vereinos/vereinos/core/internal/mail"
+	"github.com/vereinos/vereinos/core/internal/store/storetest"
 )
 
 // The mail API through the real handler and roles: core.club.write, which

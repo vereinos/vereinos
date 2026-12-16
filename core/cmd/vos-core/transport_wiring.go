@@ -6,12 +6,12 @@ import (
 	"fmt"
 	"log/slog"
 
-	"codeberg.org/oerm/vereinos/core/internal/access"
-	"codeberg.org/oerm/vereinos/core/internal/modules"
-	"codeberg.org/oerm/vereinos/core/internal/stand"
-	"codeberg.org/oerm/vereinos/core/internal/syshealth"
-	"codeberg.org/oerm/vereinos/core/internal/terminal"
-	"codeberg.org/oerm/vereinos/core/internal/transport"
+	"github.com/vereinos/vereinos/core/internal/access"
+	"github.com/vereinos/vereinos/core/internal/modules"
+	"github.com/vereinos/vereinos/core/internal/stand"
+	"github.com/vereinos/vereinos/core/internal/syshealth"
+	"github.com/vereinos/vereinos/core/internal/terminal"
+	"github.com/vereinos/vereinos/core/internal/transport"
 )
 
 // newTransportAPI serves the plan and the release of a transport

@@ -9,7 +9,7 @@ import (
 	"mime"
 	"net/http"
 
-	"codeberg.org/oerm/vereinos/core/internal/access"
+	"github.com/vereinos/vereinos/core/internal/access"
 )
 
 // MePath is where the signed-in account reads itself and changes its

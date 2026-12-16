@@ -3,8 +3,8 @@ package tiles
 import (
 	"testing"
 
-	"codeberg.org/oerm/vereinos/core/internal/access"
-	"codeberg.org/oerm/vereinos/core/internal/manifest"
+	"github.com/vereinos/vereinos/core/internal/access"
+	"github.com/vereinos/vereinos/core/internal/manifest"
 )
 
 // A guest sees no module, not one without rights and not one whose right

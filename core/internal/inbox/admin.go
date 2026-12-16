@@ -9,7 +9,7 @@ import (
 	"os"
 	"time"
 
-	"codeberg.org/oerm/vereinos/core/internal/audit"
+	"github.com/vereinos/vereinos/core/internal/audit"
 )
 
 // ListUnopened puts every digital delivery that stayed unopened for the

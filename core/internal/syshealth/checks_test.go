@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"codeberg.org/oerm/vereinos/core/internal/certs"
-	"codeberg.org/oerm/vereinos/core/internal/modules"
+	"github.com/vereinos/vereinos/core/internal/certs"
+	"github.com/vereinos/vereinos/core/internal/modules"
 )
 
 var t0 = time.Date(2026, 11, 18, 12, 0, 0, 0, time.UTC) // Wednesday of ISO week 47

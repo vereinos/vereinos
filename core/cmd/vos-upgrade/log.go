@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"codeberg.org/oerm/vereinos/core/internal/updateproto"
+	"github.com/vereinos/vereinos/core/internal/updateproto"
 )
 
 // runLog is the log of one update, log/<id>.log: time, step, program,

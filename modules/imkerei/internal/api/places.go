@@ -5,8 +5,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"codeberg.org/oerm/vereinos/modules/imkerei/internal/places"
-	"codeberg.org/oerm/vereinos/modules/imkerei/internal/session"
+	"github.com/vereinos/vereinos/modules/imkerei/internal/places"
+	"github.com/vereinos/vereinos/modules/imkerei/internal/session"
 )
 
 // placeZoomCity is the zoom of the map on a hit of 100 000 people or more;

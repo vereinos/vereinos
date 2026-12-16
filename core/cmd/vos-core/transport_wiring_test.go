@@ -5,9 +5,9 @@ import (
 	"net/http"
 	"testing"
 
-	"codeberg.org/oerm/vereinos/core/internal/stand"
-	"codeberg.org/oerm/vereinos/core/internal/store/storetest"
-	"codeberg.org/oerm/vereinos/core/internal/transport"
+	"github.com/vereinos/vereinos/core/internal/stand"
+	"github.com/vereinos/vereinos/core/internal/store/storetest"
+	"github.com/vereinos/vereinos/core/internal/transport"
 )
 
 // The transport API plans against the stand of this core and is only for

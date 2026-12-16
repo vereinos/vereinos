@@ -9,8 +9,8 @@ import (
 	"net/http"
 	"slices"
 
-	"codeberg.org/oerm/vereinos/core/internal/access"
-	"codeberg.org/oerm/vereinos/core/internal/manifest"
+	"github.com/vereinos/vereinos/core/internal/access"
+	"github.com/vereinos/vereinos/core/internal/manifest"
 )
 
 // ActionRollbackRequested is the audit action of a rollback request.
