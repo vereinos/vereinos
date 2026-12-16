@@ -2,7 +2,7 @@
 
 Stand: 2026-12-02, abgeglichen mit Code und Doku.
 
-Open-Source-Plattform für Vereine in Europa: ein schlanker, stabiler Kern und viele kleine Module, alle im selben Repository, jedes im Betrieb sauber getrennt. Vorbild ist Home Assistant OS (Supervisor + Add-ons), mit einem Unterschied: Standard- und Community-Module sind **Teil des Projekts**. Module anderer Anbieter kann ein Verein zusätzlich selbst abonnieren (Katalog-Adresse und Schlüssel im Browser, Abruf etwa stündlich und beim Öffnen der Modulseite, gekennzeichnet als „Nicht von VereinOS“, [Kataloge Dritter](supervisor-schnittstelle.md#kataloge-dritter)); eine zentrale Freigabe von Anbietern gibt es bewusst nicht.
+Open-Source-Plattform für Vereine in Europa: ein schlanker, stabiler Kern und viele kleine Module, alle im selben Repository, jedes im Betrieb sauber getrennt. Vorbild ist Home Assistant OS (Supervisor + Add-ons), mit einem Unterschied: Die Module des **offiziellen Katalogs** sind **Teil des Projekts**. Module anderer Anbieter kann ein Verein zusätzlich selbst abonnieren (Katalog-Adresse und Schlüssel im Browser, Abruf etwa stündlich und beim Öffnen der Modulseite, gekennzeichnet als „Nicht von VereinOS“, [Kataloge Dritter](supervisor-schnittstelle.md#kataloge-dritter)); eine zentrale Freigabe von Anbietern gibt es bewusst nicht.
 
 Dieses Dokument ist die Grundlage für alle Entwickler und für die Agenten der Softwarefabrik. Änderungen daran sind Architekturentscheidungen und gehen immer an einen Menschen.
 
