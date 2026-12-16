@@ -211,13 +211,13 @@ Entscheidungen: Ausnahme vom Halbjahres-Zyklus; `v2026.12.5` bleibt unverändert
 
 - [x] 2026.12.6 Phase 1a: GitHub-CI, CODEOWNERS und Vorlagen (job ci-codeowners-und-vorlagen-auf-github-dd15)
 - [x] 2026.12.6 Phase 1b: Fabrik mergt über Pull Requests (job fabrik-mergt-ueber-pull-requests-aecd)
-- [ ] 2026.12.6 Phase 2a: Go-Modulpfad vereinos.org/vereinos, SDK als eigenes Modul (Tags sdk/v1.JJJJMM.N), Schema-Kennungen
+- [~] 2026.12.6 Phase 2a: Go-Modulpfad vereinos.org/vereinos, SDK als eigenes Modul (Tags sdk/v1.JJJJMM.N), Schema-Kennungen (job modulpfad-vereinos-org-und-sdk-als-eigen-989a)
 - [ ] 2026.12.6 Phase 2b: ein Modul ist ein Ordner (web/<modul> nach modules/<modul>/web)
-- [ ] 2026.12.6 Phase 2c: Modulvertrag `contract: 1`, Katalogformat 2 mit Ersatzschlüssel, zu neue Einträge einzeln überspringen
+- [ ] 2026.12.6 Phase 2c: Modulvertrag `contract: 1`, Katalogformat 2 mit Ersatzschlüssel, zu neue Einträge einzeln überspringen; `docs/module-anbieten.md` nachziehen (Abschnitt Schlüsselwechsel: Ersatzschlüssel), denn `docs/projektfuehrung.md` verweist schon darauf
 - [ ] 2026.12.6 Phase 2d: templates/module, Verantwortungsstufen und Zyklus-Ausnahme in docs/projektfuehrung.md und docs/versionen.md
 - [ ] 2026.12.6 DSGVO-Hinweis beim Eintragen eines Anbieters (Maintainer 2026-12-16): Der Assistent „Anbieter hinzufügen“ sagt in einfachen Worten, dass der Verein für die Daten seiner Mitglieder verantwortlich bleibt und mit dem Anbieter meist einen Vertrag zur Auftragsverarbeitung (Art. 28 DSGVO) braucht; Texte de + en, Hilfeseite „Module anderer Anbieter“ mit
 - [ ] 2026.12.6 Ende Phase 2: Tag `sdk/v1.202612.0` setzt der Maintainer, erst wenn Modulvertrag und Katalogformat fertig sind
-- [ ] 2026.12.6 Doku: freigegebenen Wortlaut für `docs/projektfuehrung.md` (drei Stufen: Kern und SDK, offizieller Katalog, fremde Module) und den Satz in `docs/architektur.md` per Pull Request einbringen (Maintainer 2026-12-16; nach dem Fabrik-Ablauf)
+- [x] 2026.12.6 Doku: freigegebenen Wortlaut für `docs/projektfuehrung.md` (drei Stufen: Kern und SDK, offizieller Katalog, fremde Module) und den Satz in `docs/architektur.md` per Pull Request einbringen (Maintainer 2026-12-16; nach dem Fabrik-Ablauf) (job verantwortungsstufen-in-der-projektfuehr-84e9)
 - [ ] 2026.12.6 Phase 3: Modulversionen, Neubau, Abnahme auf der VM (Update von 2026.12.5 und frisch)
 
 ## Nachträglich prüfen

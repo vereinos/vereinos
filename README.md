@@ -48,7 +48,7 @@ Gebaut wird mit KI, und zwar nachvollziehbar: Jede neue Funktion beginnt mit ein
 ## Idee
 
 - **Kern** – nur was jeder Verein braucht: Verwaltung (Browser + CLI), Mitglieder, Anmeldung, Rollen und Rechte, Module, Updates, Test → Produktion mit Rollback, DSGVO-Werkzeuge, Import/Export, KI und MCP.
-- **Module** – alles andere, je ein eigener Container mit eigener Datenbank und eigener Oberfläche. Ein Modul kann den Kern nicht stören und lässt sich samt Daten wieder entfernen. Standard- und Community-Module gehören zum Projekt selbst.
+- **Module** – alles andere, je ein eigener Container mit eigener Datenbank und eigener Oberfläche. Ein Modul kann den Kern nicht stören und lässt sich samt Daten wieder entfernen. Die Module des offiziellen Katalogs gehören zum Projekt selbst.
 - **KI** – hilft beim Importieren, Exportieren und in Assistenten; lokal oder bei einem EU-Anbieter, immer mit Bestätigung durch den Menschen.
 
 Details: [`docs/architektur.md`](docs/architektur.md).
