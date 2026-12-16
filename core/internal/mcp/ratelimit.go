@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"codeberg.org/oerm/vereinos/core/internal/clientaddr"
+	"github.com/vereinos/vereinos/core/internal/clientaddr"
 )
 
 // Limits. Path: a request without a valid access token per client address

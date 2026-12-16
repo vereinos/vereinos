@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"time"
 
-	"codeberg.org/oerm/vereinos/modules/spenden/internal/retention"
+	"github.com/vereinos/vereinos/modules/spenden/internal/retention"
 )
 
 // The actions of the audit log; later jobs add theirs here, the table

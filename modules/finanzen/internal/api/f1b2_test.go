@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"codeberg.org/oerm/vereinos/modules/finanzen/internal/store"
+	"github.com/vereinos/vereinos/modules/finanzen/internal/store"
 )
 
 // TestLateShown: GET /api/entries shows late (AK 2).

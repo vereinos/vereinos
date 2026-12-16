@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"codeberg.org/oerm/vereinos/sdk/vosauth"
-	"codeberg.org/oerm/vereinos/sdk/vosconform"
+	"github.com/vereinos/vereinos/sdk/vosauth"
+	"github.com/vereinos/vereinos/sdk/vosconform"
 )
 
 // Paths of the optional endpoints of a module with provides.ledger.

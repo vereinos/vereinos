@@ -6,8 +6,8 @@ import (
 	"slices"
 	"testing"
 
-	"codeberg.org/oerm/vereinos/modules/chat/internal/events"
-	"codeberg.org/oerm/vereinos/modules/chat/internal/store"
+	"github.com/vereinos/vereinos/modules/chat/internal/events"
+	"github.com/vereinos/vereinos/modules/chat/internal/store"
 )
 
 func leadPath(id int64) string { return fmt.Sprintf("/api/v1/conversations/%d/lead", id) }

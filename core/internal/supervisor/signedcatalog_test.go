@@ -16,7 +16,7 @@ import (
 	"strings"
 	"testing"
 
-	"codeberg.org/oerm/vereinos/core/internal/sshsig"
+	"github.com/vereinos/vereinos/core/internal/sshsig"
 )
 
 const (

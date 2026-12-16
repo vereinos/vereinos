@@ -7,9 +7,9 @@ import (
 	"net/http"
 	"strings"
 
-	"codeberg.org/oerm/vereinos/modules/beitraege/internal/sepa"
-	"codeberg.org/oerm/vereinos/modules/beitraege/internal/session"
-	"codeberg.org/oerm/vereinos/modules/beitraege/internal/store"
+	"github.com/vereinos/vereinos/modules/beitraege/internal/sepa"
+	"github.com/vereinos/vereinos/modules/beitraege/internal/session"
+	"github.com/vereinos/vereinos/modules/beitraege/internal/store"
 )
 
 // errCoreUnavailable means a write could not be checked against the back

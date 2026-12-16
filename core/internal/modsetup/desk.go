@@ -4,10 +4,10 @@ import (
 	"context"
 	"strings"
 
-	"codeberg.org/oerm/vereinos/core/internal/access"
-	"codeberg.org/oerm/vereinos/core/internal/desk"
-	"codeberg.org/oerm/vereinos/core/internal/i18n"
-	"codeberg.org/oerm/vereinos/core/internal/manifest"
+	"github.com/vereinos/vereinos/core/internal/access"
+	"github.com/vereinos/vereinos/core/internal/desk"
+	"github.com/vereinos/vereinos/core/internal/i18n"
+	"github.com/vereinos/vereinos/core/internal/manifest"
 )
 
 // DeskKey is the key of the desk source of the setup wizards.

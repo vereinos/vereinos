@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"codeberg.org/oerm/vereinos/core/internal/audit"
+	"github.com/vereinos/vereinos/core/internal/audit"
 )
 
 // Results of sending an invitation by mail, as the API names them. A

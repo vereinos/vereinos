@@ -22,7 +22,7 @@ import (
 	"testing"
 	"time"
 
-	"codeberg.org/oerm/vereinos/modules/imkerei/internal/api"
+	"github.com/vereinos/vereinos/modules/imkerei/internal/api"
 )
 
 // multipartBody is a form with the part file named name with data, sent

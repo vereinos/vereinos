@@ -10,10 +10,10 @@ import (
 	"slices"
 	"strings"
 
-	"codeberg.org/oerm/vereinos/core/internal/access"
-	"codeberg.org/oerm/vereinos/core/internal/audit"
-	"codeberg.org/oerm/vereinos/core/internal/manifest"
-	"codeberg.org/oerm/vereinos/core/internal/roles"
+	"github.com/vereinos/vereinos/core/internal/access"
+	"github.com/vereinos/vereinos/core/internal/audit"
+	"github.com/vereinos/vereinos/core/internal/manifest"
+	"github.com/vereinos/vereinos/core/internal/roles"
 )
 
 // RoleService is what the suggested roles of the modules need from the

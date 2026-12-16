@@ -22,9 +22,9 @@ import (
 	"time"
 	"unicode"
 
-	"codeberg.org/oerm/vereinos/core/internal/auth"
-	"codeberg.org/oerm/vereinos/core/internal/i18n"
-	"codeberg.org/oerm/vereinos/core/internal/mail"
+	"github.com/vereinos/vereinos/core/internal/auth"
+	"github.com/vereinos/vereinos/core/internal/i18n"
+	"github.com/vereinos/vereinos/core/internal/mail"
 )
 
 // MaxQueued is how many invitation mails may wait at a time; beyond that

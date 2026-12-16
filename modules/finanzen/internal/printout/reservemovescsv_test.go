@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"codeberg.org/oerm/vereinos/modules/finanzen/internal/store"
+	"github.com/vereinos/vereinos/modules/finanzen/internal/store"
 )
 
 // TestReserveMovesCSV: head, a line per move in the order of the detail

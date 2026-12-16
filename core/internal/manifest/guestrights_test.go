@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"codeberg.org/oerm/vereinos/sdk/vosconform"
+	"github.com/vereinos/vereinos/sdk/vosconform"
 )
 
 const withGuestRights = `{

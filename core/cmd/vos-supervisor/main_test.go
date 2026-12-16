@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"codeberg.org/oerm/vereinos/core/internal/version"
+	"github.com/vereinos/vereinos/core/internal/version"
 )
 
 func TestPrintVersion(t *testing.T) {

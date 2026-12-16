@@ -10,7 +10,7 @@ import (
 	"sync"
 	"testing"
 
-	"codeberg.org/oerm/vereinos/core/internal/stand"
+	"github.com/vereinos/vereinos/core/internal/stand"
 )
 
 var testPlanID = strings.Repeat("ab", 32)

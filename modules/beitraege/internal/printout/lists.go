@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"codeberg.org/oerm/vereinos/modules/beitraege/internal/store"
+	"github.com/vereinos/vereinos/modules/beitraege/internal/store"
 )
 
 // listTexts are the texts of the list of pre-notifications and of the

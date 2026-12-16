@@ -23,12 +23,12 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"codeberg.org/oerm/vereinos/core/internal/audit"
-	"codeberg.org/oerm/vereinos/core/internal/i18n"
-	"codeberg.org/oerm/vereinos/core/internal/mail"
-	"codeberg.org/oerm/vereinos/core/internal/manifest"
-	"codeberg.org/oerm/vereinos/core/internal/records"
-	"codeberg.org/oerm/vereinos/core/internal/store"
+	"github.com/vereinos/vereinos/core/internal/audit"
+	"github.com/vereinos/vereinos/core/internal/i18n"
+	"github.com/vereinos/vereinos/core/internal/mail"
+	"github.com/vereinos/vereinos/core/internal/manifest"
+	"github.com/vereinos/vereinos/core/internal/records"
+	"github.com/vereinos/vereinos/core/internal/store"
 )
 
 // ActionSend records the result of a module mail: module, member and

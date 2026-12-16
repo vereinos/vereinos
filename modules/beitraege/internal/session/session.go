@@ -16,7 +16,7 @@ import (
 	"sync"
 	"time"
 
-	"codeberg.org/oerm/vereinos/sdk/vosauth"
+	"github.com/vereinos/vereinos/sdk/vosauth"
 )
 
 // Limits of the session store.

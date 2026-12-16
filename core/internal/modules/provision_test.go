@@ -11,8 +11,8 @@ import (
 	"sync"
 	"testing"
 
-	"codeberg.org/oerm/vereinos/core/internal/audit"
-	"codeberg.org/oerm/vereinos/core/internal/manifest"
+	"github.com/vereinos/vereinos/core/internal/audit"
+	"github.com/vereinos/vereinos/core/internal/manifest"
 )
 
 const testManifest = `{"id":"imkerei","version":"2026.10.0","name":{"en":"Beekeeping"},"image":"ghcr.io/vereinos/vereinos-imkerei",

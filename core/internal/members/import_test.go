@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"codeberg.org/oerm/vereinos/core/internal/audit"
+	"github.com/vereinos/vereinos/core/internal/audit"
 )
 
 func TestCheckImport(t *testing.T) {

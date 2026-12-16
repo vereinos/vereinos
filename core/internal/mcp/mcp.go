@@ -34,12 +34,12 @@ import (
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"codeberg.org/oerm/vereinos/core/internal/access"
-	"codeberg.org/oerm/vereinos/core/internal/audit"
-	"codeberg.org/oerm/vereinos/core/internal/config"
-	"codeberg.org/oerm/vereinos/core/internal/members"
-	"codeberg.org/oerm/vereinos/core/internal/routes"
-	"codeberg.org/oerm/vereinos/core/internal/store"
+	"github.com/vereinos/vereinos/core/internal/access"
+	"github.com/vereinos/vereinos/core/internal/audit"
+	"github.com/vereinos/vereinos/core/internal/config"
+	"github.com/vereinos/vereinos/core/internal/members"
+	"github.com/vereinos/vereinos/core/internal/routes"
+	"github.com/vereinos/vereinos/core/internal/store"
 )
 
 // Paths.

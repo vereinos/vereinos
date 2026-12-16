@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"codeberg.org/oerm/vereinos/core/internal/audit"
+	"github.com/vereinos/vereinos/core/internal/audit"
 )
 
 func TestLoadKeyCreatesFile(t *testing.T) {

@@ -11,11 +11,11 @@ import (
 	"sync"
 	"testing"
 
-	"codeberg.org/oerm/vereinos/core/internal/audit"
-	"codeberg.org/oerm/vereinos/core/internal/manifest"
-	"codeberg.org/oerm/vereinos/core/internal/members"
-	"codeberg.org/oerm/vereinos/core/internal/modcall"
-	"codeberg.org/oerm/vereinos/core/internal/store/storetest"
+	"github.com/vereinos/vereinos/core/internal/audit"
+	"github.com/vereinos/vereinos/core/internal/manifest"
+	"github.com/vereinos/vereinos/core/internal/members"
+	"github.com/vereinos/vereinos/core/internal/modcall"
+	"github.com/vereinos/vereinos/core/internal/store/storetest"
 )
 
 // addMemberModule registers id with core.register.read, so it knows

@@ -3,7 +3,7 @@ package calendar
 import (
 	"context"
 
-	"codeberg.org/oerm/vereinos/core/internal/desk"
+	"github.com/vereinos/vereinos/core/internal/desk"
 )
 
 // DeskSource puts the events of today into the section "today" of the

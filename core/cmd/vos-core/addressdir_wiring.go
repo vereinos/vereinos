@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"net/http"
 
-	"codeberg.org/oerm/vereinos/core/internal/addressdir"
-	"codeberg.org/oerm/vereinos/core/internal/oidc"
+	"github.com/vereinos/vereinos/core/internal/addressdir"
+	"github.com/vereinos/vereinos/core/internal/oidc"
 )
 
 // newAddressDir returns the postal addresses of single members for

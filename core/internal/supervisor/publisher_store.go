@@ -17,7 +17,7 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
-	"codeberg.org/oerm/vereinos/core/internal/sshsig"
+	"github.com/vereinos/vereinos/core/internal/sshsig"
 )
 
 // Endpoints of the publishers the administration enters in the browser

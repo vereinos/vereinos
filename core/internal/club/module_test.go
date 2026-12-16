@@ -11,10 +11,10 @@ import (
 	"strings"
 	"testing"
 
-	"codeberg.org/oerm/vereinos/core/internal/audit"
-	"codeberg.org/oerm/vereinos/core/internal/manifest"
-	"codeberg.org/oerm/vereinos/core/internal/oidc"
-	"codeberg.org/oerm/vereinos/sdk/vosconform"
+	"github.com/vereinos/vereinos/core/internal/audit"
+	"github.com/vereinos/vereinos/core/internal/manifest"
+	"github.com/vereinos/vereinos/core/internal/oidc"
+	"github.com/vereinos/vereinos/sdk/vosconform"
 )
 
 // moduleClients knows the module imkerei with the secret "s3cret" and no

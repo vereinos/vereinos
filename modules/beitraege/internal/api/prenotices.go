@@ -5,9 +5,9 @@ import (
 	"mime"
 	"net/http"
 
-	"codeberg.org/oerm/vereinos/modules/beitraege/internal/printout"
-	"codeberg.org/oerm/vereinos/modules/beitraege/internal/session"
-	"codeberg.org/oerm/vereinos/modules/beitraege/internal/store"
+	"github.com/vereinos/vereinos/modules/beitraege/internal/printout"
+	"github.com/vereinos/vereinos/modules/beitraege/internal/session"
+	"github.com/vereinos/vereinos/modules/beitraege/internal/store"
 )
 
 // prenoticeStore is what the list of pre-notifications and the report

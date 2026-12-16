@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"codeberg.org/oerm/vereinos/modules/imkerei/internal/places"
+	"github.com/vereinos/vereinos/modules/imkerei/internal/places"
 )
 
 func gz(t *testing.T, rows ...string) []byte {

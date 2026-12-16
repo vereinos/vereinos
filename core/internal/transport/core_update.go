@@ -8,10 +8,10 @@ import (
 	"io"
 	"net/http"
 
-	"codeberg.org/oerm/vereinos/core/internal/audit"
-	"codeberg.org/oerm/vereinos/core/internal/auth"
-	"codeberg.org/oerm/vereinos/core/internal/coreupdate"
-	"codeberg.org/oerm/vereinos/core/internal/stand"
+	"github.com/vereinos/vereinos/core/internal/audit"
+	"github.com/vereinos/vereinos/core/internal/auth"
+	"github.com/vereinos/vereinos/core/internal/coreupdate"
+	"github.com/vereinos/vereinos/core/internal/stand"
 )
 
 // CoreUpdater asks for an update of the core and tells its state;

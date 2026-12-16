@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"codeberg.org/oerm/vereinos/modules/beitraege/internal/fakecore"
+	"github.com/vereinos/vereinos/modules/beitraege/internal/fakecore"
 )
 
 type clock struct{ t time.Time }

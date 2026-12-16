@@ -4,9 +4,9 @@ import (
 	"net/http"
 	"testing"
 
-	"codeberg.org/oerm/vereinos/core/internal/access"
-	"codeberg.org/oerm/vereinos/core/internal/broadcast"
-	"codeberg.org/oerm/vereinos/core/internal/groups"
+	"github.com/vereinos/vereinos/core/internal/access"
+	"github.com/vereinos/vereinos/core/internal/broadcast"
+	"github.com/vereinos/vereinos/core/internal/groups"
 )
 
 // A role with core.mail.broadcast can be assigned for a department; its

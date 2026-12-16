@@ -3,7 +3,7 @@ package clubimport
 import (
 	"context"
 
-	"codeberg.org/oerm/vereinos/core/internal/desk"
+	"github.com/vereinos/vereinos/core/internal/desk"
 )
 
 // DeskSourceKey is the key of the desk source of the wizard.

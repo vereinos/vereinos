@@ -5,8 +5,8 @@ import (
 	"net/http"
 	"time"
 
-	"codeberg.org/oerm/vereinos/modules/spenden/internal/session"
-	"codeberg.org/oerm/vereinos/modules/spenden/internal/store"
+	"github.com/vereinos/vereinos/modules/spenden/internal/session"
+	"github.com/vereinos/vereinos/modules/spenden/internal/store"
 )
 
 // listMembers is GET /api/members: the register of the core, live (cached

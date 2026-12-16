@@ -9,9 +9,9 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"codeberg.org/oerm/vereinos/core/internal/audit"
-	"codeberg.org/oerm/vereinos/core/internal/certs"
-	"codeberg.org/oerm/vereinos/core/internal/config"
+	"github.com/vereinos/vereinos/core/internal/audit"
+	"github.com/vereinos/vereinos/core/internal/certs"
+	"github.com/vereinos/vereinos/core/internal/config"
 )
 
 // runTLS is `vos-core tls status|retry [<host>]`: it shows the

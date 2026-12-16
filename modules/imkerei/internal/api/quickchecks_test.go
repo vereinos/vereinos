@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"codeberg.org/oerm/vereinos/modules/imkerei/internal/directory"
-	"codeberg.org/oerm/vereinos/modules/imkerei/internal/store"
+	"github.com/vereinos/vereinos/modules/imkerei/internal/directory"
+	"github.com/vereinos/vereinos/modules/imkerei/internal/store"
 )
 
 // quickCheckT is what the tests read of a quick check.

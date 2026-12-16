@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"codeberg.org/oerm/vereinos/modules/finanzen/internal/store"
+	"github.com/vereinos/vereinos/modules/finanzen/internal/store"
 )
 
 func (e *env) createCostCenter(cookie *http.Cookie, body map[string]any) store.CostCenter {

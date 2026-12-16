@@ -20,8 +20,8 @@ import (
 // arm64 links golang.org/x/sys in addition, both replace example.com/old.
 const (
 	buildInfoAmd64 = "/src/.bin/amd64/vos-core: go1.27.3\n" +
-		"\tpath\tcodeberg.org/oerm/vereinos/core/cmd/vos-core\n" +
-		"\tmod\tcodeberg.org/oerm/vereinos\t(devel)\t\n" +
+		"\tpath\tgithub.com/vereinos/vereinos/core/cmd/vos-core\n" +
+		"\tmod\tgithub.com/vereinos/vereinos\t(devel)\t\n" +
 		"\tdep\tgithub.com/google/uuid\tv1.6.0\th1:uuid=\n" +
 		"\tdep\texample.com/old\tv1.0.0\th1:old=\n" +
 		"\t=>\texample.com/new\tv1.2.0\th1:new=\n" +
@@ -29,8 +29,8 @@ const (
 		"\tbuild\t-buildmode=exe\n" +
 		"\tbuild\tGOARCH=amd64\n"
 	buildInfoArm64 = "/src/.bin/arm64/vos-core: go1.27.3\n" +
-		"\tpath\tcodeberg.org/oerm/vereinos/core/cmd/vos-core\n" +
-		"\tmod\tcodeberg.org/oerm/vereinos\t(devel)\t\n" +
+		"\tpath\tgithub.com/vereinos/vereinos/core/cmd/vos-core\n" +
+		"\tmod\tgithub.com/vereinos/vereinos\t(devel)\t\n" +
 		"\tdep\tgithub.com/google/uuid\tv1.6.0\th1:uuid=\n" +
 		"\tdep\texample.com/old\tv1.0.0\th1:old=\n" +
 		"\t=>\texample.com/new\tv1.2.0\th1:new=\n" +

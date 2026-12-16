@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"codeberg.org/oerm/vereinos/modules/finanzen/internal/fakecore"
-	"codeberg.org/oerm/vereinos/modules/finanzen/internal/store"
+	"github.com/vereinos/vereinos/modules/finanzen/internal/fakecore"
+	"github.com/vereinos/vereinos/modules/finanzen/internal/store"
 )
 
 // disconnectSpenden connects spenden from 2026-01-01, lists both sources

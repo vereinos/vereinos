@@ -9,9 +9,9 @@ import (
 	"sync"
 	"time"
 
-	"codeberg.org/oerm/vereinos/modules/finanzen/internal/notify"
-	"codeberg.org/oerm/vereinos/modules/finanzen/internal/retention"
-	"codeberg.org/oerm/vereinos/modules/finanzen/internal/store"
+	"github.com/vereinos/vereinos/modules/finanzen/internal/notify"
+	"github.com/vereinos/vereinos/modules/finanzen/internal/retention"
+	"github.com/vereinos/vereinos/modules/finanzen/internal/store"
 )
 
 // NotifyKind is the kind of notification of a disturbed source

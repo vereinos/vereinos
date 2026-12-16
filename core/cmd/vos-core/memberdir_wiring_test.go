@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"codeberg.org/oerm/vereinos/core/internal/manifest"
-	"codeberg.org/oerm/vereinos/core/internal/memberdir"
-	"codeberg.org/oerm/vereinos/core/internal/oidc"
+	"github.com/vereinos/vereinos/core/internal/manifest"
+	"github.com/vereinos/vereinos/core/internal/memberdir"
+	"github.com/vereinos/vereinos/core/internal/oidc"
 )
 
 // Acceptance 8 and 9 through the real core: the back channel serves the

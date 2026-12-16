@@ -9,9 +9,9 @@ import (
 	"slices"
 	"testing"
 
-	"codeberg.org/oerm/vereinos/core/internal/access"
-	"codeberg.org/oerm/vereinos/core/internal/audit"
-	"codeberg.org/oerm/vereinos/core/internal/auth/authtest"
+	"github.com/vereinos/vereinos/core/internal/access"
+	"github.com/vereinos/vereinos/core/internal/audit"
+	"github.com/vereinos/vereinos/core/internal/auth/authtest"
 )
 
 // groupCheck stands in for rolereach.Checker.CheckMember: it records each

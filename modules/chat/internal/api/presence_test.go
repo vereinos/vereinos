@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"codeberg.org/oerm/vereinos/modules/chat/internal/events"
+	"github.com/vereinos/vereinos/modules/chat/internal/events"
 )
 
 // TestPresenceEndpoint: POST /presence, reading and writing are signs of

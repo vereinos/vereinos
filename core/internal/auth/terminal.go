@@ -11,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	"codeberg.org/oerm/vereinos/core/internal/access"
+	"github.com/vereinos/vereinos/core/internal/access"
 )
 
 // Terminal tokens let the shell of a web terminal use the API with the

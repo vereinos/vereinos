@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"codeberg.org/oerm/vereinos/modules/imkerei/internal/session"
-	"codeberg.org/oerm/vereinos/modules/imkerei/internal/store"
+	"github.com/vereinos/vereinos/modules/imkerei/internal/session"
+	"github.com/vereinos/vereinos/modules/imkerei/internal/store"
 )
 
 // maxTaskAhead is how far ahead a task may be moved.

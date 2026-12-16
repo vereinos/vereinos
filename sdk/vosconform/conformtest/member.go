@@ -9,7 +9,7 @@ import (
 	"net/url"
 	"slices"
 
-	"codeberg.org/oerm/vereinos/sdk/vosconform"
+	"github.com/vereinos/vereinos/sdk/vosconform"
 )
 
 // memberKind is the subject_kind of a member (sdk/pflicht-endpunkte.md).

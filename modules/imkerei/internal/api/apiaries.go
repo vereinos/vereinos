@@ -10,9 +10,9 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"codeberg.org/oerm/vereinos/modules/imkerei/internal/directory"
-	"codeberg.org/oerm/vereinos/modules/imkerei/internal/session"
-	"codeberg.org/oerm/vereinos/modules/imkerei/internal/store"
+	"github.com/vereinos/vereinos/modules/imkerei/internal/directory"
+	"github.com/vereinos/vereinos/modules/imkerei/internal/session"
+	"github.com/vereinos/vereinos/modules/imkerei/internal/store"
 )
 
 // Lengths of text fields, in characters.

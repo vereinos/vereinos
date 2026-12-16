@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"codeberg.org/oerm/vereinos/modules/finanzen/internal/fakecore"
-	"codeberg.org/oerm/vereinos/modules/finanzen/internal/inbox"
+	"github.com/vereinos/vereinos/modules/finanzen/internal/fakecore"
+	"github.com/vereinos/vereinos/modules/finanzen/internal/inbox"
 )
 
 const reconcilePath = "/api/years/2026/audit/reconciliation"

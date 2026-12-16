@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"codeberg.org/oerm/vereinos/modules/spenden/internal/printout"
-	"codeberg.org/oerm/vereinos/modules/spenden/internal/store"
+	"github.com/vereinos/vereinos/modules/spenden/internal/printout"
+	"github.com/vereinos/vereinos/modules/spenden/internal/store"
 )
 
 // receiptSettings is validSettings with the answer on fee_clause.

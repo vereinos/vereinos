@@ -5,9 +5,9 @@ import (
 	"log/slog"
 	"net/http"
 
-	"codeberg.org/oerm/vereinos/modules/imkerei/internal/directory"
-	"codeberg.org/oerm/vereinos/modules/imkerei/internal/session"
-	"codeberg.org/oerm/vereinos/modules/imkerei/internal/store"
+	"github.com/vereinos/vereinos/modules/imkerei/internal/directory"
+	"github.com/vereinos/vereinos/modules/imkerei/internal/session"
+	"github.com/vereinos/vereinos/modules/imkerei/internal/store"
 )
 
 const codeDirectoryUnavailable = "directory_unavailable"

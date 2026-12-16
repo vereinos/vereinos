@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"codeberg.org/oerm/vereinos/sdk/vosauth"
-	"codeberg.org/oerm/vereinos/sdk/vosauth/vosauthtest"
+	"github.com/vereinos/vereinos/sdk/vosauth"
+	"github.com/vereinos/vereinos/sdk/vosauth/vosauthtest"
 )
 
 // clock is a settable time for the tests.

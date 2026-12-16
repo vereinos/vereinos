@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"codeberg.org/oerm/vereinos/modules/finanzen/internal/retention"
+	"github.com/vereinos/vereinos/modules/finanzen/internal/retention"
 )
 
 // The kinds of a booking request (NewEntry.Kind).

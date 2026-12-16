@@ -20,7 +20,7 @@ import (
 	"testing"
 	"time"
 
-	"codeberg.org/oerm/vereinos/modules/chat/internal/fakecore"
+	"github.com/vereinos/vereinos/modules/chat/internal/fakecore"
 )
 
 // TestImage builds the image and checks size, user, that it starts

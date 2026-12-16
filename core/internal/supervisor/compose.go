@@ -9,7 +9,7 @@ import (
 	"slices"
 	"strings"
 
-	"codeberg.org/oerm/vereinos/core/internal/manifest"
+	"github.com/vereinos/vereinos/core/internal/manifest"
 )
 
 // moduleUser is the unprivileged user every module runs as (the "nonroot"

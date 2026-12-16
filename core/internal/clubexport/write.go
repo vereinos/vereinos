@@ -12,10 +12,10 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"codeberg.org/oerm/vereinos/core/internal/calendar"
-	"codeberg.org/oerm/vereinos/core/internal/departments"
-	"codeberg.org/oerm/vereinos/core/internal/members"
-	"codeberg.org/oerm/vereinos/core/internal/roles"
+	"github.com/vereinos/vereinos/core/internal/calendar"
+	"github.com/vereinos/vereinos/core/internal/departments"
+	"github.com/vereinos/vereinos/core/internal/members"
+	"github.com/vereinos/vereinos/core/internal/roles"
 )
 
 // maxLine is the most octets of a vCard line before folding (RFC 6350 3.2).

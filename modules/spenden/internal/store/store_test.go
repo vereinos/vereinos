@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"codeberg.org/oerm/vereinos/sdk/vosdatakey"
+	"github.com/vereinos/vereinos/sdk/vosdatakey"
 )
 
 // schemaVersion is the number of the last migration.

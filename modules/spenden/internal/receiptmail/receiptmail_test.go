@@ -13,11 +13,11 @@ import (
 	"testing"
 	"time"
 
-	"codeberg.org/oerm/vereinos/modules/spenden/internal/coredir"
-	"codeberg.org/oerm/vereinos/modules/spenden/internal/exemption"
-	"codeberg.org/oerm/vereinos/modules/spenden/internal/fakecore"
-	"codeberg.org/oerm/vereinos/modules/spenden/internal/store"
-	"codeberg.org/oerm/vereinos/sdk/vosdatakey"
+	"github.com/vereinos/vereinos/modules/spenden/internal/coredir"
+	"github.com/vereinos/vereinos/modules/spenden/internal/exemption"
+	"github.com/vereinos/vereinos/modules/spenden/internal/fakecore"
+	"github.com/vereinos/vereinos/modules/spenden/internal/store"
+	"github.com/vereinos/vereinos/sdk/vosdatakey"
 )
 
 const (

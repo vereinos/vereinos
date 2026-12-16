@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"codeberg.org/oerm/vereinos/sdk/vosconform"
+	"github.com/vereinos/vereinos/sdk/vosconform"
 )
 
 // TestLedgerIDs: every answer of /ids passes vosconform.ValidateLedgerIDs

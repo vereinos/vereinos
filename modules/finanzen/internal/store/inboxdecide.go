@@ -11,7 +11,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"codeberg.org/oerm/vereinos/modules/finanzen/internal/retention"
+	"github.com/vereinos/vereinos/modules/finanzen/internal/retention"
 )
 
 // The decisions of the ledger inbox (F8-ii, docs/finanzen-verfahren.md

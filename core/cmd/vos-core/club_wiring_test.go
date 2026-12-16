@@ -5,9 +5,9 @@ import (
 	"net/http"
 	"testing"
 
-	"codeberg.org/oerm/vereinos/core/internal/audit"
-	"codeberg.org/oerm/vereinos/core/internal/club"
-	"codeberg.org/oerm/vereinos/core/internal/store/storetest"
+	"github.com/vereinos/vereinos/core/internal/audit"
+	"github.com/vereinos/vereinos/core/internal/club"
+	"github.com/vereinos/vereinos/core/internal/store/storetest"
 )
 
 // The club API through the real handler and roles (issue #10): name and

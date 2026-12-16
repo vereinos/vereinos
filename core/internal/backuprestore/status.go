@@ -7,7 +7,7 @@ import (
 	"slices"
 	"time"
 
-	"codeberg.org/oerm/vereinos/core/internal/backup"
+	"github.com/vereinos/vereinos/core/internal/backup"
 )
 
 // LocalBackup is a core backup in the backup directory.

@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"strconv"
 
-	"codeberg.org/oerm/vereinos/modules/chat/internal/store"
+	"github.com/vereinos/vereinos/modules/chat/internal/store"
 )
 
 // search answers GET /api/v1/search?q=…&before=<message id>&limit=<n>

@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"codeberg.org/oerm/vereinos/modules/imkerei/internal/api"
-	"codeberg.org/oerm/vereinos/modules/imkerei/internal/directory"
-	"codeberg.org/oerm/vereinos/modules/imkerei/internal/store"
+	"github.com/vereinos/vereinos/modules/imkerei/internal/api"
+	"github.com/vereinos/vereinos/modules/imkerei/internal/directory"
+	"github.com/vereinos/vereinos/modules/imkerei/internal/store"
 )
 
 // ownerNames reads ownerName from GET /api/apiaries (the one apiary) and

@@ -8,7 +8,7 @@ import (
 	"slices"
 	"time"
 
-	"codeberg.org/oerm/vereinos/core/internal/access"
+	"github.com/vereinos/vereinos/core/internal/access"
 )
 
 // Kinds and retention years the board may choose in the web UI.

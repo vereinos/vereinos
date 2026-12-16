@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"codeberg.org/oerm/vereinos/core/internal/audit"
-	"codeberg.org/oerm/vereinos/core/internal/club"
-	"codeberg.org/oerm/vereinos/core/internal/oidc"
+	"github.com/vereinos/vereinos/core/internal/audit"
+	"github.com/vereinos/vereinos/core/internal/club"
+	"github.com/vereinos/vereinos/core/internal/oidc"
 )
 
 // Acceptance 2 and 3 through the real core: a module without any core.*

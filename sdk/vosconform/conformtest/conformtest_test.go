@@ -14,9 +14,9 @@ import (
 	"testing"
 	"time"
 
-	"codeberg.org/oerm/vereinos/sdk/vosauth"
-	"codeberg.org/oerm/vereinos/sdk/vosauth/vosauthtest"
-	"codeberg.org/oerm/vereinos/sdk/vosconform"
+	"github.com/vereinos/vereinos/sdk/vosauth"
+	"github.com/vereinos/vereinos/sdk/vosauth/vosauthtest"
+	"github.com/vereinos/vereinos/sdk/vosconform"
 )
 
 // refModule is the smallest module that keeps the contract: notes per

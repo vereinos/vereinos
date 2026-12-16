@@ -3,9 +3,9 @@ package api
 import (
 	"net/http"
 
-	"codeberg.org/oerm/vereinos/modules/finanzen/internal/printout"
-	"codeberg.org/oerm/vereinos/modules/finanzen/internal/session"
-	"codeberg.org/oerm/vereinos/modules/finanzen/internal/store"
+	"github.com/vereinos/vereinos/modules/finanzen/internal/printout"
+	"github.com/vereinos/vereinos/modules/finanzen/internal/session"
+	"github.com/vereinos/vereinos/modules/finanzen/internal/store"
 )
 
 // auditMe is the part of the audit page for the session: whether it kept

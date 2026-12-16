@@ -5,9 +5,9 @@ import (
 	"strconv"
 	"strings"
 
-	"codeberg.org/oerm/vereinos/modules/imkerei/internal/session"
-	"codeberg.org/oerm/vereinos/modules/imkerei/internal/store"
-	"codeberg.org/oerm/vereinos/modules/imkerei/internal/ui"
+	"github.com/vereinos/vereinos/modules/imkerei/internal/session"
+	"github.com/vereinos/vereinos/modules/imkerei/internal/store"
+	"github.com/vereinos/vereinos/modules/imkerei/internal/ui"
 )
 
 // Limits of the label page.

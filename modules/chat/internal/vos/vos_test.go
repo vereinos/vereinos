@@ -21,13 +21,13 @@ import (
 	"testing"
 	"time"
 
-	"codeberg.org/oerm/vereinos/modules/chat/internal/events"
-	"codeberg.org/oerm/vereinos/modules/chat/internal/fakecore"
-	"codeberg.org/oerm/vereinos/modules/chat/internal/files"
-	"codeberg.org/oerm/vereinos/modules/chat/internal/store"
-	"codeberg.org/oerm/vereinos/sdk/vosauth"
-	"codeberg.org/oerm/vereinos/sdk/vosconform"
-	"codeberg.org/oerm/vereinos/sdk/vosconform/conformtest"
+	"github.com/vereinos/vereinos/modules/chat/internal/events"
+	"github.com/vereinos/vereinos/modules/chat/internal/fakecore"
+	"github.com/vereinos/vereinos/modules/chat/internal/files"
+	"github.com/vereinos/vereinos/modules/chat/internal/store"
+	"github.com/vereinos/vereinos/sdk/vosauth"
+	"github.com/vereinos/vereinos/sdk/vosconform"
+	"github.com/vereinos/vereinos/sdk/vosconform/conformtest"
 )
 
 var t0 = time.Date(2026, 10, 26, 12, 0, 0, 0, time.UTC)

@@ -15,7 +15,7 @@ import (
 	"testing/fstest"
 	"time"
 
-	"codeberg.org/oerm/vereinos/modules/spenden/internal/exemption"
+	"github.com/vereinos/vereinos/modules/spenden/internal/exemption"
 )
 
 // receiptStore is a store on day with the data key 1, complete club data,

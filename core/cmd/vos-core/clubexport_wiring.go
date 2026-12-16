@@ -5,13 +5,13 @@ import (
 	"fmt"
 	"log/slog"
 
-	"codeberg.org/oerm/vereinos/core/internal/access"
-	"codeberg.org/oerm/vereinos/core/internal/clubexport"
-	"codeberg.org/oerm/vereinos/core/internal/ingress"
-	"codeberg.org/oerm/vereinos/core/internal/modcall"
-	"codeberg.org/oerm/vereinos/core/internal/oidc"
-	"codeberg.org/oerm/vereinos/core/internal/server"
-	"codeberg.org/oerm/vereinos/core/internal/store"
+	"github.com/vereinos/vereinos/core/internal/access"
+	"github.com/vereinos/vereinos/core/internal/clubexport"
+	"github.com/vereinos/vereinos/core/internal/ingress"
+	"github.com/vereinos/vereinos/core/internal/modcall"
+	"github.com/vereinos/vereinos/core/internal/oidc"
+	"github.com/vereinos/vereinos/core/internal/server"
+	"github.com/vereinos/vereinos/core/internal/store"
 )
 
 // newClubExport builds the export of members, roles, role assignments,

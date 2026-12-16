@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"codeberg.org/oerm/vereinos/modules/spenden/internal/coredir"
+	"github.com/vereinos/vereinos/modules/spenden/internal/coredir"
 )
 
 // TestCoreHangs: with a core that takes requests but does not answer,

@@ -6,10 +6,10 @@ import (
 	"io"
 	"time"
 
-	"codeberg.org/oerm/vereinos/core/internal/i18n"
-	"codeberg.org/oerm/vereinos/core/internal/modcall"
-	"codeberg.org/oerm/vereinos/core/internal/records"
-	"codeberg.org/oerm/vereinos/sdk/vosconform"
+	"github.com/vereinos/vereinos/core/internal/i18n"
+	"github.com/vereinos/vereinos/core/internal/modcall"
+	"github.com/vereinos/vereinos/core/internal/records"
+	"github.com/vereinos/vereinos/sdk/vosconform"
 )
 
 // reportData is what bericht.html and report.html show.

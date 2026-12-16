@@ -19,8 +19,8 @@ import (
 	"testing"
 	"time"
 
-	"codeberg.org/oerm/vereinos/core/internal/backup"
-	"codeberg.org/oerm/vereinos/core/internal/offsite/offsitetest"
+	"github.com/vereinos/vereinos/core/internal/backup"
+	"github.com/vereinos/vereinos/core/internal/offsite/offsitetest"
 )
 
 var now = time.Date(2026, 11, 20, 5, 30, 0, 0, time.UTC)

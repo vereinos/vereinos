@@ -8,11 +8,11 @@ import (
 	"log/slog"
 	"slices"
 
-	"codeberg.org/oerm/vereinos/core/internal/audit"
-	"codeberg.org/oerm/vereinos/core/internal/auth"
-	"codeberg.org/oerm/vereinos/core/internal/erasure"
-	"codeberg.org/oerm/vereinos/core/internal/inbox"
-	"codeberg.org/oerm/vereinos/core/internal/members"
+	"github.com/vereinos/vereinos/core/internal/audit"
+	"github.com/vereinos/vereinos/core/internal/auth"
+	"github.com/vereinos/vereinos/core/internal/erasure"
+	"github.com/vereinos/vereinos/core/internal/inbox"
+	"github.com/vereinos/vereinos/core/internal/members"
 )
 
 // Erasing a member at once, on request or again after a restore

@@ -5,7 +5,7 @@ import (
 	"regexp"
 	"time"
 
-	"codeberg.org/oerm/vereinos/sdk/vosauth"
+	"github.com/vereinos/vereinos/sdk/vosauth"
 )
 
 const maxCodeLen = 512

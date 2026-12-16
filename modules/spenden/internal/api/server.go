@@ -15,13 +15,13 @@ import (
 	"strings"
 	"time"
 
-	"codeberg.org/oerm/vereinos/modules/spenden/internal/coredir"
-	"codeberg.org/oerm/vereinos/modules/spenden/internal/exemption"
-	"codeberg.org/oerm/vereinos/modules/spenden/internal/printout"
-	"codeberg.org/oerm/vereinos/modules/spenden/internal/session"
-	"codeberg.org/oerm/vereinos/modules/spenden/internal/store"
-	"codeberg.org/oerm/vereinos/modules/spenden/internal/webui"
-	"codeberg.org/oerm/vereinos/sdk/vosauth"
+	"github.com/vereinos/vereinos/modules/spenden/internal/coredir"
+	"github.com/vereinos/vereinos/modules/spenden/internal/exemption"
+	"github.com/vereinos/vereinos/modules/spenden/internal/printout"
+	"github.com/vereinos/vereinos/modules/spenden/internal/session"
+	"github.com/vereinos/vereinos/modules/spenden/internal/store"
+	"github.com/vereinos/vereinos/modules/spenden/internal/webui"
+	"github.com/vereinos/vereinos/sdk/vosauth"
 )
 
 // The rights of the module (provides.rights in module.json).

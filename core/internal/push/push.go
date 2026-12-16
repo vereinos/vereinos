@@ -26,7 +26,7 @@ import (
 	"net/netip"
 	"time"
 
-	"codeberg.org/oerm/vereinos/core/internal/store"
+	"github.com/vereinos/vereinos/core/internal/store"
 )
 
 // Limits and retention (docs/datenschutz/push.md).

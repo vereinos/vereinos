@@ -6,8 +6,8 @@ import (
 	"slices"
 	"strings"
 
-	"codeberg.org/oerm/vereinos/core/internal/access"
-	"codeberg.org/oerm/vereinos/core/internal/routes"
+	"github.com/vereinos/vereinos/core/internal/access"
+	"github.com/vereinos/vereinos/core/internal/routes"
 )
 
 // TemplatesPrefix is where the API of the ready-made roles is mounted: a

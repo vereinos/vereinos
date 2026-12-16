@@ -7,9 +7,9 @@ import (
 	"io"
 	"net/http"
 
-	"codeberg.org/oerm/vereinos/modules/finanzen/internal/inbox"
-	"codeberg.org/oerm/vereinos/modules/finanzen/internal/session"
-	"codeberg.org/oerm/vereinos/modules/finanzen/internal/store"
+	"github.com/vereinos/vereinos/modules/finanzen/internal/inbox"
+	"github.com/vereinos/vereinos/modules/finanzen/internal/session"
+	"github.com/vereinos/vereinos/modules/finanzen/internal/store"
 )
 
 // The ledger inbox (F8-i): sources with their cutoff, "Jetzt abholen" and

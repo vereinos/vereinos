@@ -10,7 +10,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"codeberg.org/oerm/vereinos/modules/finanzen/internal/retention"
+	"github.com/vereinos/vereinos/modules/finanzen/internal/retention"
 )
 
 // The recorded state of the reconciliation with the sources (F8-iv-b,

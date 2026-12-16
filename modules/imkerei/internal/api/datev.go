@@ -8,9 +8,9 @@ import (
 	"strings"
 	"time"
 
-	"codeberg.org/oerm/vereinos/modules/imkerei/internal/datev"
-	"codeberg.org/oerm/vereinos/modules/imkerei/internal/session"
-	"codeberg.org/oerm/vereinos/modules/imkerei/internal/store"
+	"github.com/vereinos/vereinos/modules/imkerei/internal/datev"
+	"github.com/vereinos/vereinos/modules/imkerei/internal/session"
+	"github.com/vereinos/vereinos/modules/imkerei/internal/store"
 )
 
 // HeaderSkipped tells how many sales without payment (gift, own use) the

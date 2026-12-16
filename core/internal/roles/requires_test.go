@@ -7,7 +7,7 @@ import (
 	"slices"
 	"testing"
 
-	"codeberg.org/oerm/vereinos/core/internal/access"
+	"github.com/vereinos/vereinos/core/internal/access"
 )
 
 func TestCatalogRequires(t *testing.T) {

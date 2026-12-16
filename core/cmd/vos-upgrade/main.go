@@ -28,8 +28,8 @@ import (
 	"strconv"
 	"time"
 
-	"codeberg.org/oerm/vereinos/core/internal/restoreproto"
-	"codeberg.org/oerm/vereinos/core/internal/updateproto"
+	"github.com/vereinos/vereinos/core/internal/restoreproto"
+	"github.com/vereinos/vereinos/core/internal/updateproto"
 )
 
 const usage = `vos-upgrade – update of the VereinOS core (root, started by systemd)

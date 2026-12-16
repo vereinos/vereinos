@@ -17,9 +17,9 @@ import (
 	"strings"
 	"time"
 
-	"codeberg.org/oerm/vereinos/modules/chat/internal/store"
-	"codeberg.org/oerm/vereinos/modules/chat/internal/subject"
-	"codeberg.org/oerm/vereinos/sdk/vosauth"
+	"github.com/vereinos/vereinos/modules/chat/internal/store"
+	"github.com/vereinos/vereinos/modules/chat/internal/subject"
+	"github.com/vereinos/vereinos/sdk/vosauth"
 )
 
 const (

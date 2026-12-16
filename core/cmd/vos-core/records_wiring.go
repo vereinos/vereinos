@@ -7,16 +7,16 @@ import (
 	"log/slog"
 	"slices"
 
-	"codeberg.org/oerm/vereinos/core/internal/ai"
-	"codeberg.org/oerm/vereinos/core/internal/club"
-	"codeberg.org/oerm/vereinos/core/internal/manifest"
-	"codeberg.org/oerm/vereinos/core/internal/members"
-	"codeberg.org/oerm/vereinos/core/internal/modcall"
-	"codeberg.org/oerm/vereinos/core/internal/modules"
-	"codeberg.org/oerm/vereinos/core/internal/oidc"
-	"codeberg.org/oerm/vereinos/core/internal/records"
-	"codeberg.org/oerm/vereinos/core/internal/ropa"
-	"codeberg.org/oerm/vereinos/core/internal/store"
+	"github.com/vereinos/vereinos/core/internal/ai"
+	"github.com/vereinos/vereinos/core/internal/club"
+	"github.com/vereinos/vereinos/core/internal/manifest"
+	"github.com/vereinos/vereinos/core/internal/members"
+	"github.com/vereinos/vereinos/core/internal/modcall"
+	"github.com/vereinos/vereinos/core/internal/modules"
+	"github.com/vereinos/vereinos/core/internal/oidc"
+	"github.com/vereinos/vereinos/core/internal/records"
+	"github.com/vereinos/vereinos/core/internal/ropa"
+	"github.com/vereinos/vereinos/core/internal/store"
 )
 
 // newRecords builds the record of processing activities

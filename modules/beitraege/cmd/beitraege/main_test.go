@@ -8,7 +8,7 @@ import (
 	"log/slog"
 	"time"
 
-	"codeberg.org/oerm/vereinos/modules/beitraege/internal/store"
+	"github.com/vereinos/vereinos/modules/beitraege/internal/store"
 	"go/parser"
 	"go/token"
 	"io/fs"
@@ -79,7 +79,7 @@ func TestReadSecret(t *testing.T) {
 // the rest of sdk/ (the conformance checks). No new dependency, no core
 // package, no other module.
 func TestImports(t *testing.T) {
-	const own = "codeberg.org/oerm/vereinos/modules/beitraege/"
+	const own = "github.com/vereinos/vereinos/modules/beitraege/"
 	root := filepath.Join("..", "..")
 	files := 0
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
@@ -100,8 +100,8 @@ func TestImports(t *testing.T) {
 			first, _, _ := strings.Cut(p, "/")
 			switch {
 			case strings.HasPrefix(p, own):
-			case p == "codeberg.org/oerm/vereinos/sdk/vosauth", p == "codeberg.org/oerm/vereinos/sdk/vosdatakey":
-			case test && strings.HasPrefix(p, "codeberg.org/oerm/vereinos/sdk/"):
+			case p == "github.com/vereinos/vereinos/sdk/vosauth", p == "github.com/vereinos/vereinos/sdk/vosdatakey":
+			case test && strings.HasPrefix(p, "github.com/vereinos/vereinos/sdk/"):
 			case p == "modernc.org/sqlite":
 			case !strings.Contains(first, "."):
 				// The standard library has no dot in its first element.

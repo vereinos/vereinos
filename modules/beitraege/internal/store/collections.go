@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"codeberg.org/oerm/vereinos/modules/beitraege/internal/sepa"
+	"github.com/vereinos/vereinos/modules/beitraege/internal/sepa"
 )
 
 // The states of a collection (docs/konzept-beitraege.md, section 5.4).

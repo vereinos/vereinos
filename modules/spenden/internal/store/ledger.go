@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
-	"codeberg.org/oerm/vereinos/modules/spenden/internal/exemption"
-	"codeberg.org/oerm/vereinos/modules/spenden/internal/retention"
+	"github.com/vereinos/vereinos/modules/spenden/internal/exemption"
+	"github.com/vereinos/vereinos/modules/spenden/internal/retention"
 )
 
 // The feed of booking suggestions for the cash book (S7, provides.ledger,

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"codeberg.org/oerm/vereinos/core/internal/modcall"
+	"github.com/vereinos/vereinos/core/internal/modcall"
 )
 
 // AC 7: a member is asked for at every installed module that may know

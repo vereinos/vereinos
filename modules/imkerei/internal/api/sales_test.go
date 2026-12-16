@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"codeberg.org/oerm/vereinos/modules/imkerei/internal/api"
-	"codeberg.org/oerm/vereinos/sdk/vosconform"
-	"codeberg.org/oerm/vereinos/sdk/vosconform/conformtest"
+	"github.com/vereinos/vereinos/modules/imkerei/internal/api"
+	"github.com/vereinos/vereinos/sdk/vosconform"
+	"github.com/vereinos/vereinos/sdk/vosconform/conformtest"
 )
 
 // sellerRights are those of a keeper who sells.

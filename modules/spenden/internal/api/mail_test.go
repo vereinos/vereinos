@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"codeberg.org/oerm/vereinos/modules/spenden/internal/store"
-	"codeberg.org/oerm/vereinos/sdk/vosconform"
+	"github.com/vereinos/vereinos/modules/spenden/internal/store"
+	"github.com/vereinos/vereinos/sdk/vosconform"
 )
 
 // TestSettingsMemberMail: off from the start; a PUT with member_mail

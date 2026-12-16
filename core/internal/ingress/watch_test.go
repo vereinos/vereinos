@@ -16,8 +16,8 @@ import (
 	"testing"
 	"time"
 
-	"codeberg.org/oerm/vereinos/core/internal/clientaddr"
-	"codeberg.org/oerm/vereinos/core/internal/server"
+	"github.com/vereinos/vereinos/core/internal/clientaddr"
+	"github.com/vereinos/vereinos/core/internal/server"
 )
 
 // liveCore serves the proxy on a real http.Server with short ReadTimeout

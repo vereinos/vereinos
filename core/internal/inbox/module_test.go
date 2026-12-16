@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"codeberg.org/oerm/vereinos/core/internal/pace/pacetest"
+	"github.com/vereinos/vereinos/core/internal/pace/pacetest"
 )
 
 // Acceptance 1: the ways per member, and who may deliver at all.

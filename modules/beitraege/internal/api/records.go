@@ -3,7 +3,7 @@ package api
 import (
 	"fmt"
 
-	"codeberg.org/oerm/vereinos/modules/beitraege/internal/store"
+	"github.com/vereinos/vereinos/modules/beitraege/internal/store"
 )
 
 // The contribution of the module to the record of processing activities

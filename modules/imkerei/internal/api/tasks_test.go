@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"testing"
 
-	"codeberg.org/oerm/vereinos/modules/imkerei/internal/store"
+	"github.com/vereinos/vereinos/modules/imkerei/internal/store"
 )
 
 func (f failingStore) Tasks(context.Context, store.Actor, string) ([]store.Task, error) {

@@ -4,14 +4,14 @@ import (
 	"context"
 	"log/slog"
 
-	"codeberg.org/oerm/vereinos/core/internal/access"
-	"codeberg.org/oerm/vereinos/core/internal/backupstatus"
-	"codeberg.org/oerm/vereinos/core/internal/certs"
-	"codeberg.org/oerm/vereinos/core/internal/config"
-	"codeberg.org/oerm/vereinos/core/internal/modules"
-	"codeberg.org/oerm/vereinos/core/internal/offsite"
-	"codeberg.org/oerm/vereinos/core/internal/server"
-	"codeberg.org/oerm/vereinos/core/internal/syshealth"
+	"github.com/vereinos/vereinos/core/internal/access"
+	"github.com/vereinos/vereinos/core/internal/backupstatus"
+	"github.com/vereinos/vereinos/core/internal/certs"
+	"github.com/vereinos/vereinos/core/internal/config"
+	"github.com/vereinos/vereinos/core/internal/modules"
+	"github.com/vereinos/vereinos/core/internal/offsite"
+	"github.com/vereinos/vereinos/core/internal/server"
+	"github.com/vereinos/vereinos/core/internal/syshealth"
 )
 
 // dockerDataDir is the data root of the rootless Docker of the package

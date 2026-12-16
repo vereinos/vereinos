@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"time"
 
-	"codeberg.org/oerm/vereinos/modules/finanzen/internal/retention"
+	"github.com/vereinos/vereinos/modules/finanzen/internal/retention"
 )
 
 // The carry correction of a closing (F4a-iii, R4-x): when the opening

@@ -5,7 +5,7 @@ import (
 	"errors"
 	"runtime"
 
-	"codeberg.org/oerm/vereinos/core/internal/coreupdate"
+	"github.com/vereinos/vereinos/core/internal/coreupdate"
 )
 
 // coreUpdateTestOptions lets tests point the update of the core at their

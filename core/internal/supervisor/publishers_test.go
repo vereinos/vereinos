@@ -2,13 +2,13 @@ package supervisor
 
 import (
 	"bytes"
-	"codeberg.org/oerm/vereinos/core/internal/backup"
-	"codeberg.org/oerm/vereinos/core/internal/sshsig"
 	"context"
 	"crypto/ed25519"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/vereinos/vereinos/core/internal/backup"
+	"github.com/vereinos/vereinos/core/internal/sshsig"
 	"io"
 	"log/slog"
 	"maps"

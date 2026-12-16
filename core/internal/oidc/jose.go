@@ -7,7 +7,7 @@ import (
 	"encoding/base64"
 	"fmt"
 
-	"codeberg.org/oerm/vereinos/core/internal/jws"
+	"github.com/vereinos/vereinos/core/internal/jws"
 )
 
 // The JOSE subset the provider needs: ES256 (ECDSA P-256 with SHA-256,

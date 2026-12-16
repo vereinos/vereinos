@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"net/http"
 
-	"codeberg.org/oerm/vereinos/core/internal/oidc"
-	"codeberg.org/oerm/vereinos/core/internal/roledir"
+	"github.com/vereinos/vereinos/core/internal/oidc"
+	"github.com/vereinos/vereinos/core/internal/roledir"
 )
 
 // newRoleDir returns the role directory for modules

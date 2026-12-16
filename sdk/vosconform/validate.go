@@ -25,7 +25,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"codeberg.org/oerm/vereinos/sdk/contracts"
+	"github.com/vereinos/vereinos/sdk/contracts"
 )
 
 // The contracts of the endpoints /vos/*. /vos/records may answer in

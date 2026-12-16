@@ -16,9 +16,9 @@ import (
 	"testing"
 	"time"
 
-	"codeberg.org/oerm/vereinos/core/internal/access"
-	"codeberg.org/oerm/vereinos/core/internal/audit"
-	vmail "codeberg.org/oerm/vereinos/core/internal/mail"
+	"github.com/vereinos/vereinos/core/internal/access"
+	"github.com/vereinos/vereinos/core/internal/audit"
+	vmail "github.com/vereinos/vereinos/core/internal/mail"
 )
 
 var update = flag.Bool("update", false, "write the golden files to testdata")

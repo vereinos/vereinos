@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"codeberg.org/oerm/vereinos/core/internal/backup"
+	"github.com/vereinos/vereinos/core/internal/backup"
 )
 
 // TestIntegrationUpdate updates a busybox module with database "sqlite"

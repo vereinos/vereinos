@@ -6,7 +6,7 @@ import (
 	"io/fs"
 	"strings"
 
-	"codeberg.org/oerm/vereinos/core/internal/config"
+	"github.com/vereinos/vereinos/core/internal/config"
 )
 
 // configRestartHint is printed after a change: the core reads its configuration

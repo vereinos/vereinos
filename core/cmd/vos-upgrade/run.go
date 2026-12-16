@@ -16,8 +16,8 @@ import (
 	"strings"
 	"time"
 
-	"codeberg.org/oerm/vereinos/core/internal/sshsig"
-	"codeberg.org/oerm/vereinos/core/internal/updateproto"
+	"github.com/vereinos/vereinos/core/internal/sshsig"
+	"github.com/vereinos/vereinos/core/internal/updateproto"
 )
 
 // system is what vos-upgrade needs of the machine; tests replace the

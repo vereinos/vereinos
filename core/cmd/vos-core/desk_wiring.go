@@ -3,9 +3,9 @@ package main
 import (
 	"context"
 
-	"codeberg.org/oerm/vereinos/core/internal/access"
-	"codeberg.org/oerm/vereinos/core/internal/club"
-	"codeberg.org/oerm/vereinos/core/internal/desk"
+	"github.com/vereinos/vereinos/core/internal/access"
+	"github.com/vereinos/vereinos/core/internal/club"
+	"github.com/vereinos/vereinos/core/internal/desk"
 )
 
 // AdminPath is the administration area of the web UI, the tile

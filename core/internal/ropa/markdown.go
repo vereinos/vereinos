@@ -7,10 +7,10 @@ import (
 	"regexp"
 	"strings"
 
-	"codeberg.org/oerm/vereinos/core/internal/i18n"
-	"codeberg.org/oerm/vereinos/core/internal/manifest"
-	"codeberg.org/oerm/vereinos/core/internal/records"
-	"codeberg.org/oerm/vereinos/sdk/vosconform"
+	"github.com/vereinos/vereinos/core/internal/i18n"
+	"github.com/vereinos/vereinos/core/internal/manifest"
+	"github.com/vereinos/vereinos/core/internal/records"
+	"github.com/vereinos/vereinos/sdk/vosconform"
 )
 
 // blank is the line to fill in by hand on paper.

@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"codeberg.org/oerm/vereinos/core/internal/records"
+	"github.com/vereinos/vereinos/core/internal/records"
 )
 
 // Record returns the record records.AIRecordID with recipient, category

@@ -10,9 +10,9 @@ import (
 	"testing/fstest"
 	"time"
 
-	"codeberg.org/oerm/vereinos/modules/finanzen/internal/fakecore"
-	"codeberg.org/oerm/vereinos/modules/finanzen/internal/printout"
-	"codeberg.org/oerm/vereinos/modules/finanzen/internal/webui"
+	"github.com/vereinos/vereinos/modules/finanzen/internal/fakecore"
+	"github.com/vereinos/vereinos/modules/finanzen/internal/printout"
+	"github.com/vereinos/vereinos/modules/finanzen/internal/webui"
 )
 
 // TestMe: without a session 401, with neither finanzen.lesen nor a right

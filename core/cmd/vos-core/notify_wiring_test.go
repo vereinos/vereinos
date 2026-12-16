@@ -2,25 +2,25 @@ package main
 
 import (
 	"bytes"
-	"codeberg.org/oerm/vereinos/core/internal/auth"
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/vereinos/vereinos/core/internal/auth"
 	"net/http"
 	"net/http/httptest"
 	"slices"
 	"testing"
 	"time"
 
-	"codeberg.org/oerm/vereinos/core/internal/access"
-	"codeberg.org/oerm/vereinos/core/internal/audit"
-	"codeberg.org/oerm/vereinos/core/internal/desk"
-	"codeberg.org/oerm/vereinos/core/internal/ingress"
-	"codeberg.org/oerm/vereinos/core/internal/manifest"
-	"codeberg.org/oerm/vereinos/core/internal/notify"
-	"codeberg.org/oerm/vereinos/core/internal/oidc"
-	"codeberg.org/oerm/vereinos/core/internal/store/storetest"
-	"codeberg.org/oerm/vereinos/core/internal/topbar"
+	"github.com/vereinos/vereinos/core/internal/access"
+	"github.com/vereinos/vereinos/core/internal/audit"
+	"github.com/vereinos/vereinos/core/internal/desk"
+	"github.com/vereinos/vereinos/core/internal/ingress"
+	"github.com/vereinos/vereinos/core/internal/manifest"
+	"github.com/vereinos/vereinos/core/internal/notify"
+	"github.com/vereinos/vereinos/core/internal/oidc"
+	"github.com/vereinos/vereinos/core/internal/store/storetest"
+	"github.com/vereinos/vereinos/core/internal/topbar"
 )
 
 // moduleSend posts a notification as module id with secret, as a module

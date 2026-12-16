@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"testing"
 
-	"codeberg.org/oerm/vereinos/modules/finanzen/internal/store"
+	"github.com/vereinos/vereinos/modules/finanzen/internal/store"
 )
 
 // TestReverseClosedCashBoxAPI: a reversal of either half of the return of

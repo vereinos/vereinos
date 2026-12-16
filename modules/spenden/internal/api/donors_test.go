@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"codeberg.org/oerm/vereinos/modules/spenden/internal/coredir"
-	"codeberg.org/oerm/vereinos/modules/spenden/internal/daily"
-	"codeberg.org/oerm/vereinos/modules/spenden/internal/store"
+	"github.com/vereinos/vereinos/modules/spenden/internal/coredir"
+	"github.com/vereinos/vereinos/modules/spenden/internal/daily"
+	"github.com/vereinos/vereinos/modules/spenden/internal/store"
 )
 
 // pseudo is a pseudonym of 43 characters starting with name.

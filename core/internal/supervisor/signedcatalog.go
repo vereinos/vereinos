@@ -2,14 +2,14 @@ package supervisor
 
 import (
 	"bytes"
-	"codeberg.org/oerm/vereinos/core/internal/manifest"
-	"codeberg.org/oerm/vereinos/core/internal/sshsig"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/vereinos/vereinos/core/internal/manifest"
+	"github.com/vereinos/vereinos/core/internal/sshsig"
 	"io"
 	"io/fs"
 	"log/slog"

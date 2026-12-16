@@ -3,8 +3,8 @@ package api
 import (
 	"net/http"
 
-	"codeberg.org/oerm/vereinos/modules/spenden/internal/session"
-	"codeberg.org/oerm/vereinos/modules/spenden/internal/store"
+	"github.com/vereinos/vereinos/modules/spenden/internal/session"
+	"github.com/vereinos/vereinos/modules/spenden/internal/store"
 )
 
 // The setup wizard (provides.setup in module.json): its state for the

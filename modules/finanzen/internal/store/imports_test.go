@@ -14,7 +14,7 @@ import (
 	"testing/fstest"
 	"time"
 
-	"codeberg.org/oerm/vereinos/modules/finanzen/internal/importcsv"
+	"github.com/vereinos/vereinos/modules/finanzen/internal/importcsv"
 )
 
 // TestImportLimitsAgree: the limits importcsv copies are those of the

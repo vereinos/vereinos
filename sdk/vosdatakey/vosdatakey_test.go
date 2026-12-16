@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"codeberg.org/oerm/vereinos/sdk/vosdatakey"
+	"github.com/vereinos/vereinos/sdk/vosdatakey"
 )
 
 func testKey(b byte) []byte { return bytes.Repeat([]byte{b}, vosdatakey.KeySize) }

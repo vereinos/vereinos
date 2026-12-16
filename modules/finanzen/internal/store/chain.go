@@ -11,7 +11,7 @@ import (
 	"slices"
 	"time"
 
-	"codeberg.org/oerm/vereinos/modules/finanzen/internal/retention"
+	"github.com/vereinos/vereinos/modules/finanzen/internal/retention"
 )
 
 // The states of ChainResult.

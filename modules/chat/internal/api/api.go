@@ -28,14 +28,14 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"codeberg.org/oerm/vereinos/modules/chat/internal/counter"
-	"codeberg.org/oerm/vereinos/modules/chat/internal/directory"
-	"codeberg.org/oerm/vereinos/modules/chat/internal/events"
-	"codeberg.org/oerm/vereinos/modules/chat/internal/files"
-	"codeberg.org/oerm/vereinos/modules/chat/internal/notify"
-	"codeberg.org/oerm/vereinos/modules/chat/internal/roles"
-	"codeberg.org/oerm/vereinos/modules/chat/internal/store"
-	subj "codeberg.org/oerm/vereinos/modules/chat/internal/subject"
+	"github.com/vereinos/vereinos/modules/chat/internal/counter"
+	"github.com/vereinos/vereinos/modules/chat/internal/directory"
+	"github.com/vereinos/vereinos/modules/chat/internal/events"
+	"github.com/vereinos/vereinos/modules/chat/internal/files"
+	"github.com/vereinos/vereinos/modules/chat/internal/notify"
+	"github.com/vereinos/vereinos/modules/chat/internal/roles"
+	"github.com/vereinos/vereinos/modules/chat/internal/store"
+	subj "github.com/vereinos/vereinos/modules/chat/internal/subject"
 )
 
 // Limits of the API.

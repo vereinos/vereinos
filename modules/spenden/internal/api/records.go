@@ -3,7 +3,7 @@ package api
 import (
 	"fmt"
 
-	"codeberg.org/oerm/vereinos/modules/spenden/internal/retention"
+	"github.com/vereinos/vereinos/modules/spenden/internal/retention"
 )
 
 // The contribution of the module to the record of processing activities

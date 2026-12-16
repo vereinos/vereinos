@@ -7,8 +7,8 @@ import (
 	"sync"
 	"testing"
 
-	"codeberg.org/oerm/vereinos/modules/finanzen/internal/printout"
-	"codeberg.org/oerm/vereinos/modules/finanzen/internal/store"
+	"github.com/vereinos/vereinos/modules/finanzen/internal/printout"
+	"github.com/vereinos/vereinos/modules/finanzen/internal/store"
 )
 
 // tillOpening is the opening balance of the till of withTill.

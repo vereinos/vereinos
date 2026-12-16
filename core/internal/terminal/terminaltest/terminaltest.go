@@ -21,7 +21,7 @@ import (
 	"testing"
 	"time"
 
-	"codeberg.org/oerm/vereinos/core/internal/termframe"
+	"github.com/vereinos/vereinos/core/internal/termframe"
 )
 
 // Supervisor is a fake of /v1/terminals of vos-supervisor serve; GET

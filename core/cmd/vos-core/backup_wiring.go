@@ -7,10 +7,10 @@ import (
 	"path/filepath"
 	"strings"
 
-	"codeberg.org/oerm/vereinos/core/internal/access"
-	"codeberg.org/oerm/vereinos/core/internal/backup"
-	"codeberg.org/oerm/vereinos/core/internal/backupstatus"
-	"codeberg.org/oerm/vereinos/core/internal/modules"
+	"github.com/vereinos/vereinos/core/internal/access"
+	"github.com/vereinos/vereinos/core/internal/backup"
+	"github.com/vereinos/vereinos/core/internal/backupstatus"
+	"github.com/vereinos/vereinos/core/internal/modules"
 )
 
 // backupStatusTestOptions lets tests point the backup status at their own

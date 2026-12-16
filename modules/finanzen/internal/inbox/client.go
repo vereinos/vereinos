@@ -21,8 +21,8 @@ import (
 	"net/url"
 	"strconv"
 
-	"codeberg.org/oerm/vereinos/modules/finanzen/internal/store"
-	"codeberg.org/oerm/vereinos/sdk/vosconform"
+	"github.com/vereinos/vereinos/modules/finanzen/internal/store"
+	"github.com/vereinos/vereinos/sdk/vosconform"
 )
 
 // pageLimit is limit of every feed request.

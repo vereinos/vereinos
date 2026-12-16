@@ -9,14 +9,14 @@ import (
 	"net/http"
 	"net/url"
 
-	"codeberg.org/oerm/vereinos/core/internal/access"
-	"codeberg.org/oerm/vereinos/core/internal/config"
-	"codeberg.org/oerm/vereinos/core/internal/modules"
-	"codeberg.org/oerm/vereinos/core/internal/routes"
-	"codeberg.org/oerm/vereinos/core/internal/server"
-	"codeberg.org/oerm/vereinos/core/internal/stand"
-	"codeberg.org/oerm/vereinos/core/internal/transport"
-	"codeberg.org/oerm/vereinos/core/internal/version"
+	"github.com/vereinos/vereinos/core/internal/access"
+	"github.com/vereinos/vereinos/core/internal/config"
+	"github.com/vereinos/vereinos/core/internal/modules"
+	"github.com/vereinos/vereinos/core/internal/routes"
+	"github.com/vereinos/vereinos/core/internal/server"
+	"github.com/vereinos/vereinos/core/internal/stand"
+	"github.com/vereinos/vereinos/core/internal/transport"
+	"github.com/vereinos/vereinos/core/internal/version"
 )
 
 // standPath serves the stand of this installation (docs/stand.md).

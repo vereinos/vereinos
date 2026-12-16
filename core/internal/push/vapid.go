@@ -16,8 +16,8 @@ import (
 	"log/slog"
 	"time"
 
-	"codeberg.org/oerm/vereinos/core/internal/jws"
-	"codeberg.org/oerm/vereinos/core/internal/store"
+	"github.com/vereinos/vereinos/core/internal/jws"
+	"github.com/vereinos/vereinos/core/internal/store"
 )
 
 // vapidKeyInfo is the HKDF label of the key that encrypts the VAPID key.

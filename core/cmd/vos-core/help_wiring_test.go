@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"codeberg.org/oerm/vereinos/core/internal/i18n"
-	"codeberg.org/oerm/vereinos/core/internal/store/storetest"
-	"codeberg.org/oerm/vereinos/docs/hilfe"
+	"github.com/vereinos/vereinos/core/internal/i18n"
+	"github.com/vereinos/vereinos/core/internal/store/storetest"
+	"github.com/vereinos/vereinos/docs/hilfe"
 )
 
 // The built-in help through the full handler: readable without sign-in,

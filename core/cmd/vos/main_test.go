@@ -18,7 +18,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"codeberg.org/oerm/vereinos/core/internal/version"
+	"github.com/vereinos/vereinos/core/internal/version"
 )
 
 const testToken = "tok-0123456789"

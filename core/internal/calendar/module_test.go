@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"codeberg.org/oerm/vereinos/core/internal/pace/pacetest"
+	"github.com/vereinos/vereinos/core/internal/pace/pacetest"
 )
 
 // Acceptance 2: PUT creates, a second PUT with the same key replaces the

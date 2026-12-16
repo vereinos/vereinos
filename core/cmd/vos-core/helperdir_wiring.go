@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"net/http"
 
-	"codeberg.org/oerm/vereinos/core/internal/helperdir"
-	"codeberg.org/oerm/vereinos/core/internal/oidc"
-	"codeberg.org/oerm/vereinos/core/internal/roles"
+	"github.com/vereinos/vereinos/core/internal/helperdir"
+	"github.com/vereinos/vereinos/core/internal/oidc"
+	"github.com/vereinos/vereinos/core/internal/roles"
 )
 
 // newHelperDir returns the helper directory for modules

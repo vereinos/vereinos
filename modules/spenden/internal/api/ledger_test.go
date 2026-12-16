@@ -10,9 +10,9 @@ import (
 	"strings"
 	"testing"
 
-	"codeberg.org/oerm/vereinos/modules/spenden/internal/store"
-	"codeberg.org/oerm/vereinos/sdk/vosconform"
-	"codeberg.org/oerm/vereinos/sdk/vosconform/conformtest"
+	"github.com/vereinos/vereinos/modules/spenden/internal/store"
+	"github.com/vereinos/vereinos/sdk/vosconform"
+	"github.com/vereinos/vereinos/sdk/vosconform/conformtest"
 )
 
 // ledgerData enters donations in 2025 and 2026 with a revision, a

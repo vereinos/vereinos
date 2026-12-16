@@ -1,4 +1,4 @@
-module codeberg.org/oerm/vereinos
+module github.com/vereinos/vereinos
 
 go 1.27
 

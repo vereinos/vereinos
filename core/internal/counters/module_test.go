@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"codeberg.org/oerm/vereinos/core/internal/pace/pacetest"
-	"codeberg.org/oerm/vereinos/core/internal/topbar"
+	"github.com/vereinos/vereinos/core/internal/pace/pacetest"
+	"github.com/vereinos/vereinos/core/internal/topbar"
 )
 
 // Acceptance 3: credentials, permission, size and Content-Type; nothing

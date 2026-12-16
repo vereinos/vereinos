@@ -5,8 +5,8 @@ import (
 	"reflect"
 	"testing"
 
-	"codeberg.org/oerm/vereinos/core/internal/access"
-	"codeberg.org/oerm/vereinos/core/internal/audit"
+	"github.com/vereinos/vereinos/core/internal/access"
+	"github.com/vereinos/vereinos/core/internal/audit"
 )
 
 // snapshot is every role and assignment, to show that a failed call

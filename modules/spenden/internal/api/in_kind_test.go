@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"codeberg.org/oerm/vereinos/modules/spenden/internal/daily"
-	"codeberg.org/oerm/vereinos/modules/spenden/internal/store"
+	"github.com/vereinos/vereinos/modules/spenden/internal/daily"
+	"github.com/vereinos/vereinos/modules/spenden/internal/store"
 )
 
 // inKindDetails is the object in_kind of a gift that passes.

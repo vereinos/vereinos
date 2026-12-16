@@ -7,9 +7,9 @@ import (
 	"strconv"
 	"time"
 
-	"codeberg.org/oerm/vereinos/modules/chat/internal/events"
-	"codeberg.org/oerm/vereinos/modules/chat/internal/notify"
-	"codeberg.org/oerm/vereinos/modules/chat/internal/store"
+	"github.com/vereinos/vereinos/modules/chat/internal/events"
+	"github.com/vereinos/vereinos/modules/chat/internal/notify"
+	"github.com/vereinos/vereinos/modules/chat/internal/store"
 )
 
 // NoticeInterval is the least time between two notices to one member

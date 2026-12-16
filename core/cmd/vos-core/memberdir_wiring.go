@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"net/http"
 
-	"codeberg.org/oerm/vereinos/core/internal/memberdir"
-	"codeberg.org/oerm/vereinos/core/internal/oidc"
+	"github.com/vereinos/vereinos/core/internal/memberdir"
+	"github.com/vereinos/vereinos/core/internal/oidc"
 )
 
 // newMemberDir returns the member directory for modules

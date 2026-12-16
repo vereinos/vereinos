@@ -23,7 +23,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"codeberg.org/oerm/vereinos/modules/beitraege/internal/crypt"
+	"github.com/vereinos/vereinos/modules/beitraege/internal/crypt"
 
 	_ "modernc.org/sqlite" // registers the cgo-free "sqlite" driver
 )

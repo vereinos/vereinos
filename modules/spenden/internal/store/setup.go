@@ -6,7 +6,7 @@ import (
 	"errors"
 	"fmt"
 
-	"codeberg.org/oerm/vereinos/modules/spenden/internal/exemption"
+	"github.com/vereinos/vereinos/modules/spenden/internal/exemption"
 )
 
 // The states of the setup wizard (vos-setup.v1).

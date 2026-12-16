@@ -7,8 +7,8 @@ import (
 	"net/http"
 	"time"
 
-	"codeberg.org/oerm/vereinos/core/internal/backup"
-	"codeberg.org/oerm/vereinos/core/internal/manifest"
+	"github.com/vereinos/vereinos/core/internal/backup"
+	"github.com/vereinos/vereinos/core/internal/manifest"
 )
 
 // BackupsPath lists the module backups of the supervisor, for the same

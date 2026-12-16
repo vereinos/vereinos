@@ -10,8 +10,8 @@ import (
 	"sync"
 	"testing"
 
-	"codeberg.org/oerm/vereinos/core/internal/access"
-	"codeberg.org/oerm/vereinos/core/internal/store"
+	"github.com/vereinos/vereinos/core/internal/access"
+	"github.com/vereinos/vereinos/core/internal/store"
 )
 
 // syncBuffer is a bytes.Buffer safe for the concurrent writes of a logger.

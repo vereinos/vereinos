@@ -20,9 +20,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	"codeberg.org/oerm/vereinos/modules/finanzen/internal/notify"
-	"codeberg.org/oerm/vereinos/modules/finanzen/internal/retention"
-	"codeberg.org/oerm/vereinos/modules/finanzen/internal/store"
+	"github.com/vereinos/vereinos/modules/finanzen/internal/notify"
+	"github.com/vereinos/vereinos/modules/finanzen/internal/retention"
+	"github.com/vereinos/vereinos/modules/finanzen/internal/store"
 )
 
 // Kind is the kind of notification of provides.notifications.

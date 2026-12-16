@@ -19,7 +19,7 @@ import (
 	"sync"
 	"time"
 
-	"codeberg.org/oerm/vereinos/core/internal/backup"
+	"github.com/vereinos/vereinos/core/internal/backup"
 )
 
 // ModulesPath is the endpoint with the state of the installed modules.

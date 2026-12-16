@@ -6,7 +6,7 @@ import (
 	"slices"
 	"testing"
 
-	"codeberg.org/oerm/vereinos/core/internal/access"
+	"github.com/vereinos/vereinos/core/internal/access"
 )
 
 const guestTestTime = "2026-10-22T09:00:00Z"

@@ -7,7 +7,7 @@ import (
 	"net/url"
 	"testing"
 
-	"codeberg.org/oerm/vereinos/core/internal/auth/extoidc/extoidctest"
+	"github.com/vereinos/vereinos/core/internal/auth/extoidc/extoidctest"
 )
 
 func TestAllowedAddr(t *testing.T) {

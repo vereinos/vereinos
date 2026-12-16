@@ -4,8 +4,8 @@ import (
 	"errors"
 	"net/http"
 
-	"codeberg.org/oerm/vereinos/modules/finanzen/internal/session"
-	"codeberg.org/oerm/vereinos/modules/finanzen/internal/store"
+	"github.com/vereinos/vereinos/modules/finanzen/internal/session"
+	"github.com/vereinos/vereinos/modules/finanzen/internal/store"
 )
 
 // getClosing is GET /api/years/{year}/closing: checklist, preview,

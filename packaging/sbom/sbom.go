@@ -20,7 +20,7 @@ import (
 
 // ownModule is the module of VereinOS itself: it is the program, not one
 // of its components.
-const ownModule = "codeberg.org/oerm/vereinos"
+const ownModule = "github.com/vereinos/vereinos"
 
 // workspacePrefix names the npm packages of the web workspace (web/*).
 const workspacePrefix = "@vereinos/"

@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"time"
 
-	"codeberg.org/oerm/vereinos/core/internal/notify"
+	"github.com/vereinos/vereinos/core/internal/notify"
 )
 
 // Outbox timing.

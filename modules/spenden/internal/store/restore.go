@@ -8,8 +8,8 @@ import (
 	"slices"
 	"time"
 
-	"codeberg.org/oerm/vereinos/modules/spenden/internal/exemption"
-	"codeberg.org/oerm/vereinos/modules/spenden/internal/retention"
+	"github.com/vereinos/vereinos/modules/spenden/internal/exemption"
+	"github.com/vereinos/vereinos/modules/spenden/internal/retention"
 )
 
 // NextNumbers returns the next number (seq) of every year with receipts

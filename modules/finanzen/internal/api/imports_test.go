@@ -19,9 +19,9 @@ import (
 	"testing"
 	"time"
 
-	"codeberg.org/oerm/vereinos/modules/finanzen/internal/importcsv"
-	"codeberg.org/oerm/vereinos/modules/finanzen/internal/store"
-	"codeberg.org/oerm/vereinos/sdk/vosconform/conformtest"
+	"github.com/vereinos/vereinos/modules/finanzen/internal/importcsv"
+	"github.com/vereinos/vereinos/modules/finanzen/internal/store"
+	"github.com/vereinos/vereinos/sdk/vosconform/conformtest"
 )
 
 // The balances of the sample kassenbuch-2025.csv (F1c).

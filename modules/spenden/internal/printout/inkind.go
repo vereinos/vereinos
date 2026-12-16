@@ -4,7 +4,7 @@ import (
 	"errors"
 	"html/template"
 
-	"codeberg.org/oerm/vereinos/modules/spenden/internal/store"
+	"github.com/vereinos/vereinos/modules/spenden/internal/store"
 )
 
 // inKindPage is receiptPage with the description of the gift in kind.

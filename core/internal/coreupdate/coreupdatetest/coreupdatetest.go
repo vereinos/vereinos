@@ -15,9 +15,9 @@ import (
 	"sync"
 	"testing"
 
-	"codeberg.org/oerm/vereinos/core/internal/coreupdate"
-	"codeberg.org/oerm/vereinos/core/internal/sshsig/sshsigtest"
-	"codeberg.org/oerm/vereinos/core/internal/updateproto"
+	"github.com/vereinos/vereinos/core/internal/coreupdate"
+	"github.com/vereinos/vereinos/core/internal/sshsig/sshsigtest"
+	"github.com/vereinos/vereinos/core/internal/updateproto"
 )
 
 // Arch is the architecture of the releases.

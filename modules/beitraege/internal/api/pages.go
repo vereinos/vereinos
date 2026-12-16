@@ -5,8 +5,8 @@ import (
 	"net/http"
 	"time"
 
-	"codeberg.org/oerm/vereinos/modules/beitraege/internal/session"
-	"codeberg.org/oerm/vereinos/modules/beitraege/internal/store"
+	"github.com/vereinos/vereinos/modules/beitraege/internal/session"
+	"github.com/vereinos/vereinos/modules/beitraege/internal/store"
 )
 
 // me is GET /api/me: the rights of the session and where the UI loads the

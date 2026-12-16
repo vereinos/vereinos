@@ -22,11 +22,11 @@ import (
 
 	"github.com/coder/websocket"
 
-	"codeberg.org/oerm/vereinos/core/internal/access"
-	"codeberg.org/oerm/vereinos/core/internal/audit"
-	"codeberg.org/oerm/vereinos/core/internal/auth"
-	"codeberg.org/oerm/vereinos/core/internal/termframe"
-	"codeberg.org/oerm/vereinos/core/internal/terminal/terminaltest"
+	"github.com/vereinos/vereinos/core/internal/access"
+	"github.com/vereinos/vereinos/core/internal/audit"
+	"github.com/vereinos/vereinos/core/internal/auth"
+	"github.com/vereinos/vereinos/core/internal/termframe"
+	"github.com/vereinos/vereinos/core/internal/terminal/terminaltest"
 )
 
 const testOrigin = "https://verein.example"

@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"codeberg.org/oerm/vereinos/core/internal/pace/pacetest"
+	"github.com/vereinos/vereinos/core/internal/pace/pacetest"
 )
 
 // countingClients counts the computed subjects.

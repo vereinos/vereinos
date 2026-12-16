@@ -21,8 +21,8 @@ import (
 	"strings"
 	"time"
 
-	"codeberg.org/oerm/vereinos/modules/spenden/internal/exemption"
-	"codeberg.org/oerm/vereinos/sdk/vosdatakey"
+	"github.com/vereinos/vereinos/modules/spenden/internal/exemption"
+	"github.com/vereinos/vereinos/sdk/vosdatakey"
 
 	_ "modernc.org/sqlite" // registers the cgo-free "sqlite" driver
 )

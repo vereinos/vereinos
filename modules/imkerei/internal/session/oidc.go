@@ -5,8 +5,8 @@ import (
 	"regexp"
 	"time"
 
-	"codeberg.org/oerm/vereinos/modules/imkerei/internal/ui"
-	"codeberg.org/oerm/vereinos/sdk/vosauth"
+	"github.com/vereinos/vereinos/modules/imkerei/internal/ui"
+	"github.com/vereinos/vereinos/sdk/vosauth"
 )
 
 const maxCodeLen = 512

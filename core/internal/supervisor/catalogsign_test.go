@@ -16,7 +16,7 @@ import (
 	"testing"
 	"time"
 
-	"codeberg.org/oerm/vereinos/core/internal/sshsig/sshsigtest"
+	"github.com/vereinos/vereinos/core/internal/sshsig/sshsigtest"
 )
 
 // needSSHKeygen skips without ssh-keygen; scripts/check runs the test on

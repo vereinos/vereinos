@@ -25,7 +25,7 @@ import (
 	"net/url"
 	"time"
 
-	"codeberg.org/oerm/vereinos/modules/imkerei/internal/store"
+	"github.com/vereinos/vereinos/modules/imkerei/internal/store"
 )
 
 // Kind is the kind of notification in provides.notifications.

@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"codeberg.org/oerm/vereinos/modules/spenden/internal/fakecore"
-	"codeberg.org/oerm/vereinos/sdk/vosauth"
+	"github.com/vereinos/vereinos/modules/spenden/internal/fakecore"
+	"github.com/vereinos/vereinos/sdk/vosauth"
 )
 
 const (

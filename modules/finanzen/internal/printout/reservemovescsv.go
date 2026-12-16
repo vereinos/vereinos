@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"strconv"
 
-	"codeberg.org/oerm/vereinos/modules/finanzen/internal/store"
+	"github.com/vereinos/vereinos/modules/finanzen/internal/store"
 )
 
 // moveKindNames are the German names of the kinds of a move in the CSV

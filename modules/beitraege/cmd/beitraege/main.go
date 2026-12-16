@@ -18,12 +18,12 @@ import (
 	"time"
 	_ "time/tzdata"
 
-	"codeberg.org/oerm/vereinos/modules/beitraege/internal/api"
-	"codeberg.org/oerm/vereinos/modules/beitraege/internal/coredir"
-	"codeberg.org/oerm/vereinos/modules/beitraege/internal/crypt"
-	"codeberg.org/oerm/vereinos/modules/beitraege/internal/session"
-	"codeberg.org/oerm/vereinos/modules/beitraege/internal/store"
-	"codeberg.org/oerm/vereinos/sdk/vosauth"
+	"github.com/vereinos/vereinos/modules/beitraege/internal/api"
+	"github.com/vereinos/vereinos/modules/beitraege/internal/coredir"
+	"github.com/vereinos/vereinos/modules/beitraege/internal/crypt"
+	"github.com/vereinos/vereinos/modules/beitraege/internal/session"
+	"github.com/vereinos/vereinos/modules/beitraege/internal/store"
+	"github.com/vereinos/vereinos/sdk/vosauth"
 )
 
 // config is the environment of the module (docs/supervisor.md).

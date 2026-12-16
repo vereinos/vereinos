@@ -82,8 +82,8 @@ func TestRun(t *testing.T) {
 
 	goOut := goListJSON(t,
 		goPackage{Standard: true},
-		goPackage{Module: &goModule{Path: "codeberg.org/oerm/vereinos", Main: true, Dir: own}},
-		goPackage{Module: &goModule{Path: "codeberg.org/oerm/vereinos/sdk", Version: "v0.1.0", Dir: own}},
+		goPackage{Module: &goModule{Path: "github.com/vereinos/vereinos", Main: true, Dir: own}},
+		goPackage{Module: &goModule{Path: "github.com/vereinos/vereinos/sdk", Version: "v0.1.0", Dir: own}},
 		goPackage{Module: &goModule{Path: "modernc.org/sqlite", Version: "v1.40.0", Dir: sqlite}},
 		goPackage{Module: &goModule{Path: "modernc.org/libc", Version: "v1.79.0", Dir: libc}},
 		goPackage{Module: &goModule{Path: "modernc.org/libc", Version: "v1.79.0", Dir: libc}},
@@ -286,7 +286,7 @@ func TestRealTree(t *testing.T) {
 			t.Errorf("output lacks %q", want)
 		}
 	}
-	if strings.Contains(got, "codeberg.org/oerm/vereinos") {
+	if strings.Contains(got, "github.com/vereinos/vereinos") {
 		t.Error("output names the own module")
 	}
 }
