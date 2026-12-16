@@ -8976,7 +8976,7 @@
       "backlog": "- [~] 2026.12.6 Phase 1b: Fabrik mergt über Pull Requests (job fabrik-mergt-ueber-pull-requests-aecd)",
       "created": "2026-12-16T10:41:34Z",
       "updated": "2026-12-16T12:23:02Z",
-      "merge_commit": null,
+      "merge_commit": "e4a98e7a4",
       "migration": null
     }
   ]
