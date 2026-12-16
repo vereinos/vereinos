@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://codeberg.org/oerm/vereinos/sdk/contracts/vos-ledger-sources.v1.json",
+  "$id": "https://vereinos.org/vereinos/sdk/contracts/vos-ledger-sources.v1.json",
   "title": "VereinOS sources of booking suggestions (vos-ledger-sources.v1)",
   "description": "Answer 200 of GET <VOS_CORE_URL>/api/v1/module/ledger to a module with core.ledger.read (sdk/kern-erreichen.md, \"Buchungsvorschläge\"): every installed module with provides.ledger in its stored manifest, sorted by module. reachable is false while the module is not active or the core counts it as disturbed. The core calls no module for it.",
   "type": "object",

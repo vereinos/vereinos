@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://codeberg.org/oerm/vereinos/sdk/contracts/counter.v1.json",
+  "$id": "https://vereinos.org/vereinos/sdk/contracts/counter.v1.json",
   "title": "VereinOS top bar counters from a module (counter.v1)",
   "description": "Body of POST <core>/api/v1/module/counters (sdk/counters.md), sent with HTTP Basic client_id:client_secret of the module's OIDC client. The core answers 202 {} whatever happened to the accounts. Unknown properties are refused; incompatible changes get counter.v2 beside this one.",
   "type": "object",

@@ -8,6 +8,8 @@
 go.mod
 go.sum
 LICENSE
+sdk/go.mod
+sdk/LICENSE
 sdk/vosauth
 sdk/vosdatakey
 sdk/contracts

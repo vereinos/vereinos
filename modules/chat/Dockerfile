@@ -36,6 +36,9 @@ RUN pnpm list --prod --json --depth Infinity --filter @vereinos/chat >/src/npm-l
 FROM --platform=$BUILDPLATFORM docker.io/library/golang:1.27@sha256:f20d83a83e18dbd2a4714b8ffd4b30b287b6243962dd75608e86abcc63ba4efc AS build
 WORKDIR /src
 COPY go.mod go.sum ./
+# The root go.mod replaces the SDK module by ./sdk, so every build needs its
+# go.mod; the LICENSE goes along for packaging/notices.
+COPY sdk/go.mod sdk/LICENSE ./sdk/
 COPY sdk/vosauth ./sdk/vosauth
 COPY modules/chat ./modules/chat
 # Only the fresh UI build, never one from the host.

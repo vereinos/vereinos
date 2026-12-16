@@ -18,6 +18,8 @@ import (
 
 // Output of `go version -m` for one program built for two architectures:
 // arm64 links golang.org/x/sys in addition, both replace example.com/old.
+// The SDK module comes from ./sdk (replace in the root go.mod); it is own
+// code, not a component.
 const (
 	buildInfoAmd64 = "/src/.bin/amd64/vos-core: go1.27.3\n" +
 		"\tpath\tvereinos.org/vereinos/core/cmd/vos-core\n" +
@@ -26,6 +28,8 @@ const (
 		"\tdep\texample.com/old\tv1.0.0\th1:old=\n" +
 		"\t=>\texample.com/new\tv1.2.0\th1:new=\n" +
 		"\tdep\tmodernc.org/sqlite\tv1.40.0\th1:sqlite=\n" +
+		"\tdep\tvereinos.org/vereinos/sdk\tv0.0.0-00010101000000-000000000000\n" +
+		"\t=>\t./sdk\t(devel)\t\n" +
 		"\tbuild\t-buildmode=exe\n" +
 		"\tbuild\tGOARCH=amd64\n"
 	buildInfoArm64 = "/src/.bin/arm64/vos-core: go1.27.3\n" +
@@ -36,6 +40,8 @@ const (
 		"\t=>\texample.com/new\tv1.2.0\th1:new=\n" +
 		"\tdep\tgolang.org/x/sys\tv0.30.0\th1:sys=\n" +
 		"\tdep\tmodernc.org/sqlite\tv1.40.0\th1:sqlite=\n" +
+		"\tdep\tvereinos.org/vereinos/sdk\tv0.0.0-00010101000000-000000000000\n" +
+		"\t=>\t./sdk\t(devel)\t\n" +
 		"\tbuild\tGOARCH=arm64\n"
 )
 
@@ -292,6 +298,7 @@ func TestParseBuildInfo(t *testing.T) {
 				{Path: "github.com/google/uuid", Version: "v1.6.0", Sum: "h1:uuid="},
 				{Path: "example.com/new", Version: "v1.2.0", Sum: "h1:new=", Replaces: "example.com/old@v1.0.0"},
 				{Path: "modernc.org/sqlite", Version: "v1.40.0", Sum: "h1:sqlite="},
+				{Path: "vereinos.org/vereinos/sdk", Version: "v0.0.0-00010101000000-000000000000", LocalDir: "./sdk"},
 			}},
 		},
 		{

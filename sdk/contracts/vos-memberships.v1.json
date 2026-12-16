@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://codeberg.org/oerm/vereinos/sdk/contracts/vos-memberships.v1.json",
+  "$id": "https://vereinos.org/vereinos/sdk/contracts/vos-memberships.v1.json",
   "title": "VereinOS department memberships for modules (vos-memberships.v1)",
   "description": "Answer 200 of GET <VOS_CORE_URL>/api/v1/module/memberships (sdk/kern-erreichen.md, \"Zugehörigkeiten\"): one page of the department memberships, sorted by member, department_id, started_on, at most 1000 entries. Members appear under the pseudonym of the module only. Unknown properties are refused; adding a field is a decision about personal data and gets vos-memberships.v2 beside this one.",
   "type": "object",

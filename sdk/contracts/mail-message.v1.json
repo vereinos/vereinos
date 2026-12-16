@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://codeberg.org/oerm/vereinos/sdk/contracts/mail-message.v1.json",
+  "$id": "https://vereinos.org/vereinos/sdk/contracts/mail-message.v1.json",
   "title": "VereinOS mail from a module to a member (mail-message.v1)",
   "description": "Body of POST <VOS_CORE_URL>/api/v1/module/mail (sdk/mail.md), sent over the back channel with HTTP Basic client_id:client_secret of the module's OIDC client and core.mail.send in its manifest. At most 64 KiB. The core answers 202 {\"id\": \"<uuid>\"}; the same key within 90 days gives the same id and stores nothing. The module never sees the address. Unknown properties are refused; incompatible changes get mail-message.v2 beside this one.",
   "type": "object",

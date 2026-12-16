@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://codeberg.org/oerm/vereinos/sdk/contracts/notification.v1.json",
+  "$id": "https://vereinos.org/vereinos/sdk/contracts/notification.v1.json",
   "title": "VereinOS notification from a module (notification.v1)",
   "description": "Body of POST <core>/api/v1/module/notifications (sdk/notifications.md), sent with HTTP Basic client_id:client_secret of the module's OIDC client. The core answers 202 {} whatever the number of recipients. Unknown properties are refused; incompatible changes get notification.v2 beside this one.",
   "type": "object",

@@ -3,6 +3,8 @@
 !go.mod
 !go.sum
 !LICENSE
+!sdk/go.mod
+!sdk/LICENSE
 !core
 !web/package.json
 !web/pnpm-lock.yaml

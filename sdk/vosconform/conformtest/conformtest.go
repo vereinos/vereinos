@@ -22,8 +22,8 @@ import (
 
 	"vereinos.org/vereinos/sdk/vosauth"
 	// vosauthtest links package testing and test keys; that is fine here
-	// because only tests import conformtest, which guard_test.go in
-	// vosauthtest holds for every program that ships.
+	// because only tests import conformtest, which
+	// packaging/vosauthtest_test.go holds for every program that ships.
 	"vereinos.org/vereinos/sdk/vosauth/vosauthtest"
 	"vereinos.org/vereinos/sdk/vosconform"
 )

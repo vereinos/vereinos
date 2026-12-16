@@ -1,4 +1,4 @@
-package vosauthtest_test
+package packaging
 
 import (
 	"bufio"
@@ -11,8 +11,12 @@ import (
 	"testing"
 )
 
-// root is the root of the repository.
-const root = "../../.."
+// The test keys of sdk/vosauth/vosauthtest stay out of every program and
+// image build. The guard reads the programs and build contexts of the root
+// module, so it lives here and not in the SDK module.
+
+// repoRoot is the root of the repository.
+const repoRoot = ".."
 
 const (
 	testKeys = "vereinos.org/vereinos/sdk/vosauth/vosauthtest"
@@ -21,14 +25,14 @@ const (
 	fakeCore = "/internal/fakecore"
 )
 
-// programs returns the directories of every program that ships: the core's
+// shippedPrograms returns the directories of every program that ships: the core's
 // and each module's. core/cmd/vos-testcore is the core of the browser
 // check and ships nowhere.
-func programs(t *testing.T) []string {
+func shippedPrograms(t *testing.T) []string {
 	t.Helper()
 	var dirs []string
 	for _, pattern := range []string{"core/cmd/*", "modules/*/cmd/*"} {
-		found, err := filepath.Glob(filepath.Join(root, pattern))
+		found, err := filepath.Glob(filepath.Join(repoRoot, pattern))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -37,7 +41,7 @@ func programs(t *testing.T) []string {
 				continue
 			}
 			if fi, err := os.Stat(d); err == nil && fi.IsDir() {
-				rel, err := filepath.Rel(root, d)
+				rel, err := filepath.Rel(repoRoot, d)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -53,16 +57,16 @@ func programs(t *testing.T) []string {
 	return dirs
 }
 
-// TestNotInPrograms: no program links the test keys or a fake core, so
+// TestTestKeysNotInPrograms: no program links the test keys or a fake core, so
 // they never sign anything in production.
-func TestNotInPrograms(t *testing.T) {
+func TestTestKeysNotInPrograms(t *testing.T) {
 	gobin, err := exec.LookPath("go")
 	if err != nil {
 		t.Fatalf("the guard needs the go command: %v", err)
 	}
-	for _, prog := range programs(t) {
+	for _, prog := range shippedPrograms(t) {
 		cmd := exec.Command(gobin, "list", "-deps", prog)
-		cmd.Dir = root
+		cmd.Dir = repoRoot
 		out, err := cmd.Output()
 		if err != nil {
 			t.Fatalf("go list -deps %s: %v", prog, err)
@@ -75,11 +79,11 @@ func TestNotInPrograms(t *testing.T) {
 	}
 }
 
-// TestNotInBuildContexts: the allowlist !sdk/vosauth of a module's image
+// TestTestKeysNotInBuildContexts: the allowlist !sdk/vosauth of a module's image
 // build would take the test keys along, and !modules/<id> its fake core;
 // each Dockerfile.dockerignore has to leave them out.
-func TestNotInBuildContexts(t *testing.T) {
-	ignores, err := filepath.Glob(filepath.Join(root, "modules/*/Dockerfile.dockerignore"))
+func TestTestKeysNotInBuildContexts(t *testing.T) {
+	ignores, err := filepath.Glob(filepath.Join(repoRoot, "modules/*/Dockerfile.dockerignore"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -90,20 +94,20 @@ func TestNotInBuildContexts(t *testing.T) {
 		lines := ignoreLines(t, file)
 		want := []string{"sdk/vosauth/vosauthtest"}
 		module := filepath.Base(filepath.Dir(file))
-		if _, err := os.Stat(filepath.Join(root, "modules", module, "internal/fakecore")); err == nil {
+		if _, err := os.Stat(filepath.Join(repoRoot, "modules", module, "internal/fakecore")); err == nil {
 			want = append(want, "modules/"+module+"/internal/fakecore")
 		}
-		for _, problem := range excluded(lines, want) {
+		for _, problem := range ignoreExcluded(lines, want) {
 			t.Errorf("%s: %s", file, problem)
 		}
 	}
 }
 
-// excluded returns what keeps each path of want in the build context of
+// ignoreExcluded returns what keeps each path of want in the build context of
 // a .dockerignore of lines: a missing line of its own, or a later !
 // pattern that takes it, a directory above or a path below it back in;
 // the last matching pattern wins.
-func excluded(lines, want []string) []string {
+func ignoreExcluded(lines, want []string) []string {
 	var problems []string
 	for _, w := range want {
 		at := -1
@@ -139,9 +143,9 @@ func reincludes(p, w string) bool {
 	return false
 }
 
-// TestExcluded: the guard of the build contexts finds a missing line and
+// TestIgnoreExcluded: the guard of the build contexts finds a missing line and
 // a later ! pattern that takes the excluded path back in.
-func TestExcluded(t *testing.T) {
+func TestIgnoreExcluded(t *testing.T) {
 	const keys, fake = "sdk/vosauth/vosauthtest", "modules/chat/internal/fakecore"
 	want := []string{keys, fake}
 	for _, tc := range []struct {
@@ -162,8 +166,8 @@ func TestExcluded(t *testing.T) {
 		{"other path", []string{keys, fake, "!sdk/vosauthx", "!modules/chat/internal/webui"}, 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := excluded(tc.lines, want); len(got) != tc.fails {
-				t.Errorf("excluded = %q, want %d problems", got, tc.fails)
+			if got := ignoreExcluded(tc.lines, want); len(got) != tc.fails {
+				t.Errorf("ignoreExcluded = %q, want %d problems", got, tc.fails)
 			}
 		})
 	}

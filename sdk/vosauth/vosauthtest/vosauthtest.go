@@ -1,6 +1,6 @@
 // Package vosauthtest builds what tests of a module need from the core:
 // signing keys, a JWKS, call tokens and ID tokens. Only tests import it;
-// guard_test.go keeps it out of every program and image build context.
+// packaging/vosauthtest_test.go keeps it out of every program and image build context.
 package vosauthtest
 
 import (

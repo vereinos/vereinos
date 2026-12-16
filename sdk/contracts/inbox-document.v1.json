@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://codeberg.org/oerm/vereinos/sdk/contracts/inbox-document.v1.json",
+  "$id": "https://vereinos.org/vereinos/sdk/contracts/inbox-document.v1.json",
   "title": "VereinOS inbox document from a module (inbox-document.v1)",
   "description": "The part \"meta\" of POST <core>/api/v1/module/inbox/documents (sdk/inbox.md), multipart/form-data with \"meta\" first and \"file\" (the PDF) second, sent with HTTP Basic client_id:client_secret of the module's OIDC client. The core answers 202 {\"id\": …} whatever the recipients. Unknown properties are refused; incompatible changes get inbox-document.v2 beside this one.",
   "type": "object",

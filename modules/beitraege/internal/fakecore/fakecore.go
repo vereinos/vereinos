@@ -4,7 +4,7 @@
 // departments with their fee types, the member register, the
 // memberships and the name of the club (vos-club.v1), and signs ID and
 // call tokens like the core does.
-// Only tests import it; sdk/vosauth/vosauthtest/guard_test.go keeps it
+// Only tests import it; packaging/vosauthtest_test.go keeps it
 // out of every program.
 package fakecore
 

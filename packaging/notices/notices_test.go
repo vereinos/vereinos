@@ -83,7 +83,9 @@ func TestRun(t *testing.T) {
 	goOut := goListJSON(t,
 		goPackage{Standard: true},
 		goPackage{Module: &goModule{Path: "vereinos.org/vereinos", Main: true, Dir: own}},
-		goPackage{Module: &goModule{Path: "vereinos.org/vereinos/sdk", Version: "v0.1.0", Dir: own}},
+		// The SDK module from ./sdk (replace in the root go.mod): own code.
+		goPackage{Module: &goModule{Path: "vereinos.org/vereinos/sdk", Version: "v0.0.0-00010101000000-000000000000",
+			Replace: &goModule{Path: "./sdk", Dir: own}}},
 		goPackage{Module: &goModule{Path: "modernc.org/sqlite", Version: "v1.40.0", Dir: sqlite}},
 		goPackage{Module: &goModule{Path: "modernc.org/libc", Version: "v1.79.0", Dir: libc}},
 		goPackage{Module: &goModule{Path: "modernc.org/libc", Version: "v1.79.0", Dir: libc}},
@@ -122,7 +124,7 @@ func TestRun(t *testing.T) {
 				"== modernc.org/libc v1.79.0 (go)\n-- LICENSE\nlibc licence\n-- LICENSE-3RD-PARTY.md\nmusl licence\n",
 				"== modernc.org/sqlite v1.40.0 (go)\n-- LICENSE\nsqlite licence\n",
 				"== std go1.99.0 (go)\n-- LICENSE\ngo licence\n"},
-			absent: []string{"codeberg.org", "EUPL", "AUTHORS", "not a licence", "a directory", goroot, libc},
+			absent: []string{"vereinos.org/vereinos", "EUPL", "AUTHORS", "not a licence", "a directory", goroot, libc},
 		},
 		{
 			name: "platforms are merged",

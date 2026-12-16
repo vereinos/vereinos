@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://codeberg.org/oerm/vereinos/sdk/contracts/calendar-event.v1.json",
+  "$id": "https://vereinos.org/vereinos/sdk/contracts/calendar-event.v1.json",
   "title": "VereinOS calendar event from a module (calendar-event.v1)",
   "description": "Body of PUT <core>/api/v1/module/calendar/events/{key} (sdk/calendar.md), sent with HTTP Basic client_id:client_secret of the module's OIDC client. The key in the path (^[A-Za-z0-9._-]{1,128}$, no personal data) makes the call idempotent: the same key replaces the event. The core answers 200 {} whatever the recipient resolves to. Unknown properties are refused; incompatible changes get calendar-event.v2 beside this one.",
   "type": "object",

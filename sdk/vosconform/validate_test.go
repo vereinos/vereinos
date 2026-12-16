@@ -200,7 +200,7 @@ func TestSchemas(t *testing.T) {
 		if err := json.Unmarshal(raw, &s); err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
-		if s.Schema != "https://json-schema.org/draft/2020-12/schema" || s.ID != "https://codeberg.org/oerm/vereinos/sdk/contracts/"+name+".json" {
+		if s.Schema != "https://json-schema.org/draft/2020-12/schema" || s.ID != "https://vereinos.org/vereinos/sdk/contracts/"+name+".json" {
 			t.Errorf("%s: $schema %q, $id %q", name, s.Schema, s.ID)
 		}
 		if _, err := load(name); err != nil {

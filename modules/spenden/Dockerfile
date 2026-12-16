@@ -40,6 +40,9 @@ FROM --platform=$BUILDPLATFORM docker.io/library/golang:1.27@sha256:f20d83a83e18
 WORKDIR /src
 ENV CGO_ENABLED=0 GOFLAGS=-buildvcs=false
 COPY go.mod go.sum ./
+# The root go.mod replaces the SDK module by ./sdk, so every build needs its
+# go.mod; the LICENSE goes along for packaging/notices.
+COPY sdk/go.mod sdk/LICENSE ./sdk/
 # The shared token checks and data key of the SDK; tests and test data
 # stay out (Dockerfile.dockerignore).
 COPY sdk/vosauth ./sdk/vosauth
