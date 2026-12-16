@@ -25,7 +25,7 @@ pr_dir=$(mktemp -d .cache/pr.XXXXXX)
 
 pr_cleanup() {
   rm -rf "$pr_dir"
-  if [ "$pr_locked" = 1 ]; then rmdir factory/.fab.lock 2>/dev/null || true; pr_locked=0; fi
+  if [ "$pr_locked" = 1 ]; then pr_unlock; fi
 }
 trap pr_cleanup EXIT
 
@@ -84,59 +84,107 @@ pr_lock() {
   done
   pr_locked=1
 }
+pr_unlock() { rmdir factory/.fab.lock 2>/dev/null || true; pr_locked=0; }
 
+# Files kept over the fast-forward wait in pr_keepdir as k%<path, / as %>
+# (the prefix keeps dot folders visible to the glob); "ready" marks a
+# complete set.
 pr_keepdir=.cache/pr-keep
-# pr_restore: writes back what pr_ff_main saved; also run at the start, in
-# case an earlier run stopped between saving and writing back.
+
+# pr_restore: writes back what pr_keep saved. Also run (under the lock) at
+# the start, in case an earlier run stopped in between; an incomplete set
+# is dropped, its files were not touched yet.
 pr_restore() {
   [ -d "$pr_keepdir" ] || return 0
-  for pr_k in "$pr_keepdir"/*; do
-    case $pr_k in *.tmp) continue ;; esac
+  for pr_k in "$pr_keepdir"/k%*; do
     [ -f "$pr_k" ] || continue
-    pr_f=$(basename "$pr_k" | tr '%' '/')
-    mkdir -p "$(dirname "$pr_f")"
-    cp "$pr_k" "$pr_f"
+    if [ -f "$pr_keepdir/ready" ]; then
+      pr_f=$(basename "$pr_k")
+      pr_f=$(printf '%s' "${pr_f#k%}" | tr '%' '/')
+      mkdir -p "$(dirname "$pr_f")"
+      cp "$pr_k" "$pr_f" || return 1
+    fi
     rm -f "$pr_k"
   done
-  rm -rf "$pr_keepdir"
+  rm -f "$pr_keepdir/ready"
+  rmdir "$pr_keepdir"
 }
 
-# pr_ff_main: local main onto main of the remote, only as a fast-forward.
-# Backlog, board and PR_KEEP keep their local state: parallel jobs write
-# them in ROOT. Returns 2 if main has commits the remote lacks.
-pr_ff_main() {
-  pr_head=$(git rev-parse HEAD)
-  [ "$pr_head" != "$PR_BASE" ] || return 0
-  git merge-base --is-ancestor HEAD "$PR_BASE" || return 2
-  pr_lock
-  mkdir -p "$pr_keepdir"
+# pr_blob <commit> <path> <file>: the file in the commit, empty without it.
+pr_blob() { git cat-file blob "$1:$2" > "$3" 2>/dev/null || : > "$3"; }
+
+# pr_keep <base>: saves backlog, board and PR_KEEP for the fast-forward. A
+# file without local changes is left alone: the fast-forward brings the
+# remote state. A changed one is merged three ways, the local changes since
+# <base> on top of main of the remote. <base> is the merged branch when its
+# files came from ROOT (wrap-up of merge-job, land --files), else HEAD.
+# Returns 1 on a conflict or error; nothing is changed then.
+pr_keep() {
+  pr_saved=""
   # shellcheck disable=SC2086 # paths of PR_KEEP are words
   for pr_f in factory/backlog.md factory/board.json $PR_KEEP; do
     [ -f "$pr_f" ] || continue
-    pr_k="$pr_keepdir/$(printf '%s' "$pr_f" | tr '/' '%')"
-    cp "$pr_f" "$pr_k.tmp" && mv "$pr_k.tmp" "$pr_k"
+    pr_blob HEAD "$pr_f" "$pr_dir/head"
+    ! cmp -s "$pr_f" "$pr_dir/head" || continue
+    pr_k="k%$(printf '%s' "$pr_f" | tr '/' '%')"
+    cp "$pr_f" "$pr_dir/$pr_k" || return 1
+    pr_blob "$1" "$pr_f" "$pr_dir/base"
+    pr_blob "$PR_BASE" "$pr_f" "$pr_dir/theirs"
+    if ! git merge-file -q "$pr_dir/$pr_k" "$pr_dir/base" "$pr_dir/theirs"; then
+      echo "$prog: $pr_f: lokale Änderungen und $PR_REMOTE/$PR_TARGET ändern dieselben Zeilen. Lokal zusammenführen (Stand dort: git show $PR_REMOTE/$PR_TARGET:$pr_f), dann erneut aufrufen." >&2
+      return 1
+    fi
+    pr_saved="$pr_saved $pr_k"
+  done
+  [ -n "$pr_saved" ] || return 0
+  mkdir -p "$pr_keepdir"
+  for pr_k in $pr_saved; do
+    cp "$pr_dir/$pr_k" "$pr_keepdir/$pr_k" || { pr_restore; return 1; }
+  done
+  : > "$pr_keepdir/ready" || { pr_restore; return 1; }
+  # Only with every copy safe do the files go back to HEAD.
+  for pr_k in $pr_saved; do
+    pr_f=$(printf '%s' "${pr_k#k%}" | tr '%' '/')
     if git cat-file -e "HEAD:$pr_f" 2>/dev/null; then git checkout -q HEAD -- "$pr_f"; else rm -f "$pr_f"; fi
   done
+}
+
+# pr_ff_main [<base>]: local main onto main of the remote, only as a
+# fast-forward; local changes of backlog, board and PR_KEEP stay (pr_keep).
+# Returns 2 if main has commits the remote lacks, 1 on other errors.
+pr_ff_main() {
+  [ "$(git rev-parse HEAD)" != "$PR_BASE" ] || return 0
+  git merge-base --is-ancestor HEAD "$PR_BASE" || return 2
+  pr_lock
   pr_ffrc=0
-  git merge -q --ff-only "$PR_BASE" || pr_ffrc=$?
-  pr_restore
-  rmdir factory/.fab.lock 2>/dev/null || true
-  pr_locked=0
+  pr_keep "${1:-HEAD}" || pr_ffrc=1
+  if [ "$pr_ffrc" = 0 ]; then git merge -q --ff-only "$PR_BASE" || pr_ffrc=1; fi
+  pr_restore || pr_ffrc=1
+  pr_unlock
   return "$pr_ffrc"
 }
 
-# pr_sync_main: main equal to or behind the remote, then fast-forward.
+# pr_sync_main [<base>]: main equal to or behind the remote, then
+# fast-forward (<base> as for pr_keep).
 pr_sync_main() {
   pr_rc=0
-  pr_ff_main || pr_rc=$?
+  pr_ff_main "${1:-HEAD}" || pr_rc=$?
   case $pr_rc in
     0) ;;
     2)
       echo "$prog: main hat Commits, die $PR_REMOTE/$PR_TARGET fehlen. Sie kommen nur per Pull Request dorthin:" >&2
       echo "$prog: in einen Branch legen (git branch <name>; git reset --keep $PR_REMOTE/$PR_TARGET) und factory/tools/land <name> aufrufen" >&2
       exit 2 ;;
-    *) fail "main nicht auf $PR_REMOTE/$PR_TARGET vorgespult (lokale Änderungen im Weg?)" ;;
+    *) fail "main nicht auf $PR_REMOTE/$PR_TARGET vorgespult (Meldung oben)" ;;
   esac
+}
+
+# pr_start: writes back what a stopped run saved, then fetches.
+pr_start() {
+  pr_lock
+  pr_restore || fail "$pr_keepdir nicht zurückgeschrieben"
+  pr_unlock
+  pr_fetch
 }
 
 # scan_history <range>: what a push publishes is every commit, not only
@@ -155,21 +203,29 @@ history_hint() {
   echo "$prog: Nur den Branch vor dem Push neu schreiben (im Worktree z. B. git rebase -i $PR_REMOTE/$PR_TARGET, die Stelle in jedem Commit entfernen); main nie umschreiben." >&2
 }
 
-# pr_scan_files <dir> <base>: the factory files of the tree in <dir> (a
-# path below ROOT) and the job reports it changes get the full scan, every
-# other file changed since <base> the private terms (code holds made-up
-# test data that the general patterns would flag).
+# pr_scan_files <branch> <base>: scans what a push publishes, the files as
+# committed on <branch>, not a working tree. Its factory files and the job
+# reports it changes get the full scan, every other file changed since
+# <base> the private terms (code holds made-up test data that the general
+# patterns would flag).
 pr_scan_files() {
-  pr_full=$(qgit -C "$1" ls-files -- 'factory/*.md' factory/board.json | grep -v '^factory/jobs/' || true)
+  pr_tree=$(mktemp -d "$pr_dir/tree.XXXXXX")
   # Callers test the result, where set -e does not stop: return on errors.
-  pr_reports=$(qgit -C "$1" diff --name-only --diff-filter=d "$2...HEAD" -- factory/jobs) || return 2
-  pr_changed=$(qgit -C "$1" diff --name-only --diff-filter=d "$2...HEAD" -- . ':!factory/jobs') || return 2
-  pr_full=$(printf '%s\n%s\n' "$pr_full" "$pr_reports" | sed -e '/^$/d' -e "s|^|$1/|")
-  pr_changed=$(printf '%s\n' "$pr_changed" | sed -e '/^$/d' -e "s|^|$1/|")
+  pr_full=$(qgit ls-tree -r --name-only "$1" -- factory) || return 2
+  pr_reports=$(qgit diff --name-only --diff-filter=d "$2...$1" -- factory/jobs) || return 2
+  pr_changed=$(qgit diff --name-only --diff-filter=d "$2...$1" -- . ':!factory/jobs') || return 2
+  pr_full=$(printf '%s\n' "$pr_full" | grep -E '^factory/(.*\.md|board\.json)$' | grep -v '^factory/jobs/' || true)
   # shellcheck disable=SC2086 # one path per line, IFS is newline
   (
     # shellcheck disable=SC2154
     IFS=$nl; set -f
+    for pr_p in $pr_full $pr_reports $pr_changed; do
+      [ "$(git cat-file -t "$1:$pr_p")" = blob ] || continue
+      mkdir -p "$pr_tree/$(dirname "$pr_p")"
+      git cat-file blob "$1:$pr_p" > "$pr_tree/$pr_p" || exit 2
+    done
+    pr_full=$(printf '%s\n%s\n' "$pr_full" "$pr_reports" | sed -e '/^$/d' -e "s|^|$pr_tree/|")
+    pr_changed=$(printf '%s\n' "$pr_changed" | sed -e '/^$/d' -e "s|^|$pr_tree/|")
     { [ -z "$pr_full" ] || fab scan --require-private $pr_full >/dev/null; } &&
       { [ -z "$pr_changed" ] || fab scan --private-only $pr_changed >/dev/null; }
   )
@@ -216,21 +272,27 @@ pr_push() {
   pr_git push -q "$PR_REMOTE" "refs/heads/$1:refs/heads/$1" || fail "Push von $1 fehlgeschlagen"
 }
 
-# pr_browser <url>: a human merges in the browser; the next call sees it.
+# pr_browser <url>: a human merges in the browser; the next call sees it,
+# but only after a merge commit (squash and rebase make new commits).
 pr_browser() {
-  echo "$prog: PR im Browser mergen: $1" >&2
-  pr_on_browser "PR im Browser mergen: $1"
+  pr_note='PR im Browser mit „Create a merge commit“ mergen: '$1
+  echo "$prog: $pr_note" >&2
+  pr_on_browser "$pr_note"
   exit 3
 }
 
-# pr_find <branch>: PR_NUMBER and PR_STATE of the pull request of the
-# branch (open before merged before closed), empty without one.
+# pr_find <branch> <head>: PR_NUMBER, PR_STATE and PR_OID (its head) of the
+# pull request of the branch from this repository (fab pr list), all
+# empty without one.
 pr_find() {
   pr_list=$(pr_tmp list)
-  gh pr list --repo "$PR_REPO" --head "$1" --state all --json number,state > "$pr_list" || fail "Pull Requests nicht lesbar (gh pr list)"
-  pr_found=$(fab pr list "$pr_list") || fail "Pull Requests nicht lesbar (fab pr list)"
-  PR_NUMBER=${pr_found% *}
-  PR_STATE=${pr_found#* }
+  gh pr list --repo "$PR_REPO" --head "$1" --base "$PR_TARGET" --state all \
+    --json number,state,headRefOid,isCrossRepository,headRepositoryOwner > "$pr_list" || fail "Pull Requests nicht lesbar (gh pr list)"
+  pr_found=$(fab pr list "$pr_list" "${PR_REPO%%/*}" "$2") || fail "Pull Requests nicht lesbar (fab pr list)"
+  PR_NUMBER=""; PR_STATE=""; PR_OID=""
+  [ -z "$pr_found" ] || read -r PR_NUMBER PR_STATE PR_OID <<EOF
+$pr_found
+EOF
 }
 
 # pr_wait <sha>: 0 when every required check is green on the commit, 1 when
@@ -238,36 +300,33 @@ pr_find() {
 pr_wait() {
   pr_poll=${VOS_PR_POLL:-15}
   pr_limit=${VOS_PR_WAIT:-1800}
-  pr_start=$(date +%s)
+  pr_t0=$(date +%s)
   while :; do
     pr_statuses=$(pr_tmp statuses)
     pr_runs=$(pr_tmp runs)
     pr_all=green
-    if ! gh api "repos/$PR_REPO/commits/$1/statuses?per_page=100" > "$pr_statuses" < /dev/null; then
-      echo "$prog: Status nicht abrufbar, versuche es weiter" >&2
-      pr_all=pending
-    fi
-    if [ "$pr_all" = green ]; then
-      # One name per line; names may hold spaces.
-      while IFS= read -r pr_name; do
-        if ! gh api "repos/$PR_REPO/commits/$1/check-runs" -X GET -f "check_name=$pr_name" -f per_page=100 > "$pr_runs" < /dev/null; then
-          echo "$prog: Checks nicht abrufbar, versuche es weiter" >&2
-          pr_all=pending
-          continue
-        fi
-        pr_state=$(fab pr check "$pr_name" "$pr_runs" "$pr_statuses" < /dev/null) || fail "Antwort zu den Checks nicht lesbar (fab pr check)"
-        case $pr_state in
-          green) ;;
-          red) PR_RED=$pr_name; return 1 ;;
-          *) pr_all=pending ;;
-        esac
-      done <<EOF
+    # Statuses only add to the check runs: without an answer, none.
+    gh api "repos/$PR_REPO/commits/$1/statuses?per_page=100" > "$pr_statuses" < /dev/null 2>/dev/null ||
+      echo '[]' > "$pr_statuses"
+    # One name per line; names may hold spaces.
+    while IFS= read -r pr_name; do
+      if ! gh api "repos/$PR_REPO/commits/$1/check-runs" -X GET -f "check_name=$pr_name" -f per_page=100 > "$pr_runs" < /dev/null; then
+        echo "$prog: Checks nicht abrufbar, versuche es weiter" >&2
+        pr_all=pending
+        continue
+      fi
+      pr_state=$(fab pr check "$pr_name" "$pr_runs" "$pr_statuses" < /dev/null) || fail "Antwort zu den Checks nicht lesbar (fab pr check)"
+      case $pr_state in
+        green) ;;
+        red) PR_RED=$pr_name; return 1 ;;
+        *) pr_all=pending ;;
+      esac
+    done <<EOF
 $PR_CHECKS
 EOF
-    fi
     rm -f "$pr_statuses" "$pr_runs"
     [ "$pr_all" != green ] || return 0
-    [ $(($(date +%s) - pr_start)) -lt "$pr_limit" ] || return 3
+    [ $(($(date +%s) - pr_t0)) -lt "$pr_limit" ] || return 3
     sleep "$pr_poll"
   done
 }
@@ -284,10 +343,14 @@ pr_publish() {
   fi
   pr_checks
   pr_push "$1"
-  pr_find "$1"
+  pr_find "$1" "$pr_head"
   case $PR_STATE in
-    OPEN) ;;
-    MERGED) fail "Pull Request #$PR_NUMBER ist gemergt, aber ohne den Stand $(git rev-parse --short "$pr_head") des Branches" ;;
+    OPEN)
+      # An older head of ours is fine (GitHub catches up with the push);
+      # anything else was pushed by someone else.
+      git merge-base --is-ancestor "$PR_OID" "$pr_head" 2>/dev/null ||
+        fail "Pull Request #$PR_NUMBER zeigt auf einen fremden Stand; prüfen, nichts gemergt" ;;
+    MERGED) ;;
     CLOSED) fail "Pull Request #$PR_NUMBER ist geschlossen; wieder öffnen oder den Branch auf $PR_REMOTE löschen" ;;
     *)
       pr_created=$(gh pr create --repo "$PR_REPO" --base "$PR_TARGET" --head "$1" --title "$PR_TITLE" --body-file "$PR_BODY") ||
@@ -297,21 +360,23 @@ pr_publish() {
   esac
   pr_link="https://github.com/$PR_REPO/pull/$PR_NUMBER"
   echo "$prog: Pull Request $pr_link" >&2
-  pr_rc=0
-  pr_wait "$pr_head" || pr_rc=$?
-  case $pr_rc in
-    0) ;;
-    1) fail "Check rot: $PR_RED ($pr_link)" ;;
-    *)
-      echo "$prog: wartet auf die Checks von $pr_link; erneut aufrufen, um weiter zu warten" >&2
-      exit 3 ;;
-  esac
-  # Never --squash, --rebase, --auto or --admin: a merge commit, and only
-  # of the head the checks ran on.
-  if ! gh pr merge "$PR_NUMBER" --repo "$PR_REPO" --merge --match-head-commit "$pr_head" \
-    --subject "$PR_TITLE" --body "$(cat "$PR_BODY")"; then
-    pr_fetch
-    pr_contains "$pr_head" || pr_browser "$pr_link"
+  if [ "$PR_STATE" != MERGED ]; then
+    pr_rc=0
+    pr_wait "$pr_head" || pr_rc=$?
+    case $pr_rc in
+      0) ;;
+      1) fail "Check rot: $PR_RED ($pr_link)" ;;
+      *)
+        echo "$prog: wartet auf die Checks von $pr_link; erneut aufrufen, um weiter zu warten" >&2
+        exit 3 ;;
+    esac
+    # Never --squash, --rebase, --auto or --admin: a merge commit, and only
+    # of the head the checks ran on.
+    if ! gh pr merge "$PR_NUMBER" --repo "$PR_REPO" --merge --match-head-commit "$pr_head" \
+      --subject "$PR_TITLE" --body "$(cat "$PR_BODY")"; then
+      pr_fetch
+      pr_contains "$pr_head" || pr_browser "$pr_link"
+    fi
   fi
   pr_fetch
   pr_contains "$pr_head" || fail "gemergt, aber $(git rev-parse --short "$pr_head") fehlt in $PR_REMOTE/$PR_TARGET"

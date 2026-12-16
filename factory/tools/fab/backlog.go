@@ -62,13 +62,17 @@ func BacklogDone(text, id, title, commit, review string) (out string, found bool
 		if title == "" || commit == "" {
 			return "", found, errors.New("für die Nachprüfzeile fehlen Titel oder Merge-Commit")
 		}
-		entry := "- [ ] " + title + " – " + commit + " – " + review
-		for _, l := range lines {
-			if strings.TrimPrefix(strings.TrimPrefix(l, "- [x] "), "- [ ] ") == strings.TrimPrefix(entry, "- [ ] ") {
-				// A repeated merge-job run adds the line only once.
+		entry := title + " – " + commit + " – " + review
+		for i, l := range lines {
+			mark, rest := l[:min(len(l), 6)], l[min(len(l), 6):]
+			if (mark == "- [ ] " || mark == "- [x] ") && strings.HasPrefix(rest, title+" – ") && strings.HasSuffix(rest, " – "+review) {
+				// A repeated merge-job run keeps one line; a later run (main
+				// merged in again) names its newer commit.
+				lines[i] = mark + entry
 				return strings.Join(lines, "\n"), found, nil
 			}
 		}
+		entry = "- [ ] " + entry
 		h := -1
 		for i, l := range lines {
 			if strings.TrimSpace(l) == reviewHeading {

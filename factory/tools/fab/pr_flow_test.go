@@ -11,9 +11,12 @@ import (
 
 // fakeGH stands in for the GitHub CLI: state in files under $FAKE_GH,
 // every call appended to $FAKE_GH/log. A file fail-<x> holding a part of
-// the arguments makes the next matching call fail once. pr merge merges in
-// the bare repository $FAKE_GH_REMOTE like GitHub would (a merge commit),
-// and only the head it was given.
+// the arguments makes the next matching call fail once. $FAKE_GH/prs has
+// one pull request per line: number, state, branch, owner of the head
+// repository, isCrossRepository, head (an open one of this repository
+// reports the branch head in the bare repository, like GitHub). pr merge
+// merges in the bare repository $FAKE_GH_REMOTE like GitHub would (a merge
+// commit), and only the head it was given.
 const fakeGH = `#!/bin/sh
 set -eu
 d=$FAKE_GH
@@ -35,7 +38,9 @@ case "$1 ${2:-}" in
     case $2 in
       */rules/branches/main) cat "$d/rules.json" ;;
       */check-runs) cat "$d/checkruns.json" ;;
-      */statuses*) cat "$d/statuses.json" 2>/dev/null || echo '[]' ;;
+      */statuses*)
+        if [ -f "$d/statuses-broken" ]; then echo "gh: HTTP 502" >&2; exit 1; fi
+        cat "$d/statuses.json" 2>/dev/null || echo '[]' ;;
       *) echo "gh: unknown api $2" >&2; exit 1 ;;
     esac ;;
   "pr list")
@@ -43,9 +48,12 @@ case "$1 ${2:-}" in
     printf '['
     sep=''
     if [ -f "$d/prs" ]; then
-      while read -r n state br; do
+      while read -r n state br owner cross oid; do
         [ "$br" = "$head" ] || continue
-        printf '%s{"number":%s,"state":"%s"}' "$sep" "$n" "$state"
+        if [ "$state" = OPEN ] && [ "$cross" = false ]; then
+          oid=$(git -C "$FAKE_GH_REMOTE" rev-parse "refs/heads/$br" 2>/dev/null || echo "$oid")
+        fi
+        printf '%s{"number":%s,"state":"%s","headRefOid":"%s","isCrossRepository":%s,"headRepositoryOwner":{"login":"%s"}}' "$sep" "$n" "$state" "$oid" "$cross" "$owner"
         sep=','
       done < "$d/prs"
     fi
@@ -54,7 +62,7 @@ case "$1 ${2:-}" in
     head=$(arg --head "$@")
     n=1
     [ ! -f "$d/prs" ] || n=$(($(wc -l < "$d/prs") + 1))
-    echo "$n OPEN $head" >> "$d/prs"
+    echo "$n OPEN $head vereinos-test false $(git -C "$FAKE_GH_REMOTE" rev-parse "refs/heads/$head")" >> "$d/prs"
     echo "https://github.com/$(arg --repo "$@")/pull/$n" ;;
   "pr merge")
     n=$3
@@ -67,7 +75,7 @@ case "$1 ${2:-}" in
     git -C "$tmp/c" merge -q --no-ff "origin/$br" -m "$(arg --subject "$@")" -m "$(arg --body "$@")"
     git -C "$tmp/c" push -q origin main
     rm -rf "$tmp"
-    awk -v n="$n" '$1 == n { $2 = "MERGED" } { print }' "$d/prs" > "$d/prs.new"
+    awk -v n="$n" -v s="$sha" '$1 == n { $2 = "MERGED"; $6 = s } { print }' "$d/prs" > "$d/prs.new"
     mv "$d/prs.new" "$d/prs"
     if [ -f "$d/merge-then-fail" ]; then rm -f "$d/merge-then-fail"; echo "gh: connection lost" >&2; exit 1; fi ;;
   *) echo "gh: unknown command $*" >&2; exit 1 ;;
@@ -169,17 +177,17 @@ func (f *fixture) assertMerged(id, review string) {
 		t.Errorf("branch head %q, want the wrap-up commit", subj)
 	}
 	head := f.git(root, "rev-parse", "HEAD^2")
-	if !strings.Contains(f.ghLog(), "pr merge 1 --repo "+testRepo+" --merge --match-head-commit "+head+" ") {
+	if !strings.Contains(f.ghLog(), " --repo "+testRepo+" --merge --match-head-commit "+head+" ") {
 		t.Errorf("no merge of the checked head %s:\n%s", head, f.ghLog())
 	}
-	if n := strings.Count(f.ghLog(), "pr create "); n != 1 {
+	if n := strings.Count(f.ghLog(), "--head factory/"+id+" --title"); n != 1 {
 		t.Errorf("%d pull requests created", n)
 	}
 	assertNoForbiddenGH(t, f.ghLog())
 
 	backlog := f.git(root, "show", "HEAD:factory/backlog.md")
 	reviewed := f.git(root, "rev-parse", "--short", "HEAD^2^")
-	for _, want := range []string{"- [x] Mitglieder als CSV exportieren (job " + id + ")", "- [ ] Etwas anderes"} {
+	for _, want := range []string{"- [x] Mitglieder als CSV exportieren (job " + id + ")", "] Etwas anderes"} {
 		if !strings.Contains(backlog, want) {
 			t.Errorf("backlog lacks %q:\n%s", want, backlog)
 		}
@@ -351,6 +359,11 @@ func TestPRFlow(t *testing.T) {
 		}
 		if strings.Contains(f.ghLog(), "pr merge") {
 			t.Error("merged while the check runs")
+		}
+		// Not merged yet: ROOT keeps the job open, so no other pull request
+		// takes a [x] or a review line of it to main.
+		if local, _ := os.ReadFile(filepath.Join(f.root, "factory/backlog.md")); strings.Contains(string(local), "[x]") || strings.Contains(string(local), "Zugang") {
+			t.Errorf("local backlog marked before the merge:\n%s", local)
 		}
 		f.state("checkruns.json", runsGreen)
 		if code, out := f.run(f.root, "merge-job", id, "--review", "Zugang"); code != 0 {
@@ -625,7 +638,7 @@ func TestPRFlow(t *testing.T) {
 			if !f.remoteHas("factory/" + id) {
 				t.Fatal("branch not pushed")
 			}
-			if job := boardJob(t, f.root, id); job["status"] != "needs-human" || job["note"] != "PR im Browser mergen: "+url {
+			if job := boardJob(t, f.root, id); job["status"] != "needs-human" || job["note"] != "PR im Browser mit „Create a merge commit“ mergen: "+url {
 				t.Errorf("board job = %v", job)
 			}
 			if log := f.ghLog(); strings.Contains(log, "pr ") || strings.Contains(log, "api ") {
@@ -665,7 +678,7 @@ func TestPRFlow(t *testing.T) {
 			t.Fatalf("exit %d, want 3\n%s", code, out)
 		}
 		url := "https://github.com/" + testRepo + "/pull/1"
-		if job := boardJob(t, f.root, id); job["status"] != "needs-human" || job["note"] != "PR im Browser mergen: "+url {
+		if job := boardJob(t, f.root, id); job["status"] != "needs-human" || job["note"] != "PR im Browser mit „Create a merge commit“ mergen: "+url {
 			t.Errorf("board job = %v", job)
 		}
 		f.mergeInRemote("factory/" + id)
@@ -845,4 +858,211 @@ func TestPRFlow(t *testing.T) {
 			t.Errorf("gh called: %s", f.ghLog())
 		}
 	})
+
+	t.Run("backlog of the remote survives the fast-forward", func(t *testing.T) {
+		f := newPRFixture(t)
+		f.pushToRemote("factory/backlog.md", "factory/backlog.md\n- [ ] Notiz von anderswo\n")
+		// Unchanged locally: the fast-forward brings the remote state.
+		write(t, filepath.Join(f.root, "factory/stand.md"), "# Stand\n\nNeu.\n")
+		if code, out := f.run(f.root, "land", "--files", "factory/stand.md", "-m", "Stand"); code != 0 {
+			t.Fatalf("land: exit %d\n%s", code, out)
+		}
+		if st := f.git(f.root, "status", "--porcelain"); st != "" {
+			t.Errorf("main not clean after land: %q", st)
+		}
+		// Changed locally (the job's mark): both stay.
+		f.pushToRemote("factory/backlog.md", "factory/backlog.md\n- [ ] Zweite Notiz\n")
+		id, _ := f.approved()
+		if code, out := f.run(f.root, "merge-job", id, "--review", "Zugang"); code != 0 {
+			t.Fatalf("merge-job: exit %d\n%s", code, out)
+		}
+		f.assertMerged(id, "Zugang")
+		local, _ := os.ReadFile(filepath.Join(f.root, "factory/backlog.md"))
+		for _, want := range []string{"Notiz von anderswo", "Zweite Notiz", "- [x] Mitglieder als CSV exportieren (job " + id + ")"} {
+			if !strings.Contains(string(local), want) {
+				t.Errorf("local backlog lacks %q:\n%s", want, local)
+			}
+		}
+	})
+
+	t.Run("land a file in a dot folder while main is behind", func(t *testing.T) {
+		f := newPRFixture(t)
+		f.pushToRemote("other.txt", "von anderswo\n")
+		write(t, filepath.Join(f.root, ".claude/notiz.md"), "lokal geändert\n")
+		if code, out := f.run(f.root, "land", "--files", ".claude/notiz.md", "-m", "Notiz"); code != 0 {
+			t.Fatalf("exit %d\n%s", code, out)
+		}
+		if got := f.git(f.root, "show", "HEAD:.claude/notiz.md"); got != "lokal geändert" {
+			t.Errorf("landed %q", got)
+		}
+		if st := f.git(f.root, "status", "--porcelain"); st != "" {
+			t.Errorf("main not clean: %q", st)
+		}
+	})
+
+	t.Run("land the same message twice a day", func(t *testing.T) {
+		f := newPRFixture(t)
+		for i, text := range []string{"erste Fassung", "zweite Fassung"} {
+			write(t, filepath.Join(f.root, "factory/stand.md"), "# Stand\n\n"+text+"\n")
+			if code, out := f.run(f.root, "land", "--files", "factory/stand.md", "-m", "Stand"); code != 0 {
+				t.Fatalf("run %d: exit %d\n%s", i+1, code, out)
+			}
+			if got := f.git(f.root, "show", "HEAD:factory/stand.md"); !strings.Contains(got, text) {
+				t.Errorf("run %d: main has %q", i+1, got)
+			}
+		}
+		if n := strings.Count(f.ghLog(), "pr create "); n != 2 {
+			t.Errorf("%d pull requests, want a new one for the second run", n)
+		}
+	})
+
+	t.Run("a fork's pull request with the same branch name", func(t *testing.T) {
+		f := newPRFixture(t)
+		id, _ := f.approved()
+		f.state("prs", "9 OPEN factory/"+id+" fremd true 1111111111111111111111111111111111111111\n")
+		if code, out := f.run(f.root, "merge-job", id); code != 0 {
+			t.Fatalf("exit %d\n%s", code, out)
+		}
+		if log := f.ghLog(); strings.Contains(log, "pr merge 9") || !strings.Contains(log, "pr create ") {
+			t.Errorf("fork's pull request used:\n%s", log)
+		}
+	})
+
+	t.Run("main moved while a job waits", func(t *testing.T) {
+		f := newPRFixture(t)
+		a, _ := f.approved()
+		f.state("checkruns.json", runsRunning)
+		if code, out := f.run(f.root, "merge-job", a, "--review", "Zugang"); code != 3 {
+			t.Fatalf("job a: exit %d, want 3\n%s", code, out)
+		}
+		// Job b changes the line next to a's in the backlog and the board.
+		b := f.tool(f.root, true, "new-job", "Etwas anderes", "--match", "Etwas anderes")
+		bwt := filepath.Join(f.root, ".worktrees", b)
+		write(t, filepath.Join(bwt, "feature/other.txt"), "other\n")
+		f.git(bwt, "add", ".")
+		f.git(bwt, "commit", "-q", "-m", "add other")
+		write(t, filepath.Join(f.root, "factory/jobs", b, "spec.md"), "Spec\n")
+		f.tool(f.root, true, "set-status", b, "approve")
+		f.state("checkruns.json", runsGreen)
+		if code, out := f.run(f.root, "merge-job", b); code != 0 {
+			t.Fatalf("job b: exit %d\n%s", code, out)
+		}
+		if code, out := f.run(f.root, "merge-job", a, "--review", "Zugang"); code != 0 {
+			t.Fatalf("job a again: exit %d\n%s", code, out)
+		}
+		f.assertMerged(a, "Zugang")
+		if err := exec.Command("git", "-C", f.root, "merge-base", "--is-ancestor", "HEAD^", "HEAD^2").Run(); err != nil {
+			t.Error("job a merged without main of the remote")
+		}
+		backlog := f.git(f.root, "show", "HEAD:factory/backlog.md")
+		if !strings.Contains(backlog, "- [x] Etwas anderes (job "+b+")") {
+			t.Errorf("mark of job b lost:\n%s", backlog)
+		}
+		if job := boardJobIn(t, []byte(f.git(f.root, "show", "HEAD:factory/board.json")), b); job["status"] != "merged" {
+			t.Errorf("job b in the merged board: %v", job)
+		}
+	})
+
+	t.Run("land files: a corrected file replaces the commit", func(t *testing.T) {
+		f := newPRFixture(t)
+		write(t, filepath.Join(f.root, "factory/stand.md"), "# Stand\n\nMit Erika Beispiel gesprochen.\n")
+		if code, out := f.run(f.root, "land", "--files", "factory/stand.md", "-m", "Stand"); code != 1 {
+			t.Fatalf("exit %d, want 1\n%s", code, out)
+		}
+		write(t, filepath.Join(f.root, "factory/stand.md"), "# Stand\n\nAbgestimmt.\n")
+		if code, out := f.run(f.root, "land", "--files", "factory/stand.md", "-m", "Stand"); code != 0 {
+			t.Fatalf("after the fix: exit %d\n%s", code, out)
+		}
+		if log := strings.ToLower(f.git(f.root, "log", "-p", "main")); strings.Contains(log, "erika") {
+			t.Error("the first version is in the history")
+		}
+	})
+
+	t.Run("land files after the push: a new commit", func(t *testing.T) {
+		f := newPRFixture(t)
+		f.state("checkruns.json", runsRunning)
+		write(t, filepath.Join(f.root, "factory/stand.md"), "# Stand\n\nEins.\n")
+		if code, out := f.run(f.root, "land", "--files", "factory/stand.md", "-m", "Stand"); code != 3 {
+			t.Fatalf("exit %d, want 3\n%s", code, out)
+		}
+		write(t, filepath.Join(f.root, "factory/stand.md"), "# Stand\n\nZwei.\n")
+		f.state("checkruns.json", runsGreen)
+		if code, out := f.run(f.root, "land", "--files", "factory/stand.md", "-m", "Stand"); code != 0 {
+			t.Fatalf("exit %d\n%s", code, out)
+		}
+		if got := f.git(f.root, "show", "HEAD:factory/stand.md"); !strings.Contains(got, "Zwei.") {
+			t.Errorf("main has %q", got)
+		}
+		if n := strings.Count(f.ghLog(), "pr create "); n != 1 {
+			t.Errorf("%d pull requests", n)
+		}
+	})
+
+	t.Run("statuses not readable", func(t *testing.T) {
+		f := newPRFixture(t)
+		id, _ := f.approved()
+		f.state("statuses-broken", "")
+		if code, out := f.run(f.root, "merge-job", id); code != 0 {
+			t.Fatalf("exit %d\n%s", code, out)
+		}
+		f.assertMerged(id, "")
+	})
+
+	t.Run("land a branch behind the remote", func(t *testing.T) {
+		f := newPRFixture(t)
+		f.git(f.root, "switch", "-q", "-c", "fix-typo")
+		write(t, filepath.Join(f.root, "docs/a.md"), "korrigiert\n")
+		f.git(f.root, "add", ".")
+		f.git(f.root, "commit", "-q", "-m", "Fix a typo")
+		f.git(f.root, "switch", "-q", "main")
+		f.pushToRemote("other.txt", "von anderswo\n")
+		if code, out := f.run(f.root, "land", "fix-typo"); code != 0 {
+			t.Fatalf("exit %d\n%s", code, out)
+		}
+		if got := f.git(f.root, "show", "HEAD^2:other.txt"); got != "von anderswo" {
+			t.Errorf("checked branch without main of the remote: %q", got)
+		}
+		if subj := f.git(f.root, "log", "-1", "--format=%s"); subj != "Fix a typo" {
+			t.Errorf("merge subject %q", subj)
+		}
+	})
+
+	t.Run("what is pushed is what was committed", func(t *testing.T) {
+		f := newPRFixture(t)
+		id, wt := f.approved()
+		f.state("checkruns.json", runsRunning)
+		if code, out := f.run(f.root, "merge-job", id); code != 3 {
+			t.Fatalf("exit %d, want 3\n%s", code, out)
+		}
+		pushed := f.git(f.remote, "rev-parse", "factory/"+id)
+		write(t, filepath.Join(wt, "factory/notiz.md"), "Antwort an jemand@firma-intern.de\n")
+		f.git(wt, "add", ".")
+		f.git(wt, "commit", "-q", "-m", "note")
+		if code, out := f.run(f.root, "merge-job", id); code != 1 {
+			t.Fatalf("with the address: exit %d, want 1\n%s", code, out)
+		}
+		// Fixed in the worktree, not committed: the commit still holds it.
+		write(t, filepath.Join(wt, "factory/notiz.md"), "Antwort geschickt\n")
+		if code, out := f.run(f.root, "merge-job", id); code != 1 {
+			t.Fatalf("fixed only in the worktree: exit %d, want 1\n%s", code, out)
+		}
+		if got := f.git(f.remote, "rev-parse", "factory/"+id); got != pushed {
+			t.Error("pushed the commit with the address")
+		}
+	})
+}
+
+// pushToRemote commits a file to main of the bare repository from another
+// clone. A content starting with "<path>\n" appends to that file of main.
+func (f *fixture) pushToRemote(path, content string) {
+	clone := filepath.Join(f.t.TempDir(), "c")
+	f.git(f.root, "clone", "-q", "-b", "main", f.remote, clone)
+	if rest, ok := strings.CutPrefix(content, path+"\n"); ok {
+		old, _ := os.ReadFile(filepath.Join(clone, path))
+		content = string(old) + rest
+	}
+	write(f.t, filepath.Join(clone, path), content)
+	f.git(clone, "add", ".")
+	f.git(clone, "commit", "-q", "-m", "change from elsewhere")
+	f.git(clone, "push", "-q", "origin", "main")
 }

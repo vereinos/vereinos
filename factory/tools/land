@@ -3,9 +3,11 @@
 # small fixes) into main through a pull request, like merge-job: checks,
 # private terms in files, history and texts, push, pull request, wait for
 # the required checks, merge commit, fast-forward of main, clean up.
-#   land <branch> [-m "<Titel>"]          a local branch as it is
-#   land --files <Pfad>… -m "<Nachricht>"  files of ROOT as one commit on a
-#                                          new branch land/<Datum>-<kurz>
+#   land <branch> [-m "<Titel>"]          a local branch; main of the remote
+#                                          is merged into it before the checks
+#   land --files <Pfad>… -m "<Nachricht>"  files of ROOT as a commit on the
+#                                          branch land/<Datum>-<kurz>: rebuilt
+#                                          until pushed, later a new commit
 # Exit: 0 done, 1 error, 2 usage or precondition, 3 waiting (check running
 # or merge in the browser open). Calling it again goes on.
 set -eu
@@ -26,7 +28,7 @@ if [ "$1" = --files ]; then
       -m) [ $# -ge 2 ] && [ -n "$2" ] || usage; msg=$2; shift 2 ;;
       -*) usage ;;
       *)
-        case $1 in /*|../*|*/../*|*/..|..|*"$nl"*|*' '*) echo "$prog: Pfad relativ zum Repo ohne .. und Leerzeichen angeben: $1" >&2; exit 2 ;; esac
+        case $1 in /*|../*|*/../*|*/..|..|*"$nl"*|*' '*|*%*) echo "$prog: Pfad relativ zum Repo ohne .., % und Leerzeichen angeben: $1" >&2; exit 2 ;; esac
         files="$files $1"; shift ;;
     esac
   done
@@ -65,8 +67,7 @@ PR_KEEP=$files
 # shellcheck source=factory/tools/lib/pr.sh
 . "$tools/lib/pr.sh"
 pr_init
-pr_restore
-pr_fetch
+pr_start
 
 if [ -n "$files" ]; then
   # The same message on the same day finds the branch of an earlier run.
@@ -75,37 +76,52 @@ if [ -n "$files" ]; then
 fi
 WT=".worktrees/land-$(printf '%s' "$b" | tr '/' '-')"
 
-head=""
-if ! git show-ref --verify --quiet "refs/heads/$b"; then
-  # Gone locally: merged in an earlier run that stopped while cleaning up?
-  remote_head=$(pr_git ls-remote --heads "$PR_REMOTE" "refs/heads/$b" | cut -f1) || fail "Branch auf $PR_REMOTE nicht lesbar"
-  if [ -n "$remote_head" ] && pr_contains "$remote_head"; then
-    head=$remote_head
-  elif [ -n "$files" ]; then
+# take_files: the files of ROOT into the worktree, staged.
+take_files() {
+  for f in $files; do
+    if [ -f "$f" ]; then
+      mkdir -p "$WT/$(dirname "$f")"
+      cp "$f" "$WT/$f"
+      git -C "$WT" add -- "$f"
+    else
+      git -C "$WT" rm -q --ignore-unmatch -- "$f"
+    fi
+  done
+}
+
+remote_head=$(pr_git ls-remote --heads "$PR_REMOTE" "refs/heads/$b" | cut -f1) || fail "Branch auf $PR_REMOTE nicht lesbar"
+if [ -n "$files" ] && ! { [ -n "$remote_head" ] && pr_contains "$remote_head"; }; then
+  if [ -z "$remote_head" ]; then
+    # Not published yet: built anew from the files of ROOT on every call,
+    # so a corrected file replaces the old commit.
+    if [ -d "$WT" ]; then git worktree remove --force "$WT"; fi
+    if git show-ref --verify --quiet "refs/heads/$b"; then git branch -q -D "$b"; fi
     pr_sync_main
     git worktree add -q --no-track -b "$b" "$WT" "$PR_BASE"
-    for f in $files; do
-      if [ -f "$f" ]; then
-        mkdir -p "$WT/$(dirname "$f")"
-        cp "$f" "$WT/$f"
-        git -C "$WT" add -- "$f"
-      else
-        git -C "$WT" rm -q --ignore-unmatch -- "$f"
-      fi
-    done
-    if git -C "$WT" diff --cached --quiet; then
-      git worktree remove --force "$WT"
-      git branch -q -D "$b"
-      echo "$prog: die Dateien gleichen schon $PR_REMOTE/$PR_TARGET, nichts zu tun" >&2
-      exit 0
-    fi
+  elif [ ! -d "$WT" ]; then
+    git worktree add -q "$WT" "$b" 2>/dev/null || fail "Branch $b fehlt lokal oder ist anderswo ausgecheckt"
+  fi
+  # Published: what changed since goes on top as a new commit.
+  take_files
+  if ! git -C "$WT" diff --cached --quiet; then
     git -C "$WT" commit -q -m "$msg"
-  else
-    echo "$prog: Branch $b fehlt" >&2
-    exit 2
+  elif [ -z "$(git rev-list -n 1 "$PR_BASE..$b")" ]; then
+    git worktree remove --force "$WT"
+    git branch -q -D "$b"
+    echo "$prog: die Dateien gleichen schon $PR_REMOTE/$PR_TARGET, nichts zu tun" >&2
+    exit 0
   fi
 fi
-[ -n "$head" ] || head=$(git rev-parse "refs/heads/$b")
+
+if git show-ref --verify --quiet "refs/heads/$b"; then
+  head=$(git rev-parse "refs/heads/$b")
+elif [ -n "$remote_head" ] && pr_contains "$remote_head"; then
+  # Gone locally: merged in an earlier run that stopped while cleaning up.
+  head=$remote_head
+else
+  echo "$prog: Branch $b fehlt" >&2
+  exit 2
+fi
 
 if ! pr_contains "$head"; then
   pr_sync_main
@@ -113,18 +129,27 @@ if ! pr_contains "$head"; then
     git worktree add -q "$WT" "$b" 2>/dev/null ||
       { echo "$prog: $b ist in einem anderen Worktree ausgecheckt; dort auf einen anderen Branch wechseln" >&2; exit 2; }
   fi
+  # Checked as it will be merged: with main of the remote.
+  if ! git merge-base --is-ancestor "$PR_BASE" "$b"; then
+    if ! git -C "$WT" merge -q --no-edit "$PR_BASE" >/dev/null; then
+      git -C "$WT" merge --abort 2>/dev/null || true
+      fail "Konflikt mit $PR_REMOTE/$PR_TARGET; im Branch lösen und erneut aufrufen"
+    fi
+    head=$(git rev-parse "refs/heads/$b")
+  fi
   (cd "$WT" && ./scripts/check) || fail "Prüfungen rot"
-  pr_scan_files "$WT" "$PR_BASE" || fail "Treffer der Prüfung auf Privates in den Dateien (fab scan)"
+  pr_scan_files "$b" "$PR_BASE" || fail "Treffer der Prüfung auf Privates in den Dateien (fab scan)"
   if ! scan_history "$PR_BASE..$b"; then
     history_hint "$PR_BASE..$b"
     fail "Treffer der Prüfung auf Privates in der Geschichte (fab scan)"
   fi
-  [ -n "$msg" ] || msg=$(git log -1 --format=%s "$b")
-  pr_texts "$(printf '%s\n' "$msg" | head -n 1)" "$(git log --reverse --format='- %s' "$PR_BASE..$b")"
+  [ -n "$msg" ] || msg=$(git log -1 --no-merges --format=%s "$PR_BASE..$b")
+  pr_texts "$(printf '%s\n' "$msg" | head -n 1)" "$(git log --reverse --no-merges --format='- %s' "$PR_BASE..$b")"
   pr_publish "$b"
 fi
 
-pr_sync_main
+# The files of a --files branch came from ROOT: local changes since then stay.
+if [ -n "$files" ] && git show-ref --verify --quiet "refs/heads/$b"; then pr_sync_main "$b"; else pr_sync_main; fi
 if [ -d "$WT" ]; then
   chmod -R u+w "$WT/.cache" 2>/dev/null || true
   git worktree remove --force "$WT" || fail "gemergt, Worktree $WT nicht entfernt"

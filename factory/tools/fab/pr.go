@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 )
 
 // The pull request flow of merge-job and land (factory/tools/lib/pr.sh)
@@ -41,28 +42,47 @@ func RequiredChecks(data []byte) ([]string, error) {
 	return out, nil
 }
 
-// PickPR chooses from the answer of gh pr list --json number,state the pull
-// request to go on with: an open one, else a merged one, else a closed one;
-// within a state the newest. ok is false without any.
-func PickPR(data []byte) (number int, state string, ok bool, err error) {
+// PickPR chooses from the answer of gh pr list --json
+// number,state,isCrossRepository,headRepositoryOwner,headRefOid the pull
+// request to go on with. Only pull requests from the repository itself
+// count (owner): anyone can open one from a fork with the same branch name.
+// An open one wins, whatever its head (the caller checks it); merged and
+// closed ones only with head as their head, so a branch name used again
+// gets a new pull request. Within a state the newest. ok is false without
+// any.
+func PickPR(data []byte, owner, head string) (pr PR, ok bool, err error) {
 	var prs []struct {
-		Number int    `json:"number"`
-		State  string `json:"state"`
+		PR
+		Cross bool `json:"isCrossRepository"`
+		Owner struct {
+			Login string `json:"login"`
+		} `json:"headRepositoryOwner"`
 	}
 	if err := json.Unmarshal(data, &prs); err != nil {
-		return 0, "", false, fmt.Errorf("Liste der Pull Requests nicht lesbar: %w", err)
+		return PR{}, false, fmt.Errorf("Liste der Pull Requests nicht lesbar: %w", err)
 	}
 	for _, want := range []string{"OPEN", "MERGED", "CLOSED"} {
 		for _, p := range prs {
-			if p.State == want && p.Number > number {
-				number, state, ok = p.Number, p.State, true
+			if p.Cross || !strings.EqualFold(p.Owner.Login, owner) || p.State != want || p.Number <= pr.Number {
+				continue
 			}
+			if want != "OPEN" && p.Head != head {
+				continue
+			}
+			pr, ok = p.PR, true
 		}
 		if ok {
-			return number, state, true, nil
+			return pr, true, nil
 		}
 	}
-	return 0, "", false, nil
+	return PR{}, false, nil
+}
+
+// PR is a pull request as gh pr list reports it.
+type PR struct {
+	Number int    `json:"number"`
+	State  string `json:"state"`
+	Head   string `json:"headRefOid"`
 }
 
 // Check states of one required check.
@@ -150,16 +170,16 @@ func cmdPR(args []string, stdout io.Writer) error {
 			fmt.Fprintln(stdout, n)
 		}
 		return nil
-	case len(args) == 2 && args[0] == "list":
+	case len(args) == 4 && args[0] == "list":
 		data, err := read(args[1])
 		if err != nil {
 			return err
 		}
-		n, state, ok, err := PickPR(data)
+		pr, ok, err := PickPR(data, args[2], args[3])
 		if err != nil || !ok {
 			return err
 		}
-		fmt.Fprintln(stdout, n, state)
+		fmt.Fprintln(stdout, pr.Number, pr.State, pr.Head)
 		return nil
 	case len(args) == 4 && args[0] == "check":
 		runs, err := read(args[2])
@@ -177,5 +197,5 @@ func cmdPR(args []string, stdout io.Writer) error {
 		fmt.Fprintln(stdout, state)
 		return nil
 	}
-	return usageError{"pr braucht rules <Datei>, list <Datei> oder check <Check> <Datei> <Datei>"}
+	return usageError{"pr braucht rules <Datei>, list <Datei> <Owner> <Commit> oder check <Check> <Datei> <Datei>"}
 }

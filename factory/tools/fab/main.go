@@ -30,7 +30,7 @@ const usage = `Aufruf (im Wurzelverzeichnis des Repos):
   fab id "<Titel>"
   fab select --all | <id>…
   fab scan [--redact] [--require-private] [--private-only] [Pfade]
-  fab pr rules <Datei> | list <Datei> | check <Check> <check-runs-Datei> <statuses-Datei>
+  fab pr rules <Datei> | list <Datei> <Owner> <Commit> | check <Check> <check-runs-Datei> <statuses-Datei>
 
 Exit: 0 ok, 1 Treffer (scan) oder keine passende Zeile (backlog start), 2 Fehler.
 `

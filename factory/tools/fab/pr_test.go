@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -37,26 +38,37 @@ func TestRequiredChecks(t *testing.T) {
 }
 
 func TestPickPR(t *testing.T) {
+	own := func(n int, state, head string) string {
+		return fmt.Sprintf(`{"number":%d,"state":%q,"headRefOid":%q,"isCrossRepository":false,"headRepositoryOwner":{"login":"Vereinos"}}`, n, state, head)
+	}
+	fork := `{"number":99,"state":"OPEN","headRefOid":"evil","isCrossRepository":true,"headRepositoryOwner":{"login":"fremd"}}`
+	other := `{"number":98,"state":"OPEN","headRefOid":"evil","isCrossRepository":false,"headRepositoryOwner":{"login":"fremd"}}`
+	list := func(p ...string) string { return "[" + strings.Join(p, ",") + "]" }
 	tests := []struct {
 		name, data string
-		number     int
-		state      string
+		want       PR
 		ok         bool
 	}{
-		{"none", `[]`, 0, "", false},
-		{"open wins over merged and closed", `[{"number":3,"state":"CLOSED"},{"number":5,"state":"OPEN"},{"number":4,"state":"MERGED"}]`, 5, "OPEN", true},
-		{"merged before closed", `[{"number":9,"state":"CLOSED"},{"number":4,"state":"MERGED"}]`, 4, "MERGED", true},
-		{"newest closed", `[{"number":2,"state":"CLOSED"},{"number":7,"state":"CLOSED"}]`, 7, "CLOSED", true},
+		{"none", `[]`, PR{}, false},
+		{"open wins over merged and closed", list(own(3, "CLOSED", "h"), own(5, "OPEN", "h"), own(4, "MERGED", "h")), PR{5, "OPEN", "h"}, true},
+		{"open with another head is still reported", list(own(5, "OPEN", "old")), PR{5, "OPEN", "old"}, true},
+		{"merged before closed", list(own(9, "CLOSED", "h"), own(4, "MERGED", "h")), PR{4, "MERGED", "h"}, true},
+		{"newest closed", list(own(2, "CLOSED", "h"), own(7, "CLOSED", "h")), PR{7, "CLOSED", "h"}, true},
+		{"merged with another head: the branch name is used again", list(own(4, "MERGED", "old")), PR{}, false},
+		{"closed with another head", list(own(4, "CLOSED", "old")), PR{}, false},
+		{"fork with the same branch name and a higher number", list(own(5, "OPEN", "h"), fork), PR{5, "OPEN", "h"}, true},
+		{"only a fork", list(fork), PR{}, false},
+		{"another owner", list(other), PR{}, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			n, state, ok, err := PickPR([]byte(tt.data))
-			if err != nil || n != tt.number || state != tt.state || ok != tt.ok {
-				t.Errorf("got %d %q %v %v", n, state, ok, err)
+			got, ok, err := PickPR([]byte(tt.data), "vereinos", "h")
+			if err != nil || got != tt.want || ok != tt.ok {
+				t.Errorf("got %v %v %v", got, ok, err)
 			}
 		})
 	}
-	if _, _, _, err := PickPR([]byte(`{`)); err == nil {
+	if _, _, err := PickPR([]byte(`{`), "vereinos", "h"); err == nil {
 		t.Error("broken JSON accepted")
 	}
 }
@@ -118,7 +130,7 @@ func TestCmdPR(t *testing.T) {
 		return p
 	}
 	rules := file("rules.json", `[{"type":"required_status_checks","parameters":{"required_status_checks":[{"context":"check"},{"context":"vet"}]}}]`)
-	prs := file("prs.json", `[{"number":12,"state":"OPEN"}]`)
+	prs := file("prs.json", `[{"number":12,"state":"OPEN","headRefOid":"abc","isCrossRepository":false,"headRepositoryOwner":{"login":"o"}}]`)
 	none := file("none.json", `[]`)
 	runs := file("runs.json", `{"check_runs":[{"id":1,"name":"check","status":"completed","conclusion":"success"}]}`)
 	statuses := file("statuses.json", `[]`)
@@ -128,8 +140,9 @@ func TestCmdPR(t *testing.T) {
 		out  string
 	}{
 		{[]string{"pr", "rules", rules}, 0, "check\nvet\n"},
-		{[]string{"pr", "list", prs}, 0, "12 OPEN\n"},
-		{[]string{"pr", "list", none}, 0, ""},
+		{[]string{"pr", "list", prs, "o", "abc"}, 0, "12 OPEN abc\n"},
+		{[]string{"pr", "list", none, "o", "abc"}, 0, ""},
+		{[]string{"pr", "list", prs}, 2, ""},
 		{[]string{"pr", "check", "check", runs, statuses}, 0, "green\n"},
 		{[]string{"pr", "check", "vet", runs, statuses}, 0, "pending\n"},
 		{[]string{"pr", "check", "check", runs}, 2, ""},
