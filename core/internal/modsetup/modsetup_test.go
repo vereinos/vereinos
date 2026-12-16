@@ -16,9 +16,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/jws"
-	"github.com/vereinos/vereinos/core/internal/manifest"
-	"github.com/vereinos/vereinos/core/internal/modcall"
+	"vereinos.org/vereinos/core/internal/jws"
+	"vereinos.org/vereinos/core/internal/manifest"
+	"vereinos.org/vereinos/core/internal/modcall"
 )
 
 const testIssuer = "https://verein.test"

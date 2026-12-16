@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/vereinos/vereinos/core/internal/access"
+	"vereinos.org/vereinos/core/internal/access"
 )
 
 // scopeAuth is fakeAuth that answers reading with a scope.

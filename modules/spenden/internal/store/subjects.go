@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/vereinos/vereinos/modules/spenden/internal/exemption"
+	"vereinos.org/vereinos/modules/spenden/internal/exemption"
 )
 
 // ExemptionRef is a notice an account entered, as /vos/export shows it:

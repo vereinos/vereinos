@@ -10,10 +10,10 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/vereinos/vereinos/modules/imkerei/internal/directory"
-	"github.com/vereinos/vereinos/modules/imkerei/internal/score"
-	"github.com/vereinos/vereinos/modules/imkerei/internal/session"
-	"github.com/vereinos/vereinos/modules/imkerei/internal/store"
+	"vereinos.org/vereinos/modules/imkerei/internal/directory"
+	"vereinos.org/vereinos/modules/imkerei/internal/score"
+	"vereinos.org/vereinos/modules/imkerei/internal/session"
+	"vereinos.org/vereinos/modules/imkerei/internal/store"
 )
 
 // Limits of an inspection.

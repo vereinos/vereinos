@@ -12,9 +12,9 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/access"
-	"github.com/vereinos/vereinos/core/internal/clientaddr"
-	"github.com/vereinos/vereinos/core/internal/routes"
+	"vereinos.org/vereinos/core/internal/access"
+	"vereinos.org/vereinos/core/internal/clientaddr"
+	"vereinos.org/vereinos/core/internal/routes"
 )
 
 // Prefix is where the sign-in API is mounted.

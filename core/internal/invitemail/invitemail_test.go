@@ -14,9 +14,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/auth"
-	"github.com/vereinos/vereinos/core/internal/i18n"
-	"github.com/vereinos/vereinos/core/internal/mail"
+	"vereinos.org/vereinos/core/internal/auth"
+	"vereinos.org/vereinos/core/internal/i18n"
+	"vereinos.org/vereinos/core/internal/mail"
 )
 
 var update = flag.Bool("update", false, "write the golden files of the invitation mail to testdata")

@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/vereinos/vereinos/modules/imkerei/internal/api"
-	"github.com/vereinos/vereinos/modules/imkerei/internal/places"
+	"vereinos.org/vereinos/modules/imkerei/internal/api"
+	"vereinos.org/vereinos/modules/imkerei/internal/places"
 )
 
 func placeIndex(t *testing.T, rows ...string) *places.Index {

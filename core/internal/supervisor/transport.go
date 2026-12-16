@@ -8,8 +8,8 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/vereinos/vereinos/core/internal/backup"
-	"github.com/vereinos/vereinos/core/internal/manifest"
+	"vereinos.org/vereinos/core/internal/backup"
+	"vereinos.org/vereinos/core/internal/manifest"
 )
 
 // States of a step of a transport job.

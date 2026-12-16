@@ -5,10 +5,10 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/vereinos/vereinos/modules/chat/internal/events"
-	"github.com/vereinos/vereinos/modules/chat/internal/fakecore"
-	"github.com/vereinos/vereinos/modules/chat/internal/roles"
-	"github.com/vereinos/vereinos/modules/chat/internal/store"
+	"vereinos.org/vereinos/modules/chat/internal/events"
+	"vereinos.org/vereinos/modules/chat/internal/fakecore"
+	"vereinos.org/vereinos/modules/chat/internal/roles"
+	"vereinos.org/vereinos/modules/chat/internal/store"
 )
 
 // newRolesEnv is an API with the role directory of a fake core: trainer

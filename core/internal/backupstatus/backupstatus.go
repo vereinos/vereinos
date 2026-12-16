@@ -19,9 +19,9 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/backup"
-	"github.com/vereinos/vereinos/core/internal/modules"
-	"github.com/vereinos/vereinos/core/internal/offsite"
+	"vereinos.org/vereinos/core/internal/backup"
+	"vereinos.org/vereinos/core/internal/modules"
+	"vereinos.org/vereinos/core/internal/offsite"
 )
 
 // Levels of a report.

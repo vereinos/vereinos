@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/audit"
+	"vereinos.org/vereinos/core/internal/audit"
 )
 
 // Results of sending an invitation by mail, as the API names them. A

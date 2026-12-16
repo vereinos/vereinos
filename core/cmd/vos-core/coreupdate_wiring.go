@@ -5,7 +5,7 @@ import (
 	"errors"
 	"runtime"
 
-	"github.com/vereinos/vereinos/core/internal/coreupdate"
+	"vereinos.org/vereinos/core/internal/coreupdate"
 )
 
 // coreUpdateTestOptions lets tests point the update of the core at their

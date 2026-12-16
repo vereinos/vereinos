@@ -23,9 +23,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/access"
-	"github.com/vereinos/vereinos/core/internal/routes"
-	"github.com/vereinos/vereinos/core/internal/store"
+	"vereinos.org/vereinos/core/internal/access"
+	"vereinos.org/vereinos/core/internal/routes"
+	"vereinos.org/vereinos/core/internal/store"
 )
 
 // Prefix is where the handler is mounted.

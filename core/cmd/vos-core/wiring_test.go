@@ -11,14 +11,14 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/vereinos/vereinos/core/internal/access"
-	"github.com/vereinos/vereinos/core/internal/auth"
-	"github.com/vereinos/vereinos/core/internal/auth/authtest"
-	"github.com/vereinos/vereinos/core/internal/config"
-	"github.com/vereinos/vereinos/core/internal/members"
-	"github.com/vereinos/vereinos/core/internal/roles"
-	"github.com/vereinos/vereinos/core/internal/store"
-	"github.com/vereinos/vereinos/core/internal/store/storetest"
+	"vereinos.org/vereinos/core/internal/access"
+	"vereinos.org/vereinos/core/internal/auth"
+	"vereinos.org/vereinos/core/internal/auth/authtest"
+	"vereinos.org/vereinos/core/internal/config"
+	"vereinos.org/vereinos/core/internal/members"
+	"vereinos.org/vereinos/core/internal/roles"
+	"vereinos.org/vereinos/core/internal/store"
+	"vereinos.org/vereinos/core/internal/store/storetest"
 )
 
 var setupCodePattern = regexp.MustCompile(`code=([A-Z2-7-]{23})`)

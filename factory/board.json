@@ -8978,6 +8978,90 @@
       "updated": "2026-12-16T12:23:02Z",
       "merge_commit": "e4a98e7a4",
       "migration": null
+    },
+    {
+      "id": "verantwortungsstufen-in-der-projektfuehr-84e9",
+      "title": "Verantwortungsstufen in der Projektfuehrung",
+      "status": "merged",
+      "round": 1,
+      "branch": "factory/verantwortungsstufen-in-der-projektfuehr-84e9",
+      "worktree": ".worktrees/verantwortungsstufen-in-der-projektfuehr-84e9",
+      "reviews": {
+        "code": "ok",
+        "security": "ok",
+        "ui": "skip",
+        "ux": "skip"
+      },
+      "decision": "merge",
+      "note": "",
+      "backlog": "- [~] 2026.12.6 Doku: freigegebenen Wortlaut für `docs/projektfuehrung.md` (drei Stufen: Kern und SDK, offizieller Katalog, fremde Module) und den Satz in `docs/architektur.md` per Pull Request einbringen (Maintainer 2026-12-16; nach dem Fabrik-Ablauf) (job verantwortungsstufen-in-der-projektfuehr-84e9)",
+      "created": "2026-12-16T15:12:20Z",
+      "updated": "2026-12-16T15:49:45Z",
+      "merge_commit": "5103024a4",
+      "migration": null
+    },
+    {
+      "id": "modulpfad-vereinos-org-und-sdk-als-eigen-989a",
+      "title": "Modulpfad vereinos.org und SDK als eigenes Modul",
+      "status": "merged",
+      "round": 1,
+      "branch": "factory/modulpfad-vereinos-org-und-sdk-als-eigen-989a",
+      "worktree": ".worktrees/modulpfad-vereinos-org-und-sdk-als-eigen-989a",
+      "reviews": {
+        "code": "ok",
+        "security": "ok",
+        "ui": "skip",
+        "ux": "skip"
+      },
+      "decision": "merge",
+      "note": "",
+      "backlog": "- [~] 2026.12.6 Phase 2a: Go-Modulpfad vereinos.org/vereinos, SDK als eigenes Modul (Tags sdk/v1.JJJJMM.N), Schema-Kennungen (job modulpfad-vereinos-org-und-sdk-als-eigen-989a)",
+      "created": "2026-12-16T15:12:23Z",
+      "updated": "2026-12-16T16:19:15Z",
+      "merge_commit": "031f71315",
+      "migration": null
+    },
+    {
+      "id": "wackeliger-test-im-ausdruck-helfer-349f",
+      "title": "Wackeliger Test im Ausdruck-Helfer",
+      "status": "merged",
+      "round": 1,
+      "branch": "factory/wackeliger-test-im-ausdruck-helfer-349f",
+      "worktree": ".worktrees/wackeliger-test-im-ausdruck-helfer-349f",
+      "reviews": {
+        "code": "ok",
+        "security": "ok",
+        "ui": "skip",
+        "ux": "skip"
+      },
+      "decision": "merge",
+      "note": "",
+      "backlog": null,
+      "created": "2026-12-16T15:47:36Z",
+      "updated": "2026-12-16T16:19:32Z",
+      "merge_commit": null,
+      "migration": null
+    },
+    {
+      "id": "ein-modul-ist-ein-ordner-110e",
+      "title": "Ein Modul ist ein Ordner",
+      "status": "spec",
+      "round": 1,
+      "branch": "factory/ein-modul-ist-ein-ordner-110e",
+      "worktree": ".worktrees/ein-modul-ist-ein-ordner-110e",
+      "reviews": {
+        "code": null,
+        "security": null,
+        "ui": null,
+        "ux": null
+      },
+      "decision": null,
+      "note": "",
+      "backlog": "- [~] 2026.12.6 Phase 2b: ein Modul ist ein Ordner (web/<modul> nach modules/<modul>/web) (job ein-modul-ist-ein-ordner-110e)",
+      "created": "2026-12-16T16:19:27Z",
+      "updated": "2026-12-16T16:19:27Z",
+      "merge_commit": null,
+      "migration": null
     }
   ]
 }

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/vereinos/vereinos/modules/finanzen/internal/store"
+	"vereinos.org/vereinos/modules/finanzen/internal/store"
 )
 
 // pairOf is pair_account_id of e, "" for null.

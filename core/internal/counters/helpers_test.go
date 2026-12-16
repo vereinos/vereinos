@@ -17,13 +17,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/access"
-	"github.com/vereinos/vereinos/core/internal/manifest"
-	"github.com/vereinos/vereinos/core/internal/oidc"
-	"github.com/vereinos/vereinos/core/internal/pace/pacetest"
-	"github.com/vereinos/vereinos/core/internal/store"
-	"github.com/vereinos/vereinos/core/internal/store/storetest"
-	"github.com/vereinos/vereinos/core/internal/topbar"
+	"vereinos.org/vereinos/core/internal/access"
+	"vereinos.org/vereinos/core/internal/manifest"
+	"vereinos.org/vereinos/core/internal/oidc"
+	"vereinos.org/vereinos/core/internal/pace/pacetest"
+	"vereinos.org/vereinos/core/internal/store"
+	"vereinos.org/vereinos/core/internal/store/storetest"
+	"vereinos.org/vereinos/core/internal/topbar"
 )
 
 const chatURL = "https://chat-k7m2qx9a.verein.example/"

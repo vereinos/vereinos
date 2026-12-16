@@ -4,8 +4,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/vereinos/vereinos/core/internal/ingress"
-	"github.com/vereinos/vereinos/core/internal/manifest"
+	"vereinos.org/vereinos/core/internal/ingress"
+	"vereinos.org/vereinos/core/internal/manifest"
 )
 
 // The app grid gets the guest rights of the stored manifest, so the top

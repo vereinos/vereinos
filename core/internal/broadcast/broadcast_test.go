@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/access"
-	"github.com/vereinos/vereinos/core/internal/audit"
-	"github.com/vereinos/vereinos/core/internal/groups"
-	"github.com/vereinos/vereinos/core/internal/mail"
+	"vereinos.org/vereinos/core/internal/access"
+	"vereinos.org/vereinos/core/internal/audit"
+	"vereinos.org/vereinos/core/internal/groups"
+	"vereinos.org/vereinos/core/internal/mail"
 )
 
 // AC 1: a department with a sub-department; preview and run leave out the

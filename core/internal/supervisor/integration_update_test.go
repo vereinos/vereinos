@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/backup"
+	"vereinos.org/vereinos/core/internal/backup"
 )
 
 // TestIntegrationUpdate updates a busybox module with database "sqlite"

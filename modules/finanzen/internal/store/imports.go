@@ -12,8 +12,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/vereinos/vereinos/modules/finanzen/internal/importcsv"
-	"github.com/vereinos/vereinos/modules/finanzen/internal/retention"
+	"vereinos.org/vereinos/modules/finanzen/internal/importcsv"
+	"vereinos.org/vereinos/modules/finanzen/internal/retention"
 )
 
 // ImportTimeout bounds the one transaction of an import (F1c); past it

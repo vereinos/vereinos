@@ -50,11 +50,11 @@ import (
 	"github.com/go-webauthn/webauthn/protocol"
 	"github.com/go-webauthn/webauthn/webauthn"
 
-	"github.com/vereinos/vereinos/core/internal/access"
-	"github.com/vereinos/vereinos/core/internal/audit"
-	"github.com/vereinos/vereinos/core/internal/config"
-	"github.com/vereinos/vereinos/core/internal/oidc"
-	"github.com/vereinos/vereinos/core/internal/store"
+	"vereinos.org/vereinos/core/internal/access"
+	"vereinos.org/vereinos/core/internal/audit"
+	"vereinos.org/vereinos/core/internal/config"
+	"vereinos.org/vereinos/core/internal/oidc"
+	"vereinos.org/vereinos/core/internal/store"
 )
 
 // Session lifetimes. A session ends after IdleTimeout without activity

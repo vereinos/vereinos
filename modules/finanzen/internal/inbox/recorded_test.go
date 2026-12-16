@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/vereinos/vereinos/modules/finanzen/internal/store"
+	"vereinos.org/vereinos/modules/finanzen/internal/store"
 )
 
 // TestRecorded: every state of a source is one a recorded state may

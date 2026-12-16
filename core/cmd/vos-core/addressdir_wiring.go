@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/vereinos/vereinos/core/internal/addressdir"
-	"github.com/vereinos/vereinos/core/internal/oidc"
+	"vereinos.org/vereinos/core/internal/addressdir"
+	"vereinos.org/vereinos/core/internal/oidc"
 )
 
 // newAddressDir returns the postal addresses of single members for

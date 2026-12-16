@@ -13,7 +13,7 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/manifest"
+	"vereinos.org/vereinos/core/internal/manifest"
 )
 
 // supervisorName is the name under which vos runs the commands of this

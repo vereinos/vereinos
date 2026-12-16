@@ -8,12 +8,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/vereinos/vereinos/core/internal/audit"
-	"github.com/vereinos/vereinos/core/internal/departments"
-	"github.com/vereinos/vereinos/core/internal/groups"
-	"github.com/vereinos/vereinos/core/internal/members"
-	"github.com/vereinos/vereinos/core/internal/ropa"
-	"github.com/vereinos/vereinos/core/internal/store/storetest"
+	"vereinos.org/vereinos/core/internal/audit"
+	"vereinos.org/vereinos/core/internal/departments"
+	"vereinos.org/vereinos/core/internal/groups"
+	"vereinos.org/vereinos/core/internal/members"
+	"vereinos.org/vereinos/core/internal/ropa"
+	"vereinos.org/vereinos/core/internal/store/storetest"
 )
 
 // Groups through the real core: the routes, also the one below the member

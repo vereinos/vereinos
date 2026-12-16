@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/vereinos/vereinos/core/internal/oidc"
+	"vereinos.org/vereinos/core/internal/oidc"
 )
 
 // The wire format: data_key base64url without padding, only for install

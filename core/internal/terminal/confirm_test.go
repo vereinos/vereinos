@@ -17,10 +17,10 @@ import (
 
 	"github.com/coder/websocket"
 
-	"github.com/vereinos/vereinos/core/internal/access"
-	"github.com/vereinos/vereinos/core/internal/auth"
-	"github.com/vereinos/vereinos/core/internal/termframe"
-	"github.com/vereinos/vereinos/core/internal/terminal/terminaltest"
+	"vereinos.org/vereinos/core/internal/access"
+	"vereinos.org/vereinos/core/internal/auth"
+	"vereinos.org/vereinos/core/internal/termframe"
+	"vereinos.org/vereinos/core/internal/terminal/terminaltest"
 )
 
 // switchAuthz is an authorizer the test changes between requests: the

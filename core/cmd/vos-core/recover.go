@@ -15,11 +15,11 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/audit"
-	"github.com/vereinos/vereinos/core/internal/auth"
-	"github.com/vereinos/vereinos/core/internal/config"
-	"github.com/vereinos/vereinos/core/internal/roles"
-	"github.com/vereinos/vereinos/core/internal/store"
+	"vereinos.org/vereinos/core/internal/audit"
+	"vereinos.org/vereinos/core/internal/auth"
+	"vereinos.org/vereinos/core/internal/config"
+	"vereinos.org/vereinos/core/internal/roles"
+	"vereinos.org/vereinos/core/internal/store"
 )
 
 // recoverEnv is what `vos-core recover` takes from the process, so tests

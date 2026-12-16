@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/vereinos/vereinos/modules/imkerei/internal/store"
+	"vereinos.org/vereinos/modules/imkerei/internal/store"
 )
 
 type salesTexts struct {

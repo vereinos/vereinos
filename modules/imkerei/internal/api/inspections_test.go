@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/modules/imkerei/internal/directory"
-	"github.com/vereinos/vereinos/modules/imkerei/internal/store"
+	"vereinos.org/vereinos/modules/imkerei/internal/directory"
+	"vereinos.org/vereinos/modules/imkerei/internal/store"
 )
 
 // Built-in frame sizes of the tests.

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/vereinos/vereinos/modules/finanzen/internal/store"
+	"vereinos.org/vereinos/modules/finanzen/internal/store"
 )
 
 // openFest opens the cash box code with cents of change money from the

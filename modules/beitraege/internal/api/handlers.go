@@ -7,9 +7,9 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/vereinos/vereinos/modules/beitraege/internal/sepa"
-	"github.com/vereinos/vereinos/modules/beitraege/internal/session"
-	"github.com/vereinos/vereinos/modules/beitraege/internal/store"
+	"vereinos.org/vereinos/modules/beitraege/internal/sepa"
+	"vereinos.org/vereinos/modules/beitraege/internal/session"
+	"vereinos.org/vereinos/modules/beitraege/internal/store"
 )
 
 // errCoreUnavailable means a write could not be checked against the back

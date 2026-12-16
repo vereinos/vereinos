@@ -13,11 +13,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/modules/chat/internal/directory"
-	"github.com/vereinos/vereinos/modules/chat/internal/events"
-	"github.com/vereinos/vereinos/modules/chat/internal/fakecore"
-	"github.com/vereinos/vereinos/modules/chat/internal/notify"
-	"github.com/vereinos/vereinos/modules/chat/internal/store"
+	"vereinos.org/vereinos/modules/chat/internal/directory"
+	"vereinos.org/vereinos/modules/chat/internal/events"
+	"vereinos.org/vereinos/modules/chat/internal/fakecore"
+	"vereinos.org/vereinos/modules/chat/internal/notify"
+	"vereinos.org/vereinos/modules/chat/internal/store"
 )
 
 const coreSecret = "client-secret-for-tests-XYZ"

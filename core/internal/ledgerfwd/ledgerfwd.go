@@ -40,11 +40,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/audit"
-	"github.com/vereinos/vereinos/core/internal/manifest"
-	"github.com/vereinos/vereinos/core/internal/modcall"
-	"github.com/vereinos/vereinos/core/internal/moduledir"
-	"github.com/vereinos/vereinos/sdk/vosconform"
+	"vereinos.org/vereinos/core/internal/audit"
+	"vereinos.org/vereinos/core/internal/manifest"
+	"vereinos.org/vereinos/core/internal/modcall"
+	"vereinos.org/vereinos/core/internal/moduledir"
+	"vereinos.org/vereinos/sdk/vosconform"
 )
 
 // Path is the list of sources; the pages lie below it.

@@ -17,9 +17,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/vereinos/vereinos/modules/chat/internal/store"
-	"github.com/vereinos/vereinos/modules/chat/internal/subject"
-	"github.com/vereinos/vereinos/sdk/vosauth"
+	"vereinos.org/vereinos/modules/chat/internal/store"
+	"vereinos.org/vereinos/modules/chat/internal/subject"
+	"vereinos.org/vereinos/sdk/vosauth"
 )
 
 const (

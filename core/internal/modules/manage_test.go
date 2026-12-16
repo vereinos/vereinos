@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/audit"
-	"github.com/vereinos/vereinos/core/internal/store/storetest"
+	"vereinos.org/vereinos/core/internal/audit"
+	"vereinos.org/vereinos/core/internal/store/storetest"
 )
 
 func do(t *testing.T, h http.Handler, who, method, path, body string) *httptest.ResponseRecorder {

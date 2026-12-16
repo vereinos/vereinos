@@ -3,7 +3,7 @@ package clubexport
 import (
 	"context"
 
-	"github.com/vereinos/vereinos/core/internal/desk"
+	"vereinos.org/vereinos/core/internal/desk"
 )
 
 // DeskSourceKey is the key of the desk source of the wizard.

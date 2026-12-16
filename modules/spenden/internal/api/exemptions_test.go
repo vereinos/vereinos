@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/modules/spenden/internal/store"
+	"vereinos.org/vereinos/modules/spenden/internal/store"
 )
 
 // TestExemptions: create, list newest first, delete, the audit log

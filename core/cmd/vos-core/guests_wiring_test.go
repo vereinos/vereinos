@@ -8,13 +8,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/vereinos/vereinos/core/internal/auth"
-	"github.com/vereinos/vereinos/core/internal/club"
-	"github.com/vereinos/vereinos/core/internal/dataexport"
-	"github.com/vereinos/vereinos/core/internal/guests"
-	"github.com/vereinos/vereinos/core/internal/members"
-	"github.com/vereinos/vereinos/core/internal/routes"
-	"github.com/vereinos/vereinos/core/internal/store/storetest"
+	"vereinos.org/vereinos/core/internal/auth"
+	"vereinos.org/vereinos/core/internal/club"
+	"vereinos.org/vereinos/core/internal/dataexport"
+	"vereinos.org/vereinos/core/internal/guests"
+	"vereinos.org/vereinos/core/internal/members"
+	"vereinos.org/vereinos/core/internal/routes"
+	"vereinos.org/vereinos/core/internal/store/storetest"
 )
 
 // guestEnv is vos-core with an admin who is a member and a guest of it,

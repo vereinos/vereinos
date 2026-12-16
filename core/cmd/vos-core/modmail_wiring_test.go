@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/manifest"
-	"github.com/vereinos/vereinos/core/internal/modmail"
-	"github.com/vereinos/vereinos/core/internal/oidc"
+	"vereinos.org/vereinos/core/internal/manifest"
+	"vereinos.org/vereinos/core/internal/modmail"
+	"vereinos.org/vereinos/core/internal/oidc"
 )
 
 // Through the real core: the back channel takes module mail with

@@ -20,8 +20,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/audit"
-	"github.com/vereinos/vereinos/core/internal/i18n"
+	"vereinos.org/vereinos/core/internal/audit"
+	"vereinos.org/vereinos/core/internal/i18n"
 )
 
 // Time limits of one SMTP session.

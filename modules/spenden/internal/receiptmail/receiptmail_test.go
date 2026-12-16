@@ -13,11 +13,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/modules/spenden/internal/coredir"
-	"github.com/vereinos/vereinos/modules/spenden/internal/exemption"
-	"github.com/vereinos/vereinos/modules/spenden/internal/fakecore"
-	"github.com/vereinos/vereinos/modules/spenden/internal/store"
-	"github.com/vereinos/vereinos/sdk/vosdatakey"
+	"vereinos.org/vereinos/modules/spenden/internal/coredir"
+	"vereinos.org/vereinos/modules/spenden/internal/exemption"
+	"vereinos.org/vereinos/modules/spenden/internal/fakecore"
+	"vereinos.org/vereinos/modules/spenden/internal/store"
+	"vereinos.org/vereinos/sdk/vosdatakey"
 )
 
 const (

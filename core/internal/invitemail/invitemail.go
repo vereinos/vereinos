@@ -22,9 +22,9 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/vereinos/vereinos/core/internal/auth"
-	"github.com/vereinos/vereinos/core/internal/i18n"
-	"github.com/vereinos/vereinos/core/internal/mail"
+	"vereinos.org/vereinos/core/internal/auth"
+	"vereinos.org/vereinos/core/internal/i18n"
+	"vereinos.org/vereinos/core/internal/mail"
 )
 
 // MaxQueued is how many invitation mails may wait at a time; beyond that

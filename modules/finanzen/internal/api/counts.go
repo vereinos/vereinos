@@ -4,9 +4,9 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/vereinos/vereinos/modules/finanzen/internal/printout"
-	"github.com/vereinos/vereinos/modules/finanzen/internal/session"
-	"github.com/vereinos/vereinos/modules/finanzen/internal/store"
+	"vereinos.org/vereinos/modules/finanzen/internal/printout"
+	"vereinos.org/vereinos/modules/finanzen/internal/session"
+	"vereinos.org/vereinos/modules/finanzen/internal/store"
 )
 
 // countInput is POST /api/accounts/{id}/counts.

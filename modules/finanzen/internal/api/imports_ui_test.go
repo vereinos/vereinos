@@ -6,7 +6,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/vereinos/vereinos/modules/finanzen/internal/importcsv"
+	"vereinos.org/vereinos/modules/finanzen/internal/importcsv"
 )
 
 // TestImportUIProbes pins the two answers the import wizard of the UI

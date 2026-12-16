@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/vereinos/vereinos/core/internal/stand"
+	"vereinos.org/vereinos/core/internal/stand"
 )
 
 var update = flag.Bool("update", false, "rewrite the golden files in testdata")

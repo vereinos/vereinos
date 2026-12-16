@@ -15,7 +15,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/manifest"
+	"vereinos.org/vereinos/core/internal/manifest"
 )
 
 // A snapshot is a plain local copy of a module's data that update takes

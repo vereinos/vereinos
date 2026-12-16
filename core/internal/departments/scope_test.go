@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/vereinos/vereinos/core/internal/access"
+	"vereinos.org/vereinos/core/internal/access"
 )
 
 // scopeFixture has Fußball with Jugend below it and Tennis; the scope

@@ -31,9 +31,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/audit"
-	"github.com/vereinos/vereinos/core/internal/notify"
-	"github.com/vereinos/vereinos/core/internal/store"
+	"vereinos.org/vereinos/core/internal/audit"
+	"vereinos.org/vereinos/core/internal/notify"
+	"vereinos.org/vereinos/core/internal/store"
 )
 
 // Limits and defaults (docs/postfach.md).

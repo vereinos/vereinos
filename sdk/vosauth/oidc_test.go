@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/sdk/vosauth"
+	"vereinos.org/vereinos/sdk/vosauth"
 )
 
 func TestNewSecret(t *testing.T) {

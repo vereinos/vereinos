@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/vereinos/vereinos/core/internal/store"
+	"vereinos.org/vereinos/core/internal/store"
 )
 
 // ExportTile is one tile of the account's desk layout, for the access

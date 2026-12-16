@@ -20,7 +20,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/modules/chat/internal/fakecore"
+	"vereinos.org/vereinos/modules/chat/internal/fakecore"
 )
 
 // TestImage builds the image and checks size, user, that it starts

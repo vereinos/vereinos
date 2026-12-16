@@ -6,8 +6,8 @@ import (
 	"net/http"
 	"slices"
 
-	"github.com/vereinos/vereinos/modules/finanzen/internal/session"
-	"github.com/vereinos/vereinos/modules/finanzen/internal/store"
+	"vereinos.org/vereinos/modules/finanzen/internal/session"
+	"vereinos.org/vereinos/modules/finanzen/internal/store"
 )
 
 // draftInput is POST /api/drafts and PUT /api/drafts/{id}.

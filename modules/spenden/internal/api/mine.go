@@ -4,9 +4,9 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/vereinos/vereinos/modules/spenden/internal/printout"
-	"github.com/vereinos/vereinos/modules/spenden/internal/session"
-	"github.com/vereinos/vereinos/modules/spenden/internal/store"
+	"vereinos.org/vereinos/modules/spenden/internal/printout"
+	"vereinos.org/vereinos/modules/spenden/internal/session"
+	"vereinos.org/vereinos/modules/spenden/internal/store"
 )
 
 // memberOf is the member of the account of sess by the register of the

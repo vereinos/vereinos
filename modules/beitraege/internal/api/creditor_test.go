@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/modules/beitraege/internal/printout"
-	"github.com/vereinos/vereinos/modules/beitraege/internal/store"
+	"vereinos.org/vereinos/modules/beitraege/internal/printout"
+	"vereinos.org/vereinos/modules/beitraege/internal/store"
 )
 
 var update = flag.Bool("update", false, "rewrite the golden files of the pages to print")

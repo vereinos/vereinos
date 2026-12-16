@@ -15,7 +15,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/version"
+	"vereinos.org/vereinos/core/internal/version"
 )
 
 const (

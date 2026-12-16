@@ -8,7 +8,7 @@ package crypt
 import (
 	"encoding/hex"
 
-	"github.com/vereinos/vereinos/sdk/vosdatakey"
+	"vereinos.org/vereinos/sdk/vosdatakey"
 )
 
 // KeySize is the size of the data key in its file, raw bytes.

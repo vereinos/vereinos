@@ -10,8 +10,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/vereinos/vereinos/core/internal/access"
-	"github.com/vereinos/vereinos/core/internal/audit"
+	"vereinos.org/vereinos/core/internal/access"
+	"vereinos.org/vereinos/core/internal/audit"
 )
 
 // Members with a scope (docs/konzept-vereinsstruktur.md, part 4): a

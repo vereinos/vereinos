@@ -3,8 +3,8 @@ package guests
 import (
 	"context"
 
-	"github.com/vereinos/vereinos/core/internal/i18n"
-	"github.com/vereinos/vereinos/core/internal/notify"
+	"vereinos.org/vereinos/core/internal/i18n"
+	"vereinos.org/vereinos/core/internal/notify"
 )
 
 // Source is the sender of the notifications of this package.

@@ -5,8 +5,8 @@ import (
 	"mime"
 	"net/http"
 
-	"github.com/vereinos/vereinos/modules/beitraege/internal/session"
-	"github.com/vereinos/vereinos/modules/beitraege/internal/store"
+	"vereinos.org/vereinos/modules/beitraege/internal/session"
+	"vereinos.org/vereinos/modules/beitraege/internal/store"
 )
 
 // collectionStore is what the routes of collections need (*store.Store).

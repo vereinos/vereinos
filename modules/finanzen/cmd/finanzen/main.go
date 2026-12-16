@@ -18,16 +18,16 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/vereinos/vereinos/modules/finanzen/internal/api"
-	"github.com/vereinos/vereinos/modules/finanzen/internal/approvalnotice"
-	"github.com/vereinos/vereinos/modules/finanzen/internal/coredir"
-	"github.com/vereinos/vereinos/modules/finanzen/internal/daily"
-	"github.com/vereinos/vereinos/modules/finanzen/internal/inbox"
-	"github.com/vereinos/vereinos/modules/finanzen/internal/notify"
-	"github.com/vereinos/vereinos/modules/finanzen/internal/session"
-	"github.com/vereinos/vereinos/modules/finanzen/internal/store"
-	"github.com/vereinos/vereinos/sdk/vosauth"
-	"github.com/vereinos/vereinos/sdk/vosdatakey"
+	"vereinos.org/vereinos/modules/finanzen/internal/api"
+	"vereinos.org/vereinos/modules/finanzen/internal/approvalnotice"
+	"vereinos.org/vereinos/modules/finanzen/internal/coredir"
+	"vereinos.org/vereinos/modules/finanzen/internal/daily"
+	"vereinos.org/vereinos/modules/finanzen/internal/inbox"
+	"vereinos.org/vereinos/modules/finanzen/internal/notify"
+	"vereinos.org/vereinos/modules/finanzen/internal/session"
+	"vereinos.org/vereinos/modules/finanzen/internal/store"
+	"vereinos.org/vereinos/sdk/vosauth"
+	"vereinos.org/vereinos/sdk/vosdatakey"
 )
 
 // config is the environment of the module (docs/supervisor.md).

@@ -8,8 +8,8 @@ import (
 	"slices"
 	"time"
 
-	"github.com/vereinos/vereinos/modules/spenden/internal/exemption"
-	"github.com/vereinos/vereinos/modules/spenden/internal/retention"
+	"vereinos.org/vereinos/modules/spenden/internal/exemption"
+	"vereinos.org/vereinos/modules/spenden/internal/retention"
 )
 
 // NextNumbers returns the next number (seq) of every year with receipts

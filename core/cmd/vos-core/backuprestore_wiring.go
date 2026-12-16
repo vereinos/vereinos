@@ -8,10 +8,10 @@ import (
 	"slices"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/access"
-	"github.com/vereinos/vereinos/core/internal/backup"
-	"github.com/vereinos/vereinos/core/internal/backuprestore"
-	"github.com/vereinos/vereinos/core/internal/modules"
+	"vereinos.org/vereinos/core/internal/access"
+	"vereinos.org/vereinos/core/internal/backup"
+	"vereinos.org/vereinos/core/internal/backuprestore"
+	"vereinos.org/vereinos/core/internal/modules"
 )
 
 // backupRestoreTestOptions lets tests point the restore at their own

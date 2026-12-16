@@ -3,8 +3,8 @@ package api
 import (
 	"net/http"
 
-	"github.com/vereinos/vereinos/modules/imkerei/internal/session"
-	"github.com/vereinos/vereinos/modules/imkerei/internal/store"
+	"vereinos.org/vereinos/modules/imkerei/internal/session"
+	"vereinos.org/vereinos/modules/imkerei/internal/store"
 )
 
 // Levels of a hive in the round (hiveStatusLevelSchema of Stockkarte);

@@ -16,7 +16,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/vereinos/vereinos/core/internal/sshsig"
+	"vereinos.org/vereinos/core/internal/sshsig"
 )
 
 const (

@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://codeberg.org/oerm/vereinos/sdk/contracts/vos-club-export.v1.json",
+  "$id": "https://vereinos.org/vereinos/sdk/contracts/vos-club-export.v1.json",
   "title": "VereinOS page of a club export of a module (vos-club-export.v1)",
   "description": "Answer 200 of GET <module>/vos/club-export/{kind}?subject=…&columns=a,b[&cursor=…] (sdk/pflicht-endpunkte.md): one page of the rows of an export kind of provides.exports that the account behind subject may see, each row an array with exactly the requested columns in their order. An unknown subject gets total 0 and no rows. At most 4 MiB per page; the core also checks module, kind and the number of cells per row (vosconform.ValidateClubExport).",
   "type": "object",

@@ -9,7 +9,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/vereinos/vereinos/modules/spenden/internal/retention"
+	"vereinos.org/vereinos/modules/spenden/internal/retention"
 )
 
 // SimpleProofLimitCents is the greatest amount of one donation the

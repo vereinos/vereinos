@@ -8,7 +8,7 @@ import (
 
 	"filippo.io/age"
 
-	"github.com/vereinos/vereinos/core/internal/backup"
+	"vereinos.org/vereinos/core/internal/backup"
 )
 
 // redacted is what an Identity shows of itself anywhere.

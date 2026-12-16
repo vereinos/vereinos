@@ -17,8 +17,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/access"
-	"github.com/vereinos/vereinos/sdk/vosconform"
+	"vereinos.org/vereinos/core/internal/access"
+	"vereinos.org/vereinos/sdk/vosconform"
 )
 
 const (

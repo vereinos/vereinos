@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/vereinos/vereinos/modules/finanzen/internal/retention"
+	"vereinos.org/vereinos/modules/finanzen/internal/retention"
 )
 
 // ErrRestoreNotPending means no restore waits for its confirmation.

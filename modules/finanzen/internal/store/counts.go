@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/vereinos/vereinos/modules/finanzen/internal/retention"
+	"vereinos.org/vereinos/modules/finanzen/internal/retention"
 )
 
 // Denominations are the 15 euro denominations in cents, highest first:

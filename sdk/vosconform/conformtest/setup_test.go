@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/vereinos/vereinos/sdk/vosauth/vosauthtest"
-	"github.com/vereinos/vereinos/sdk/vosconform"
+	"vereinos.org/vereinos/sdk/vosauth/vosauthtest"
+	"vereinos.org/vereinos/sdk/vosconform"
 )
 
 // setupModule is the reference of GET /vos/setup; broken changes one

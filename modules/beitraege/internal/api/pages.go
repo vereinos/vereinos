@@ -5,8 +5,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/vereinos/vereinos/modules/beitraege/internal/session"
-	"github.com/vereinos/vereinos/modules/beitraege/internal/store"
+	"vereinos.org/vereinos/modules/beitraege/internal/session"
+	"vereinos.org/vereinos/modules/beitraege/internal/store"
 )
 
 // me is GET /api/me: the rights of the session and where the UI loads the

@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/store"
+	"vereinos.org/vereinos/core/internal/store"
 )
 
 // ExportCounter is a counter a module stored for the account, for the

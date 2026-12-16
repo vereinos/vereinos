@@ -21,13 +21,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/modules/chat/internal/events"
-	"github.com/vereinos/vereinos/modules/chat/internal/fakecore"
-	"github.com/vereinos/vereinos/modules/chat/internal/files"
-	"github.com/vereinos/vereinos/modules/chat/internal/store"
-	"github.com/vereinos/vereinos/sdk/vosauth"
-	"github.com/vereinos/vereinos/sdk/vosconform"
-	"github.com/vereinos/vereinos/sdk/vosconform/conformtest"
+	"vereinos.org/vereinos/modules/chat/internal/events"
+	"vereinos.org/vereinos/modules/chat/internal/fakecore"
+	"vereinos.org/vereinos/modules/chat/internal/files"
+	"vereinos.org/vereinos/modules/chat/internal/store"
+	"vereinos.org/vereinos/sdk/vosauth"
+	"vereinos.org/vereinos/sdk/vosconform"
+	"vereinos.org/vereinos/sdk/vosconform/conformtest"
 )
 
 var t0 = time.Date(2026, 10, 26, 12, 0, 0, 0, time.UTC)

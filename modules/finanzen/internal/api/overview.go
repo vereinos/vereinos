@@ -4,10 +4,10 @@ import (
 	"mime"
 	"net/http"
 
-	"github.com/vereinos/vereinos/modules/finanzen/internal/limits"
-	"github.com/vereinos/vereinos/modules/finanzen/internal/printout"
-	"github.com/vereinos/vereinos/modules/finanzen/internal/session"
-	"github.com/vereinos/vereinos/modules/finanzen/internal/store"
+	"vereinos.org/vereinos/modules/finanzen/internal/limits"
+	"vereinos.org/vereinos/modules/finanzen/internal/printout"
+	"vereinos.org/vereinos/modules/finanzen/internal/session"
+	"vereinos.org/vereinos/modules/finanzen/internal/store"
 )
 
 // The notes of every overview; the UI words them (finanzen.overview.*).

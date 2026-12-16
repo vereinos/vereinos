@@ -7,11 +7,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/vereinos/vereinos/core/internal/audit"
-	"github.com/vereinos/vereinos/core/internal/auth"
-	"github.com/vereinos/vereinos/core/internal/dataexport"
-	"github.com/vereinos/vereinos/core/internal/guests"
-	"github.com/vereinos/vereinos/core/internal/roles"
+	"vereinos.org/vereinos/core/internal/audit"
+	"vereinos.org/vereinos/core/internal/auth"
+	"vereinos.org/vereinos/core/internal/dataexport"
+	"vereinos.org/vereinos/core/internal/guests"
+	"vereinos.org/vereinos/core/internal/roles"
 )
 
 // guestAccountID returns the ID of the only guest account.

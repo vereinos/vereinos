@@ -16,8 +16,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/sshsig"
-	"github.com/vereinos/vereinos/core/internal/updateproto"
+	"vereinos.org/vereinos/core/internal/sshsig"
+	"vereinos.org/vereinos/core/internal/updateproto"
 )
 
 // system is what vos-upgrade needs of the machine; tests replace the

@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/vereinos/vereinos/core/internal/i18n"
+	"vereinos.org/vereinos/core/internal/i18n"
 )
 
 var update = flag.Bool("update", false, "write the golden files of the error page to testdata")

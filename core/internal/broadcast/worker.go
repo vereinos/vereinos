@@ -10,9 +10,9 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/vereinos/vereinos/core/internal/audit"
-	"github.com/vereinos/vereinos/core/internal/i18n"
-	"github.com/vereinos/vereinos/core/internal/mail"
+	"vereinos.org/vereinos/core/internal/audit"
+	"vereinos.org/vereinos/core/internal/i18n"
+	"vereinos.org/vereinos/core/internal/mail"
 )
 
 // idleWait is how long the worker waits without a kick before it looks

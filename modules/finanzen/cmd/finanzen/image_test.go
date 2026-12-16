@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/modules/finanzen/internal/fakecore"
+	"vereinos.org/vereinos/modules/finanzen/internal/fakecore"
 )
 
 // TestImage builds the image, checks size and user, runs it read-only as

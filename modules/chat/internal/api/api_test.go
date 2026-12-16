@@ -14,10 +14,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/modules/chat/internal/directory"
-	"github.com/vereinos/vereinos/modules/chat/internal/events"
-	"github.com/vereinos/vereinos/modules/chat/internal/files"
-	"github.com/vereinos/vereinos/modules/chat/internal/store"
+	"vereinos.org/vereinos/modules/chat/internal/directory"
+	"vereinos.org/vereinos/modules/chat/internal/events"
+	"vereinos.org/vereinos/modules/chat/internal/files"
+	"vereinos.org/vereinos/modules/chat/internal/store"
 )
 
 const moduleURL = "https://chat-k7m2qx9a.verein.example"

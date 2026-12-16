@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/backup"
+	"vereinos.org/vereinos/core/internal/backup"
 )
 
 // UploadSuffix marks a file on the target that is still being uploaded.

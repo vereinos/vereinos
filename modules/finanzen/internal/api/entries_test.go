@@ -11,7 +11,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/vereinos/vereinos/modules/finanzen/internal/store"
+	"vereinos.org/vereinos/modules/finanzen/internal/store"
 )
 
 // exec runs SQL beside the store.

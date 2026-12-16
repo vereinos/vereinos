@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/certs"
-	"github.com/vereinos/vereinos/core/internal/modules"
+	"vereinos.org/vereinos/core/internal/certs"
+	"vereinos.org/vereinos/core/internal/modules"
 )
 
 var t0 = time.Date(2026, 11, 18, 12, 0, 0, 0, time.UTC) // Wednesday of ISO week 47

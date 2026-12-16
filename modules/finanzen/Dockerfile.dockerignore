@@ -3,6 +3,8 @@
 !go.mod
 !go.sum
 !LICENSE
+!sdk/go.mod
+!sdk/LICENSE
 !sdk/vosauth
 !sdk/vosdatakey
 !sdk/contracts
@@ -21,7 +23,7 @@
 **/node_modules
 sdk/**/testdata
 sdk/**/*_test.go
-# Test keys and fake core: only tests use them (sdk/vosauth/vosauthtest/guard_test.go).
+# Test keys and fake core: only tests use them (packaging/vosauthtest_test.go).
 sdk/vosauth/vosauthtest
 # Conformance tests of modules: only tests use them.
 sdk/vosconform/conformtest

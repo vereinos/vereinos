@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/sdk/vosdatakey"
+	"vereinos.org/vereinos/sdk/vosdatakey"
 )
 
 func key(t *testing.T, b byte) *vosdatakey.Key {

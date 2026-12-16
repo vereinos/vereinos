@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/pace"
+	"vereinos.org/vereinos/core/internal/pace"
 )
 
 // stopped is the time of the stopped clock.

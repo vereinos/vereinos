@@ -9,7 +9,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/vereinos/vereinos/modules/finanzen/internal/store"
+	"vereinos.org/vereinos/modules/finanzen/internal/store"
 )
 
 // TestBudgetNextYear: with the years 2025 and 2026 the budget of 2027 is

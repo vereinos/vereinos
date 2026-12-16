@@ -9,12 +9,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/backup"
-	"github.com/vereinos/vereinos/core/internal/backupstatus"
+	"vereinos.org/vereinos/core/internal/backup"
+	"vereinos.org/vereinos/core/internal/backupstatus"
 
-	"github.com/vereinos/vereinos/core/internal/store/storetest"
-	"github.com/vereinos/vereinos/core/internal/syshealth"
-	"github.com/vereinos/vereinos/core/internal/transport"
+	"vereinos.org/vereinos/core/internal/store/storetest"
+	"vereinos.org/vereinos/core/internal/syshealth"
+	"vereinos.org/vereinos/core/internal/transport"
 )
 
 // The state through the real handler: 401 without sign-in, 403 without

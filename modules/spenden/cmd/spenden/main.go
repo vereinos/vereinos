@@ -17,15 +17,15 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/vereinos/vereinos/modules/spenden/internal/api"
-	"github.com/vereinos/vereinos/modules/spenden/internal/coredir"
-	"github.com/vereinos/vereinos/modules/spenden/internal/daily"
-	"github.com/vereinos/vereinos/modules/spenden/internal/notify"
-	"github.com/vereinos/vereinos/modules/spenden/internal/receiptmail"
-	"github.com/vereinos/vereinos/modules/spenden/internal/session"
-	"github.com/vereinos/vereinos/modules/spenden/internal/store"
-	"github.com/vereinos/vereinos/sdk/vosauth"
-	"github.com/vereinos/vereinos/sdk/vosdatakey"
+	"vereinos.org/vereinos/modules/spenden/internal/api"
+	"vereinos.org/vereinos/modules/spenden/internal/coredir"
+	"vereinos.org/vereinos/modules/spenden/internal/daily"
+	"vereinos.org/vereinos/modules/spenden/internal/notify"
+	"vereinos.org/vereinos/modules/spenden/internal/receiptmail"
+	"vereinos.org/vereinos/modules/spenden/internal/session"
+	"vereinos.org/vereinos/modules/spenden/internal/store"
+	"vereinos.org/vereinos/sdk/vosauth"
+	"vereinos.org/vereinos/sdk/vosdatakey"
 )
 
 // config is the environment of the module (docs/supervisor.md).

@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/vereinos/vereinos/core/internal/access"
-	"github.com/vereinos/vereinos/core/internal/groups"
+	"vereinos.org/vereinos/core/internal/access"
+	"vereinos.org/vereinos/core/internal/groups"
 )
 
 // AC 5: a mandatory notice goes with core.mail.broadcast club-wide to any

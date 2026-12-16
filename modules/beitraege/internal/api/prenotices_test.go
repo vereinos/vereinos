@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/vereinos/vereinos/modules/beitraege/internal/printout"
-	"github.com/vereinos/vereinos/modules/beitraege/internal/store"
+	"vereinos.org/vereinos/modules/beitraege/internal/printout"
+	"vereinos.org/vereinos/modules/beitraege/internal/store"
 )
 
 func prenoticeRoleCases() []roleCase {

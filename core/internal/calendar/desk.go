@@ -3,7 +3,7 @@ package calendar
 import (
 	"context"
 
-	"github.com/vereinos/vereinos/core/internal/desk"
+	"vereinos.org/vereinos/core/internal/desk"
 )
 
 // DeskSource puts the events of today into the section "today" of the

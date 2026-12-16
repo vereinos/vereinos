@@ -16,12 +16,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/vereinos/vereinos/modules/chat/internal/counter"
-	"github.com/vereinos/vereinos/modules/chat/internal/events"
-	"github.com/vereinos/vereinos/modules/chat/internal/files"
-	"github.com/vereinos/vereinos/modules/chat/internal/store"
-	"github.com/vereinos/vereinos/modules/chat/internal/subject"
-	"github.com/vereinos/vereinos/sdk/vosauth"
+	"vereinos.org/vereinos/modules/chat/internal/counter"
+	"vereinos.org/vereinos/modules/chat/internal/events"
+	"vereinos.org/vereinos/modules/chat/internal/files"
+	"vereinos.org/vereinos/modules/chat/internal/store"
+	"vereinos.org/vereinos/modules/chat/internal/subject"
+	"vereinos.org/vereinos/sdk/vosauth"
 )
 
 // Store is what the endpoints need of the database (*store.Store).

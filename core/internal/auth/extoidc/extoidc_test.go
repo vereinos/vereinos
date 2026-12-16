@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/auth/extoidc/extoidctest"
+	"vereinos.org/vereinos/core/internal/auth/extoidc/extoidctest"
 )
 
 var testNow = time.Date(2026, 10, 22, 9, 0, 0, 0, time.UTC)

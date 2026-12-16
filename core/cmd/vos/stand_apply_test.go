@@ -10,7 +10,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/vereinos/vereinos/core/internal/stand"
+	"vereinos.org/vereinos/core/internal/stand"
 )
 
 var testPlanID = strings.Repeat("ab", 32)

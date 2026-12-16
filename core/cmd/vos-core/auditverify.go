@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/vereinos/vereinos/core/internal/audit"
+	"vereinos.org/vereinos/core/internal/audit"
 )
 
 // exitBroken is the exit code of `vos-core audit verify` for a broken chain.

@@ -6,8 +6,8 @@ import (
 	"slices"
 	"strconv"
 
-	"github.com/vereinos/vereinos/modules/finanzen/internal/session"
-	"github.com/vereinos/vereinos/modules/finanzen/internal/store"
+	"vereinos.org/vereinos/modules/finanzen/internal/session"
+	"vereinos.org/vereinos/modules/finanzen/internal/store"
 )
 
 // defaultListLimit is the page of GET /api/entries without limit.

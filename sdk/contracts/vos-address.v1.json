@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://codeberg.org/oerm/vereinos/sdk/contracts/vos-address.v1.json",
+  "$id": "https://vereinos.org/vereinos/sdk/contracts/vos-address.v1.json",
   "title": "VereinOS postal addresses of members for modules (vos-address.v1)",
   "description": "Answer 200 of POST <VOS_CORE_URL>/api/v1/module/addresses (sdk/kern-erreichen.md, \"Anschrift\") to {\"members\": [<pseudonym>, …]} with 1–100 pseudonyms: one entry per pseudonym in the order of the request. \"ok\" has street, postal code, city and country (null when off or empty); \"unavailable\" has address null and gives no reason (a field off or empty, an erased member, a pseudonym of no member or of another module). Only for a module with core.register.address and the consent of the administration. Unknown properties are refused; a new field gets vos-address.v2 beside this one.",
   "type": "object",

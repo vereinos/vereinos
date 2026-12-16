@@ -9,7 +9,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/store"
+	"vereinos.org/vereinos/core/internal/store"
 )
 
 // Limits of the wizard state.

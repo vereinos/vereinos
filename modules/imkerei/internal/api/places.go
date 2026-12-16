@@ -5,8 +5,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/vereinos/vereinos/modules/imkerei/internal/places"
-	"github.com/vereinos/vereinos/modules/imkerei/internal/session"
+	"vereinos.org/vereinos/modules/imkerei/internal/places"
+	"vereinos.org/vereinos/modules/imkerei/internal/session"
 )
 
 // placeZoomCity is the zoom of the map on a hit of 100 000 people or more;

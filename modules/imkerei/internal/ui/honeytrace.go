@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/vereinos/vereinos/modules/imkerei/internal/store"
+	"vereinos.org/vereinos/modules/imkerei/internal/store"
 )
 
 // The trace of a honey lot (harvests, hives, treatments, fillings) as a

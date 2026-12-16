@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://codeberg.org/oerm/vereinos/sdk/contracts/vos-register.v1.json",
+  "$id": "https://vereinos.org/vereinos/sdk/contracts/vos-register.v1.json",
   "title": "VereinOS member register for modules (vos-register.v1)",
   "description": "Answer 200 of GET <VOS_CORE_URL>/api/v1/module/register (sdk/kern-erreichen.md, \"Mitgliederregister\"): one page of the members, active and left within the retention period of the core, sorted by member, at most 1000 entries. No contact details, no date of birth, no member or account ID. Unknown properties are refused; adding a field is a decision about personal data and gets vos-register.v2 beside this one.",
   "type": "object",

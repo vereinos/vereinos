@@ -15,8 +15,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/vereinos/vereinos/core/internal/access"
-	"github.com/vereinos/vereinos/core/internal/store"
+	"vereinos.org/vereinos/core/internal/access"
+	"vereinos.org/vereinos/core/internal/store"
 )
 
 const (
@@ -191,7 +191,7 @@ func TestUpdateJoinedAfterDepartmentStart(t *testing.T) {
 // Criterion 6: members depends neither on departments nor on groups, not
 // even indirectly; vos-core wires the filters.
 func TestMembersDoesNotImportDepartments(t *testing.T) {
-	const module = "github.com/vereinos/vereinos/"
+	const module = "vereinos.org/vereinos/"
 	root, err := filepath.Abs("../../..")
 	if err != nil {
 		t.Fatal(err)

@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/store"
+	"vereinos.org/vereinos/core/internal/store"
 )
 
 // Export is what the calendar stores about an account, for the access

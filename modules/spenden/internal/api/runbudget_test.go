@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/modules/spenden/internal/store"
+	"vereinos.org/vereinos/modules/spenden/internal/store"
 )
 
 // runPart is the answer of one call of POST /api/receipts/runs.

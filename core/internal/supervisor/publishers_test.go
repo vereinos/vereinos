@@ -7,8 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/vereinos/vereinos/core/internal/backup"
-	"github.com/vereinos/vereinos/core/internal/sshsig"
 	"io"
 	"log/slog"
 	"maps"
@@ -20,6 +18,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"vereinos.org/vereinos/core/internal/backup"
+	"vereinos.org/vereinos/core/internal/sshsig"
 )
 
 // publisherKeys are throwaway signing keys of other publishers and an

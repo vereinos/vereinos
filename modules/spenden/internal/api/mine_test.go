@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/modules/spenden/internal/coredir"
-	"github.com/vereinos/vereinos/modules/spenden/internal/printout"
-	"github.com/vereinos/vereinos/modules/spenden/internal/store"
+	"vereinos.org/vereinos/modules/spenden/internal/coredir"
+	"vereinos.org/vereinos/modules/spenden/internal/printout"
+	"vereinos.org/vereinos/modules/spenden/internal/store"
 )
 
 // The accounts of the fake core: member i of the register has the

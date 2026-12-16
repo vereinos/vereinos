@@ -16,8 +16,8 @@ import (
 	"log/slog"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/manifest"
-	"github.com/vereinos/vereinos/core/internal/store"
+	"vereinos.org/vereinos/core/internal/manifest"
+	"vereinos.org/vereinos/core/internal/store"
 )
 
 // keySize is the length of the core key (auth.KeySize).

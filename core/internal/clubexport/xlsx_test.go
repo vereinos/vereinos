@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/vereinos/vereinos/core/internal/members"
+	"vereinos.org/vereinos/core/internal/members"
 )
 
 // xlsxEntries are the parts of every XLSX file, in their order.

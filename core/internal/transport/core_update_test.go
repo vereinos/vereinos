@@ -9,11 +9,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/vereinos/vereinos/core/internal/coreupdate"
-	"github.com/vereinos/vereinos/core/internal/coreupdate/coreupdatetest"
-	"github.com/vereinos/vereinos/core/internal/sshsig/sshsigtest"
-	"github.com/vereinos/vereinos/core/internal/stand"
-	"github.com/vereinos/vereinos/core/internal/updateproto"
+	"vereinos.org/vereinos/core/internal/coreupdate"
+	"vereinos.org/vereinos/core/internal/coreupdate/coreupdatetest"
+	"vereinos.org/vereinos/core/internal/sshsig/sshsigtest"
+	"vereinos.org/vereinos/core/internal/stand"
+	"vereinos.org/vereinos/core/internal/updateproto"
 )
 
 // newCoreTarget is test with core 2026.11.2: the plan needs core_update.

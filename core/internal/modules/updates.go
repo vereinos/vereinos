@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/audit"
-	"github.com/vereinos/vereinos/core/internal/manifest"
+	"vereinos.org/vereinos/core/internal/audit"
+	"vereinos.org/vereinos/core/internal/manifest"
 )
 
 // ActionUpdateConsented is the audit action of the consent of the

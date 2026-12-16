@@ -9,9 +9,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/ingress"
-	"github.com/vereinos/vereinos/core/internal/modcall"
-	"github.com/vereinos/vereinos/core/internal/oidc"
+	"vereinos.org/vereinos/core/internal/ingress"
+	"vereinos.org/vereinos/core/internal/modcall"
+	"vereinos.org/vereinos/core/internal/oidc"
 )
 
 const moduleHealthUsage = `usage: vos-core module-health <id>

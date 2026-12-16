@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/pace/pacetest"
-	"github.com/vereinos/vereinos/core/internal/topbar"
+	"vereinos.org/vereinos/core/internal/pace/pacetest"
+	"vereinos.org/vereinos/core/internal/topbar"
 )
 
 // Acceptance 3: credentials, permission, size and Content-Type; nothing

@@ -5,7 +5,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/vereinos/vereinos/core/internal/vocabulary"
+	"vereinos.org/vereinos/core/internal/vocabulary"
 )
 
 // keptWords are texts of the core that keep a forbidden word on purpose,

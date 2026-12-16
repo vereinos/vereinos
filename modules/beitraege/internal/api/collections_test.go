@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/vereinos/vereinos/modules/beitraege/internal/store"
-	"github.com/vereinos/vereinos/sdk/vosconform/conformtest"
+	"vereinos.org/vereinos/modules/beitraege/internal/store"
+	"vereinos.org/vereinos/sdk/vosconform/conformtest"
 )
 
 // collectable gives the club creditor data and Anna a mandate and an

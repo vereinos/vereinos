@@ -14,8 +14,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/vereinos/vereinos/core/internal/restoreproto"
-	"github.com/vereinos/vereinos/core/internal/updateproto"
+	"vereinos.org/vereinos/core/internal/restoreproto"
+	"vereinos.org/vereinos/core/internal/updateproto"
 )
 
 // restoreJob is one restore of a core backup the core staged: its request,

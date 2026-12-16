@@ -5,8 +5,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/vereinos/vereinos/modules/spenden/internal/session"
-	"github.com/vereinos/vereinos/modules/spenden/internal/store"
+	"vereinos.org/vereinos/modules/spenden/internal/session"
+	"vereinos.org/vereinos/modules/spenden/internal/store"
 )
 
 // listMembers is GET /api/members: the register of the core, live (cached

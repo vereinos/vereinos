@@ -15,8 +15,8 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/vereinos/vereinos/modules/chat/internal/files"
-	"github.com/vereinos/vereinos/modules/chat/internal/store"
+	"vereinos.org/vereinos/modules/chat/internal/files"
+	"vereinos.org/vereinos/modules/chat/internal/store"
 )
 
 // Limits of files. The core's ingress takes at most 10 MiB and 30 s per
