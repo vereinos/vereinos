@@ -8915,6 +8915,27 @@
       "updated": "2026-12-15T10:30:29Z",
       "merge_commit": "3e9e288cb",
       "migration": null
+    },
+    {
+      "id": "go-modulpfad-auf-github-com-vereinos-ver-df3a",
+      "title": "Go-Modulpfad auf github.com/vereinos/vereinos",
+      "status": "merged",
+      "round": 2,
+      "branch": "factory/go-modulpfad-auf-github-com-vereinos-ver-df3a",
+      "worktree": ".worktrees/go-modulpfad-auf-github-com-vereinos-ver-df3a",
+      "reviews": {
+        "code": "ok",
+        "security": "ok",
+        "ui": "skip",
+        "ux": "skip"
+      },
+      "decision": "merge",
+      "note": "",
+      "backlog": "- [~] Go-Modulpfad reparieren (2026-12-15, Planungssitzung; Maintainer: eintragen): `go.mod` heißt `codeberg.org/oerm/vereinos`, das Repo dort ist archiviert und privat, der Go-Proxy findet das Modul nicht (404, `github.com/vereinos/vereinos` ist abrufbar). Fremde Go-Module können `sdk/vosauth` und `sdk/vosdatakey` so nicht einbinden (`sdk/pflicht-endpunkte.md` Zeile 46 und `sdk/datenschluessel.md` Zeile 43 nennen den toten Pfad). Neuer Pfad `github.com/vereinos/vereinos` (ein Pfad auf `vereinos.org` mit go-import-Antwort wäre später möglich, stabil bei Umzügen). Ein einziger mechanischer Commit über rund 1000 Dateien, allein in einem Job, voller `./scripts/check`; abhängige Stellen mitprüfen (`sdk/vosauth/imports_test.go` Präfixprüfung, `modules/chat/cmd/vos-chat/imports_test.go`, Modul-Builds, `Dockerfile.inputs`); `go.mod` ist Bau-Eingabe, also neue Modulversionen (zusammen mit den noch nicht ausgelieferten 2026.12.0). Vor 2027.4.0, Kern-relevant. (job go-modulpfad-auf-github-com-vereinos-ver-df3a)",
+      "created": "2026-12-16T07:18:20Z",
+      "updated": "2026-12-16T08:08:50Z",
+      "merge_commit": "566e4486f",
+      "migration": null
     }
   ]
 }
