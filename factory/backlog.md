@@ -212,7 +212,7 @@ Entscheidungen: Ausnahme vom Halbjahres-Zyklus; `v2026.12.5` bleibt unverändert
 - [x] 2026.12.6 Phase 1a: GitHub-CI, CODEOWNERS und Vorlagen (job ci-codeowners-und-vorlagen-auf-github-dd15)
 - [x] 2026.12.6 Phase 1b: Fabrik mergt über Pull Requests (job fabrik-mergt-ueber-pull-requests-aecd)
 - [x] 2026.12.6 Phase 2a: Go-Modulpfad vereinos.org/vereinos, SDK als eigenes Modul (Tags sdk/v1.JJJJMM.N), Schema-Kennungen (job modulpfad-vereinos-org-und-sdk-als-eigen-989a)
-- [ ] 2026.12.6 Phase 2b: ein Modul ist ein Ordner (web/<modul> nach modules/<modul>/web)
+- [~] 2026.12.6 Phase 2b: ein Modul ist ein Ordner (web/<modul> nach modules/<modul>/web) (job ein-modul-ist-ein-ordner-110e)
 - [ ] 2026.12.6 Phase 2c: Modulvertrag `contract: 1`, Katalogformat 2 mit Ersatzschlüssel, zu neue Einträge einzeln überspringen; `docs/module-anbieten.md` nachziehen (Abschnitt Schlüsselwechsel: Ersatzschlüssel), denn `docs/projektfuehrung.md` verweist schon darauf
 - [ ] 2026.12.6 Phase 2d: templates/module, Verantwortungsstufen und Zyklus-Ausnahme in docs/projektfuehrung.md und docs/versionen.md
 - [ ] 2026.12.6 DSGVO-Hinweis beim Eintragen eines Anbieters (Maintainer 2026-12-16): Der Assistent „Anbieter hinzufügen“ sagt in einfachen Worten, dass der Verein für die Daten seiner Mitglieder verantwortlich bleibt und mit dem Anbieter meist einen Vertrag zur Auftragsverarbeitung (Art. 28 DSGVO) braucht; Texte de + en, Hilfeseite „Module anderer Anbieter“ mit
