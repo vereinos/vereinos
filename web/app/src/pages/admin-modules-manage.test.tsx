@@ -241,7 +241,7 @@ describe('installing a module', () => {
     expect(norm(details.textContent)).toContain('Version 2026.10.1');
     expect(norm(details.querySelector('[data-limits]')?.textContent)).toBe('Speicher bis 256 MB · Rechenzeit bis 0,5 Kerne');
     expect(details.textContent).toContain('Eigene Datenbank (PostgreSQL)');
-    expect(norm(details.querySelector('[data-egress]')?.textContent)).toBe('Braucht Internet');
+    expect(norm(details.querySelector('[data-egress]')?.textContent)).toBe('Darf ins Internet und ins eigene Netz');
     await click(entry.querySelector('[data-add]'));
     await flush();
     const dialog = openDialog()!;

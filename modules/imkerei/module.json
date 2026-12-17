@@ -5,6 +5,7 @@
   "name": { "de": "Imkerei", "en": "Beekeeping" },
   "image": "ghcr.io/vereinos/vereinos-imkerei",
   "ingress": { "port": 8080, "path": "/" },
+  "browser_origins": ["https://tile.openstreetmap.org", "https://nominatim.openstreetmap.org"],
   "permissions": ["core.members.read", "core.helpers.read", "core.notifications.send"],
   "provides": {
     "rights": ["imkerei.staende.lesen", "imkerei.staende.schreiben", "imkerei.nachweise.drucken", "imkerei.helfen", "imkerei.verkauf"],

@@ -410,7 +410,15 @@
         "cpu": { "type": "number", "exclusiveMinimum": 0, "maximum": 4 }
       }
     },
-    "egress": { "type": "boolean" },
+    "egress": { "type": "boolean", "description": "The container may open connections of its own: to the internet and to the own network of the server (docs/ingress.md). Changing it needs consent at the update." },
+    "browser_origins": {
+      "type": "array",
+      "description": "Foreign origins the surface loads images from or sends requests to in the browser (map tiles, address search); the core allows only these in its ceiling Content-Security-Policy (docs/ingress.md). https://<DNS name>[:port] in lowercase, without path, *, IP address or localhost (the core also refuses *.localhost and ports above 65535). A change needs consent at the update.",
+      "minItems": 1,
+      "maxItems": 4,
+      "uniqueItems": true,
+      "items": { "type": "string", "maxLength": 267, "pattern": "^https://([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]([a-z0-9-]{0,61}[a-z0-9])?(:[1-9][0-9]{0,4})?$" }
+    },
     "data_key": { "type": "boolean", "description": "The module gets a data key derived from core.key as /run/secrets/data_key and learns of a restore of its data from /run/secrets/restored_at (sdk/datenschluessel.md)." }
   },
   "$defs": {

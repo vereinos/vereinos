@@ -500,6 +500,9 @@ func consentChanges(old, nm *manifest.Manifest) []string {
 	if old.Egress != nm.Egress {
 		out = append(out, "egress")
 	}
+	if !slices.Equal(slices.Sorted(slices.Values(old.BrowserOrigins)), slices.Sorted(slices.Values(nm.BrowserOrigins))) {
+		out = append(out, "browser_origins")
+	}
 	return out
 }
 

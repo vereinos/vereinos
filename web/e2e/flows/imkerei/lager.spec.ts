@@ -138,7 +138,8 @@ test('Lager', async ({ page, vos }, info) => {
   const download = await pageFetch(page, 'GET', (await receipt.getAttribute('href'))!);
   expect(download.status).toBe(200);
   expect(download.headers['content-disposition'] ?? '').toMatch(/^attachment;/);
-  expect(download.headers['content-security-policy'] ?? '').toBe("default-src 'none'; sandbox");
+  // The policy of the module first, then the ceiling of the core (docs/ingress.md); fetch joins both with a comma.
+  expect(download.headers['content-security-policy'] ?? '').toMatch(/^default-src 'none'; sandbox, default-src 'self'; .*; frame-ancestors 'none'$/);
   await vos.check('Beleg am Erwerb');
 
   // Without network the receipts are off and say why.

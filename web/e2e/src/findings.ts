@@ -28,8 +28,12 @@ export interface RunData {
   /** Findings left out by an entry of web/e2e/allow.ts (known findings). */
   allowed: Finding[];
   screenshots: string[];
-  /** Content-Security-Policy of the first page of the module host. */
-  csp?: string;
+  /**
+   * Content-Security-Policy headers of the first page of the module host,
+   * in their order: on a module page that of the module (or the default)
+   * and the ceiling of the core.
+   */
+  csp?: string[];
   /** The run is the self-test, whose findings are on purpose. */
   selftest: boolean;
   /** Time the checks waited for animations before axe, in ms (capped per check, check.ts). */

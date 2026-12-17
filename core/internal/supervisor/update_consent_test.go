@@ -110,6 +110,19 @@ func TestUpdateConsent(t *testing.T) {
 		{name: "self-service page changed with consent", installed: func(t *testing.T) []byte { return addSelfService(t, imkereiIngress(t)) }, offered: func(t *testing.T, raw []byte) []byte {
 			return replaceIn(t, raw, `"/mine"`, `"/meine"`)
 		}, consent: []string{"provides"}},
+		// Origins the surface loads from in the browser: added, removed or
+		// changed only with the consent to browser_origins.
+		{name: "browser origins added without consent", installed: imkereiIngress, offered: addBrowserOrigins, code: CodeConsentRequired},
+		{name: "browser origins added with consent", installed: imkereiIngress, offered: addBrowserOrigins, consent: []string{"browser_origins"}},
+		{name: "browser origin changed without consent", installed: func(t *testing.T) []byte { return addBrowserOrigins(t, imkereiIngress(t)) }, offered: func(t *testing.T, raw []byte) []byte {
+			return replaceIn(t, raw, `"https://tile.openstreetmap.org"`, `"https://tiles.example.org"`)
+		}, code: CodeConsentRequired},
+		{name: "browser origins reordered", installed: func(t *testing.T) []byte { return addBrowserOrigins(t, imkereiIngress(t)) }, offered: func(t *testing.T, raw []byte) []byte {
+			return replaceIn(t, raw, `["https://tile.openstreetmap.org", "https://nominatim.openstreetmap.org"]`, `["https://nominatim.openstreetmap.org", "https://tile.openstreetmap.org"]`)
+		}},
+		{name: "browser origins removed with consent", installed: func(t *testing.T) []byte { return addBrowserOrigins(t, imkereiIngress(t)) }, offered: func(t *testing.T, raw []byte) []byte {
+			return replaceIn(t, raw, `"browser_origins": ["https://tile.openstreetmap.org", "https://nominatim.openstreetmap.org"], `, ``)
+		}, consent: []string{"browser_origins"}},
 		// Booking suggestions for the cash book (K-F3): a new kind, or a
 		// kind that becomes personal, only with the consent to provides.
 		{name: "ledger kind added without consent", installed: withFeeLedger, offered: addDonationKind, code: CodeConsentRequired},
@@ -460,4 +473,10 @@ func TestUpdateConsentSameVersion(t *testing.T) {
 			}
 		})
 	}
+}
+
+// addBrowserOrigins gives the manifest raw the browser origins of the
+// imkerei.
+func addBrowserOrigins(t *testing.T, raw []byte) []byte {
+	return replaceIn(t, raw, `"database"`, `"browser_origins": ["https://tile.openstreetmap.org", "https://nominatim.openstreetmap.org"], "database"`)
 }

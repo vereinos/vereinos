@@ -66,9 +66,34 @@ input[type=text] { box-sizing: border-box; min-height: 48px; }
 `
 )
 
+// ceilingPage proves the ceiling CSP of the ingress (docs/ingress.md): its
+// own CSP (ceilingPageCSP) allows everything, yet the browser blocks a
+// request to a foreign address (flows/selftest.spec.ts, "Obergrenze"). It
+// has no mistakes of its own.
+const ceilingPage = `<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Obergrenze – Selbsttest der Browserprüfung</title>
+</head>
+<body>
+<main>
+<h1>Obergrenze</h1>
+<p>Die eigene Richtlinie dieser Seite erlaubt alles. Die Obergrenze des Kerns sperrt Anfragen an fremde Adressen trotzdem.</p>
+</main>
+</body>
+</html>
+`
+
+// ceilingPageCSP is the CSP of ceilingPage: as loose as a module could
+// make it.
+const ceilingPageCSP = "default-src * data: blob: 'unsafe-inline' 'unsafe-eval'; connect-src *"
+
 // selftestHandler serves the page, its script and its style sheet, the
 // menu test page (navPage) with its own, the test page of the menu group
-// (groupPage) and that of "For me" (selfServicePage).
+// (groupPage), that of "For me" (selfServicePage) and the page of the
+// ceiling (ceilingPage).
 func selftestHandler() http.Handler {
 	mux := http.NewServeMux()
 	file := func(typ, body string) http.HandlerFunc {
@@ -81,6 +106,10 @@ func selftestHandler() http.Handler {
 	mux.HandleFunc("GET /{$}", file("text/html; charset=utf-8", selftestPage))
 	mux.HandleFunc("GET /selftest.js", file("text/javascript; charset=utf-8", selftestScript))
 	mux.HandleFunc("GET /selftest.css", file("text/css; charset=utf-8", selftestStyle))
+	mux.HandleFunc("GET /obergrenze/{$}", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Security-Policy", ceilingPageCSP)
+		file("text/html; charset=utf-8", ceilingPage)(w, r)
+	})
 	mux.HandleFunc("GET /nav/{rest...}", navPage)
 	mux.HandleFunc("GET /group/{rest...}", groupPage)
 	mux.HandleFunc("GET /selfservice/{$}", selfServicePage)

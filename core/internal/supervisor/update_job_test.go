@@ -99,7 +99,8 @@ func TestCatalogUpdateFields(t *testing.T) {
 	const image = "ghcr.io/vereinos/vereinos-imkerei"
 	prev := func(change func(p *CatalogPrevious)) *CatalogPrevious {
 		p := &CatalogPrevious{Version: "2026.10.0", Image: image, Egress: true,
-			Permissions: []string{"core.members.read", "core.roles.read", "core.events.subscribe", "core.ai.use"}, GuestRights: []string{}, Ledger: []CatalogLedgerKind{}}
+			Permissions: []string{"core.members.read", "core.roles.read", "core.events.subscribe", "core.ai.use"}, GuestRights: []string{}, Ledger: []CatalogLedgerKind{},
+			BrowserOrigins: []string{}}
 		if change != nil {
 			change(p)
 		}
@@ -150,7 +151,7 @@ func TestCatalogUpdateFields(t *testing.T) {
 				}
 			},
 			want: CatalogModule{Installed: true, InstalledVersion: "2026.10.0", Image: image, Consent: none, Unsupported: none,
-				Previous: &CatalogPrevious{Version: "2026.10.0", Permissions: none, GuestRights: none, Ledger: []CatalogLedgerKind{}}},
+				Previous: &CatalogPrevious{Version: "2026.10.0", Permissions: none, GuestRights: none, Ledger: []CatalogLedgerKind{}, BrowserOrigins: none}},
 			wantLog: "module=imkerei"},
 	}
 	for _, tc := range cases {
@@ -174,7 +175,7 @@ func TestCatalogUpdateFields(t *testing.T) {
 			cmp := got
 			cmp.ID, cmp.Name, cmp.Version, cmp.Database, cmp.Egress, cmp.Ingress = "", nil, "", "", false, false
 			cmp.Resources, cmp.Permissions, cmp.ManifestSHA256, cmp.RoleHints = CatalogResources{}, nil, "", nil
-			cmp.GuestRights, cmp.GuestRightNames, cmp.Ledger = nil, nil, nil
+			cmp.GuestRights, cmp.GuestRightNames, cmp.Ledger, cmp.BrowserOrigins = nil, nil, nil, nil
 			if cmp.Publisher != catalogPublisher {
 				t.Fatalf("publisher %q", cmp.Publisher)
 			}
@@ -226,6 +227,41 @@ func TestCatalogGuestRights(t *testing.T) {
 	}
 	if got.Previous == nil || got.Previous.GuestRights == nil || len(got.Previous.GuestRights) != 0 || !slices.Equal(got.Consent, []string{"provides"}) {
 		t.Fatalf("previous %+v, consent %v", got.Previous, got.Consent)
+	}
+}
+
+// Browser origins: the catalog names those of the catalog version and
+// those of the installed version under previous, [] without; a change
+// needs the consent "browser_origins".
+func TestCatalogBrowserOrigins(t *testing.T) {
+	installed := noDatabase(t)
+	with := func(raw []byte, list string) []byte {
+		return replaceIn(t, raw, `"database"`, `"browser_origins": `+list+`, "database"`)
+	}
+	for _, tc := range []struct {
+		name                     string
+		installed, offered       []byte
+		want, wantPrev, wantCons []string
+	}{
+		{"added", installed, with(withVersion(installed, newVersion), `["https://tile.openstreetmap.org"]`),
+			[]string{"https://tile.openstreetmap.org"}, []string{}, []string{"browser_origins"}},
+		{"removed", with(installed, `["https://tile.openstreetmap.org"]`), withVersion(installed, newVersion),
+			[]string{}, []string{"https://tile.openstreetmap.org"}, []string{"browser_origins"}},
+		{"reordered", with(installed, `["https://a.example", "https://b.example"]`), with(withVersion(installed, newVersion), `["https://b.example", "https://a.example"]`),
+			[]string{"https://b.example", "https://a.example"}, []string{"https://a.example", "https://b.example"}, []string{}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := privateDir(t)
+			if r := runMain(t, newFake(), "install", "--manifest", writeManifest(t, tc.installed), "--dir", dir); r.code != 0 {
+				t.Fatalf("install: %s", r.stderr)
+			}
+			h := &jobsHandler{catalog: catalogSource{dir: pinnedCatalog(t, tc.offered, otherDigest)}, dir: dir, log: slog.New(slog.DiscardHandler)}
+			got := catalogModule(t, getCatalog(t, h), "imkerei")
+			if !slices.Equal(got.BrowserOrigins, tc.want) || got.BrowserOrigins == nil || got.Previous == nil ||
+				!slices.Equal(got.Previous.BrowserOrigins, tc.wantPrev) || got.Previous.BrowserOrigins == nil || !slices.Equal(got.Consent, tc.wantCons) {
+				t.Fatalf("origins %q, previous %+v, consent %q", got.BrowserOrigins, got.Previous, got.Consent)
+			}
+		})
 	}
 }
 

@@ -657,7 +657,7 @@ func checkRollback(in jobRequest) string {
 // consentKinds are what an update may change with the consent of the
 // administration (consentChanges without the database, which no update
 // changes).
-var consentKinds = []string{"egress", "image", "ingress", "permissions", "provides"}
+var consentKinds = []string{"browser_origins", "egress", "image", "ingress", "permissions", "provides"}
 
 // validConsent reports whether cs holds only consentKinds, each once.
 func validConsent(cs []string) bool {

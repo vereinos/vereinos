@@ -196,6 +196,11 @@ type Manifest struct {
 	Database    string            `json:"database"`
 	Resources   Resources         `json:"resources"`
 	Egress      bool              `json:"egress"`
+	// BrowserOrigins are the foreign origins the surface of the module
+	// loads images from or sends requests to in the browser; the ingress
+	// allows them in its ceiling CSP (browserorigins.go, docs/ingress.md).
+	// Not under ingress, which no update may change.
+	BrowserOrigins []string `json:"browser_origins,omitempty"`
 	// DataKey asks for a data key derived from core.key and the restore
 	// mark (sdk/datenschluessel.md).
 	DataKey bool `json:"data_key,omitempty"`
@@ -653,6 +658,7 @@ func (m *Manifest) Validate() error {
 	m.validateLedger(fail)
 	m.validateRoleHints(fail)
 	m.validateGuestRights(fail)
+	m.validateBrowserOrigins(fail)
 	switch m.Database {
 	case "", "postgres", "sqlite":
 	default:

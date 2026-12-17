@@ -12,6 +12,7 @@ import (
 	"net/http/httputil"
 	"os"
 	"path"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -51,13 +52,6 @@ const (
 	retryAfter      = "30"
 	busyRetryAfter  = "5"
 )
-
-// defaultCSP applies to module answers without a CSP of their own. Scripts
-// and requests may also go to the core: the top bar loads
-// <core>/sdk/topbar.v1.js and fetches <core>/api/v1/topbar (sdk/topbar.md).
-func defaultCSP(coreOrigin string) string {
-	return "default-src 'self'; script-src 'self' " + coreOrigin + "; connect-src 'self' " + coreOrigin + "; frame-ancestors 'none'"
-}
 
 // coreCookiePrefixes are the namespace of the core's cookies, lowercased:
 // modules neither get nor set them. Other __Host- and __Secure- cookies
@@ -124,10 +118,14 @@ type module struct {
 	upstream string
 	home     string
 	csp      string
-	proxy    *httputil.ReverseProxy
-	tr       *http.Transport
-	br       *breaker
-	log      *slog.Logger
+	// ceiling is the CSP the core adds to every answer (ceilingCSP);
+	// origins are the browser_origins in it.
+	ceiling string
+	origins []string
+	proxy   *httputil.ReverseProxy
+	tr      *http.Transport
+	br      *breaker
+	log     *slog.Logger
 	// stream holds the limits of event streams; streamCount and streams
 	// count them in all and for this module.
 	stream      limits
@@ -210,7 +208,13 @@ func (p *Proxy) Build(mods []Module, prev *Routes) (*Routes, error) {
 		if !manifest.ValidIngressPath(md.Path) {
 			return nil, fmt.Errorf("ingress: module %s: path %q must start with a single / and contain no control characters", md.ID, md.Path)
 		}
-		if old := prev.module(md.Label); old != nil && old.id == md.ID && old.upstream == md.Upstream && old.path == md.Path {
+		for _, o := range md.BrowserOrigins {
+			if !validCSPOrigin(o) {
+				return nil, fmt.Errorf("ingress: module %s: browser origin %q is not an origin", md.ID, o)
+			}
+		}
+		if old := prev.module(md.Label); old != nil && old.id == md.ID && old.upstream == md.Upstream && old.path == md.Path &&
+			slices.Equal(old.origins, md.BrowserOrigins) {
 			r.byLabel[md.Label] = old
 			continue
 		}
@@ -220,6 +224,8 @@ func (p *Proxy) Build(mods []Module, prev *Routes) (*Routes, error) {
 			upstream: md.Upstream,
 			home:     p.home,
 			csp:      defaultCSP(strings.TrimSuffix(p.home, "/")),
+			ceiling:  ceilingCSP(strings.TrimSuffix(p.home, "/"), md.BrowserOrigins),
+			origins:  slices.Clone(md.BrowserOrigins),
 			tr:       newTransport(up, p.dial, p.header, int(p.requests.perModule)),
 			br:       &breaker{module: md.ID, now: p.now, log: p.log},
 			log:      p.log,
@@ -695,9 +701,7 @@ func (m *module) modifyResponse(resp *http.Response) error {
 	}
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("X-Frame-Options", "DENY")
-	if h.Get("Content-Security-Policy") == "" {
-		h.Set("Content-Security-Policy", m.csp)
-	}
+	limitCSP(h, m.csp, m.ceiling)
 	if h.Get("Referrer-Policy") == "" {
 		h.Set("Referrer-Policy", "no-referrer")
 	}

@@ -6,6 +6,7 @@ import { cn } from '@vereinos/ui/lib/utils';
 import { helpHref } from '@/lib/help';
 import {
   ADDRESS_PERMISSION,
+  browserOriginChanges,
   ledgerChanges,
   moduleName,
   needsAddressConsent,
@@ -289,6 +290,19 @@ function Changes({ entry: e, hide }: { entry: CatalogModule; hide?: string }) {
           ),
         });
         break;
+      case 'browser_origins': {
+        const { added, removed } = browserOriginChanges(e);
+        items.push({
+          kind,
+          node: (
+            <div className="flex flex-col gap-2">
+              {added.length > 0 && <Origins label={t('modules.update.originsAdded')} list={added} data="added" />}
+              {removed.length > 0 && <Origins label={t('modules.update.originsRemoved')} list={removed} data="removed" />}
+            </div>
+          ),
+        });
+        break;
+      }
       case 'ingress':
         items.push({
           kind,
@@ -361,6 +375,22 @@ function Changes({ entry: e, hide }: { entry: CatalogModule; hide?: string }) {
         ))}
       </ul>
     </section>
+  );
+}
+
+/** Origins as plain text: the people agree to these addresses, so they see them as they are. */
+function Origins({ label, list, data }: { label: string; list: string[]; data: string }) {
+  return (
+    <div className="flex flex-col gap-1">
+      <p className="text-label-large">{label}</p>
+      <ul className="list-disc ps-5" data-origins={data}>
+        {list.map((o) => (
+          <li key={o}>
+            <code className="wrap-anywhere">{o}</code>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 

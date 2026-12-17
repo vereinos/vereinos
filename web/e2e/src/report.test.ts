@@ -39,7 +39,7 @@ const run = (flow: string, project: string, findings: Finding[] = [], status: Ru
   hints: [],
   allowed: [],
   screenshots: [shot],
-  csp: "default-src 'self'",
+  csp: ["default-src 'self'", "default-src 'self'; frame-ancestors 'none'"],
 });
 const SELFTEST_TESTS: TestOutcome[] = [
   { title: 'Selbsttest', status: 'passed' },
@@ -60,7 +60,8 @@ test('green flows and a working self-test give exit 0', () => {
   const r = summarize([run('imkerei/a', 'mobile-hell'), run('imkerei/a', 'desktop-hell')], selftestOK, 'flows', 12);
   assert.equal(r.result, 'ok');
   assert.equal(EXIT[r.result], 0);
-  assert.equal(r.csp.module, "default-src 'self'");
+  assert.deepEqual(r.csp.module, ["default-src 'self'", "default-src 'self'; frame-ancestors 'none'"]);
+  assert.match(markdown(r), /CSP des Moduls: `default-src 'self'` \+ `default-src 'self'; frame-ancestors 'none'`/);
   assert.equal(r.duration_s, 12);
 });
 
@@ -449,7 +450,7 @@ const A_SHOT = 'screenshots/core/module-update/mobile-hell/a/01-a.png';
 const B_SHOT = 'screenshots/core/module-update/mobile-hell/b/01-b.png';
 
 test('mergeRuns merges findings, hints and screenshots, the trace of the first red test, the last attempt counts', () => {
-  const a = testRun('a', 'passed', { data: { ...data([finding('axe')]), hints: [finding('target')], screenshots: [A_SHOT], csp: 'x' } });
+  const a = testRun('a', 'passed', { data: { ...data([finding('axe')]), hints: [finding('target')], screenshots: [A_SHOT], csp: ['x', 'y'] } });
   const b = testRun('b', 'failed', { error: 'boom', trace: '/tmp/b.zip', data: { ...data([finding('axe'), finding('console')]), screenshots: [B_SHOT] } });
   const c = testRun('c', 'timedOut', { error: 'Test timeout', trace: '/tmp/c.zip' });
   const [r] = mergeRuns([a, b, c]);
@@ -460,7 +461,7 @@ test('mergeRuns merges findings, hints and screenshots, the trace of the first r
   assert.deepEqual(r?.screenshots, [A_SHOT, B_SHOT, shot]);
   assert.equal(r?.hints.length, 1);
   assert.equal(r?.trace, '/tmp/b.zip');
-  assert.equal(r?.csp, 'x');
+  assert.deepEqual(r?.csp, ['x', 'y']);
   assert.deepEqual(
     r?.tests.map((t) => t.status),
     ['passed', 'failed', 'failed'],

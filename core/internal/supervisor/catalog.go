@@ -115,6 +115,8 @@ type CatalogModule struct {
 	// Ledger are the kinds of provides.ledger of the catalog version in
 	// their order; [] without.
 	Ledger []CatalogLedgerKind `json:"ledger"`
+	// BrowserOrigins are browser_origins of the catalog version; [] without.
+	BrowserOrigins []string `json:"browser_origins"`
 }
 
 // CatalogLedgerKind is a kind of provides.ledger: the booking
@@ -191,6 +193,9 @@ type CatalogPrevious struct {
 	// Ledger are the kinds of provides.ledger of the installed version;
 	// [] without, and when the stored module.json cannot be read.
 	Ledger []CatalogLedgerKind `json:"ledger"`
+	// BrowserOrigins are browser_origins of the installed version; []
+	// without, and when the stored module.json cannot be read.
+	BrowserOrigins []string `json:"browser_origins"`
 }
 
 // CatalogResources are the limits from the manifest.
@@ -503,6 +508,7 @@ func catalogModules(entries []catalogEntry, dir string, noPull bool, log *slog.L
 			Resources:   CatalogResources{MemoryMB: m.Resources.MemoryMB, CPU: m.Resources.CPU},
 			Permissions: nonNil(m.Permissions), Installed: st != nil, ManifestSHA256: manifestSHA256(e.raw),
 			Consent: []string{}, Unsupported: []string{}, RoleHints: roleHints(m), Ledger: ledgerKinds(m),
+			BrowserOrigins: nonNil(m.BrowserOrigins),
 		}
 		cm.GuestRights, cm.GuestRightNames = guestRights(m)
 		if st != nil {
@@ -528,7 +534,8 @@ func servedOnSocket(e catalogEntry, st *State) bool {
 // cannot be done, and the installed version. A stored manifest that
 // cannot be read offers no update.
 func updateOffer(cm *CatalogModule, e catalogEntry, dir string, st *State, noPull bool, log *slog.Logger) {
-	cm.Previous = &CatalogPrevious{Version: st.Version, Permissions: []string{}, GuestRights: []string{}, Ledger: []CatalogLedgerKind{}}
+	cm.Previous = &CatalogPrevious{Version: st.Version, Permissions: []string{}, GuestRights: []string{}, Ledger: []CatalogLedgerKind{},
+		BrowserOrigins: []string{}}
 	oldRaw, err := os.ReadFile(manifestPath(dir, st.ID))
 	var old *manifest.Manifest
 	if err == nil {
@@ -539,7 +546,7 @@ func updateOffer(cm *CatalogModule, e catalogEntry, dir string, st *State, noPul
 		return
 	}
 	cm.Previous = &CatalogPrevious{Version: old.Version, Image: old.Image, Egress: old.Egress, IngressPath: ingressPath(old), Permissions: nonNil(old.Permissions),
-		GuestRights: nonNil(old.Provides.GuestRights), Ledger: ledgerKinds(old)}
+		GuestRights: nonNil(old.Provides.GuestRights), Ledger: ledgerKinds(old), BrowserOrigins: nonNil(old.BrowserOrigins)}
 	cm.Consent = nonNil(consentChanges(old, e.m))
 	cm.Unsupported = nonNil(unsupportedChanges(old, e.m))
 	c, err := compareVersions(st.Version, e.m.Version)
