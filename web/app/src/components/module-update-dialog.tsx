@@ -23,6 +23,7 @@ import { HelpLink } from './help-link';
 import { BlockedHint } from './hint';
 import { IdDetails, IdList } from './id-details';
 import { AddressConsentBox, AddressConsentWaiting } from './module-address-consent';
+import { OriginList } from './module-browser-origins';
 import { useManageErrorText } from './module-dialogs';
 import { GuestRightList } from './module-guest-rights';
 import { LedgerKindList } from './module-ledger';
@@ -296,8 +297,8 @@ function Changes({ entry: e, hide }: { entry: CatalogModule; hide?: string }) {
           kind,
           node: (
             <div className="flex flex-col gap-2">
-              {added.length > 0 && <Origins label={t('modules.update.originsAdded')} list={added} data="added" />}
-              {removed.length > 0 && <Origins label={t('modules.update.originsRemoved')} list={removed} data="removed" />}
+              {added.length > 0 && <OriginList label={t('modules.update.originsAdded')} list={added} data="added" note />}
+              {removed.length > 0 && <OriginList label={t('modules.update.originsRemoved')} list={removed} data="removed" />}
             </div>
           ),
         });
@@ -375,22 +376,6 @@ function Changes({ entry: e, hide }: { entry: CatalogModule; hide?: string }) {
         ))}
       </ul>
     </section>
-  );
-}
-
-/** Origins as plain text: the people agree to these addresses, so they see them as they are. */
-function Origins({ label, list, data }: { label: string; list: string[]; data: string }) {
-  return (
-    <div className="flex flex-col gap-1">
-      <p className="text-label-large">{label}</p>
-      <ul className="list-disc ps-5" data-origins={data}>
-        {list.map((o) => (
-          <li key={o}>
-            <code className="wrap-anywhere">{o}</code>
-          </li>
-        ))}
-      </ul>
-    </div>
   );
 }
 

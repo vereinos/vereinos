@@ -224,7 +224,7 @@ func (p *Proxy) Build(mods []Module, prev *Routes) (*Routes, error) {
 			upstream: md.Upstream,
 			home:     p.home,
 			csp:      defaultCSP(strings.TrimSuffix(p.home, "/")),
-			ceiling:  ceilingCSP(strings.TrimSuffix(p.home, "/"), md.BrowserOrigins),
+			ceiling:  ceilingCSP(strings.TrimSuffix(p.home, "/"), md.BrowserOrigins, workerModules[md.ID]),
 			origins:  slices.Clone(md.BrowserOrigins),
 			tr:       newTransport(up, p.dial, p.header, int(p.requests.perModule)),
 			br:       &breaker{module: md.ID, now: p.now, log: p.log},
@@ -388,6 +388,10 @@ func (p *Proxy) serve(w http.ResponseWriter, r *http.Request, m *module) {
 		return
 	case vos:
 		writePage(w, r, http.StatusNotFound, pageNotFound, p.home)
+		return
+	}
+	if r.Header.Get("Service-Worker") == "script" && !workerModules[m.id] {
+		serveUnregisterWorker(w)
 		return
 	}
 	clean := cleanPath(r.URL.Path)

@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Circle, CircleCheck, LoaderCircle } from 'lucide-react';
+import { Circle, CircleCheck, Globe, LoaderCircle } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
 import { ApiError } from '@/lib/auth';
@@ -22,6 +22,7 @@ import { HelpLink } from './help-link';
 import { BlockedHint } from './hint';
 import { IdDetails } from './id-details';
 import { AddressConsentBox, AddressConsentWaiting } from './module-address-consent';
+import { OriginList } from './module-browser-origins';
 import { PermissionList } from './module-catalog';
 import { useManageErrorText } from './module-dialogs';
 import { GuestRightsSection } from './module-guest-rights';
@@ -213,6 +214,15 @@ export function ModuleInstallWizard({
                 {askAddress && <AddressConsentBox checked={addressConsent} onChange={setAddressConsent} />}
                 <GuestRightsSection rights={entry.guestRights} names={entry.guestRightNames} ids={false} fold={false} />
                 <LedgerSection kinds={entry.ledger} module={name} fold={false} />
+                {entry.egress && (
+                  <p className="flex items-start gap-2 text-body-medium" data-wizard-egress="">
+                    <Globe aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+                    {t('modules.wizard.egress')}
+                  </p>
+                )}
+                {entry.browserOrigins.length > 0 && (
+                  <OriginList label={t('modules.wizard.origins')} list={entry.browserOrigins} data="install" note />
+                )}
                 {entry.permissions.length + entry.guestRights.length > 0 && (
                   <IdDetails data-wizard-details="">
                     <ul className="flex flex-col gap-1" data-wizard-ids="rights">

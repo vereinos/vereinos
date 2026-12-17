@@ -1,6 +1,7 @@
 package ingress
 
 import (
+	"io"
 	"net/http"
 	"net/url"
 	"strings"
@@ -13,21 +14,67 @@ func defaultCSP(coreOrigin string) string {
 	return "default-src 'self'; script-src 'self' " + coreOrigin + "; connect-src 'self' " + coreOrigin + "; frame-ancestors 'none'"
 }
 
+// workerModules are the modules whose pages may register a service worker.
+// A worker answers the navigations of its module with responses it builds
+// itself, and those carry neither the CSP of the module nor the ceiling:
+// for these modules the ceiling does not hold against their own worker.
+// The four come from this project and pass its review and signature, and
+// their offline mode needs the worker (decision of the maintainer,
+// 2026-12-17; docs/ingress.md, "Service Worker"). Every other module gets
+// worker-src 'none', and a worker it registered before is replaced by
+// unregisterWorker. Whoever installs a module with one of these IDs by
+// hand gets the exception as well.
+var workerModules = map[string]bool{"beitraege": true, "finanzen": true, "imkerei": true, "spenden": true}
+
+// unregisterWorker is the answer to every request for a service worker
+// script (Service-Worker: script) of a module outside workerModules: the
+// browser installs it as the update of a worker registered before, and it
+// empties the caches of the module host and unregisters itself.
+const unregisterWorker = `self.addEventListener('install', () => self.skipWaiting());
+self.addEventListener('activate', (e) => {
+  e.waitUntil(
+    (async () => {
+      for (const k of await caches.keys()) await caches.delete(k);
+      await self.registration.unregister();
+    })(),
+  );
+});
+`
+
+// serveUnregisterWorker answers a request for a service worker script
+// with unregisterWorker, without asking the module.
+func serveUnregisterWorker(w http.ResponseWriter) {
+	h := w.Header()
+	h.Set("Content-Type", "text/javascript; charset=utf-8")
+	h.Set("Cache-Control", "no-store")
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("Content-Security-Policy", "default-src 'none'")
+	h.Set("Referrer-Policy", "no-referrer")
+	w.WriteHeader(http.StatusOK)
+	_, _ = io.WriteString(w, unregisterWorker)
+}
+
 // ceilingCSP is the policy the core adds to every module answer next to
 // the one of the module. The browser enforces both, so a module can only
 // narrow it (docs/ingress.md, "Obergrenze"). extra are browser_origins of
 // the manifest the administration agreed to: images and requests only.
+// workers allows service workers and other workers of the module's own
+// origin (workerModules).
 // Inline styles are allowed, since anything they load goes through
 // img-src or font-src; the hashed styles of printouts stay valid.
-func ceilingCSP(coreOrigin string, extra []string) string {
+func ceilingCSP(coreOrigin string, extra []string, workers bool) string {
 	more := ""
 	for _, o := range extra {
 		more += " " + o
 	}
+	worker := "'none'"
+	if workers {
+		worker = "'self'"
+	}
 	return "default-src 'self'; script-src 'self' " + coreOrigin +
 		"; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:" + more +
 		"; media-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' " + coreOrigin + more +
-		"; worker-src 'self'; frame-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self' " + coreOrigin +
+		"; worker-src " + worker + "; frame-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self' " + coreOrigin +
 		"; frame-ancestors 'none'"
 }
 

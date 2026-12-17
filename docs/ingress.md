@@ -177,25 +177,27 @@ Browser speichern Cookies, Web Storage, IndexedDB und Service Worker je Origin. 
 - **Immer gesetzt:** `X-Content-Type-Options: nosniff` und `X-Frame-Options: DENY`.
 - **Standard, wenn das Modul nichts setzt:** `Content-Security-Policy: default-src 'self'; script-src 'self' <kern-origin>; connect-src 'self' <kern-origin>; frame-ancestors 'none'` (die CSP legt fest, woher eine Seite Skripte und andere Inhalte laden darf) und `Referrer-Policy: no-referrer`. `<kern-origin>` ist Schema, Host und Port von `public_url`, z. B. `https://verein.example`: So darf die Seite die gemeinsame obere Leiste `<kern>/sdk/topbar.v1.js` laden, die ihre Daten von `<kern>/api/v1/topbar` holt (siehe [sdk/topbar.md](../sdk/topbar.md)), und das Modul-Menü `<kern>/sdk/nav.v1.js` ([sdk/nav.md](../sdk/nav.md)). Ein Modul mit eigener CSP muss Skript und Abruf vom Kern selbst erlauben.
 - **Obergrenze:** Auf jede Antwort eines Moduls setzt der Proxy eine zweite `Content-Security-Policy`, siehe [CSP der Modul-Seiten](#csp-der-modul-seiten).
+- **Keine Zwischenantworten:** `1xx`-Antworten des Moduls (etwa `103 Early Hints` mit `Link: …; rel=preload`) gibt der Proxy nicht weiter. Ihre Header kämen sonst ohne Obergrenze beim Browser an.
 - **Keine Berichte nach außen:** `Content-Security-Policy-Report-Only`, `Report-To`, `Reporting-Endpoints` und `NEL` verwirft der Proxy, aus der CSP des Moduls streicht er `report-uri` und `report-to`.
 - **Verworfen** werden `Clear-Site-Data` (mit `"cookies"` würde es die Cookies der ganzen Site löschen, also auch die Sitzung des Kerns) und `Strict-Transport-Security` (das gehört dem Betreiber).
 - Die Sicherheits-Header der Kern-Oberfläche landen nicht auf Antworten des Moduls.
 
 ### CSP der Modul-Seiten
 
-Ein Modul darf seine eigene CSP schicken, aber nicht lockerer, als der Kern es zulässt. Dafür hängt der Proxy an jede Antwort eines Moduls eine zweite `Content-Security-Policy` an, die Obergrenze. Der Browser erzwingt beide: Was eine der beiden verbietet, ist verboten. Die CSP des Moduls bleibt stehen (bis auf `report-uri` und `report-to`) und kann nur weiter einschränken. Schickt das Modul keine CSP, kommt zusätzlich der [Standard](#antwort-an-den-browser) dazu.
+Ein Modul darf seine eigene CSP schicken, aber nicht lockerer, als der Kern es zulässt. Dafür hängt der Proxy an jede Antwort eines Moduls eine zweite `Content-Security-Policy` an, die Obergrenze. Der Browser erzwingt beide: Was eine der beiden verbietet, ist verboten. Die CSP des Moduls bleibt stehen (bis auf `report-uri` und `report-to`) und kann nur weiter einschränken. Eine Ausnahme sind Seiten, die ein Service Worker selbst baut; Worker erlaubt der Kern deshalb nur vier Modulen des Projekts (siehe [Service Worker](#service-worker)). Schickt das Modul keine CSP, kommt zusätzlich der [Standard](#antwort-an-den-browser) dazu.
 
 ```
 default-src 'self'; script-src 'self' <kern>; style-src 'self' 'unsafe-inline';
 img-src 'self' data: blob: <ziele>; media-src 'self' data: blob:; font-src 'self' data:;
-connect-src 'self' <kern> <ziele>; worker-src 'self'; frame-src 'self' blob:; manifest-src 'self';
+connect-src 'self' <kern> <ziele>; worker-src <worker>; frame-src 'self' blob:; manifest-src 'self';
 object-src 'none'; base-uri 'self'; form-action 'self' <kern>; frame-ancestors 'none'
 ```
 
 - `<kern>` ist die Origin von `public_url`.
-- `<ziele>` sind die **Browser-Ziele** aus `browser_origins` im Manifest, dem die Verwaltung zugestimmt hat (Installation oder Update). Ohne das Feld steht dort nichts: Bilder und Anfragen gehen dann nur an das Modul selbst und an den Kern. Die Imkerei nennt `https://tile.openstreetmap.org` (Kartenkacheln) und `https://nominatim.openstreetmap.org` (Adresssuche). Ein Betreiber, der der Imkerei einen anderen Kachel-Server gibt (`IMKEREI_MAP_TILES`), braucht dafür eine Modulversion mit diesem Ziel; sonst bleibt die Karte leer.
+- `<worker>` ist `'self'` für die Module `beitraege`, `finanzen`, `imkerei` und `spenden`, für alle anderen `'none'` (siehe [Service Worker](#service-worker)).
+- `<ziele>` sind die **Browser-Ziele** aus `browser_origins` im Manifest, dem die Verwaltung zugestimmt hat (Installation oder Update). Ohne das Feld steht dort nichts: Bilder und Anfragen gehen dann nur an das Modul selbst und an den Kern. Die Imkerei nennt `https://tile.openstreetmap.org` (Kartenkacheln) und `https://nominatim.openstreetmap.org` (Adresssuche). Ein Betreiber, der der Imkerei einen anderen Kachel-Server (`IMKEREI_MAP_TILES`) oder einen anderen Geocoder (`IMKEREI_GEOCODER`) gibt, braucht dafür eine Modulversion mit diesem Ziel; sonst bleibt die Karte leer oder die Adresssuche scheitert.
 - Eingebettete Stile sind erlaubt, weil alles, was CSS nachlädt, über `img-src` und `font-src` läuft. So bleiben die Stile der Druckseiten gültig, die ein Modul über ihren Hash erlaubt.
-- `blob:` in `frame-src` und `img-src` braucht das Druckfenster, `worker-src 'self'` der Service Worker einer Oberfläche.
+- `blob:` in `frame-src` und `img-src` braucht das Druckfenster.
 
 **Was die Obergrenze nicht verhindert.** Sie sperrt das stille Absenden im Hintergrund, nicht eine absichtlich böse Seite:
 
@@ -204,6 +206,15 @@ object-src 'none'; base-uri 'self'; form-action 'self' <kern>; frame-ancestors '
 - WebRTC zu fremden STUN- oder TURN-Servern (die Anweisung `webrtc` unterstützen die Browser nicht).
 - Daten, die eine Person selbst kopiert oder herunterlädt.
 - Missbrauch der Kern-APIs im Rahmen der Rechte, die das Modul hat.
+- Bei `beitraege`, `finanzen`, `imkerei` und `spenden`: Antworten, die ihr eigener Service Worker baut (siehe unten).
+
+#### Service Worker
+
+Ein Service Worker beantwortet Seitenaufrufe seines Moduls mit Antworten, die er selbst baut. Diese tragen weder die CSP des Moduls noch die Obergrenze; ein Modul mit Worker kann die Obergrenze damit umgehen. Deshalb gilt (Entscheidung des Maintainers vom 2026-12-17):
+
+- **Fremde Module dürfen vorerst keine Worker nutzen.** Die Obergrenze sagt `worker-src 'none'`, der Browser lehnt jede Registrierung ab. Fragt der Browser trotzdem nach einem Worker-Skript (Header `Service-Worker: script`, etwa für das Update eines Workers, der vor dieser Regel registriert wurde), antwortet der Proxy selbst, ohne das Modul zu fragen: mit einem kleinen Skript, das die Caches der Modul-Subdomain leert und den Worker abmeldet.
+- **Für die vier eigenen Module `beitraege`, `finanzen`, `imkerei` und `spenden` bleibt die Lücke bestehen.** Ihr Offline-Betrieb braucht den Worker. Sie laufen durch Review und Signatur des Projekts; ihr Worker fasst fremde Origins nicht an. Die Liste steht an einer Stelle im Kern (`workerModules` in `core/internal/ingress/csp.go`).
+- Die Ausnahme hängt an der Kennung des Moduls, nicht an der Signatur. Wer selbst am Server ein Modul mit einer dieser Kennungen installiert, bekommt sie auch.
 
 Was der Container eines Moduls selbst ins Netz schicken darf, regelt nicht die CSP, sondern `egress`: Mit `"egress": true` erreicht das Modul das Internet und auch das eigene Netz des Servers (etwa den Router oder andere Geräte im Vereinsnetz). Ziele dafür gibt es noch nicht.
 

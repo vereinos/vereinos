@@ -2533,9 +2533,10 @@
       "egressOn": "May reach the internet and your own network from now on.",
       "egressOff": "May no longer reach the internet or your own network.",
       "ingressPath": "Address of its own interface:",
+      "originsPrivacy": "These addresses learn something about the people using it, such as their IP address or search terms.",
       "ingressInternal": "The internal connection to its own interface changes.",
-      "originsAdded": "In the browser, the interface newly loads content from:",
-      "originsRemoved": "No longer loads content in the browser from:",
+      "originsAdded": "From now on the interface also loads content in the browser from:",
+      "originsRemoved": "From now on the interface no longer loads content from:",
       "provides": "Changes what it offers VereinOS (rights of its own, notifications, tiles, counters, exports, pages for all members, booking suggestions for the cash book).",
       "guestRights": "New guest rights:",
       "ledger": "New booking suggestions for the cash book, or ones that now refer to individual people:",
@@ -2653,7 +2654,7 @@
       "database": "Database",
       "internet": "Network access",
       "yes": "May reach the internet and your own network",
-      "no": "No network access",
+      "no": "The program on the server may reach neither the internet nor your own network",
       "browserOrigins": "Loads in the browser from",
       "browserOriginsNone": "Only from VereinOS and the module itself",
       "unmanaged": "Not installed through the module management."
@@ -2684,6 +2685,8 @@
       "roles": "Roles",
       "summary": "Summary",
       "rolesIntro": "For someone to work with {{name}}, they need a role.",
+      "egress": "May reach the internet and your own network.",
+      "origins": "In the browser, the interface loads content from:",
       "next": "Next",
       "back": "Back",
       "close": "Close",
@@ -3923,7 +3926,7 @@
     "codes": {
       "catalog_differs": "The installed VereinOS package does not offer a version of the plan. Nothing was updated.",
       "not_newer": "A module has this or a newer version already. Nothing was updated.",
-      "consent_required": "The new version of a module needs other rights or internet access and so your consent. The person looking after the server applies it by hand.",
+      "consent_required": "The new version of a module needs other rights, other network access or new addresses in the browser and so your consent. The person looking after the server applies it by hand.",
       "restore_pending": "The module waits for its backup from before the update to be restored."
     },
     "core": {

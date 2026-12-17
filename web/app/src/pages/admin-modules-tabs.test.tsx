@@ -351,6 +351,7 @@ describe('page of a module', () => {
       'https://geo.example.org',
     ]);
     expect(tech.querySelector('[data-tech="browser-origins"] dt')?.textContent).toBe('Lädt im Browser von');
+    expect(norm(tech.querySelector('[data-tech="egress"] dd')?.textContent)).toBe('Darf ins Internet und ins eigene Netz');
     expect(main().querySelector('[data-module-detail] [data-third-party]')).not.toBeNull();
   });
 

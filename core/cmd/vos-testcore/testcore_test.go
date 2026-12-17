@@ -776,8 +776,14 @@ func TestSelftestPage(t *testing.T) {
 	// ceiling after it.
 	ceiling := do(t, h, http.MethodGet, "http://selftest-test2345.localhost:8399/obergrenze/", nil, nil)
 	if csp := ceiling.Header.Values("Content-Security-Policy"); ceiling.StatusCode != 200 || len(csp) != 2 || csp[0] != ceilingPageCSP ||
-		!strings.Contains(csp[1], "connect-src 'self' http://localhost:8399;") {
+		!strings.Contains(csp[1], "connect-src 'self' http://localhost:8399;") || !strings.Contains(csp[1], "; worker-src 'none'; ") {
 		t.Fatalf("page of the ceiling: %d, CSP %q", ceiling.StatusCode, csp)
+	}
+	// The self-test is no module of the project: a request for a worker
+	// script gets the script of the core that unregisters the worker.
+	sw := do(t, h, http.MethodGet, "http://selftest-test2345.localhost:8399/sw.js", nil, func(r *http.Request) { r.Header.Set("Service-Worker", "script") })
+	if b, _ := io.ReadAll(sw.Body); sw.StatusCode != 200 || !strings.Contains(string(b), "self.registration.unregister()") {
+		t.Fatalf("worker script of the self-test: %d %q", sw.StatusCode, b)
 	}
 	for _, want := range []string{"<script>", `src="/selftest.js"`, `<input type="text"`, `class="wide"`, `class="tiny"`, `class="reveal"`} {
 		if !strings.Contains(string(body), want) {

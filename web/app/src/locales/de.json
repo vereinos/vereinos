@@ -2531,11 +2531,12 @@
       "gains": "Bekommt neu in VereinOS:",
       "loses": "Verliert in VereinOS:",
       "egressOn": "Darf künftig ins Internet und ins eigene Netz.",
-      "egressOff": "Darf nicht mehr ins Internet und ins eigene Netz.",
+      "egressOff": "Darf nicht mehr ins Internet oder ins eigene Netz.",
       "ingressPath": "Adresse der eigenen Oberfläche:",
+      "originsPrivacy": "Diese Adressen erfahren dabei etwas über die Nutzer, etwa die IP-Adresse oder Suchbegriffe.",
       "ingressInternal": "Die interne Verbindung zur eigenen Oberfläche ändert sich.",
-      "originsAdded": "Die Oberfläche lädt im Browser neu Inhalte von:",
-      "originsRemoved": "Lädt im Browser keine Inhalte mehr von:",
+      "originsAdded": "Die Oberfläche lädt im Browser künftig auch Inhalte von:",
+      "originsRemoved": "Die Oberfläche lädt künftig keine Inhalte mehr von:",
       "provides": "Ändert, was es VereinOS anbietet (eigene Rechte, Benachrichtigungen, Kacheln, Zähler, Exporte, Seiten für alle Mitglieder, Buchungsvorschläge für die Kasse).",
       "guestRights": "Neue Gast-Rechte:",
       "ledger": "Neue oder neu personenbezogene Buchungsvorschläge für die Kasse:",
@@ -2653,7 +2654,7 @@
       "database": "Datenbank",
       "internet": "Netzzugang",
       "yes": "Darf ins Internet und ins eigene Netz",
-      "no": "Kein Netzzugang",
+      "no": "Das Programm auf dem Server darf weder ins Internet noch ins eigene Netz",
       "browserOrigins": "Lädt im Browser von",
       "browserOriginsNone": "Nur von VereinOS und vom Modul selbst",
       "unmanaged": "Nicht über die Modulverwaltung installiert."
@@ -2684,6 +2685,8 @@
       "roles": "Funktionen",
       "summary": "Zusammenfassung",
       "rolesIntro": "Damit jemand mit {{name}} arbeiten kann, braucht er eine Funktion.",
+      "egress": "Darf ins Internet und ins eigene Netz.",
+      "origins": "Die Oberfläche lädt im Browser Inhalte von:",
       "next": "Weiter",
       "back": "Zurück",
       "close": "Schließen",
@@ -3923,7 +3926,7 @@
     "codes": {
       "catalog_differs": "Das installierte VereinOS-Paket bietet eine Version des Plans nicht an. Es wurde nichts aktualisiert.",
       "not_newer": "Ein Modul hat schon diese oder eine neuere Version. Es wurde nichts aktualisiert.",
-      "consent_required": "Die neue Version eines Moduls braucht andere Rechte oder Internetzugang und damit deine Zustimmung. Die Person, die den Server betreut, spielt sie von Hand ein.",
+      "consent_required": "Die neue Version eines Moduls braucht andere Rechte, anderen Netzzugang oder neue Adressen im Browser und damit deine Zustimmung. Die Person, die den Server betreut, spielt sie von Hand ein.",
       "restore_pending": "Das Modul wartet darauf, dass sein Backup von vor dem Update wiederhergestellt wird."
     },
     "core": {
