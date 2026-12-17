@@ -234,6 +234,9 @@ func TestClientCatalog(t *testing.T) {
 		installed(withPrevious(`"egress":true,"image":"Bad Image"`)),
 		installed(withPrevious(`"egress":true,"ingress_path":"//x"`)),
 		installed(withPrevious(`"egress":true,"permissions":["bad perm"]`)),
+		bad("browser_origins", `["http://tiles.example.org"]`),
+		bad("browser_origins", `["https://a.example; script-src *"]`),
+		installed(withPrevious(`"egress":true,"browser_origins":["https://*.example.org"]`)),
 		`null`, `7`, `{"id":"x"}`,
 	}, ",") + `]}`
 	logger, logs := newLogger()
@@ -260,14 +263,14 @@ func TestClientCatalog(t *testing.T) {
 	u := mods[2]
 	if !u.Installed || u.InstalledVersion != "2026.9.0" || !u.UpdateAvailable || strings.Join(u.Consent, ",") != "permissions,egress" ||
 		!reflect.DeepEqual(u.Previous, &CatalogPrevious{Version: "2026.9.0", Image: "ghcr.io/vereinos/vereinos-imkerei", Egress: true,
-			IngressPath: "/old", Permissions: []string{"core.members.read"}, GuestRights: []string{}, Ledger: []CatalogLedgerKind{}}) {
+			IngressPath: "/old", Permissions: []string{"core.members.read"}, GuestRights: []string{}, Ledger: []CatalogLedgerKind{}, BrowserOrigins: []string{}}) {
 		t.Fatalf("installed entry: %+v (previous %+v)", u, u.Previous)
 	}
 	if f := mods[3]; strings.Join(f.Unsupported, ",") != "database,ingress" || f.Previous == nil {
 		t.Fatalf("entry with unsupported changes: %+v", f)
 	}
 	for _, problem := range []string{"duplicate", "id", "version", "name", "database", "resources", "permissions", "publisher", "manifest_sha256", "installed_version",
-		"consent", "image", "ingress_path", "unsupported", "previous", "malformed"} {
+		"consent", "image", "ingress_path", "unsupported", "previous", "browser_origins", "malformed"} {
 		if !strings.Contains(logs.String(), "problem="+problem) {
 			t.Errorf("log lacks %s: %s", problem, logs.String())
 		}

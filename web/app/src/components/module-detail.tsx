@@ -213,6 +213,28 @@ function Technical({
   if (entry) {
     rows.push([t('modules.detail.database'), t(`modules.database.${entry.database || 'none'}`), 'database']);
     rows.push([t('modules.detail.internet'), t(entry.egress ? 'modules.detail.yes' : 'modules.detail.no'), 'egress']);
+    // What the installed version loads in the browser; unknown when the
+    // supervisor could not read its manifest, then the row is left out.
+    const origins = entry.previous ? (entry.previous.image !== '' ? entry.previous.browserOrigins : null) : entry.browserOrigins;
+    if (origins) {
+      rows.push([
+        t('modules.detail.browserOrigins'),
+        origins.length === 0 ? (
+          t('modules.detail.browserOriginsNone')
+        ) : (
+          <ul className="flex flex-col gap-0.5">
+            {origins.map((o) => (
+              <li key={o}>
+                <code translate="no" className="font-mono">
+                  {o}
+                </code>
+              </li>
+            ))}
+          </ul>
+        ),
+        'browser-origins',
+      ]);
+    }
   }
   return (
     <details className="flex flex-col gap-3 rounded-medium bg-surface-container-low p-4" data-technical="">

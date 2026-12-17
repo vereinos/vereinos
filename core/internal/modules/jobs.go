@@ -69,11 +69,11 @@ var (
 	manifestHashRe = regexp.MustCompile(`^[0-9a-f]{64}$`)
 	// consentKinds are what an update may change that needs the consent
 	// of the administration, as the catalog names them.
-	consentKinds = map[string]bool{"image": true, "ingress": true, "permissions": true, "provides": true, "database": true, "egress": true}
+	consentKinds = map[string]bool{"image": true, "ingress": true, "permissions": true, "provides": true, "database": true, "egress": true, "browser_origins": true}
 	// ConsentKinds are the changes an update request may agree to:
 	// consentKinds without the database, which no update changes
 	// (update_unsupported).
-	ConsentKinds = []string{"egress", "image", "ingress", "permissions", "provides"}
+	ConsentKinds = []string{"browser_origins", "egress", "image", "ingress", "permissions", "provides"}
 	// unsupportedKinds are what no update can change, even with consent.
 	unsupportedKinds = map[string]bool{"database": true, "ingress": true}
 	// permissionRe is the shape of a right or permission ("core.members.read").
@@ -177,6 +177,9 @@ type CatalogModule struct {
 	// Ledger are the kinds of provides.ledger of the catalog version, in
 	// their order (manifest.ValidLedgerKinds); empty without.
 	Ledger []CatalogLedgerKind
+	// BrowserOrigins are browser_origins of the catalog version
+	// (manifest.ValidBrowserOrigins); empty without.
+	BrowserOrigins []string
 }
 
 // CatalogLedgerKind is a kind of booking suggestions a catalog module
@@ -259,6 +262,8 @@ type CatalogPrevious struct {
 	GuestRights []string
 	// Ledger are the kinds of provides.ledger of the installed version.
 	Ledger []CatalogLedgerKind
+	// BrowserOrigins are browser_origins of the installed version.
+	BrowserOrigins []string
 }
 
 // Job is an install, remove, start, stop, backup or transport the
@@ -454,11 +459,14 @@ func (c *Client) CatalogWithTooNew(ctx context.Context) ([]CatalogModule, []TooN
 				Permissions []string              `json:"permissions"`
 				GuestRights []string              `json:"guest_rights"`
 				Ledger      []manifest.LedgerKind `json:"ledger"`
+				// BrowserOrigins: an older supervisor sends none.
+				BrowserOrigins []string `json:"browser_origins"`
 			} `json:"previous"`
 			RoleHints       []wireRoleHint               `json:"role_hints"`
 			GuestRights     []string                     `json:"guest_rights"`
 			GuestRightNames map[string]map[string]string `json:"guest_right_names"`
 			Ledger          []manifest.LedgerKind        `json:"ledger"`
+			BrowserOrigins  []string                     `json:"browser_origins"`
 		}
 		if err := json.Unmarshal(raw, &w); err != nil {
 			c.drop(idOf(raw), "malformed")
@@ -505,6 +513,8 @@ func (c *Client) CatalogWithTooNew(ctx context.Context) ([]CatalogModule, []TooN
 			problem = "guest_rights"
 		case !manifest.ValidLedgerKinds(w.Ledger), w.Previous != nil && !manifest.ValidLedgerKinds(w.Previous.Ledger):
 			problem = "ledger"
+		case !manifest.ValidBrowserOrigins(w.BrowserOrigins), w.Previous != nil && !manifest.ValidBrowserOrigins(w.Previous.BrowserOrigins):
+			problem = "browser_origins"
 		case seen[w.ID]:
 			problem = "duplicate"
 		}
@@ -525,11 +535,12 @@ func (c *Client) CatalogWithTooNew(ctx context.Context) ([]CatalogModule, []TooN
 			Consent: append([]string{}, w.Consent...), Image: w.Image, IngressPath: w.IngressPath,
 			Unsupported: append([]string{}, w.Unsupported...), RoleHints: hints,
 			GuestRights: append([]string{}, w.GuestRights...), GuestRightNames: cloneNames(w.GuestRightNames), Ledger: catalogLedger(w.Ledger),
+			BrowserOrigins: append([]string{}, w.BrowserOrigins...),
 		})
 		if p := w.Previous; p != nil {
 			out[len(out)-1].Previous = &CatalogPrevious{Version: p.Version, Image: p.Image, Egress: p.Egress,
 				IngressPath: p.IngressPath, Permissions: append([]string{}, p.Permissions...), GuestRights: append([]string{}, p.GuestRights...),
-				Ledger: catalogLedger(p.Ledger)}
+				Ledger: catalogLedger(p.Ledger), BrowserOrigins: append([]string{}, p.BrowserOrigins...)}
 		}
 	}
 	return out, tooNew, nil

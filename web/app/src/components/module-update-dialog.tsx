@@ -6,6 +6,7 @@ import { cn } from '@vereinos/ui/lib/utils';
 import { helpHref } from '@/lib/help';
 import {
   ADDRESS_PERMISSION,
+  browserOriginChanges,
   ledgerChanges,
   moduleName,
   needsAddressConsent,
@@ -22,6 +23,7 @@ import { HelpLink } from './help-link';
 import { BlockedHint } from './hint';
 import { IdDetails, IdList } from './id-details';
 import { AddressConsentBox, AddressConsentWaiting } from './module-address-consent';
+import { OriginList } from './module-browser-origins';
 import { useManageErrorText } from './module-dialogs';
 import { GuestRightList } from './module-guest-rights';
 import { LedgerKindList } from './module-ledger';
@@ -289,6 +291,19 @@ function Changes({ entry: e, hide }: { entry: CatalogModule; hide?: string }) {
           ),
         });
         break;
+      case 'browser_origins': {
+        const { added, removed } = browserOriginChanges(e);
+        items.push({
+          kind,
+          node: (
+            <div className="flex flex-col gap-2">
+              {added.length > 0 && <OriginList label={t('modules.update.originsAdded')} list={added} data="added" note />}
+              {removed.length > 0 && <OriginList label={t('modules.update.originsRemoved')} list={removed} data="removed" />}
+            </div>
+          ),
+        });
+        break;
+      }
       case 'ingress':
         items.push({
           kind,

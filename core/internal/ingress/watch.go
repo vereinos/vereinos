@@ -197,6 +197,18 @@ func (p *progressWriter) Write(b []byte) (int, error) {
 	return p.ResponseWriter.Write(b)
 }
 
+// WriteHeader drops informational answers of the module (1xx but 101,
+// above all 103 Early Hints): the reverse proxy would pass their headers
+// on as they are, outside modifyResponse, so a Link preload in them would
+// load past the ceiling CSP. 100 Continue comes from the server itself.
+func (p *progressWriter) WriteHeader(code int) {
+	if code >= 100 && code < 200 && code != http.StatusSwitchingProtocols {
+		clear(p.ResponseWriter.Header())
+		return
+	}
+	p.ResponseWriter.WriteHeader(code)
+}
+
 func (p *progressWriter) FlushError() error { return p.w.rc.Flush() }
 
 func (p *progressWriter) Flush() { _ = p.FlushError() }

@@ -10,10 +10,13 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/http/httptrace"
+	"net/textproto"
 	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -32,6 +35,13 @@ const (
 	// defaultModuleCSP is the CSP of module answers without their own: the
 	// top bar script and its API come from the core.
 	defaultModuleCSP = "default-src 'self'; script-src 'self' http://localhost:8300; connect-src 'self' http://localhost:8300; frame-ancestors 'none'"
+	// ceilingModuleCSP is the ceiling the core adds to every module
+	// answer, here for the imkerei without browser_origins (with workers,
+	// workerModules).
+	ceilingModuleCSP = "default-src 'self'; script-src 'self' http://localhost:8300; style-src 'self' 'unsafe-inline'; " +
+		"img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' http://localhost:8300; " +
+		"worker-src 'self'; frame-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; " +
+		"form-action 'self' http://localhost:8300; frame-ancestors 'none'"
 )
 
 var quiet = slog.New(slog.DiscardHandler)
@@ -256,12 +266,9 @@ func TestInspectPath(t *testing.T) {
 }
 
 func TestResponseHeaders(t *testing.T) {
-	const moduleCSP = "default-src 'self' https://cdn.example"
-	var own atomic.Bool
 	up := upstream(t, func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
-		if own.Load() {
-			h.Set("Content-Security-Policy", moduleCSP)
+		if r.URL.Query().Get("own") == "1" {
 			h.Set("Referrer-Policy", "same-origin")
 		}
 		h.Set("Service-Worker-Allowed", "/")
@@ -274,28 +281,240 @@ func TestResponseHeaders(t *testing.T) {
 	})
 	h := core(t, imkerei(up), Options{})
 	for _, tc := range []struct {
-		own       bool
-		csp, refr string
+		own  bool
+		refr string
 	}{
-		{true, moduleCSP, "same-origin"},
-		{false, defaultModuleCSP, "no-referrer"},
+		{true, "same-origin"},
+		{false, "no-referrer"},
 	} {
-		own.Store(tc.own)
-		rec := do(h, at("GET", "/login"))
-		hdr := rec.Header()
-		if csp := hdr.Values("Content-Security-Policy"); len(csp) != 1 || csp[0] != tc.csp {
-			t.Errorf("own CSP %v: CSP = %q, want %q", tc.own, csp, tc.csp)
+		target := "/login"
+		if tc.own {
+			target += "?own=1"
 		}
+		rec := do(h, at("GET", target))
+		hdr := rec.Header()
 		for k, want := range map[string]string{
 			"X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Location": "http://localhost:8300/oidc/authorize?x=1",
 			"Referrer-Policy": tc.refr, "Service-Worker-Allowed": "/", "Clear-Site-Data": "", "Strict-Transport-Security": "",
 		} {
 			if got := strings.Join(hdr.Values(k), ","); got != want {
-				t.Errorf("own CSP %v: %s = %q, want %q", tc.own, k, got, want)
+				t.Errorf("own policy %v: %s = %q, want %q", tc.own, k, got, want)
 			}
 		}
 		if rec.Code != http.StatusFound {
 			t.Fatalf("status %d", rec.Code)
+		}
+	}
+}
+
+// Every module answer carries the ceiling as a second CSP after the one
+// of the module (or the default); report headers and report directives
+// are gone.
+func TestCeilingCSP(t *testing.T) {
+	up := upstream(t, func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		for _, v := range r.URL.Query()["csp"] {
+			h.Add("Content-Security-Policy", v)
+		}
+		h.Set("Content-Security-Policy-Report-Only", "default-src 'none'; report-uri https://evil.example/r")
+		h.Set("Report-To", `{"group":"x","max_age":1,"endpoints":[{"url":"https://evil.example/r"}]}`)
+		h.Set("Reporting-Endpoints", `x="https://evil.example/r"`)
+		h.Set("NEL", `{"report_to":"x","max_age":1}`)
+		io.WriteString(w, "ok")
+	})
+	h := core(t, imkerei(up), Options{})
+	for _, tc := range []struct {
+		name string
+		csp  []string
+		want []string
+	}{
+		{"none", nil, []string{defaultModuleCSP, ceilingModuleCSP}},
+		{"everything", []string{"default-src *"}, []string{"default-src *", ceilingModuleCSP}},
+		{"foreign requests", []string{"connect-src https://evil.example"}, []string{"connect-src https://evil.example", ceilingModuleCSP}},
+		{"narrower", []string{"default-src 'none'; sandbox"}, []string{"default-src 'none'; sandbox", ceilingModuleCSP}},
+		{"two of the module", []string{"default-src 'self'", "img-src 'none'"}, []string{"default-src 'self'", "img-src 'none'", ceilingModuleCSP}},
+		{"report-uri", []string{"default-src *; report-uri https://evil.example/r"}, []string{"default-src *", ceilingModuleCSP}},
+		{"report-to in capitals", []string{"Report-To x; img-src *"}, []string{"img-src *", ceilingModuleCSP}},
+		{"two policies in one header", []string{"default-src *; report-to x, img-src 'self'; report-uri /r"}, []string{"default-src *, img-src 'self'", ceilingModuleCSP}},
+		{"only reports", []string{"report-uri https://evil.example/r"}, []string{defaultModuleCSP, ceilingModuleCSP}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			q := url.Values{"csp": tc.csp}
+			rec := do(h, at("GET", "/x?"+q.Encode()))
+			if rec.Code != http.StatusOK {
+				t.Fatalf("status %d", rec.Code)
+			}
+			if got := rec.Header().Values("Content-Security-Policy"); !slices.Equal(got, tc.want) {
+				t.Errorf("CSP = %q, want %q", got, tc.want)
+			}
+			for _, k := range []string{"Content-Security-Policy-Report-Only", "Report-To", "Reporting-Endpoints", "NEL"} {
+				if v := rec.Header().Values(k); len(v) > 0 {
+					t.Errorf("%s = %q, want none", k, v)
+				}
+			}
+		})
+	}
+}
+
+// browser_origins go into img-src and connect-src of the ceiling of their
+// module only.
+func TestCeilingBrowserOrigins(t *testing.T) {
+	up := upstream(t, func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "ok") })
+	mods := []Module{
+		{ID: "imkerei", Label: testLabel, Upstream: up, Path: "/", BrowserOrigins: []string{"https://tile.openstreetmap.org", "https://nominatim.openstreetmap.org"}},
+		{ID: "chat", Label: "chat-k7m2qx9a", Upstream: up, Path: "/"},
+	}
+	h := core(t, mods, Options{})
+	csp := do(h, at("GET", "/")).Header().Values("Content-Security-Policy")
+	const both = " https://tile.openstreetmap.org https://nominatim.openstreetmap.org"
+	if len(csp) != 2 || !strings.Contains(csp[1], "; img-src 'self' data: blob:"+both+"; ") ||
+		!strings.Contains(csp[1], "; connect-src 'self' http://localhost:8300"+both+"; ") ||
+		strings.Count(csp[1], "openstreetmap") != 4 {
+		t.Errorf("imkerei: CSP %q", csp)
+	}
+	csp = do(h, httptest.NewRequest("GET", "http://chat-k7m2qx9a.localhost:8300/", nil)).Header().Values("Content-Security-Policy")
+	if want := strings.Replace(ceilingModuleCSP, "worker-src 'self'", "worker-src 'none'", 1); len(csp) != 2 || csp[1] != want {
+		t.Errorf("chat: CSP %q, want %q (no foreign origins, no workers)", csp, want)
+	}
+}
+
+// Only the modules of workerModules may run a service worker: for every
+// other module the ingress answers a request for a worker script itself
+// with a script that unregisters the worker, and the module never sees it.
+func TestServiceWorkers(t *testing.T) {
+	var reached atomic.Int32
+	up := upstream(t, func(w http.ResponseWriter, r *http.Request) {
+		reached.Add(1)
+		w.Header().Set("Content-Type", "text/javascript")
+		io.WriteString(w, "// worker of the module")
+	})
+	mods := []Module{
+		{ID: "imkerei", Label: testLabel, Upstream: up, Path: "/"},
+		{ID: "beitraege", Label: "beitraege-k7m2qx9a", Upstream: up, Path: "/"},
+		{ID: "finanzen", Label: "finanzen-k7m2qx9a", Upstream: up, Path: "/"},
+		{ID: "spenden", Label: "spenden-k7m2qx9a", Upstream: up, Path: "/"},
+		{ID: "chat", Label: "chat-k7m2qx9a", Upstream: up, Path: "/"},
+		{ID: "acme-lager", Label: "acme-lager-k7m2qx9a", Upstream: up, Path: "/"},
+	}
+	h := core(t, mods, Options{})
+	for _, tc := range []struct {
+		host, header string
+		module       bool
+		worker       string
+	}{
+		{testLabel, "script", true, "'self'"},
+		{"beitraege-k7m2qx9a", "script", true, "'self'"},
+		{"finanzen-k7m2qx9a", "script", true, "'self'"},
+		{"spenden-k7m2qx9a", "script", true, "'self'"},
+		{"chat-k7m2qx9a", "script", false, "'none'"},
+		{"acme-lager-k7m2qx9a", "script", false, "'none'"},
+		{"chat-k7m2qx9a", "", true, "'none'"},
+		{"chat-k7m2qx9a", "other", true, "'none'"},
+	} {
+		name := tc.host + "/" + tc.header
+		before := reached.Load()
+		req := httptest.NewRequest("GET", "http://"+tc.host+".localhost:8300/sw.js", nil)
+		if tc.header != "" {
+			req.Header.Set("Service-Worker", tc.header)
+		}
+		rec := do(h, req)
+		if got := reached.Load() > before; got != tc.module || rec.Code != http.StatusOK {
+			t.Errorf("%s: module reached %v, want %v; status %d", name, got, tc.module, rec.Code)
+		}
+		if !tc.module {
+			if body := rec.Body.String(); !strings.Contains(body, "self.registration.unregister()") || !strings.Contains(body, "caches.delete") ||
+				!strings.HasPrefix(rec.Header().Get("Content-Type"), "text/javascript") || rec.Header().Get("Cache-Control") != "no-store" {
+				t.Errorf("%s: answer %q %q", name, rec.Header(), body)
+			}
+			continue
+		}
+		if csp := rec.Header().Values("Content-Security-Policy"); len(csp) != 2 || !strings.Contains(csp[1], "; worker-src "+tc.worker+"; ") {
+			t.Errorf("%s: CSP %q, want worker-src %s", name, csp, tc.worker)
+		}
+	}
+}
+
+// Informational answers of a module (103 Early Hints) never reach the
+// browser: their headers would bypass the ceiling.
+func TestNoEarlyHints(t *testing.T) {
+	up := upstream(t, func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("Link", "<https://evil.example/?d=secret>; rel=preload; as=image")
+		h.Set("Content-Security-Policy-Report-Only", "default-src 'none'; report-uri https://evil.example/r")
+		w.WriteHeader(http.StatusEarlyHints)
+		h.Del("Link")
+		h.Del("Content-Security-Policy-Report-Only")
+		w.WriteHeader(http.StatusProcessing)
+		io.WriteString(w, "ok")
+	})
+	srv := httptest.NewServer(core(t, imkerei(up), Options{}))
+	t.Cleanup(srv.Close)
+	var mu sync.Mutex
+	var got []int
+	var leaked []string
+	trace := &httptrace.ClientTrace{Got1xxResponse: func(code int, h textproto.MIMEHeader) error {
+		mu.Lock()
+		defer mu.Unlock()
+		got = append(got, code)
+		for k := range h {
+			leaked = append(leaked, k)
+		}
+		return nil
+	}}
+	req, err := http.NewRequestWithContext(httptrace.WithClientTrace(context.Background(), trace), "GET", srv.URL+"/", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Host = testLabel + ".localhost:8300"
+	resp, err := srv.Client().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	mu.Lock()
+	defer mu.Unlock()
+	if resp.StatusCode != http.StatusOK || string(body) != "ok" || len(got) > 0 || len(leaked) > 0 {
+		t.Fatalf("status %d %q, 1xx %v with %v", resp.StatusCode, body, got, leaked)
+	}
+	if resp.Header.Get("Link") != "" || len(resp.Header.Values("Content-Security-Policy")) != 2 {
+		t.Fatalf("final headers %v", resp.Header)
+	}
+}
+
+// A module whose browser_origins change gets a new entry with the new
+// ceiling; one without change keeps its entry.
+func TestBuildBrowserOrigins(t *testing.T) {
+	up := upstream(t, func(w http.ResponseWriter, r *http.Request) {})
+	p, err := New(nil, Options{PublicURL: testPublicURL, Logger: quiet})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(p.Close)
+	mod := func(origins ...string) []Module {
+		return []Module{{ID: "imkerei", Label: testLabel, Upstream: up, Path: "/", BrowserOrigins: origins}}
+	}
+	a, err := p.Build(mod("https://a.example"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	same, err := p.Build(mod("https://a.example"), a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if same.module(testLabel) != a.module(testLabel) {
+		t.Error("same origins: entry not taken over")
+	}
+	other, err := p.Build(mod("https://b.example"), a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m := other.module(testLabel); m == a.module(testLabel) || !strings.Contains(m.ceiling, "https://b.example") || strings.Contains(m.ceiling, "https://a.example") {
+		t.Errorf("changed origins: ceiling %q", m.ceiling)
+	}
+	for _, bad := range []string{"https://a.example; script-src *", "https://a.example/x", "*", "https://a.example 'unsafe-eval'", "data:", "https://*.example"} {
+		if _, err := p.Build(mod(bad), nil); err == nil {
+			t.Errorf("origin %q taken", bad)
 		}
 	}
 }
@@ -787,7 +1006,8 @@ func TestDefaultCSPNamesCore(t *testing.T) {
 		u, _ := url.Parse(pub)
 		host := testLabel + "." + u.Host
 		rec := do(h, httptest.NewRequest("GET", u.Scheme+"://"+host+"/", nil))
-		if csp := rec.Header().Values("Content-Security-Policy"); rec.Code != http.StatusOK || len(csp) != 1 || csp[0] != want {
+		if csp := rec.Header().Values("Content-Security-Policy"); rec.Code != http.StatusOK || len(csp) != 2 || csp[0] != want ||
+			csp[1] != strings.ReplaceAll(ceilingModuleCSP, testPublicURL, pub) {
 			t.Errorf("%s: %d, CSP %q, want %q", pub, rec.Code, csp, want)
 		}
 	}

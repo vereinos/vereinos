@@ -173,6 +173,9 @@ type catalogJSON struct {
 	// Ledger are the booking suggestions the module offers the cash book
 	// (provides.ledger), so the administration sees them before it agrees.
 	Ledger []ledgerKindJSON `json:"ledger"`
+	// BrowserOrigins are where the surface of the catalog version loads
+	// from in the browser besides the module and the core (browser_origins).
+	BrowserOrigins []string `json:"browser_origins"`
 }
 
 type ledgerKindJSON struct {
@@ -191,13 +194,14 @@ func ledgerJSON(kinds []CatalogLedgerKind) []ledgerKindJSON {
 }
 
 type catalogPreviousJSON struct {
-	Version     string           `json:"version"`
-	Image       string           `json:"image"`
-	Egress      bool             `json:"egress"`
-	IngressPath string           `json:"ingress_path"`
-	Permissions []string         `json:"permissions"`
-	GuestRights []string         `json:"guest_rights"`
-	Ledger      []ledgerKindJSON `json:"ledger"`
+	Version        string           `json:"version"`
+	Image          string           `json:"image"`
+	Egress         bool             `json:"egress"`
+	IngressPath    string           `json:"ingress_path"`
+	Permissions    []string         `json:"permissions"`
+	GuestRights    []string         `json:"guest_rights"`
+	Ledger         []ledgerKindJSON `json:"ledger"`
+	BrowserOrigins []string         `json:"browser_origins"`
 }
 
 type catalogResources struct {
@@ -232,7 +236,7 @@ func (h *Handler) catalog(w http.ResponseWriter, r *http.Request, p access.Princ
 			Publisher: m.Publisher, ManifestSHA256: m.ManifestSHA256, InstalledVersion: m.InstalledVersion, UpdateAvailable: m.UpdateAvailable, Consent: nonNil(m.Consent),
 			Image: m.Image, IngressPath: m.IngressPath, Unsupported: nonNil(m.Unsupported), RoleHints: []roleHintJSON{},
 			GuestRights: nonNil(m.GuestRights), GuestRightNames: m.GuestRightNames, AddressConsented: consented[m.ID],
-			Ledger: ledgerJSON(m.Ledger)}
+			Ledger: ledgerJSON(m.Ledger), BrowserOrigins: nonNil(m.BrowserOrigins)}
 		if c.GuestRightNames == nil {
 			c.GuestRightNames = map[string]map[string]string{}
 		}
@@ -243,7 +247,8 @@ func (h *Handler) catalog(w http.ResponseWriter, r *http.Request, p access.Princ
 		}
 		if p := m.Previous; p != nil {
 			c.Previous = &catalogPreviousJSON{Version: p.Version, Image: p.Image, Egress: p.Egress, IngressPath: p.IngressPath,
-				Permissions: nonNil(p.Permissions), GuestRights: nonNil(p.GuestRights), Ledger: ledgerJSON(p.Ledger)}
+				Permissions: nonNil(p.Permissions), GuestRights: nonNil(p.GuestRights), Ledger: ledgerJSON(p.Ledger),
+				BrowserOrigins: nonNil(p.BrowserOrigins)}
 		}
 		out = append(out, c)
 	}

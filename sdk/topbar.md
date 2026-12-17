@@ -55,7 +55,7 @@ Setzt das Modul **keine** eigene CSP, erlaubt der Ingress Skript und Abruf vom K
 default-src 'self'; script-src 'self' https://verein.example; connect-src 'self' https://verein.example; frame-ancestors 'none'
 ```
 
-Setzt das Modul eine **eigene** CSP, bleibt sie unverändert. Dann muss sie die Kern-Origin selbst in `script-src` und `connect-src` erlauben. Die Leiste braucht kein `'unsafe-inline'`: Ihre Stile kommen als Constructable Stylesheet ins Shadow DOM.
+Setzt das Modul eine **eigene** CSP, bleibt sie stehen (neben der Obergrenze des Kerns, [CSP der Modul-Seiten](../docs/ingress.md#csp-der-modul-seiten)). Dann muss sie die Kern-Origin selbst in `script-src` und `connect-src` erlauben. Die Leiste braucht kein `'unsafe-inline'`: Ihre Stile kommen als Constructable Stylesheet ins Shadow DOM.
 
 ## Die Schnittstelle `GET /api/v1/topbar`
 

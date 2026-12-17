@@ -234,8 +234,9 @@ func TestIngressWiring(t *testing.T) {
 	if rec.Code != http.StatusOK || rec.Body.String() != "/stock "+host+":8300 192.0.2.1 " {
 		t.Fatalf("module: %d %q", rec.Code, rec.Body)
 	}
-	// One CSP: the default of the ingress, not added on top by the core.
-	if csp := rec.Header().Values("Content-Security-Policy"); len(csp) != 1 {
+	// Two CSPs: the default and the ceiling of the ingress, none added on
+	// top by the core.
+	if csp := rec.Header().Values("Content-Security-Policy"); len(csp) != 2 {
 		t.Fatalf("CSP of the module answer = %q", csp)
 	}
 	for url, status := range map[string]int{

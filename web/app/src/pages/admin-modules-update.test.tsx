@@ -238,7 +238,7 @@ describe('the update dialog', () => {
     expect(ids.textContent).toContain('imkerei.unbekannt');
     const losses = [...dialog.querySelectorAll('[data-permissions="losses"] li')].map((li) => norm(li.textContent));
     expect(losses).toEqual(['KI nutzen (pseudonymisiert)']);
-    expect(dialog.querySelector('[data-change="egress"]')?.textContent).toBe('Darf künftig ins Internet.');
+    expect(dialog.querySelector('[data-change="egress"]')?.textContent).toBe('Darf künftig ins Internet und ins eigene Netz.');
     expect(dialog.querySelector('[data-change="egress"] svg')).not.toBeNull();
     expect(norm(dialog.querySelector('[data-change="ingress"]')?.textContent)).toBe('Adresse der eigenen Oberfläche: / → /app');
     expect(dialog.querySelector('[data-change="provides"]')?.textContent).toContain('Kacheln');
@@ -289,7 +289,7 @@ describe('the update dialog', () => {
     setup(routes({ [CATALOG]: [() => jsonResponse({ modules: [plain()] })] }));
     await open();
     let dialog = await openUpdate();
-    expect(dialog.querySelector('[data-changes="none"]')?.textContent).toBe('Rechte und Internetzugang bleiben gleich.');
+    expect(dialog.querySelector('[data-changes="none"]')?.textContent).toBe('Rechte und Netzzugang bleiben gleich.');
     expect(norm(dialog.querySelector('[data-update-submit]')?.textContent)).toBe('Jetzt aktualisieren');
 
     unmountAll();
@@ -300,8 +300,41 @@ describe('the update dialog', () => {
     setup(routes({ [CATALOG]: [() => jsonResponse({ modules: [other] })] }));
     await open();
     dialog = await openUpdate();
-    expect(dialog.querySelector('[data-change="egress"]')?.textContent).toBe('Darf nicht mehr ins Internet.');
+    expect(dialog.querySelector('[data-change="egress"]')?.textContent).toBe('Darf nicht mehr ins Internet oder ins eigene Netz.');
     expect(dialog.querySelector('[data-change="ingress"]')?.textContent).toBe('Die interne Verbindung zur eigenen Oberfläche ändert sich.');
+  });
+
+  it('names the addresses the surface newly loads from in the browser, and those it drops', async () => {
+    const withOrigins = plain({
+      consent: ['browser_origins'],
+      browser_origins: ['https://nominatim.openstreetmap.org', 'https://tiles.example.org'],
+      previous: { ...plain().previous, browser_origins: ['https://tile.openstreetmap.org', 'https://nominatim.openstreetmap.org'] },
+    });
+    setup(routes({ [CATALOG]: [() => jsonResponse({ modules: [withOrigins] })] }));
+    await open();
+    let dialog = await openUpdate();
+    let change = dialog.querySelector('[data-change="browser_origins"]')!;
+    expect(norm(change.querySelector('[data-origins="added"]')?.previousElementSibling?.textContent)).toBe(
+      'Die Oberfläche lädt im Browser künftig auch Inhalte von:',
+    );
+    const list = (data: string) => [...change.querySelectorAll(`[data-origins="${data}"] code`)].map((c) => c.textContent);
+    expect(list('added')).toEqual(['https://tiles.example.org']);
+    expect(list('removed')).toEqual(['https://tile.openstreetmap.org']);
+    // Addresses are text to agree to, never links, never translated.
+    expect(change.querySelector('a')).toBeNull();
+    expect([...change.querySelectorAll('code')].every((c) => c.getAttribute('translate') === 'no')).toBe(true);
+    // Only new addresses say what they learn.
+    expect(change.querySelectorAll('[data-origins-privacy]')).toHaveLength(1);
+    expect(norm(change.querySelector('[data-origins-privacy]')?.textContent)).toContain('IP-Adresse oder Suchbegriffe');
+    expect(norm(dialog.querySelector('[data-update-submit]')?.textContent)).toBe('Zustimmen und aktualisieren');
+
+    unmountAll();
+    setup(routes({ [CATALOG]: [() => jsonResponse({ modules: [withOrigins] })] }));
+    await open({ language: 'en' });
+    dialog = await openUpdate();
+    change = dialog.querySelector('[data-change="browser_origins"]')!;
+    expect(norm(change.textContent)).toContain('From now on the interface also loads content in the browser from:');
+    expect(norm(change.textContent)).toContain('From now on the interface no longer loads content from:');
   });
 
   it('explains an update that is not possible and offers no button to start it', async () => {

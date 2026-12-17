@@ -9080,28 +9080,28 @@
       "note": "",
       "backlog": "- [~] 2026.12.6 Phase 2c: Modulvertrag `contract: 1`, Katalogformat 2 mit Ersatzschlüssel, zu neue Einträge einzeln überspringen; `docs/module-anbieten.md` nachziehen (Abschnitt Schlüsselwechsel: Ersatzschlüssel), denn `docs/projektfuehrung.md` verweist schon darauf. Dazu (Maintainer 2026-12-16, `dist/archiv-erechnung/pruefung-architektur.md` Abschnitt 4): `contract` ist die kleinste Vertragsnummer, die ein Kern verstehen muss, jedes neue Feld, Recht oder Listenwert hebt sie; die Namen für spätere Verbindungen nach außen (`connections` usw.) nur in der Doku vormerken; `egress` bleibt wie heute (job modulvertrag-1-und-katalogformat-2-4da8)",
       "created": "2026-12-16T18:41:42Z",
-      "updated": "2026-12-16T20:14:21Z",
-      "merge_commit": null,
+      "updated": "2026-12-17T09:20:04Z",
+      "merge_commit": "e3cfaa670",
       "migration": null
     },
     {
       "id": "fremde-modul-seiten-absichern-und-intern-9881",
       "title": "Fremde Modul-Seiten absichern und Internet-Recht benennen",
-      "status": "spec",
-      "round": 1,
+      "status": "merged",
+      "round": 3,
       "branch": "factory/fremde-modul-seiten-absichern-und-intern-9881",
       "worktree": ".worktrees/fremde-modul-seiten-absichern-und-intern-9881",
       "reviews": {
-        "code": null,
-        "security": null,
-        "ui": null,
-        "ux": null
+        "code": "ok",
+        "security": "ok",
+        "ui": "ok",
+        "ux": "ok"
       },
-      "decision": null,
-      "note": "browser_origins vom Maintainer bestätigt; Bau nach Merge von Phase 2c",
+      "decision": "merge",
+      "note": "",
       "backlog": "- [~] 2026.12.6 Oberfläche fremder Module: Der Kern setzt die Content-Security-Policy selbst, ein Modul kann sie nicht mehr ersetzen, damit seine Seiten keine Daten an andere Adressen senden (Maintainer 2026-12-16; `core/internal/ingress/proxy.go`) (job fremde-modul-seiten-absichern-und-intern-9881)",
       "created": "2026-12-16T18:41:44Z",
-      "updated": "2026-12-16T18:46:01Z",
+      "updated": "2026-12-17T12:35:49Z",
       "merge_commit": null,
       "migration": null
     }

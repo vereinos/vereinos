@@ -43,7 +43,7 @@ export interface Run {
   screenshots: string[];
   /** Trace of the first red test, relative to the output directory. */
   trace?: string;
-  csp?: string;
+  csp?: string[];
   /** Time the checks waited for animations before axe, in ms. */
   animation_ms?: number;
 }
@@ -130,7 +130,7 @@ export function mergeRuns(tests: TestRun[]): Run[] {
     addUnique(r.hints, t.data?.hints);
     addUnique(r.allowed, t.data?.allowed);
     for (const shot of t.data?.screenshots ?? []) if (!r.screenshots.includes(shot)) r.screenshots.push(shot);
-    if (!r.csp && t.data?.csp) r.csp = t.data.csp;
+    if (!r.csp?.length && t.data?.csp?.length) r.csp = t.data.csp;
     if (t.data?.animation_ms) r.animation_ms = (r.animation_ms ?? 0) + t.data.animation_ms;
     if (!r.trace && t.trace && (status === 'failed' || status === 'interrupted')) r.trace = t.trace;
   }
@@ -175,8 +175,11 @@ export interface Report {
   duration_s: number;
   module: string;
   error?: string;
-  /** Content-Security-Policy of the module, or of the core with --core. */
-  csp: { module?: string };
+  /**
+   * Content-Security-Policy headers of the module page (that of the module
+   * or the default, then the ceiling of the core), or of the core with --core.
+   */
+  csp: { module?: string[] };
   selftest?: { ok: boolean; expected: string[]; found: string[]; failed_test_detected: boolean; tests: TestOutcome[]; findings: Finding[] };
   runs: Run[];
   /** Mode vorjahr: the set-up its flows depend on. */
@@ -293,7 +296,7 @@ export function summarize(
     const why = setup.findings.map((f) => f.detail).join(' ') || setup.status;
     report.result = 'findings';
     report.error = `Der Aufbau des Vorjahrs (flows/${VORJAHR_SETUP}.ts) ist gescheitert, die Abläufe danach liefen nicht: ${plain(why, 240)}`;
-    report.csp.module = [setup, ...runs].map((r) => r.csp).find(Boolean);
+    report.csp.module = [setup, ...runs].map((r) => r.csp).find((c) => !!c?.length);
     return report;
   }
   if ((outside.notRun ?? 0) > 0) return fail(`${tests(outside.notRun ?? 0)} gemeldet, aber nie beendet. ${ABORTED}`);
@@ -332,7 +335,7 @@ function flowsResult(report: Report, runs: Run[]): Report {
     report.error = env.flow ? `Kein Ablauf „${env.flow}“ für ${env.module}.` : `Keine Abläufe für ${env.module}.`;
     return report;
   }
-  report.csp.module = runs.map((r) => r.csp).find(Boolean);
+  report.csp.module = runs.map((r) => r.csp).find((c) => !!c?.length);
   const known = knownBugs(runs);
   if (known.length > 0) report.known = known;
   // A skipped test is a test that checked nothing: no flow skips on purpose.
@@ -485,7 +488,7 @@ export function markdown(r: Report, folder = env.outHost): string {
   }
   if (r.module === 'core') tail.push('Selbsttest: läuft nur ohne --core (seine Prüfseite gehört zum Testkern).');
   tail.push(...knownLines(r.known ?? [], new Set(flows.map((x) => x.project))));
-  if (r.csp.module) tail.push(`CSP ${r.module === 'core' ? 'des Kerns' : 'des Moduls'}: \`${r.csp.module}\``);
+  if (r.csp.module?.length) tail.push(`CSP ${r.module === 'core' ? 'des Kerns' : 'des Moduls'}: ${r.csp.module.map((c) => `\`${c}\``).join(' + ')}`);
   const known = unique(flows.flatMap((x) => x.allowed));
   if (known > 0) {
     const what = known === 1 ? '1 bekannter Befund' : `${known} bekannte Befunde`;
@@ -629,7 +632,7 @@ export function combine(first: Report | undefined, second: Report, dir: string, 
     duration_s: duration,
     module: second.module,
     ...(errors.length > 0 ? { error: errors.join(' ') } : {}),
-    csp: first?.csp.module ? first.csp : second.csp,
+    csp: first?.csp.module?.length ? first.csp : second.csp,
     ...(first?.selftest ? { selftest: first.selftest } : {}),
     runs,
     ...(second.setup ? { setup: move(second.setup) } : {}),

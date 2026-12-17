@@ -55,7 +55,18 @@ const SPENDEN = entry('spenden', { installed: false, installed_version: '', prev
 const CATALOG_BODY = {
   modules: [
     entry('imkerei', { update_available: true, version: '2026.11.0', installed_version: '2026.10.0' }),
-    entry('acme-lager', { publisher: 'acme' }),
+    entry('acme-lager', {
+      publisher: 'acme',
+      browser_origins: ['https://neu.example.org'],
+      previous: {
+        version: '2026.10.0',
+        image: 'ghcr.io/vereinos/vereinos-acme-lager',
+        egress: true,
+        ingress_path: '/',
+        permissions: ['core.members.read'],
+        browser_origins: ['https://tiles.example.org', 'https://geo.example.org'],
+      },
+    }),
     SPENDEN,
   ],
 };
@@ -201,7 +212,7 @@ describe('tabs of the module page', () => {
     const details = card.querySelector<HTMLDetailsElement>('details[data-catalog-details]')!;
     expect(details.open).toBe(false);
     expect(norm(details.textContent)).toContain('Eigene Datenbank (PostgreSQL)');
-    expect(norm(details.textContent)).toContain('Braucht Internet');
+    expect(norm(details.textContent)).toContain('Darf ins Internet und ins eigene Netz');
   });
 
   it('lets a phone read the catalog and the updates, with a short sentence instead of the buttons', async () => {
@@ -322,7 +333,9 @@ describe('page of a module', () => {
     expect(row('installed')).toBe('23. Oktober 2026');
     expect(row('publisher')).toBe('VereinOS');
     expect(row('database')).toBe('Eigene Datenbank (PostgreSQL)');
-    expect(row('egress')).toBe('Darf ins Internet');
+    expect(row('egress')).toBe('Darf ins Internet und ins eigene Netz');
+    // An older core names no browser origins.
+    expect(row('browser-origins')).toBe('Nur von VereinOS und vom Modul selbst');
     expect(norm(tech.querySelector('[data-memory]')?.textContent)).toBe('120 MB von 384 MB');
     expect(norm(tech.querySelector('[data-cpu]')?.textContent)).toBe('3 % von 1 Kern');
   });
@@ -332,6 +345,13 @@ describe('page of a module', () => {
     await open(`${PATH}/acme-lager`);
     const tech = main().querySelector('[data-technical]')!;
     expect(norm(tech.querySelector('[data-tech="publisher"] dd')?.textContent)).toBe('acme');
+    // What the installed version loads in the browser, not the catalog version.
+    expect([...tech.querySelectorAll('[data-tech="browser-origins"] dd code')].map((c) => c.textContent)).toEqual([
+      'https://tiles.example.org',
+      'https://geo.example.org',
+    ]);
+    expect(tech.querySelector('[data-tech="browser-origins"] dt')?.textContent).toBe('Lädt im Browser von');
+    expect(norm(tech.querySelector('[data-tech="egress"] dd')?.textContent)).toBe('Darf ins Internet und ins eigene Netz');
     expect(main().querySelector('[data-module-detail] [data-third-party]')).not.toBeNull();
   });
 

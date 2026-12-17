@@ -471,6 +471,13 @@ func TestModuleHost(t *testing.T) {
 				if got := resp.Header.Get("Content-Security-Policy"); got != wantCSP {
 					t.Fatalf("CSP %q, want %q", got, wantCSP)
 				}
+				// The ceiling allows the tile host and the geocoder of the
+				// test core instead of those of the manifest.
+				const test = " http://" + TileHost + " http://" + GeocoderHost + ";"
+				if csp := resp.Header.Values("Content-Security-Policy"); len(csp) != 2 || !strings.Contains(csp[1], "img-src 'self' data: blob:"+test) ||
+					!strings.Contains(csp[1], "connect-src 'self' http://localhost:8399"+test) || strings.Contains(csp[1], "openstreetmap") {
+					t.Fatalf("ceiling %q", csp)
+				}
 				if resp.Header.Get("X-Frame-Options") != "DENY" {
 					t.Fatal("no X-Frame-Options of the ingress")
 				}
@@ -764,6 +771,19 @@ func TestSelftestPage(t *testing.T) {
 	body, _ := io.ReadAll(resp.Body)
 	if resp.StatusCode != 200 || resp.Header.Get("Content-Security-Policy") != wantCSP {
 		t.Fatalf("self-test page: %d, CSP %q", resp.StatusCode, resp.Header.Get("Content-Security-Policy"))
+	}
+	// The page of the ceiling keeps its loose CSP, and the ingress adds the
+	// ceiling after it.
+	ceiling := do(t, h, http.MethodGet, "http://selftest-test2345.localhost:8399/obergrenze/", nil, nil)
+	if csp := ceiling.Header.Values("Content-Security-Policy"); ceiling.StatusCode != 200 || len(csp) != 2 || csp[0] != ceilingPageCSP ||
+		!strings.Contains(csp[1], "connect-src 'self' http://localhost:8399;") || !strings.Contains(csp[1], "; worker-src 'none'; ") {
+		t.Fatalf("page of the ceiling: %d, CSP %q", ceiling.StatusCode, csp)
+	}
+	// The self-test is no module of the project: a request for a worker
+	// script gets the script of the core that unregisters the worker.
+	sw := do(t, h, http.MethodGet, "http://selftest-test2345.localhost:8399/sw.js", nil, func(r *http.Request) { r.Header.Set("Service-Worker", "script") })
+	if b, _ := io.ReadAll(sw.Body); sw.StatusCode != 200 || !strings.Contains(string(b), "self.registration.unregister()") {
+		t.Fatalf("worker script of the self-test: %d %q", sw.StatusCode, b)
 	}
 	for _, want := range []string{"<script>", `src="/selftest.js"`, `<input type="text"`, `class="wide"`, `class="tiny"`, `class="reveal"`} {
 		if !strings.Contains(string(body), want) {

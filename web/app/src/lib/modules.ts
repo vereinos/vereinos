@@ -380,6 +380,8 @@ export interface CatalogModule {
   guestRightNames: Record<string, Record<string, string>>;
   /** Kinds of booking suggestions the catalog version offers the cash book (provides.ledger); empty without. */
   ledger: LedgerKind[];
+  /** Foreign origins the surface of the catalog version loads from in the browser (browser_origins); empty without. */
+  browserOrigins: string[];
 }
 
 /** A kind of booking suggestions a module offers the cash book (provides.ledger). */
@@ -471,12 +473,23 @@ export interface CatalogPrevious {
   guestRights: string[];
   /** Kinds of booking suggestions of the installed version, as the administration agreed to them. */
   ledger: LedgerKind[];
+  /** Foreign origins the surface of the installed version loads from in the browser. */
+  browserOrigins: string[];
 }
 
 /** The guest rights of e that the installed version does not have. */
 export function newGuestRights(e: Pick<CatalogModule, 'guestRights' | 'previous'>): string[] {
   const before = e.previous?.guestRights ?? [];
   return e.guestRights.filter((r) => !before.includes(r));
+}
+
+/** The browser origins an update to e adds and drops, each in the order of its version. */
+export function browserOriginChanges(e: Pick<CatalogModule, 'browserOrigins' | 'previous'>): { added: string[]; removed: string[] } {
+  const before = e.previous?.browserOrigins ?? [];
+  return {
+    added: e.browserOrigins.filter((o) => !before.includes(o)),
+    removed: before.filter((o) => !e.browserOrigins.includes(o)),
+  };
 }
 
 /**
@@ -537,7 +550,8 @@ function toPrevious(v: unknown): CatalogPrevious | null {
     typeof p.egress !== 'boolean' ||
     !isString(p.ingress_path) ||
     !isStrings(p.permissions) ||
-    (p.guest_rights !== undefined && !isStrings(p.guest_rights))
+    (p.guest_rights !== undefined && !isStrings(p.guest_rights)) ||
+    (p.browser_origins !== undefined && !isStrings(p.browser_origins))
   ) {
     invalid();
   }
@@ -550,6 +564,7 @@ function toPrevious(v: unknown): CatalogPrevious | null {
     // An older core sends none.
     guestRights: p.guest_rights ?? [],
     ledger: toLedger(p.ledger),
+    browserOrigins: p.browser_origins ?? [],
   };
 }
 
@@ -618,7 +633,8 @@ function toCatalogModule(v: unknown): CatalogModule {
     (previous === null) === m.installed ||
     (m.guest_rights !== undefined && !isStrings(m.guest_rights)) ||
     (m.guest_right_names !== undefined && !isNamesByKey(m.guest_right_names)) ||
-    (m.address_consented !== undefined && typeof m.address_consented !== 'boolean')
+    (m.address_consented !== undefined && typeof m.address_consented !== 'boolean') ||
+    (m.browser_origins !== undefined && !isStrings(m.browser_origins))
   ) {
     invalid();
   }
@@ -648,6 +664,7 @@ function toCatalogModule(v: unknown): CatalogModule {
     guestRights: (m.guest_rights as string[] | undefined) ?? [],
     guestRightNames: (m.guest_right_names as Record<string, Record<string, string>> | undefined) ?? {},
     ledger: toLedger(m.ledger),
+    browserOrigins: (m.browser_origins as string[] | undefined) ?? [],
   };
 }
 

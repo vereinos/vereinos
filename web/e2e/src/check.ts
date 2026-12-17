@@ -234,7 +234,14 @@ export class Vos {
         this.note('http', page.url(), `${req.method()} ${pathOf(resp.url())}: ${resp.status()}`);
       }
       if (!this.data.csp && req.isNavigationRequest() && new URL(resp.url()).origin === new URL(this.baseOrigin()).origin) {
-        this.data.csp = resp.headers()['content-security-policy'] ?? '';
+        // Claimed before the headers come, so a second navigation does not take its place.
+        const csp: string[] = [];
+        this.data.csp = csp;
+        // Each header on its own: a value may hold commas.
+        void resp.headersArray().then(
+          (hs) => csp.push(...hs.filter((h) => h.name.toLowerCase() === 'content-security-policy').map((h) => h.value)),
+          () => undefined,
+        );
       }
     });
     page.on('requestfailed', (req) => {

@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"vereinos.org/vereinos/core/internal/backup"
+	"vereinos.org/vereinos/core/internal/manifest"
 )
 
 const imkereiRepo = "ghcr.io/vereinos/vereinos-imkerei"
@@ -1060,6 +1061,7 @@ func TestConsentChanges(t *testing.T) {
 		{"resources", `"memory_mb": 384, "cpu": 1`, `"memory_mb": 128, "cpu": 0.25`, nil},
 		{"name", `"Beekeeping"`, `"Bees"`, nil},
 		{"egress", `"egress": false`, `"egress": true`, []string{"egress"}},
+		{"browser origins added", `"egress": false`, `"egress": false, "browser_origins": ["https://tile.openstreetmap.org"]`, []string{"browser_origins"}},
 		{"ingress removed", ingressLine, "", []string{"ingress"}},
 		{"guest rights", `"imkerei.nachweise.drucken"]`, `"imkerei.nachweise.drucken"], "guest_rights": ["imkerei.staende.lesen"]`, []string{"provides"}},
 		{"ledger", `"imkerei.nachweise.drucken"]`, `"imkerei.nachweise.drucken"], ` + ledgerJSON(feeKind), []string{"provides"}},
@@ -1081,6 +1083,24 @@ func TestConsentChanges(t *testing.T) {
 				t.Fatalf("changes %q, want %q", got, tc.want)
 			}
 		})
+	}
+	// browser_origins: a change of the set counts, a new order does not.
+	origins := func(list string) *manifest.Manifest {
+		return parseManifest(t, []byte(strings.Replace(string(base), `"egress": false`, `"egress": false, "browser_origins": `+list, 1)))
+	}
+	two := origins(`["https://a.example", "https://b.example"]`)
+	for list, want := range map[string][]string{
+		`["https://b.example", "https://a.example"]`:                      nil,
+		`["https://a.example"]`:                                           {"browser_origins"},
+		`["https://a.example", "https://c.example"]`:                      {"browser_origins"},
+		`["https://a.example", "https://b.example", "https://c.example"]`: {"browser_origins"},
+	} {
+		if got := consentChanges(two, origins(list)); !slices.Equal(got, want) {
+			t.Errorf("browser_origins %s: changes %q, want %q", list, got, want)
+		}
+	}
+	if got := consentChanges(two, parseManifest(t, base)); !slices.Equal(got, []string{"browser_origins"}) {
+		t.Errorf("browser_origins removed: changes %q", got)
 	}
 	// A changed page counts as well.
 	withPage := strings.Replace(string(base), `"imkerei.nachweise.drucken"]`, `"imkerei.nachweise.drucken"], "self_service": `+selfServiceJSON, 1)

@@ -260,7 +260,8 @@ func New(cfg Config) (*TestCore, error) {
 		tc.upstream = "http://" + net.JoinHostPort("127.0.0.1", strconv.Itoa(m.Ingress.Port))
 	}
 	tc.members.Store(membersPending)
-	mods := []ingress.Module{{ID: m.ID, Label: label, Upstream: tc.upstream, Path: m.Ingress.Path, Name: m.Name, Rights: m.Provides.Rights, Group: m.Provides.Group, SelfService: m.Provides.SelfService}}
+	mods := []ingress.Module{{ID: m.ID, Label: label, Upstream: tc.upstream, Path: m.Ingress.Path, Name: m.Name, Rights: m.Provides.Rights, Group: m.Provides.Group, SelfService: m.Provides.SelfService,
+		BrowserOrigins: browserOrigins(m)}}
 	bar := []topbar.Module{{ID: m.ID, Name: m.Name, URL: moduleURL, Rights: m.Provides.Rights, GuestRights: m.Provides.GuestRights, Group: m.Provides.Group, SelfService: m.Provides.SelfService}}
 	if cfg.SelftestUpstream != "" {
 		mods = append(mods, ingress.Module{ID: selftestID, Label: selftestID + addressSuffix, Upstream: cfg.SelftestUpstream, Path: "/"})
@@ -744,4 +745,15 @@ func randomString(n int) string {
 // sign signs claims as compact JWS with the key of this run.
 func (tc *TestCore) sign(typ string, claims any) (string, error) {
 	return jws.SignES256Typed(tc.key, typ, tc.kid, claims)
+}
+
+// browserOrigins are the origins the ceiling CSP of the module under test
+// allows: the browser check has no way out, so the beekeeping module loads
+// its map and address search from the test core instead of the origins of
+// its manifest (TileHost, GeocoderHost); every other module keeps its own.
+func browserOrigins(m *manifest.Manifest) []string {
+	if m.ID == "imkerei" {
+		return []string{"http://" + TileHost, "http://" + GeocoderHost}
+	}
+	return m.BrowserOrigins
 }

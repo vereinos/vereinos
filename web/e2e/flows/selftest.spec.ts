@@ -79,3 +79,49 @@ test('Selbsttest: Fenster', async ({ page, vos }) => {
   expect(inWindow.every((f) => !!f.screenshot)).toBe(true);
   await win.close();
 });
+
+// The ceiling of the core (docs/ingress.md, "Obergrenze"): the CSP of
+// this page allows everything, yet the browser blocks a request to a
+// foreign address, and the check reports it as a CSP finding. csp is a
+// kind of the self-test, so the set of kinds stays.
+test('Selbsttest: Obergrenze', async ({ page, vos }) => {
+  vos.expectFindings();
+  await page.goto('/obergrenze/');
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  const blocked = await page.evaluate(
+    () =>
+      new Promise<string>((resolve) => {
+        document.addEventListener('securitypolicyviolation', (e) => resolve(e.blockedURI), { once: true });
+        void fetch('https://evil-test2345.localhost:8399/').catch(() => undefined);
+      }),
+  );
+  expect(blocked).toContain('evil-test2345.localhost');
+  await vos.check('Obergrenze');
+  expect(vos.data.findings.filter((f) => f.step === 'Obergrenze')).toEqual(
+    expect.arrayContaining([expect.objectContaining({ kind: 'csp', detail: expect.stringContaining('evil-test2345.localhost') })]),
+  );
+});
+
+// Service workers (docs/ingress.md, "Service Worker"): the page of the
+// self-test belongs to no module of the project, so its ceiling has
+// worker-src 'none'. Registering a worker fails as a CSP finding, and a
+// request for a worker script gets the script of the core that
+// unregisters a worker, never one of the module.
+test('Selbsttest: kein Service Worker', async ({ page, vos }) => {
+  vos.expectFindings();
+  await page.goto('/obergrenze/');
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  const registered = await page.evaluate(() =>
+    navigator.serviceWorker.register('/sw.js').then(
+      () => 'registriert',
+      () => 'abgelehnt',
+    ),
+  );
+  expect(registered).toBe('abgelehnt');
+  const script = await page.evaluate(() => fetch('/sw.js', { headers: { 'Service-Worker': 'script' } }).then((r) => r.text()));
+  expect(script).toContain('self.registration.unregister()');
+  await vos.check('Kein Service Worker');
+  expect(vos.data.findings.filter((f) => f.step === 'Kein Service Worker')).toEqual(
+    expect.arrayContaining([expect.objectContaining({ kind: 'csp', detail: expect.stringContaining('worker-src') })]),
+  );
+});

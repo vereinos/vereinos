@@ -5,6 +5,7 @@ import en from '@/locales/en.json';
 import schema from '../../../../sdk/module.schema.json';
 import {
   backupAllModules,
+  browserOriginChanges,
   backupModule,
   dismissedUpdate,
   dismissUpdate,
@@ -222,6 +223,23 @@ describe('toCatalog', () => {
     expect(toCatalog({ modules: [{ ...ENTRY, unsupported: ['database', 'ingress'] }] })[0]?.unsupported).toEqual(['database', 'ingress']);
   });
 
+  it('reads browser_origins, none from an older core, and what an update adds and drops', () => {
+    expect(toCatalog({ modules: [ENTRY] })[0]).toMatchObject({ browserOrigins: [], previous: { browserOrigins: [] } });
+    const [m] = toCatalog({
+      modules: [
+        {
+          ...ENTRY,
+          browser_origins: ['https://b.example', 'https://c.example'],
+          previous: { ...ENTRY.previous, browser_origins: ['https://a.example', 'https://b.example'] },
+        },
+      ],
+    });
+    expect(m!.browserOrigins).toEqual(['https://b.example', 'https://c.example']);
+    expect(m!.previous!.browserOrigins).toEqual(['https://a.example', 'https://b.example']);
+    expect(browserOriginChanges(m!)).toEqual({ added: ['https://c.example'], removed: ['https://a.example'] });
+    expect(browserOriginChanges({ browserOrigins: ['https://a.example'], previous: null })).toEqual({ added: ['https://a.example'], removed: [] });
+  });
+
   it.each([
     ['no image', { image: undefined }],
     ['an empty image', { image: '' }],
@@ -233,6 +251,8 @@ describe('toCatalog', () => {
     ['previous without version', { previous: { ...ENTRY.previous, version: 1 } }],
     ['previous with broken permissions', { previous: { ...ENTRY.previous, permissions: 'core.ai.use' } }],
     ['previous with egress as text', { previous: { ...ENTRY.previous, egress: 'yes' } }],
+    ['browser_origins not a list', { browser_origins: 'https://tile.openstreetmap.org' }],
+    ['previous with browser_origins not a list', { previous: { ...ENTRY.previous, browser_origins: [1] } }],
     ['no publisher', { publisher: undefined }],
     ['an empty publisher', { publisher: '' }],
     ['a publisher in capitals', { publisher: 'Acme' }],
