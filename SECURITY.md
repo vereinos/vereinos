@@ -43,6 +43,14 @@ VereinOS richtet sich nach der Verordnung (EU) 2024/2847:
 SHA256:Y5a25cbBI8cWEgqUt4rG6qW1/uMIYf9FIVVLKOgzcxE
 ```
 
+### Ersatzschlüssel
+
+Ab 2026.12.6 steht in `allowed_signers` ein zweiter Schlüssel, der getrennt und offline aufbewahrt wird. Er signiert nur, wenn der Release-Schlüssel verloren ist oder gestohlen wurde; die Release-Notizen und dieser Abschnitt nennen das dann. Installationen ab 2026.12.6 vertrauen ihm schon und brauchen dafür keinen Handgriff. Ohne einen solchen Hinweis gehört eine Signatur mit ihm gemeldet und nichts installiert. Fingerabdruck:
+
+```
+SHA256:sRanc6xLvoeJYvF/+29wMPofVtsR0ldigJeYNy0+Yx4
+```
+
 ### Schlüsselwechsel und Widerruf
 
 - **Planmäßiger Wechsel:** Pull Request auf `packaging/allowed_signers` (neue Zeile rein, alte raus), gemergt vor dem nächsten Tag; der neue Fingerabdruck steht dann hier und in den Release-Notizen. Ältere Releases bleiben prüfbar, weil die Anleitung `allowed_signers` vom jeweiligen Tag lädt.
