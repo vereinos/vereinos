@@ -162,6 +162,41 @@ func tagRepo(t *testing.T, tag, commit string) string {
 	return root
 }
 
+// floorLacksContract reports whether output of catalog-sign is the state
+// between pinning manifests with "contract" and raising
+// packaging/catalog-floor: the floor core leaves out every pin in pins
+// exactly once, each only for the unknown field "contract", and signs
+// nothing. Any other line of "left out" fails the test.
+func floorLacksContract(t *testing.T, output, pins, floor string) bool {
+	t.Helper()
+	if !strings.Contains(output, "catalog-sign: the core "+floor+" (packaging/catalog-floor) takes none of the pinned manifests; nothing to sign") {
+		return false
+	}
+	want := map[string]bool{}
+	for _, line := range strings.Split(pins, "\n") {
+		id, rest, ok := strings.Cut(strings.TrimSpace(line), `": {"version": "`)
+		if !ok {
+			continue
+		}
+		version, _, _ := strings.Cut(rest, `"`)
+		want["catalog-sign: left out "+strings.Trim(id, `"`)+" "+version+": needs a core newer than "+floor+`: manifest: json: unknown field "contract"`] = true
+	}
+	seen := map[string]bool{}
+	for _, line := range strings.Split(output, "\n") {
+		if !strings.HasPrefix(line, "catalog-sign: left out ") {
+			continue
+		}
+		if !want[line] || seen[line] {
+			t.Fatalf("not left out only for \"contract\", or twice: %s\noutput: %s", line, output)
+		}
+		seen[line] = true
+	}
+	if len(want) == 0 || len(seen) != len(want) {
+		t.Fatalf("left out %d of %d pins: %s", len(seen), len(want), output)
+	}
+	return true
+}
+
 // TestCatalogSign runs scripts/catalog-sign with throwaway keys and checks
 // that catalog import takes what it signs; never with a key from ~/.ssh.
 // VOS_CATALOG_FLOOR_VALIDATE and VOS_CATALOG_FLOOR_IMPORT stand in for the
@@ -738,7 +773,8 @@ exec '`+realGit+`' "$@"
 	// with every release, so the test reads it from the output and checks
 	// that each pin is either signed or left out, once. Runs where the
 	// repository has the tag (not in a shallow clone without tags) and
-	// Docker.
+	// Docker. Between the pins of a release with "contract" and raising the
+	// floor, it accepts only floorLacksContract instead.
 	t.Run("floor tag", func(t *testing.T) {
 		commit, ok := commitOf("refs/tags/v" + floor)
 		if !ok {
@@ -805,6 +841,14 @@ exec '`+realGit+`' "$@"
 		work := t.TempDir()
 		start := time.Now()
 		r := runCatalogSign(t, script, out, release, "VOS_CATALOG_ROOT="+root, "VOS_ALLOWED_SIGNERS="+good, "TMPDIR="+work)
+		if r.code == 2 && floorLacksContract(t, r.output, pins, floor) {
+			onlyFiles(t, work)
+			onlyFiles(t, filepath.Dir(out))
+			t.Logf("expected until packaging/catalog-floor is raised after the tag of this release: "+
+				"the core %s knows no \"contract\", which every pinned manifest has, so there is nothing to sign; "+
+				"the success case is checked again once the floor is a core with \"contract\"", floor)
+			return
+		}
 		if r.code != 0 || !strings.Contains(r.output, "left out spenden "+spendenVersion+": needs a core newer than "+floor+": ") {
 			t.Fatalf("exit %d: %s", r.code, r.output)
 		}
