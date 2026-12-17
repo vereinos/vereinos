@@ -9143,7 +9143,28 @@
       "note": "",
       "backlog": "- [~] 2026.12.6 DSGVO-Hinweis beim Eintragen eines Anbieters (Maintainer 2026-12-16): Der Assistent „Anbieter hinzufügen“ sagt in einfachen Worten, dass der Verein für die Daten seiner Mitglieder verantwortlich bleibt und mit dem Anbieter meist einen Vertrag zur Auftragsverarbeitung (Art. 28 DSGVO) braucht; Texte de + en, Hilfeseite „Module anderer Anbieter“ mit (job dsgvo-hinweis-beim-anbieter-hinzufuegen-1ecf)",
       "created": "2026-12-17T13:03:40Z",
-      "updated": "2026-12-17T14:04:07Z",
+      "updated": "2026-12-17T14:28:29Z",
+      "merge_commit": "6409bbe99",
+      "migration": null
+    },
+    {
+      "id": "2026-12-6-phase-3-modulversionen-und-neu-c76a",
+      "title": "2026.12.6 Phase 3: Modulversionen und Neubau",
+      "status": "merged",
+      "round": 1,
+      "branch": "factory/2026-12-6-phase-3-modulversionen-und-neu-c76a",
+      "worktree": ".worktrees/2026-12-6-phase-3-modulversionen-und-neu-c76a",
+      "reviews": {
+        "code": "ok",
+        "security": "ok",
+        "ui": "skip",
+        "ux": "skip"
+      },
+      "decision": "merge",
+      "note": "",
+      "backlog": "- [~] 2026.12.6 Phase 3: Modulversionen, Neubau, Abnahme auf der VM (Update von 2026.12.5 und frisch) (job 2026-12-6-phase-3-modulversionen-und-neu-c76a)",
+      "created": "2026-12-17T14:33:55Z",
+      "updated": "2026-12-17T14:45:07Z",
       "merge_commit": null,
       "migration": null
     }

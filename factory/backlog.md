@@ -224,18 +224,18 @@ Entscheidungen: Ausnahme vom Halbjahres-Zyklus; `v2026.12.5` bleibt unverändert
 - [ ] Nach 2026.12.6 (Entscheidung Maintainer 2026-12-17): GitHub-Meilensteine je Version ohne Datum und Issues nur für das, was nach außen zählt (aufgeschobene Funktionen, zugesagte Nachbesserungen, bekannte Grenzen; etwa 10, kein Massenimport); Backlog-Zeile trägt die Issue-Nummer, Pull Request schließt es; Issue-Texte vor dem Anlegen dem Maintainer zeigen und mit fab scan auf Privates prüfen; offene Sicherheitslücken nie als öffentliches Issue mit Details, sondern über den Weg aus SECURITY.md
 - [ ] Nach 2026.12.6: merge-job prüft, dass die Zeile im Änderungsprotokoll da ist
 - [ ] get.sh nennt bei einer Signatur mit dem Ersatzschlüssel trotzdem „Release-Schlüssel“; Meldung nach Fingerabdruck unterscheiden (Folge aus Pull Request 12, de + en)
-- [x] 2026.12.6 Versionshinweise: „Bitte die Imkerei aktualisieren, sonst bleiben Karte und Adresssuche leer.“ (job 2026-12-6-phase-3-modulversionen-und-neu-c76a)
+- [ ] 2026.12.6 Versionshinweise: „Bitte die Imkerei aktualisieren, sonst bleiben Karte und Adresssuche leer.“
 - [ ] Folge aus der CSP-Absicherung: Browser-Adressen auch unter „Details“ auf der Katalogkarte nennen
 - [ ] Folge aus der CSP-Absicherung: schickt ein Modul 1xx-Antworten, fehlt auf seinen Seiten Strict-Transport-Security; hsts() in core/cmd/vos-core/main.go als Writer-Wrapper, mit Test
 - [ ] Browsercheck: vereinzelt SQLite „disk I/O error“ (vos-core läuft mit --read-only ohne /tmp, Vermutung); prüfen und beheben
 - [ ] Folge aus der Modul-Vorlage: store.go synchronisiert nach dem Umbenennen den Ordner nicht (nach Stromausfall kann der alte Stand zurückkommen)
 - [x] 2026.12.6 DSGVO-Hinweis beim Eintragen eines Anbieters (Maintainer 2026-12-16): Der Assistent „Anbieter hinzufügen“ sagt in einfachen Worten, dass der Verein für die Daten seiner Mitglieder verantwortlich bleibt und mit dem Anbieter meist einen Vertrag zur Auftragsverarbeitung (Art. 28 DSGVO) braucht; Texte de + en, Hilfeseite „Module anderer Anbieter“ mit (job dsgvo-hinweis-beim-anbieter-hinzufuegen-1ecf)
-- [x] 2026.12.6 Ende Phase 2: Tag `sdk/v1.202612.0` setzt der Maintainer, erst wenn Modulvertrag und Katalogformat fertig sind (gesetzt auf 6409bbe99)
+- [ ] 2026.12.6 Ende Phase 2: Tag `sdk/v1.202612.0` setzt der Maintainer, erst wenn Modulvertrag und Katalogformat fertig sind
 - [ ] Folge aus Phase 2c: Eine kaputte Ersatzschlüssel-Datei eines Anbieters ist nur im Protokoll des Servers sichtbar; im Reiter „Anbieter“ anzeigen (mit dem Ersatz-Fingerabdruck)
 - [ ] Kalender-Fehler (gefunden 2026-12-16 im Browsercheck): Abends fehlt ein heute angelegter, schon begonnener Termin in der Tagesliste der Monatsansicht, „Ändern“ ist nicht erreichbar; der Dialog schlägt trotzdem heute 19:00 vor (`web/app/src/components/club-event-dialog.tsx`), der Browsercheck wird dadurch abends rot
 - [ ] 2026.12.6 Phase 3: Nach dem Tag v2026.12.6 die Untergrenze `packaging/catalog-floor` anheben, sonst lässt `scripts/catalog-sign` alle Module mit `contract` weg und signiert nichts
 - [x] 2026.12.6 Doku: freigegebenen Wortlaut für `docs/projektfuehrung.md` (drei Stufen: Kern und SDK, offizieller Katalog, fremde Module) und den Satz in `docs/architektur.md` per Pull Request einbringen (Maintainer 2026-12-16; nach dem Fabrik-Ablauf) (job verantwortungsstufen-in-der-projektfuehr-84e9)
-- [ ] 2026.12.6 Phase 3: Modulversionen, Neubau, Abnahme auf der VM (Update von 2026.12.5 und frisch)
+- [x] 2026.12.6 Phase 3: Modulversionen, Neubau, Abnahme auf der VM (Update von 2026.12.5 und frisch) (job 2026-12-6-phase-3-modulversionen-und-neu-c76a)
 
 ## Nachträglich prüfen
 - [ ] Modul-Vorlage, Verantwortungsstufen und Aenderungsprotokoll – 057ab764c – Maintainer-Datei SECURITY.md (Zyklus-Ausnahme), Deployment (scripts/check, scripts/ci), Lieferkette (Modul-Vorlage)
