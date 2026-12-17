@@ -238,7 +238,7 @@ Entscheidungen: Ausnahme vom Halbjahres-Zyklus; `v2026.12.5` bleibt unverändert
 - [ ] 2026.12.6 Phase 3: Modulversionen, Neubau, Abnahme auf der VM (Update von 2026.12.5 und frisch)
 
 ## Nachträglich prüfen
-- [ ] Modul-Vorlage, Verantwortungsstufen und Aenderungsprotokoll – 0b9b8f430 – Maintainer-Datei SECURITY.md (Zyklus-Ausnahme), Deployment (scripts/check, scripts/ci), Lieferkette (Modul-Vorlage)
+- [ ] Modul-Vorlage, Verantwortungsstufen und Aenderungsprotokoll – 057ab764c – Maintainer-Datei SECURITY.md (Zyklus-Ausnahme), Deployment (scripts/check, scripts/ci), Lieferkette (Modul-Vorlage)
 - [ ] Fremde Modul-Seiten absichern und Internet-Recht benennen – 161d4adb0 – Deployment (Ingress-CSP, Service Worker), Zugang (Zustimmung browser_origins)
 - [ ] Ersatzschlüssel fürs Release in packaging/allowed_signers (Pull Request 12) – c1112de3b – Lieferkette (Vertrauensanker)
 - [ ] Vite 8.3.5 auf 8.3.7 (Pull Request 10, Dependabot) – 5d7e32995 – neue Versionen im Lockfile (vite, rolldown, postcss)

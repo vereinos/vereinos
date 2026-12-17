@@ -63,3 +63,9 @@ Review-Punkte:
 - Code 6 [niedrig] README-Satz zu ingress/404 – behoben.
 - Security 1 [niedrig] `.dockerignore` als Allowlist mit README-Satz – behoben. Name `.dockerignore` statt `Dockerfile.dockerignore`, weil der Build-Kontext der Ordner der Kopie ist und Docker dort `.dockerignore` liest (auch der Legacy-Builder).
 Hinweise für Reviewer: `save` ist jetzt eine Funktion ohne Empfänger; `commitLocked` ersetzt `s.seen` nur nach Erfolg. Die Zeile unter „Nachträglich prüfen“ für `SECURITY.md` bleibt beim Merge zu prüfen.
+
+## Testkorrektur (CI, Pull Request 14)
+Status: FERTIG
+Commits: 057ab764c Make the unreachable module in the ropa test deterministic
+Geändert: core/internal/ropa/ropa_test.go – `TestBuild` schloss den Testserver von „gone“ und gab damit seinen Port frei; der direkt danach gestartete Server von „liar“ oder „broken“ konnte ihn übernehmen, dann antwortete „gone“ ungültig statt unerreichbar (CI: `module 2 = gone … invalid`). Der Server bleibt jetzt offen und trennt jede Verbindung ohne Antwort (Hijack + Close); Kern-Code unverändert.
+Prüfungen: `go test ./core/internal/ropa -count=50` – grün; ./scripts/check – grün (kein FAIL; Web-Teil übersprungen, pnpm fehlt lokal).
