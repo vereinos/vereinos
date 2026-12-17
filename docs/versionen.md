@@ -17,7 +17,7 @@ Versionen haben die Form `YYYY.M.N` (Jahr, Monat ohne führende Null, laufende N
 
 - Ein Halbjahres-Release ist `YYYY.M.0`, etwa `2027.4.0`.
 - Sicherheitsupdates zählen `N` hoch und behalten Jahr und Monat des Releases, auf dem sie aufsetzen: Auf `2027.4.0` folgt `2027.4.1`, auch wenn es im Mai erscheint (wie Ubuntu 24.04.1). So sieht man an der Version, zu welchem Halbjahr sie gehört.
-- Das erste veröffentlichte Release 2026.12.5 folgt diesem Schema noch nicht; sein Monat ist der Monat des Erscheinens. Sicherheitsupdates darauf heißen nach diesem Schema `2026.12.6`, `2026.12.7` und so weiter.
+- Das erste veröffentlichte Release 2026.12.5 folgt diesem Schema noch nicht; sein Monat ist der Monat des Erscheinens. Sicherheitsupdates darauf heißen nach diesem Schema `2026.12.7`, `2026.12.8` und so weiter. `2026.12.6` ist die einmalige Ausnahme vom Halbjahres-Zyklus: Es bringt einen Umbau vor der Verbreitung (eigenes SDK-Modul, Modulvertrag 1, Katalogformat 2, Ersatzschlüssel, Absicherung der Modul-Seiten) und ist kein reines Sicherheitsupdate (siehe [Wunschliste und Zyklus](#wunschliste-und-zyklus)).
 
 Die Prüfungen passen dazu: `scripts/release` verlangt `^20[0-9]{2}\.([1-9]|1[0-2])\.(0|[1-9][0-9]*)$`, das automatische Kern-Update (`vos-upgrade`) `^20\d\d\.(1[0-2]|[1-9])\.(0|[1-9]\d{0,2})$`. Beide verbieten führende Nullen und erlauben die Monate 1 bis 12. Die strengere Prüfung von `vos-upgrade` lässt `N` bis 999 zu; mehr Sicherheitsupdates auf einer Linie braucht es nicht.
 
@@ -32,6 +32,8 @@ Ein Vorschlag, den der Maintainer ändern kann:
 ## Wunschliste und Zyklus
 
 Neue Wünsche für den Kern, auch die des Maintainers, kommen in [`factory/backlog.md`](../factory/backlog.md) und landen im nächsten Halbjahres-Release, das noch keinen Funktionsstopp hat. Zwischen zwei Releases gibt es für den Kern keine neuen Funktionen und keine „kleinen Extras“. Fehler ohne Sicherheitsbezug werden im nächsten Halbjahres-Release behoben. So bleiben Sicherheitsupdates klein und lassen sich ohne weitere Änderungen einspielen (Cyber Resilience Act, siehe [`SECURITY.md`](../SECURITY.md)).
+
+Einmalige Ausnahme: `2026.12.6` erscheint außerhalb des Zyklus und bringt neben Korrekturen einen Umbau, der später schwer durchzusetzen wäre, weil dann schon fremde Module und Kataloge darauf aufbauen (Entscheidung des Maintainers vom 2026-12-16, [Projektführung](projektfuehrung.md#feste-regeln)). Danach gilt der Zyklus ohne Ausnahme; das nächste Release mit neuen Funktionen ist `2027.4.0`.
 
 ## Stabilität der `sdk/`-Verträge
 
@@ -61,7 +63,7 @@ Was heute gilt:
 - Die jeweils **neueste Halbjahres-Linie** bekommt alle Sicherheitsupdates, die erscheinen. Nach den Stufen unten sind das die Lücken der Stufen kritisch und hoch; mittlere und niedrige behebt das nächste Halbjahres-Release.
 - Die **vorige Linie** bekommt nach Erscheinen der neuen noch **3 Monate** Sicherheitsupdates der Stufen kritisch und hoch für das **Kern-Paket**. Begründung: Ein Verein hat so ein Quartal Zeit für das Update, und ein einzelner, ehrenamtlicher Maintainer muss höchstens zwei Linien pflegen.
 - **Ältere Linien** bekommen nichts mehr.
-- Bis 2027.4.0 ist 2026.12 die neueste Linie (Sicherheitsupdates `2026.12.6` usw.); sie bekommt nach dem Erscheinen von 2027.4.0 noch 3 Monate Sicherheitsupdates.
+- Bis 2027.4.0 ist 2026.12 die neueste Linie (nach der einmaligen Ausnahme `2026.12.6` Sicherheitsupdates `2026.12.7` usw.); sie bekommt nach dem Erscheinen von 2027.4.0 noch 3 Monate Sicherheitsupdates.
 
 **Module auf der vorigen Linie:** Die Zusage für die vorige Linie gilt nur für das Kern-Paket. Ein Katalog nennt je Modul nur eine Version. Eine Sicherheitskorrektur für ein Modul kommt deshalb in seiner nächsten Version, zusammen mit den Funktionen, die seit seiner letzten Version dazugekommen sind. Auf der vorigen Linie kommt sie nur an, solange diese Modulversion ohne neueren Kern läuft; braucht sie einen neueren Kern, kommt sie dort erst mit dem Kern-Update ([Module](#module)). Dass `packaging/catalog-floor` während des Support-Fensters nicht steigt, ist nicht zugesagt.
 

@@ -9101,7 +9101,49 @@
       "note": "",
       "backlog": "- [~] 2026.12.6 Oberfläche fremder Module: Der Kern setzt die Content-Security-Policy selbst, ein Modul kann sie nicht mehr ersetzen, damit seine Seiten keine Daten an andere Adressen senden (Maintainer 2026-12-16; `core/internal/ingress/proxy.go`) (job fremde-modul-seiten-absichern-und-intern-9881)",
       "created": "2026-12-16T18:41:44Z",
-      "updated": "2026-12-17T12:35:49Z",
+      "updated": "2026-12-17T13:03:25Z",
+      "merge_commit": "f54455921",
+      "migration": null
+    },
+    {
+      "id": "modul-vorlage-verantwortungsstufen-und-a-d12d",
+      "title": "Modul-Vorlage, Verantwortungsstufen und Aenderungsprotokoll",
+      "status": "merged",
+      "round": 2,
+      "branch": "factory/modul-vorlage-verantwortungsstufen-und-a-d12d",
+      "worktree": ".worktrees/modul-vorlage-verantwortungsstufen-und-a-d12d",
+      "reviews": {
+        "code": "ok",
+        "security": "ok",
+        "ui": "skip",
+        "ux": "skip"
+      },
+      "decision": "merge",
+      "note": "",
+      "backlog": "- [~] 2026.12.6 Phase 2d: templates/module, Verantwortungsstufen und Zyklus-Ausnahme in docs/projektfuehrung.md und docs/versionen.md (job modul-vorlage-verantwortungsstufen-und-a-d12d)",
+      "created": "2026-12-17T13:03:37Z",
+      "updated": "2026-12-17T13:43:25Z",
+      "merge_commit": null,
+      "migration": null
+    },
+    {
+      "id": "dsgvo-hinweis-beim-anbieter-hinzufuegen-1ecf",
+      "title": "DSGVO-Hinweis beim Anbieter hinzufuegen",
+      "status": "build",
+      "round": 2,
+      "branch": "factory/dsgvo-hinweis-beim-anbieter-hinzufuegen-1ecf",
+      "worktree": ".worktrees/dsgvo-hinweis-beim-anbieter-hinzufuegen-1ecf",
+      "reviews": {
+        "code": "ok",
+        "security": "changes",
+        "ui": "ok",
+        "ux": "ok"
+      },
+      "decision": null,
+      "note": "",
+      "backlog": "- [~] 2026.12.6 DSGVO-Hinweis beim Eintragen eines Anbieters (Maintainer 2026-12-16): Der Assistent „Anbieter hinzufügen“ sagt in einfachen Worten, dass der Verein für die Daten seiner Mitglieder verantwortlich bleibt und mit dem Anbieter meist einen Vertrag zur Auftragsverarbeitung (Art. 28 DSGVO) braucht; Texte de + en, Hilfeseite „Module anderer Anbieter“ mit (job dsgvo-hinweis-beim-anbieter-hinzufuegen-1ecf)",
+      "created": "2026-12-17T13:03:40Z",
+      "updated": "2026-12-17T13:38:52Z",
       "merge_commit": null,
       "migration": null
     }

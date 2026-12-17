@@ -130,7 +130,16 @@ func part(t *testing.T, r Register, id string) ModulePart {
 func TestBuild(t *testing.T) {
 	alpha := newFakeModule(t, "alpha")
 	gone := newFakeModule(t, "gone")
-	gone.srv.Close()
+	// Closing the server would free its port for the next test server, so
+	// gone keeps it and drops every connection without an answer instead.
+	gone.answer = func(w http.ResponseWriter, r *http.Request) {
+		conn, _, err := http.NewResponseController(w).Hijack()
+		if err != nil {
+			t.Errorf("hijack: %v", err)
+			return
+		}
+		_ = conn.Close()
+	}
 	liar := newFakeModule(t, "liar")
 	liar.answer = func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write(recordsBody("alpha", "notes", "SECRET ANSWER TEXT"))
