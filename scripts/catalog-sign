@@ -375,9 +375,11 @@ for path in "$@"; do
 "
 	elif grep -qxF "✗ $path" "$work/validate.err"; then
 		reason=$(P="✗ $path" awk 'f { print; exit } $0 == ENVIRON["P"] { f = 1 }' "$work/validate.err")
-		# An unknown field or permission is what a newer core brings.
+		# An unknown field or permission, or a contract above that of the
+		# floor ("needs a newer VereinOS (contract N, …)"), is what a
+		# newer core brings.
 		case $reason in
-		*unknown*) why="needs a core newer than $floor" ;;
+		*unknown* | *"needs a newer VereinOS"*) why="needs a core newer than $floor" ;;
 		*) why="refused by the core $floor" ;;
 		esac
 		echo "catalog-sign: left out $id $version: $why: ${reason:-refused}" >&2

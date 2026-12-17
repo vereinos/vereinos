@@ -32,6 +32,10 @@ Jedes Hinzufügen steht im Prüfprotokoll, und alle, die Module verwalten dürfe
 
 **Abo beenden** in der Liste fragt nach und nennt die installierten Module des Anbieters. Sie laufen weiter, bekommen aber keine Updates mehr. Über **Entfernen** neben jedem Modul nimmst du es ganz heraus. Auch das Beenden steht im Prüfprotokoll und wird allen gemeldet, die Module verwalten dürfen.
 
+## Schlüsselwechsel {#schluesselwechsel}
+
+Ein Anbieter kann in seinem Katalog vorab einen Ersatzschlüssel ankündigen. Verliert er seinen Schlüssel oder wird er ihm gestohlen, unterschreibt er mit dem Ersatzschlüssel weiter, und VereinOS übernimmt ihn von selbst; der alte Schlüssel gilt dann nicht mehr. Alle, die Module verwalten dürfen, bekommen dazu die Mitteilung **Anbieter … hat seinen Schlüssel gewechselt** mit dem neuen Fingerabdruck, und der Wechsel steht im Prüfprotokoll. Vergleiche den Fingerabdruck auf einem zweiten Weg mit dem Anbieter, etwa auf seiner Webseite oder am Telefon. Passt er nicht, beende das Abo. Bei Anbietern, die auf dem Server eingetragen sind, wechselt der Schlüssel nicht von selbst; dort trägt die Person, die den Server betreut, den neuen Schlüssel selbst ein.
+
 ## Anbieter auf dem Server {#vertrauen}
 
 Die Person, die den Server betreut, kann einen Anbieter auch auf dem Server eintragen: mit seinem Schlüssel in der Datei `/etc/vereinos/allowed_signers`, die nur der Administrator des Servers (root) ändern darf. Seinen signierten Katalog spielt sie dort per Befehl ein:

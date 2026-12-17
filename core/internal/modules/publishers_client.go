@@ -36,6 +36,18 @@ type SupervisorPublisher struct {
 	Fingerprint string
 	// Issued is when its valid catalog was issued, zero without one.
 	Issued time.Time
+	// ReplacementFingerprint is that of the replacement key its catalog
+	// announced, "" without one.
+	ReplacementFingerprint string
+}
+
+// CatalogImported is what the supervisor answers for a catalog it took.
+type CatalogImported struct {
+	// Rotated: the catalog was signed with the replacement key announced
+	// before, which is the key of the publisher from now on;
+	// Fingerprint is the key that signed the catalog.
+	Rotated     bool
+	Fingerprint string
 }
 
 // Errors of the publisher calls; the messages hold nothing from the answer.
@@ -107,11 +119,14 @@ type wirePublisher struct {
 	Source      string `json:"source"`
 	Fingerprint string `json:"fingerprint"`
 	Issued      string `json:"issued"`
+	// ReplacementFingerprint is missing at a supervisor before 2026.12.6.
+	ReplacementFingerprint string `json:"replacement_fingerprint"`
 }
 
 func (w wirePublisher) check() (SupervisorPublisher, bool) {
-	p := SupervisorPublisher{Publisher: w.Publisher, Source: w.Source, Fingerprint: w.Fingerprint}
-	if !ValidPublisher(w.Publisher) || (w.Source != SourceBrowser && w.Source != SourceServer) || !fingerprintRe.MatchString(w.Fingerprint) {
+	p := SupervisorPublisher{Publisher: w.Publisher, Source: w.Source, Fingerprint: w.Fingerprint, ReplacementFingerprint: w.ReplacementFingerprint}
+	if !ValidPublisher(w.Publisher) || (w.Source != SourceBrowser && w.Source != SourceServer) || !fingerprintRe.MatchString(w.Fingerprint) ||
+		(w.ReplacementFingerprint != "" && !fingerprintRe.MatchString(w.ReplacementFingerprint)) {
 		return p, false
 	}
 	if w.Issued != "" {
@@ -181,9 +196,9 @@ func (c *Client) RemovePublisher(ctx context.Context, p string) error {
 
 // ImportCatalog hands the catalog raw of publisher p and its signature
 // sig to the supervisor. A catalog it refuses gives a *CatalogRefused.
-func (c *Client) ImportCatalog(ctx context.Context, p string, raw, sig []byte) error {
+func (c *Client) ImportCatalog(ctx context.Context, p string, raw, sig []byte) (CatalogImported, error) {
 	if !ValidPublisher(p) {
-		return ErrInvalidPublisher
+		return CatalogImported{}, ErrInvalidPublisher
 	}
 	var b bytes.Buffer
 	mw := multipart.NewWriter(&b)
@@ -193,28 +208,36 @@ func (c *Client) ImportCatalog(ctx context.Context, p string, raw, sig []byte) e
 	}{{"catalog", raw}, {"signature", sig}} {
 		w, err := mw.CreateFormFile(part.name, part.name)
 		if err != nil {
-			return err
+			return CatalogImported{}, err
 		}
 		if _, err := w.Write(part.data); err != nil {
-			return err
+			return CatalogImported{}, err
 		}
 	}
 	if err := mw.Close(); err != nil {
-		return err
+		return CatalogImported{}, err
 	}
 	status, out, err := c.callType(ctx, http.MethodPost, catalogsURL+"/"+url.PathEscape(p), mw.FormDataContentType(), b.Bytes())
 	if err != nil {
-		return err
+		return CatalogImported{}, err
 	}
 	code := errorOf(out)
 	switch {
 	case status == http.StatusOK:
-		return nil
+		// A supervisor before 2026.12.6 answers neither field.
+		var res struct {
+			Rotated     bool   `json:"rotated"`
+			Fingerprint string `json:"fingerprint"`
+		}
+		if err := json.Unmarshal(out, &res); err != nil || (res.Rotated && !fingerprintRe.MatchString(res.Fingerprint)) {
+			return CatalogImported{}, ErrInvalid
+		}
+		return CatalogImported{Rotated: res.Rotated, Fingerprint: res.Fingerprint}, nil
 	case status == http.StatusConflict && code == "not_newer",
 		status == http.StatusBadRequest && (code == "invalid_signature" || code == "invalid_catalog"):
-		return &CatalogRefused{Code: code}
+		return CatalogImported{}, &CatalogRefused{Code: code}
 	case status == http.StatusRequestEntityTooLarge:
-		return &CatalogRefused{Code: "too_large"}
+		return CatalogImported{}, &CatalogRefused{Code: "too_large"}
 	}
-	return fmt.Errorf("%w %d", ErrStatus, status)
+	return CatalogImported{}, fmt.Errorf("%w %d", ErrStatus, status)
 }

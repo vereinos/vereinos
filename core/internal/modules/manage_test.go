@@ -121,7 +121,8 @@ func TestManageCatalog(t *testing.T) {
 		Image: "ghcr.io/vereinos/vereinos-imkerei", IngressPath: "/app",
 		Previous: &CatalogPrevious{Version: "2026.9.0", Image: "ghcr.io/vereinos/vereinos-imkerei", IngressPath: "/"},
 		Ledger:   []CatalogLedgerKind{{Kind: "donations.single", Name: map[string]string{"de": "Einzelspende", "en": "Single donation"}, Personal: true}}},
-		{ID: "kasse", Name: map[string]string{"en": "Till"}, Version: "2026.10.0", MemoryMB: 128, CPU: 0.5, Image: "ghcr.io/vereinos/vereinos-kasse"}}}
+		{ID: "kasse", Name: map[string]string{"en": "Till"}, Version: "2026.10.0", MemoryMB: 128, CPU: 0.5, Image: "ghcr.io/vereinos/vereinos-kasse"}},
+		tooNew: []TooNewModule{{ID: "zukunft", Version: "2027.4.0", Publisher: "acme"}}}
 	st := storetest.New(t)
 	if _, err := st.DB().Exec(`INSERT INTO module_address_consents (module_id, granted_at, granted_by) VALUES ('imkerei', '2026-11-24T08:00:00Z', 'admin')`); err != nil {
 		t.Fatal(err)
@@ -132,7 +133,8 @@ func TestManageCatalog(t *testing.T) {
 		`"image":"ghcr.io/vereinos/vereinos-imkerei","ingress_path":"/app","unsupported":[],"previous":{"version":"2026.9.0","image":"ghcr.io/vereinos/vereinos-imkerei","egress":false,"ingress_path":"/","permissions":[],"guest_rights":[],"ledger":[]},"role_hints":[],"guest_rights":[],"guest_right_names":{},` +
 		`"ledger":[{"kind":"donations.single","name":{"de":"Einzelspende","en":"Single donation"},"personal":true}]},` +
 		`{"id":"kasse","name":{"en":"Till"},"version":"2026.10.0","database":"","egress":false,"ingress":false,"resources":{"memory_mb":128,"cpu":0.5},"permissions":null,"installed":false,"publisher":"","manifest_sha256":"","installed_version":"","update_available":false,"consent":[],"address_consented":false,` +
-		`"image":"ghcr.io/vereinos/vereinos-kasse","ingress_path":"","unsupported":[],"previous":null,"role_hints":[],"guest_rights":[],"guest_right_names":{},"ledger":[]}]}`
+		`"image":"ghcr.io/vereinos/vereinos-kasse","ingress_path":"","unsupported":[],"previous":null,"role_hints":[],"guest_rights":[],"guest_right_names":{},"ledger":[]}],` +
+		`"too_new":[{"id":"zukunft","version":"2027.4.0","publisher":"acme"}]}`
 	if rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != want {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}

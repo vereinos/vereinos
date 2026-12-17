@@ -4,7 +4,15 @@ import { CircleCheck, Globe, Plus } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
 import { helpHref } from '@/lib/help';
-import { hintName, moduleName, openRoleHints, permissionLabelKey, PUBLISHER_VEREINOS, type CatalogModule } from '@/lib/modules';
+import {
+  hintName,
+  moduleName,
+  openRoleHints,
+  permissionLabelKey,
+  PUBLISHER_VEREINOS,
+  type CatalogModule,
+  type TooNewModule,
+} from '@/lib/modules';
 import { HelpLink } from './help-link';
 import { BlockedHint } from './hint';
 import { IdDetails, IdList } from './id-details';
@@ -21,7 +29,7 @@ export type CatalogView =
   | { state: 'none'; reason: 'right' | 'supervisor' }
   | { state: 'loading' }
   | { state: 'error' }
-  | { state: 'ready'; modules: CatalogModule[] };
+  | { state: 'ready'; modules: CatalogModule[]; tooNew?: TooNewModule[] };
 
 /** The modules of the catalog not installed yet, by name. */
 export function availableModules(modules: readonly CatalogModule[], lang: string): CatalogModule[] {
@@ -94,6 +102,7 @@ export function ModuleCatalog({
   const origins = onOrigin ? originsOf(available.map((m) => m.publisher)) : [];
   const chosen = activeOrigin(origin, origins);
   const shown = chosen === null ? available : available.filter((m) => m.publisher === chosen);
+  const tooNew = (catalog.tooNew ?? []).filter((m) => chosen === null || m.publisher === chosen);
   return (
     <>
       <Description className="text-body-large text-on-surface-variant">{t('modules.catalog.intro')}</Description>
@@ -102,7 +111,7 @@ export function ModuleCatalog({
       )}
       {available.length === 0 ? (
         <p className="text-body-large" data-catalog-empty="">
-          {t('modules.catalog.empty')}
+          {t(tooNew.length > 0 ? 'modules.catalog.emptyTooNew' : 'modules.catalog.empty')}
         </p>
       ) : (
         <ul className="grid grid-cols-1 items-start gap-3 medium:grid-cols-2">
@@ -135,6 +144,7 @@ export function ModuleCatalog({
           ))}
         </ul>
       )}
+      <TooNewList modules={tooNew} />
       {canAct && jobRunning && available.length > 0 && (
         <p id={lockId} className="text-body-medium text-on-surface-variant" data-locked="job">
           {t('modules.catalog.locked')}
@@ -142,6 +152,29 @@ export function ModuleCatalog({
       )}
       <HelpLink href={helpHref('module', 'installieren')}>{t('modules.catalog.help')}</HelpLink>
     </>
+  );
+}
+
+/**
+ * One line per entry of the catalog that needs a newer version of VereinOS,
+ * naming the publisher unless it is VereinOS, and once what to do about it.
+ */
+function TooNewList({ modules }: { modules: readonly TooNewModule[] }) {
+  const { t } = useTranslation();
+  if (modules.length === 0) return null;
+  return (
+    <div className="flex flex-col gap-1 text-body-medium text-on-surface-variant" data-too-new-list="">
+      <ul className="flex flex-col gap-1">
+        {modules.map((m) => (
+          <li key={`${m.publisher} ${m.id} ${m.version}`} className="wrap-anywhere" data-too-new={m.id}>
+            {m.publisher === PUBLISHER_VEREINOS
+              ? t('modules.catalog.tooNew', { id: m.id, version: m.version })
+              : t('modules.catalog.tooNewFrom', { id: m.id, version: m.version, publisher: m.publisher })}
+          </li>
+        ))}
+      </ul>
+      <p data-too-new-hint="">{t('modules.catalog.tooNewHint')}</p>
+    </div>
   );
 }
 

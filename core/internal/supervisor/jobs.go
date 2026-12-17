@@ -286,10 +286,12 @@ type jobsHandler struct {
 }
 
 func (h *jobsHandler) catalogList(w http.ResponseWriter, _ *http.Request) {
-	mods := catalogModules(readCatalog(h.catalog, h.log), h.dir, h.noPull, h.log)
+	entries, tooNew := readCatalogAll(h.catalog, h.log)
+	mods := catalogModules(entries, h.dir, h.noPull, h.log)
 	writeStatusJSON(w, http.StatusOK, struct {
 		Modules []CatalogModule `json:"modules"`
-	}{mods})
+		TooNew  []TooNewModule  `json:"too_new"`
+	}{mods, tooNew})
 }
 
 // catalogEntry answers GET /v1/catalog/{id} with the manifest of module

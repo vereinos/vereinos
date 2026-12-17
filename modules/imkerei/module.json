@@ -1,4 +1,5 @@
 {
+  "contract": 1,
   "id": "imkerei",
   "version": "2026.12.0",
   "name": { "de": "Imkerei", "en": "Beekeeping" },

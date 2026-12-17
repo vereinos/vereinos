@@ -60,6 +60,8 @@ type fakePublishers struct {
 	imported  map[string][]byte
 	keys      map[string]string
 	importErr error
+	// importRes is what the next ImportCatalog answers.
+	importRes CatalogImported
 	addErr    error
 }
 
@@ -102,15 +104,17 @@ func (f *fakePublishers) RemovePublisher(_ context.Context, p string) error {
 	return nil
 }
 
-func (f *fakePublishers) ImportCatalog(_ context.Context, p string, raw, _ []byte) error {
+func (f *fakePublishers) ImportCatalog(_ context.Context, p string, raw, _ []byte) (CatalogImported, error) {
 	f.ev.add("supervisor import " + p)
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.importErr != nil {
-		return f.importErr
+		return CatalogImported{}, f.importErr
 	}
 	f.imported[p] = raw
-	return nil
+	res := f.importRes
+	f.importRes = CatalogImported{}
+	return res, nil
 }
 
 func (f *fakePublishers) imports() int {

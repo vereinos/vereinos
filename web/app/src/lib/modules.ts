@@ -651,10 +651,38 @@ function toCatalogModule(v: unknown): CatalogModule {
   };
 }
 
+/**
+ * An entry of the catalog that needs a newer version of VereinOS (a
+ * higher module contract): it cannot be added, the page only names it.
+ */
+export interface TooNewModule {
+  id: string;
+  version: string;
+  publisher: string;
+}
+
+/** The catalog: what can be added or updated, and what needs a newer VereinOS. */
+export interface Catalog {
+  modules: CatalogModule[];
+  tooNew: TooNewModule[];
+}
+
 export function toCatalog(body: unknown): CatalogModule[] {
   const b = (body ?? {}) as Record<string, unknown>;
   if (!Array.isArray(b.modules)) invalid();
   return b.modules.map(toCatalogModule);
+}
+
+/** The entries of "too_new"; an older core sends none, a malformed entry is left out. */
+export function toTooNew(body: unknown): TooNewModule[] {
+  const list = ((body ?? {}) as Record<string, unknown>).too_new;
+  if (!Array.isArray(list)) return [];
+  return list.flatMap((v) => {
+    const m = (v ?? {}) as Record<string, unknown>;
+    return isString(m.id) && isString(m.version) && isPublisher(m.publisher)
+      ? [{ id: m.id, version: m.version, publisher: m.publisher }]
+      : [];
+  });
 }
 
 export function toJob(v: unknown): ModuleJob {
@@ -700,8 +728,9 @@ function jobOf(body: unknown): ModuleJob {
 }
 
 /** The modules of the catalog; 503 supervisor_off or supervisor_unavailable without supervisor. */
-export async function getCatalog(signal?: AbortSignal): Promise<CatalogModule[]> {
-  return toCatalog(await apiCall('GET', CATALOG, undefined, signal));
+export async function getCatalog(signal?: AbortSignal): Promise<Catalog> {
+  const body = await apiCall('GET', CATALOG, undefined, signal);
+  return { modules: toCatalog(body), tooNew: toTooNew(body) };
 }
 
 /** The last jobs of the supervisor, newest first. */

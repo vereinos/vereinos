@@ -37,6 +37,7 @@
     }
   ],
   "properties": {
+    "contract": { "type": "integer", "minimum": 1, "maximum": 1, "description": "The lowest module contract a core must understand to run the module; absent counts as 1. Every new field, right or value of a fixed list raises it (docs/architektur.md, section 4). A core that knows a lower contract skips the module as needing a newer VereinOS." },
     "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$", "not": { "const": "core" } },
     "version": { "type": "string", "pattern": "^\\d{4}\\.\\d{1,2}\\.\\d+$" },
     "name": {

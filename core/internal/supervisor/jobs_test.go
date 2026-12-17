@@ -97,7 +97,10 @@ func (s served) catalog(t *testing.T) []CatalogModule {
 	if bytes.Contains(body, []byte("sha256:")) || bytes.Contains(body, []byte("@")) || bytes.Contains(body, []byte("module.json")) {
 		t.Fatalf("catalog shows a digest or path: %s", body)
 	}
-	var res struct{ Modules []CatalogModule }
+	var res struct {
+		Modules []CatalogModule
+		TooNew  []TooNewModule `json:"too_new"`
+	}
 	dec := json.NewDecoder(bytes.NewReader(body))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&res); err != nil {

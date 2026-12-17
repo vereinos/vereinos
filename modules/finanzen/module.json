@@ -1,4 +1,5 @@
 {
+  "contract": 1,
   "id": "finanzen",
   "version": "2026.12.0",
   "name": { "de": "Vereinskasse", "en": "Club treasury" },

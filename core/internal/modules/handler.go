@@ -46,6 +46,9 @@ const (
 type Supervisor interface {
 	Modules(ctx context.Context) ([]Status, error)
 	Catalog(ctx context.Context) ([]CatalogModule, error)
+	// CatalogWithTooNew is Catalog with the entries left out because
+	// they need a newer VereinOS.
+	CatalogWithTooNew(ctx context.Context) ([]CatalogModule, []TooNewModule, error)
 	// CatalogManifest returns the manifest of module id in the catalog,
 	// checked, and its bytes (ManifestSHA256 is over them);
 	// ErrNotInCatalog if it has none.

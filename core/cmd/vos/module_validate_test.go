@@ -45,3 +45,37 @@ func TestModuleValidateSelfService(t *testing.T) {
 		}
 	}
 }
+
+// vos module validate tells a manifest of a newer contract apart from an
+// invalid one.
+func TestModuleValidateContract(t *testing.T) {
+	const tmpl = `{
+  "contract": CONTRACT,
+  "id": "spenden",
+  "version": "2026.11.0",
+  "name": {"de": "Spenden", "en": "Donations"},
+  "image": "ghcr.io/vereinos/vereinos-spenden",
+  "permissions": [],
+  "provides": {"rights": ["spenden.lesen"]},
+  "resources": {"memory_mb": 64, "cpu": 0.5}EXTRA
+}`
+	for _, tc := range []struct {
+		contract, extra string
+		code            int
+		want            string
+	}{
+		{"1", "", 0, ""},
+		{"2", `, "connections": []`, 1, "needs a newer VereinOS (contract 2, this core knows 1)"},
+		{"0", "", 1, "contract: a whole number of at least 1 expected"},
+	} {
+		file := filepath.Join(t.TempDir(), "module.json")
+		raw := strings.NewReplacer("CONTRACT", tc.contract, "EXTRA", tc.extra).Replace(tmpl)
+		if err := os.WriteFile(file, []byte(raw), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		r := runCLI(t, nil, "", "module", "validate", file)
+		if r.code != tc.code || !strings.Contains(r.stderr, tc.want) {
+			t.Errorf("contract %s: exit %d, stderr %q", tc.contract, r.code, r.stderr)
+		}
+	}
+}

@@ -2621,7 +2621,11 @@
       "noPermissions": "Needs no rights in VereinOS.",
       "help": "Help: Add a module",
       "dialogTitle": "Add {{name}}",
-      "locked": "While a task runs, no other module can be added."
+      "locked": "While a task runs, no other module can be added.",
+      "tooNew": "{{id}} {{version}}: Needs a newer version of VereinOS.",
+      "tooNewFrom": "{{id}} {{version}} from {{publisher}}: Needs a newer version of VereinOS.",
+      "tooNewHint": "“Administration → System” shows whether there is an update for VereinOS. After the update you can add or update these modules.",
+      "emptyTooNew": "There is no other module to add right now."
     },
     "database": {
       "none": "No database of its own",

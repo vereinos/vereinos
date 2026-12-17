@@ -1,0 +1,114 @@
+{"format":1,"publisher":"vereinos","issued":"2026-10-22T10:00:00Z","modules":[{"id":"imkerei","version":"2026.11.22","digest":"sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef","manifest":{
+  "id": "imkerei",
+  "version": "2026.11.22",
+  "name": { "de": "Imkerei", "en": "Beekeeping" },
+  "image": "ghcr.io/vereinos/vereinos-imkerei",
+  "ingress": { "port": 8080, "path": "/" },
+  "permissions": ["core.members.read", "core.helpers.read", "core.notifications.send"],
+  "provides": {
+    "rights": ["imkerei.staende.lesen", "imkerei.staende.schreiben", "imkerei.nachweise.drucken", "imkerei.helfen", "imkerei.verkauf"],
+    "guest_rights": ["imkerei.helfen"],
+    "notifications": [{ "kind": "task.due", "name": { "de": "Fällige Aufgaben", "en": "Tasks due" } }],
+    "right_names": {
+      "imkerei.staende.lesen": { "de": "Stände und Völker ansehen", "en": "View apiaries and hives" },
+      "imkerei.staende.schreiben": { "de": "Stände, Völker und Durchsichten pflegen", "en": "Manage apiaries, hives and inspections" },
+      "imkerei.nachweise.drucken": { "de": "Bestandsbuch und Nachweise drucken", "en": "Print medicine records and proofs" },
+      "imkerei.helfen": { "de": "An freigegebenen Ständen mitarbeiten", "en": "Help at shared apiaries" },
+      "imkerei.verkauf": { "de": "Honig verkaufen und Kunden pflegen", "en": "Sell honey and manage customers" }
+    },
+    "right_requires": {
+      "imkerei.staende.schreiben": ["imkerei.staende.lesen"],
+      "imkerei.nachweise.drucken": ["imkerei.staende.lesen"]
+    },
+    "role_hints": [
+      { "role": "imker", "name": { "de": "Imker", "en": "Beekeeper" }, "rights": ["imkerei.staende.lesen", "imkerei.staende.schreiben", "imkerei.nachweise.drucken", "imkerei.verkauf"] },
+      { "role": "imkerei-lesen", "name": { "de": "Imkerei ansehen", "en": "View beekeeping" }, "rights": ["imkerei.staende.lesen"] },
+      { "role": "imkerei-helfer", "name": { "de": "Imkerei-Helfer", "en": "Beekeeping helper" }, "rights": ["imkerei.helfen"] }
+    ],
+    "exports": [{
+      "kind": "hives",
+      "name": { "de": "Völkerliste", "en": "Hive list" },
+      "right": "imkerei.staende.lesen",
+      "columns": [
+        { "key": "apiary", "name": { "de": "Stand", "en": "Apiary" } },
+        { "key": "name", "name": { "de": "Volk", "en": "Colony" } },
+        { "key": "status", "name": { "de": "Status", "en": "Status" } },
+        { "key": "installation_date", "name": { "de": "Einweiselung", "en": "Installation date" } },
+        { "key": "since", "name": { "de": "Am Stand seit", "en": "At the apiary since" } },
+        { "key": "notes", "name": { "de": "Notizen", "en": "Notes" }, "personal": true }
+      ],
+      "preselected": ["apiary", "name", "status"]
+    }, {
+      "kind": "medicine_records",
+      "name": { "de": "Bestandsbuch (Tierarzneimittel)", "en": "Veterinary medicine record" },
+      "right": "imkerei.nachweise.drucken",
+      "columns": [
+        { "key": "entry_type", "name": { "de": "Art", "en": "Entry type" } },
+        { "key": "date", "name": { "de": "Datum", "en": "Date" } },
+        { "key": "product", "name": { "de": "Mittel", "en": "Product" } },
+        { "key": "quantity", "name": { "de": "Menge", "en": "Quantity" } },
+        { "key": "unit", "name": { "de": "Einheit", "en": "Unit" } },
+        { "key": "supplier", "name": { "de": "Lieferant", "en": "Supplier" }, "personal": true },
+        { "key": "lot_number", "name": { "de": "Charge", "en": "Batch" } },
+        { "key": "expiry_date", "name": { "de": "Ablaufdatum", "en": "Expiry date" } },
+        { "key": "apiary", "name": { "de": "Stand", "en": "Apiary" } },
+        { "key": "hive", "name": { "de": "Volk", "en": "Colony" } },
+        { "key": "duration", "name": { "de": "Dauer", "en": "Duration" } },
+        { "key": "withdrawal_days", "name": { "de": "Wartezeit (Tage)", "en": "Withdrawal period (days)" } },
+        { "key": "withdrawal_until", "name": { "de": "Wartezeit bis", "en": "Withdrawal until" } },
+        { "key": "administered_by", "name": { "de": "Angewendet von", "en": "Administered by" }, "personal": true },
+        { "key": "held", "name": { "de": "Aufbewahrt", "en": "Held" } }
+      ],
+      "preselected": ["entry_type", "date", "product", "quantity", "unit", "lot_number", "apiary", "hive"]
+    }],
+    "tools": [{
+      "name": "list_apiaries",
+      "title": { "de": "Stände auflisten", "en": "List apiaries" },
+      "description": {
+        "de": "Die Bienenstände, die das Konto in der Imkerei sieht: eigene und mit ihm geteilte. Je Stand Kennung, Name, Rolle des Kontos (OWNER, EDITOR oder VIEWER), ob der Stand geteilt ist, und die Zahl der Völker (archivierte eingeschlossen). Ohne Ort, Koordinaten, Halterin oder Halter und Einstellungen. Höchstens 100 Stände; truncated ist true, wenn es mehr gibt.",
+        "en": "The apiaries the account sees in beekeeping: its own and those shared with it. For each apiary its identifier, name, the role of the account (OWNER, EDITOR or VIEWER), whether it is shared, and the number of hives (archived ones included). Without place, coordinates, keeper and settings. At most 100 apiaries; truncated is true if there are more."
+      },
+      "right": "imkerei.staende.lesen",
+      "personal": false,
+      "input": { "type": "object", "additionalProperties": false, "properties": {} }
+    }, {
+      "name": "list_hives",
+      "title": { "de": "Völker auflisten", "en": "List hives" },
+      "description": {
+        "de": "Die Bienenvölker auf den Ständen, die das Konto sieht, nach Stand und Name. Je Volk Kennung, Name, Kennung und Name des Stands, Status, Tag der letzten abgeschlossenen Durchsicht (JJJJ-MM-TT) sowie Stärke und Gesamtbewertung dieser Durchsicht (null ohne Durchsicht). Ohne status ohne archivierte Völker. apiary_id grenzt auf einen Stand ein (Kennung aus der Liste der Stände). Ohne Notizen, Position und Zargen. Höchstens 100 Völker; truncated ist true, wenn es mehr gibt.",
+        "en": "The hives on the apiaries the account sees, by apiary and name. For each hive its identifier, name, identifier and name of the apiary, status, day of the last completed inspection (YYYY-MM-DD) and the strength and overall score of that inspection (null without one). Without status, archived hives are left out. apiary_id narrows the list to one apiary (identifier from the list of apiaries). Without notes, position and boxes. At most 100 hives; truncated is true if there are more."
+      },
+      "right": "imkerei.staende.lesen",
+      "personal": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "apiary_id": { "type": "string", "description": "Identifier of an apiary; only hives of this apiary.", "maxLength": 64 },
+          "status": { "type": "string", "description": "Only hives with this status; without it, all but ARCHIVED.", "maxLength": 20, "enum": ["ACTIVE", "INACTIVE", "DEAD", "SOLD", "UNKNOWN", "ARCHIVED"] }
+        }
+      }
+    }, {
+      "name": "hive_summary",
+      "title": { "de": "Volk zusammenfassen", "en": "Summarize hive" },
+      "description": {
+        "de": "Die letzten abgeschlossenen Durchsichten eines Bienenvolks, das das Konto sieht, neueste zuerst. hive_id ist die Kennung eines Volks aus list_hives. hive enthält Kennung, Name, Kennung und Name des Stands und Status des Volks. Je Durchsicht der Tag (JJJJ-MM-TT), Gesamt-, Volks-, Futter- und Königinnenbewertung (0 bis 10), Warnungen (Codes wie swarm_preparation) und die Beobachtungen: Stärke, Brut, Futter, Pollen, Weiselzellen, Schwarm- und Nachschaffungszellen, Königin gesehen, Wabenzahlen, Brutbild sowie weitere Beobachtungen und Erinnerungen als Codes; nicht Beobachtetes ist null. Ohne Notizen, Wetter, Maßnahmen, Verfasser. Höchstens 5 Durchsichten; truncated ist true, wenn es mehr gibt. Ein Volk, das das Konto nicht sieht, ergibt hive null und keine Durchsichten.",
+        "en": "The last completed inspections of a hive the account sees, newest first. hive_id is the identifier of a hive from list_hives. hive holds identifier, name, identifier and name of the apiary and status of the hive. For each inspection the day (YYYY-MM-DD), overall, population, stores and queen score (0 to 10), warnings (codes such as swarm_preparation) and the observations: strength, brood, stores, pollen, queen cells, swarm and supersedure cells, queen seen, frame counts, brood pattern and further observations and reminders as codes; what was not observed is null. Without notes, weather, actions, authors. At most 5 inspections; truncated is true if there are more. A hive the account does not see gives hive null and no inspections."
+      },
+      "right": "imkerei.staende.lesen",
+      "personal": false,
+      "input": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "hive_id": { "type": "string", "description": "Identifier of a hive from list_hives.", "maxLength": 64 }
+        },
+        "required": ["hive_id"]
+      }
+    }]
+  },
+  "database": "sqlite",
+  "resources": { "memory_mb": 64, "cpu": 0.5 },
+  "egress": false
+}
+}]}

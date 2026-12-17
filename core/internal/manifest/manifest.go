@@ -126,6 +126,24 @@ const CoreURL = "http://core:8080"
 // names from an ID given on the command line check it with this first.
 func ValidID(id string) bool { return idPattern.MatchString(id) && !ReservedIDs[id] }
 
+// ValidVersion reports whether v is a calendar version YYYY.M.N as a
+// manifest writes it.
+func ValidVersion(v string) bool { return versionPattern.MatchString(v) }
+
+// Head reads only id and version from a manifest, ignoring everything
+// else; for a manifest Parse refuses with ErrContractTooNew, so it can be
+// named without being understood.
+func Head(data []byte) (id, version string, ok bool) {
+	var h struct {
+		ID      string `json:"id"`
+		Version string `json:"version"`
+	}
+	if err := json.Unmarshal(data, &h); err != nil || !ValidID(h.ID) || !ValidVersion(h.Version) {
+		return "", "", false
+	}
+	return h.ID, h.Version, true
+}
+
 // ValidImage reports whether img can be the image of a manifest: a
 // repository name without tag or digest.
 func ValidImage(img string) bool { return len(img) <= maxImageLen && imagePattern.MatchString(img) }
@@ -146,7 +164,28 @@ func ValidIngressPath(p string) bool {
 	return true
 }
 
+// MaxContract is the highest module contract this core understands
+// (docs/architektur.md, section 4).
+const MaxContract = 1
+
+// ErrContractTooNew marks a manifest whose contract is above MaxContract:
+// it needs a newer VereinOS, it is not invalid. Find it with errors.Is.
+var ErrContractTooNew = errors.New("manifest: needs a newer VereinOS")
+
+// ContractError is the error of a manifest whose contract is above
+// MaxContract; Contract is the number as the manifest writes it.
+type ContractError struct{ Contract string }
+
+func (e *ContractError) Error() string {
+	return fmt.Sprintf("needs a newer VereinOS (contract %s, this core knows %d)", e.Contract, MaxContract)
+}
+
+func (e *ContractError) Is(target error) bool { return target == ErrContractTooNew }
+
 type Manifest struct {
+	// Contract is the lowest module contract a core must understand to
+	// run the module; 0 means absent, which counts as 1 (ContractNumber).
+	Contract    int               `json:"contract,omitempty"`
 	ID          string            `json:"id"`
 	Version     string            `json:"version"`
 	Name        map[string]string `json:"name"`
@@ -444,7 +483,45 @@ func ParseInstalled(data []byte) (m *Manifest, ignored []string, err error) {
 	return m, ignored, nil
 }
 
+// contractPattern is a contract a core may hold in an int; a longer run
+// of digits is too new for any core.
+var (
+	contractPattern     = regexp.MustCompile(`^[1-9][0-9]{0,8}$`)
+	longContractPattern = regexp.MustCompile(`^[1-9][0-9]*$`)
+)
+
+// ContractNumber is the contract of m: 1 when the manifest names none.
+func (m *Manifest) ContractNumber() int { return max(m.Contract, 1) }
+
+// checkContract reads only contract from data, ignoring every other
+// field, so a manifest of a newer contract is told apart from an invalid
+// one before the strict decode refuses its new fields.
+func checkContract(data []byte) error {
+	var head struct {
+		Contract json.RawMessage `json:"contract"`
+	}
+	if err := json.Unmarshal(data, &head); err != nil || head.Contract == nil {
+		// Without contract it is 1; a broken document fails the strict decode.
+		return nil
+	}
+	n := string(head.Contract)
+	switch {
+	case contractPattern.MatchString(n):
+		var c int
+		if _, err := fmt.Sscan(n, &c); err != nil || c > MaxContract {
+			return &ContractError{Contract: n}
+		}
+		return nil
+	case longContractPattern.MatchString(n):
+		return &ContractError{Contract: n}
+	}
+	return fmt.Errorf("manifest: contract: a whole number of at least 1 expected")
+}
+
 func decode(data []byte) (*Manifest, error) {
+	if err := checkContract(data); err != nil {
+		return nil, err
+	}
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields()
 	var m Manifest

@@ -324,6 +324,10 @@
       "removed": {
         "title": "Abo beendet: {{publisher}}",
         "text": "Das Abo des Anbieters „{{publisher}}“ wurde beendet. Seine installierten Module laufen weiter, bekommen aber keine Updates mehr."
+      },
+      "key_rotated": {
+        "title": "Anbieter {{publisher}} hat seinen Schlüssel gewechselt",
+        "text": "Der Anbieter „{{publisher}}“ hat seinen Schlüssel gewechselt, auf den Ersatzschlüssel, den er vorher angekündigt hatte. Neuer Fingerabdruck: {{fingerprint}}. Bitte vergleicht ihn mit dem Fingerabdruck, den der Anbieter auf seiner Webseite oder am Telefon nennt. Stimmt er nicht überein, beendet das Abo unter Verwaltung → Module → Anbieter. Die Module laufen dann weiter, bekommen aber keine Updates mehr."
       }
     }
   }
