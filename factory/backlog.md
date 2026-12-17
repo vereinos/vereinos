@@ -234,6 +234,7 @@ Entscheidungen: Ausnahme vom Halbjahres-Zyklus; `v2026.12.5` bleibt unverändert
 - [ ] Folge aus Phase 2c: Eine kaputte Ersatzschlüssel-Datei eines Anbieters ist nur im Protokoll des Servers sichtbar; im Reiter „Anbieter“ anzeigen (mit dem Ersatz-Fingerabdruck)
 - [ ] Kalender-Fehler (gefunden 2026-12-16 im Browsercheck): Abends fehlt ein heute angelegter, schon begonnener Termin in der Tagesliste der Monatsansicht, „Ändern“ ist nicht erreichbar; der Dialog schlägt trotzdem heute 19:00 vor (`web/app/src/components/club-event-dialog.tsx`), der Browsercheck wird dadurch abends rot
 - [ ] 2026.12.6 Phase 3: Nach dem Tag v2026.12.6 die Untergrenze `packaging/catalog-floor` anheben, sonst lässt `scripts/catalog-sign` alle Module mit `contract` weg und signiert nichts
+- [ ] Beim Anheben von `packaging/catalog-floor`: in TestCatalogSign/floor tag den Ausnahmezweig (`floorLacksContract`) entfernen und die Bedingung „left out spenden“ lockern (nur Exit 0 verlangen)
 - [x] 2026.12.6 Doku: freigegebenen Wortlaut für `docs/projektfuehrung.md` (drei Stufen: Kern und SDK, offizieller Katalog, fremde Module) und den Satz in `docs/architektur.md` per Pull Request einbringen (Maintainer 2026-12-16; nach dem Fabrik-Ablauf) (job verantwortungsstufen-in-der-projektfuehr-84e9)
 - [x] 2026.12.6 Phase 3: Modulversionen, Neubau, Abnahme auf der VM (Update von 2026.12.5 und frisch) (job 2026-12-6-phase-3-modulversionen-und-neu-c76a)
 

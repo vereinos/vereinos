@@ -2,13 +2,13 @@
 
 Die einzige Übergabedatei: Eine neue Sitzung liest zuerst `docs/projektfuehrung.md`, dann diese Seite. Einzelheiten stehen im Backlog, nicht hier.
 
-## Stand 2026-12-16
+## Stand 2026-12-17
 
 ## Wo stehen wir
 
-- **Release 2026.12.5** ist das erste veröffentlichte Release (Tag `v2026.12.5`), das Repo ist öffentlich auf GitHub.
-- **Als Nächstes 2026.12.6** (einmalige Ausnahme vom Halbjahres-Zyklus): alles, was später schwer durchzusetzen wäre. Auftragsliste im Backlog, Abschnitt „Release 2026.12.6“.
-- Phase 1 ist fertig: CI auf GitHub, CODEOWNERS, Vorlagen; `main` nimmt nur noch Pull Requests mit grüner Prüfung `check` (`factory/tools/merge-job`, `factory/tools/land`).
+- **Release 2026.12.5** ist das veröffentlichte Release; das Repo ist öffentlich auf GitHub.
+- **2026.12.6 ist gebaut und in `main`** (Phasen 1–3): Modulpfad `vereinos.org/vereinos`, SDK-Tag `sdk/v1.202612.0`, Modulvertrag, Katalogformat, Ersatzschlüssel, Modul-Vorlage, Änderungsprotokolle. Modul-Images 2026.12.0 sind veröffentlicht und im Code festgehalten.
+- **Abnahme:** Update von 2026.12.5 (Kern und fünf Module) auf einer lokalen VM bestanden. Offen: Neuinstallation auf einem Server mit Domain, danach Signatur, Vorabversion und Test mit `get.sh`. Reihenfolge und Protokoll: `ablauf.md` im Ordner des Jobs `2026-12-6-phase-3-…` unter `factory/jobs/`.
 
 ## Was läuft
 
@@ -16,18 +16,18 @@ Laufende Jobs stehen in `factory/backlog.md` als `- [~] … (job <id>)` und auf 
 
 ## Was ist offen
 
-- 2026.12.6: freigegebene Doku (drei Verantwortungsstufen), dann Phase 2 (Modulpfad `vereinos.org/vereinos` und SDK-Modul, ein Ordner je Modul, Modulvertrag und Katalogformat mit Ersatzschlüssel, Modul-Vorlage, DSGVO-Hinweis), dann Neubau der Module und Abnahme.
-- „Nachträglich prüfen“ in `factory/backlog.md`: 19 offene Zeilen (Stand 2026-12-16).
+- 2026.12.6: Rest der Abnahme, Signatur, Vorabversion. Installationsbefehle in README und `docs/installation.md` bleiben bis zur bestandenen Abnahme auf 2026.12.5. Nach dem Tag die Untergrenze `packaging/catalog-floor` anheben (zwei Zeilen im Backlog).
+- Nach dem Release: Meilensteine und Issues (Texte vorher zeigen), „Erklärt, warum“ in den Modulen, neues Modul und Archiv/E-Rechnung (nur Spezifikation).
+- „Nachträglich prüfen“ in `factory/backlog.md`: 26 offene Zeilen (Stand 2026-12-17).
 - Ideen ohne Beschluss: `factory/ideen.md`; Entscheidungen fürs spätere Release: `factory/entscheidungen-spaeter.md`.
 
 ## Was entscheidet der Maintainer
 
 Offene Entscheidungen und Schritte, nummeriert:
 
-- E5 Tag `sdk/v1.202612.0` am Ende von Phase 2 setzen; vorher eine Regel für `sdk/v*` anlegen.
-- E6 Release 2026.12.6 und Signatur freigeben, erst nach der Abnahme; Modul-Images erst nach ausdrücklichem Ja.
-- E7 Zweiten Release-Schlüssel erzeugen (vor 2026.12.6).
-- E8 Nach 2026.12.6 das GitHub-Release `v2026.12.5` als überholt kennzeichnen (Tag bleibt).
+- E6 Release 2026.12.6 und Signatur freigeben, erst nach der Abnahme.
+- E8 Nach bestandener Abnahme das GitHub-Release `v2026.12.5` als überholt kennzeichnen (Tag bleibt).
+- E9 Test-Server mit Domain für die Neuinstallation bereitstellen.
 
 ## So aktualisieren
 
