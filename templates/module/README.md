@@ -15,7 +15,7 @@ Was sie nicht hat: Oberfläche, Anmeldung, Rechte. Dafür sind die offiziellen M
 
 1. Den Ordner `templates/module` an einen eigenen Ort kopieren, etwa in ein neues Git-Repository.
 2. In `go.mod` den Modulpfad `example.org/vereinos-beispiel` durch euren ersetzen.
-3. Die Zeile `replace vereinos.org/vereinos/sdk => ../../sdk` löschen und das SDK als Version beziehen: `go get vereinos.org/vereinos/sdk@main` (bis zum ersten SDK-Tag eine Pseudo-Version, danach etwa `@v1.202612.0`), dann `go mod tidy`.
+3. Die Zeile `replace vereinos.org/vereinos/sdk => ../../sdk` löschen und das SDK als Version beziehen: `go get vereinos.org/vereinos/sdk@v1.202612.0` (`@main` nur für noch nicht veröffentlichte Änderungen), dann `go mod tidy`.
 4. In `module.json` `id`, `name` und `image` ändern. Die ID beginnt am besten mit eurem Kurznamen (siehe [Module anbieten](../../docs/module-anbieten.md#manifest)). Den Ordner `cmd/beispiel` dürft ihr umbenennen; dann auch den Pfad im `Dockerfile`.
 5. `go test ./...` und `go build ./cmd/beispiel` laufen lassen, dann das Manifest prüfen, wie es [Module anbieten](../../docs/module-anbieten.md#manifest) beschreibt.
 6. Den Platzhalter durch eure Daten ersetzen. Jede neue Art personenbezogener Daten bekommt einen Eintrag in `records` (`cmd/beispiel/main.go`) mit Zweck und Löschfrist und gehört in Export und Löschung.

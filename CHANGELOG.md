@@ -2,9 +2,15 @@
 
 Was sich an Kern (`core/`, `web/`), Paket (`packaging/`) und SDK (`sdk/`) für Vereine, Administration und Modul-Anbieter ändert, neueste Version oben. Die Module haben je ein eigenes Protokoll in `modules/<id>/CHANGELOG.md`. Nicht hinein gehören Arbeit an Fabrik und Backlog und Änderungen nur an Tests. Gruppen: Neu, Geändert, Behoben, Sicherheit (nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/)). Sicherheitseinträge nennen keine Einzelheiten zur Ausnutzung.
 
-## Unveröffentlicht (2026.12.6)
+## 2026.12.6
 
 Einmalige Ausnahme vom Halbjahres-Zyklus: Umbau vor der Verbreitung ([Versionen](docs/versionen.md#wunschliste-und-zyklus)).
+
+### Bitte beachten
+
+- Bitte die Imkerei aktualisieren, sonst bleiben Karte und Adresssuche leer: unter Verwaltung → Module, mit Zustimmung zu den neuen Browser-Zielen ([Protokoll der Imkerei](modules/imkerei/CHANGELOG.md)).
+- Modulversionen dieses Releases: [Beiträge](modules/beitraege/CHANGELOG.md), [Chat](modules/chat/CHANGELOG.md), [Finanzen (Vereinskasse)](modules/finanzen/CHANGELOG.md), [Imkerei](modules/imkerei/CHANGELOG.md) und [Spenden](modules/spenden/CHANGELOG.md) je 2026.12.0.
+- 2026.12.5 ist überholt; ein Update auf 2026.12.6 wird empfohlen.
 
 ### Kern und Paket
 
@@ -38,7 +44,7 @@ Einmalige Ausnahme vom Halbjahres-Zyklus: Umbau vor der Verbreitung ([Versionen]
 
 #### Neu
 
-- Das SDK ist ein eigenes Go-Modul `vereinos.org/vereinos/sdk` ohne Abhängigkeiten außer der Standardbibliothek. Module außerhalb des Repositorys beziehen es mit `go get vereinos.org/vereinos/sdk@main`; eigene Tags `sdk/v1.JJJJMM.N` folgen.
+- Das SDK ist ein eigenes Go-Modul `vereinos.org/vereinos/sdk` ohne Abhängigkeiten außer der Standardbibliothek. Erster Tag: `sdk/v1.202612.0`; Module außerhalb des Repositorys beziehen es mit `go get vereinos.org/vereinos/sdk@v1.202612.0`.
 - Modul-Vorlage `templates/module`: kleinstes lauffähiges Modul mit Pflicht-Endpunkten und Konformitätstest, nur mit Standardbibliothek und SDK.
 
 #### Geändert
@@ -48,4 +54,4 @@ Einmalige Ausnahme vom Halbjahres-Zyklus: Umbau vor der Verbreitung ([Versionen]
 
 ## 2026.12.5
 
-Erste veröffentlichte Version.
+Erste veröffentlichte Version. Überholt durch 2026.12.6. Tag und Dateien bleiben unverändert.

@@ -2,9 +2,9 @@
 
 Was sich am Modul für Vereine und Administration ändert, neueste Version oben. Nicht hinein gehören Änderungen nur an Tests. Gruppen: Neu, Geändert, Behoben, Sicherheit (nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/)). Änderungen am Kern stehen im [Änderungsprotokoll des Kerns](../../CHANGELOG.md).
 
-## Unveröffentlicht (2026.12.6)
+## 2026.12.0
 
-Erscheint mit dem Kern 2026.12.6. Das Manifest nennt zurzeit die Version 2026.12.0, weil sich die Bau-Eingaben geändert haben; sie kann bis zum Release noch steigen.
+Erscheint mit dem Kern 2026.12.6.
 
 ### Geändert
 
