@@ -235,7 +235,7 @@ Entscheidungen: Ausnahme vom Halbjahres-Zyklus; `v2026.12.5` bleibt unverändert
 - [ ] Kalender-Fehler (gefunden 2026-12-16 im Browsercheck): Abends fehlt ein heute angelegter, schon begonnener Termin in der Tagesliste der Monatsansicht, „Ändern“ ist nicht erreichbar; der Dialog schlägt trotzdem heute 19:00 vor (`web/app/src/components/club-event-dialog.tsx`), der Browsercheck wird dadurch abends rot
 - [ ] 2026.12.6 Phase 3: Nach dem Tag v2026.12.6 die Untergrenze `packaging/catalog-floor` anheben, sonst lässt `scripts/catalog-sign` alle Module mit `contract` weg und signiert nichts
 - [x] 2026.12.6 Doku: freigegebenen Wortlaut für `docs/projektfuehrung.md` (drei Stufen: Kern und SDK, offizieller Katalog, fremde Module) und den Satz in `docs/architektur.md` per Pull Request einbringen (Maintainer 2026-12-16; nach dem Fabrik-Ablauf) (job verantwortungsstufen-in-der-projektfuehr-84e9)
-- [ ] 2026.12.6 Phase 3: Modulversionen, Neubau, Abnahme auf der VM (Update von 2026.12.5 und frisch)
+- [x] 2026.12.6 Phase 3: Modulversionen, Neubau, Abnahme auf der VM (Update von 2026.12.5 und frisch) (job 2026-12-6-phase-3-modulversionen-und-neu-c76a)
 
 ## Nachträglich prüfen
 - [ ] Modul-Vorlage, Verantwortungsstufen und Aenderungsprotokoll – 057ab764c – Maintainer-Datei SECURITY.md (Zyklus-Ausnahme), Deployment (scripts/check, scripts/ci), Lieferkette (Modul-Vorlage)
