@@ -9,13 +9,17 @@ run=./scripts/go-run
 # pinned images; then go-run takes the image and the host tests below run.
 local_go() { [ -z "${VOS_PINNED_TOOLS:-}" ] && command -v go >/dev/null 2>&1; }
 
-echo "→ gofmt";  out=$($run gofmt -l core factory packaging modules scripts sdk); [ -z "$out" ] || { echo "gofmt needed:"; echo "$out"; exit 1; }
+echo "→ gofmt";  out=$($run gofmt -l core factory packaging modules scripts sdk templates); [ -z "$out" ] || { echo "gofmt needed:"; echo "$out"; exit 1; }
 echo "→ vet";    $run go vet ./...
 echo "→ test";   $run go test ./...
 # sdk/ is a Go module of its own (vereinos.org/vereinos/sdk); ./... of the
 # root does not reach it.
 echo "→ go -C sdk vet";  $run go -C sdk vet ./...
 echo "→ go -C sdk test"; $run go -C sdk test ./...
+# templates/module is the start of a module of one's own, a Go module of
+# its own as well; packaging/template_test.go holds its imports to the SDK.
+echo "→ go -C templates/module vet";  $run go -C templates/module vet ./...
+echo "→ go -C templates/module test"; $run go -C templates/module test ./...
 # Minimizing is cut short: with the default of 60 s per new input a short run fuzzes hardly at all.
 echo "→ fuzz";   $run go test -run '^$' -fuzz '^FuzzReadXLSX$' -fuzztime 10s -fuzzminimizetime 1s ./core/internal/clubimport
 $run go test -run '^$' -fuzz '^FuzzReadODS$' -fuzztime 10s -fuzzminimizetime 1s ./core/internal/clubimport
@@ -58,6 +62,8 @@ echo "→ fab scan docs/wiki"; $run go run ./factory/tools/fab scan docs/wiki
 echo "→ fab scan .github"; $run go run ./factory/tools/fab scan .github .github/CODEOWNERS .github/workflows/*.yml .github/ISSUE_TEMPLATE/*.yml
 echo "→ module manifests"
 $run go run ./core/cmd/vos module validate modules/*/module.json
+echo "→ module manifest of the template"
+$run go run ./core/cmd/vos module validate templates/module/module.json
 # Permissions a manifest may and may not ask for yet (sdk/testdata/permissions)
 # and kinds of module mail, notifications and booking suggestions
 # (sdk/testdata/mail, notifications, ledger).
