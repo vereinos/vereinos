@@ -4,7 +4,7 @@ Most modules come from VereinOS itself. Besides, you can add publishers your clu
 
 ## Who publishes a module {#herausgeber}
 
-Every card names the **publisher**: “VereinOS” or the short name of the publisher, for example `acme`. Modules of other publishers also carry the mark **Not from VereinOS**. The publisher belongs to the module for good: updates come only from it, never from another publisher and not from VereinOS either. If VereinOS offers a module with the same short name, the one of VereinOS counts; if only several other publishers offer it, it does not appear at all. An installed module stays with its publisher.
+Every card names the **publisher**: “VereinOS” or the short name of the publisher, for example `acme`. Modules of other publishers also carry the mark **Not from VereinOS**. The publisher belongs to the module for good: updates come only from it, never from another publisher and not from VereinOS either. If VereinOS offers a module with the same short name, the one of VereinOS counts; if only several other publishers offer it, it does not appear at all. An installed module stays with its publisher. A publisher can never replace modules of VereinOS or sign for VereinOS.
 
 ## What “not from VereinOS” means {#nicht-von-vereinos}
 
@@ -12,23 +12,23 @@ VereinOS has not checked such a module. It runs sealed off like every module, wi
 
 ## Data protection {#datenschutz}
 
-Your club stays responsible for its members' data, also when a module comes from another publisher. If a module may read or store details about members, it processes them on behalf of the club. This usually needs a data processing agreement under Art. 28 GDPR, which the publisher can name or offer. Clarify this with the publisher before you add it.
+Your club stays responsible for its members' data, also when a module comes from another publisher. If the publisher receives details about members, for example because its module may go online and sends them to it, or because it looks after your server, it processes them on behalf of the club. This usually needs a data processing agreement under Art. 28 GDPR, which the publisher can name or offer. Clarify this before you add the publisher.
 
 ## Adding a publisher {#abonnieren}
 
-Whoever may manage modules adds a publisher under **Administration → Modules** in the tab **Publishers**; clarify the data processing agreement with the publisher beforehand, see [Data protection](#datenschutz). The assistant **Add publisher** asks for three details the publisher gives you:
+Whoever may manage modules adds a publisher under **Administration → Modules** in the tab **Publishers**. Clarify with the publisher beforehand whether you need a data processing agreement, see [Data protection](#datenschutz). The assistant **Add publisher** asks for three details the publisher gives you:
 
 - a **short name**, for example `beekeepers` (3 to 32 characters: lowercase letters, digits and hyphens, starting with a letter, not with `vereinos`),
 - the **address** of its catalog, starting with `https://`,
 - its **key**, one line starting with `ssh-ed25519`.
 
-The assistant also shows the **fingerprint** of the key in groups of four. If the publisher gave you a fingerprint, for example on the phone, compare it; this is not required but protects against a slipped-in key. To add the publisher you confirm with your passkey; this is not possible at a club terminal. VereinOS then fetches the first catalog right away and shows whether it worked. Its modules then appear under **Add**, marked **Not from VereinOS**. **Later** keeps the short name, address and key in this browser, for example when you first have to ask the publisher for the key. When you open the tab **Publishers** again, **Continue** goes on. **Not now** forgets the details. On a phone you see the list; adding and ending work on a computer.
+The assistant also shows the **fingerprint** of the key in groups of four. If the publisher gave you a fingerprint, for example on the phone, compare it; this is not required but protects against a slipped-in key. To add the publisher you confirm with your passkey; this is not possible at a club terminal. VereinOS then fetches the first catalog right away and shows whether it worked. Its modules then appear under **Add**, marked **Not from VereinOS**. Every addition is recorded in the audit log, and everyone who may manage modules gets a notification.
+
+**Later** keeps the short name, address and key in this browser, for example when you first have to ask the publisher for the key. When you open the tab **Publishers** again, **Continue** goes on. **Not now** forgets the details. On a phone you see the list; adding and ending work on a computer.
 
 If the first fetch fails, for example because of a typo in the address or a key that does not match, choose **Correct the details**: your details stay, and adding again replaces the subscription just created. If someone else changed it meanwhile, it stays, and the assistant tells you so. Later on it works like this: **End subscription** and add the publisher again with the right details. If the publisher only fixed its catalog, get it in the list with **Fetch now** instead of waiting for the next fetch.
 
 From then on VereinOS fetches the catalog about every hour, and also when someone opens the modules page (then at most every 15 minutes). So new modules and updates show up within about an hour; **Fetch now** in the list gets them at once. With every fetch the publisher sees the address of your server and the time, no details about members. The catalog must be public on the internet: VereinOS does not fetch addresses in your own network (such as `192.168.…` or `10.…`). VereinOS only takes the catalog if it is signed with the publisher's key and not older than the previous one. The list shows for each publisher when the last fetch was and how it went.
-
-Every addition is recorded in the audit log, and everyone who may manage modules gets a notification. A publisher can never replace modules of VereinOS or sign for VereinOS. A module only gets the rights you agree to when installing it, and can be **removed** at any time.
 
 ## Ending a subscription {#abo-beenden}
 

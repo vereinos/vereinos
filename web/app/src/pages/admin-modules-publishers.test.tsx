@@ -180,7 +180,9 @@ describe('publishers of modules', () => {
     const items = [...(explain.querySelector('[data-wizard-step="explain"]')?.querySelectorAll('li') ?? [])].map((li) => norm(li.textContent));
     const privacy = items.findIndex((item) => item.includes('Für die Daten eurer Mitglieder bleibt euer Verein verantwortlich'));
     expect(privacy).toBeGreaterThan(-1);
+    expect(items[privacy]).toContain('Bekommt der Anbieter solche Daten');
     expect(items[privacy]).toContain('Vertrag zur Auftragsverarbeitung (Art. 28 DSGVO)');
+    expect(items[privacy]).toContain('Fragt ihn danach.');
     expect(items[privacy - 1]).toContain('Rechte, denen du beim Hinzufügen zustimmst');
     expect(explain.querySelector('[data-wizard-later]')).not.toBeNull();
     expect(explain.querySelector('[data-wizard-not-now]')).not.toBeNull();
