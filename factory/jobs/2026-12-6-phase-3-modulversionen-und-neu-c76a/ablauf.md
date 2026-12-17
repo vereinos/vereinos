@@ -49,3 +49,9 @@ Stand 2026-12-17. „Agent“ = Claude darf das ohne weiteres Ja (nichts wird ve
 - Schritte 4, 6, 8: `scripts/release` braucht einen sauberen Arbeitsbaum; `factory/backlog.md` und `factory/board.json` vorher committen (oder in einem frischen Klon bauen).
 - Schritt 13: Im Text der Vorabversion oben „Noch in der Abnahme, bitte nicht installieren“; in Schritt 15a entfernen.
 - Schritt 15: Das Kern-Update im Browser braucht eine Stand-Datei mit Zielversion 2026.12.6; dabei auch den Rückweg auf die vorige Version prüfen. Die genauen Klicks vor dem Test aus der Doku zusammenstellen.
+
+## Protokoll
+
+- 2026-12-17, Teil A (b), lokale VM `vereinos-abnahme` (Debian 13, ohne Domain): Update 2026.12.5 → 2026.12.6 per Paket bestanden. Sicherungen vor dem Update (Kern, 5 Module), Dienste und Module laufen, Audit intakt, Anmeldung mit Sicherheitsschlüssel, Testeinträge da, 5 Modul-Updates angeboten, Imkerei-Karte und Adresssuche leer (erwartet), Datenschutz-Hinweis beim Anbieter sichtbar.
+- Schnappschüsse: `vor-update-2026.12.6`. Offen: Teil A (c) Neuinstallation (Hetzner), Teil B, Teil C.
+- 2026-12-17: Images 2026.12.0 veröffentlicht (ohne Anmeldung ladbar, Digests stimmen). Teil B (a) bestanden: alle fünf Module auf 2026.12.0 aktualisiert, laufen, Daten da; Imkerei: Karte und Adresssuche wieder da. Die .deb aus dem Veröffentlichungslauf sind byte-gleich mit dem getesteten Probe-Paket. Offen: Neuinstallation (A c / B b, Hetzner), Teil C.

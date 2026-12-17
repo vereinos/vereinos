@@ -9164,8 +9164,8 @@
       "note": "",
       "backlog": "- [~] 2026.12.6 Phase 3: Modulversionen, Neubau, Abnahme auf der VM (Update von 2026.12.5 und frisch) (job 2026-12-6-phase-3-modulversionen-und-neu-c76a)",
       "created": "2026-12-17T14:33:55Z",
-      "updated": "2026-12-17T14:45:07Z",
-      "merge_commit": null,
+      "updated": "2026-12-17T15:03:07Z",
+      "merge_commit": "0e3c42ce9",
       "migration": null
     }
   ]
