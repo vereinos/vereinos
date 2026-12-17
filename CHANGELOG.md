@@ -14,6 +14,7 @@ Einmalige Ausnahme vom Halbjahres-Zyklus: Umbau vor der Verbreitung ([Versionen]
 - Katalogformat 2 für Anbieter: Unbekannte Felder werden übergangen, und ein Anbieter kann einen Ersatzschlüssel ankündigen. Signiert er später damit, übernimmt der Kern den neuen Schlüssel, schreibt das ins Prüfprotokoll und benachrichtigt die Modulverwaltung, auch wenn der Wechsel über die Kommandozeile kam.
 - Manifest-Feld `browser_origins`: fremde Adressen, die die Oberfläche eines Moduls im Browser laden darf (etwa Kartenkacheln). Jede Änderung braucht beim Update eine Zustimmung.
 - Der Installationsassistent nennt Netzzugang und Browser-Ziele eines Moduls vor der Zustimmung.
+- Der Assistent „Anbieter hinzufügen“ weist auf den Datenschutz hin: Der Verein bleibt verantwortlich und braucht meist einen Vertrag zur Auftragsverarbeitung, wenn der Anbieter Daten von Mitgliedern bekommt ([Module anderer Anbieter, Datenschutz](docs/hilfe/de/module-anbieter.md#datenschutz)).
 - Ersatzschlüssel für Releases: `allowed_signers` enthält einen zweiten, offline aufbewahrten Schlüssel ([Ersatzschlüssel](SECURITY.md#ersatzschlüssel)).
 - Wiki mit kurzen Seiten für Vereinsleitungen (Quellen in `docs/wiki`).
 
