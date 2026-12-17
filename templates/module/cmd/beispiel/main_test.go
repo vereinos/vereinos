@@ -1,0 +1,167 @@
+package main
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"vereinos.org/vereinos/sdk/vosauth/vosauthtest"
+	"vereinos.org/vereinos/sdk/vosconform/conformtest"
+)
+
+const (
+	testIssuer = "https://verein.example"
+	testModule = "beispiel"
+)
+
+// newTestModule starts the module against a fake core that serves only
+// the JWKS of key, as <VOS_CORE_URL>/oidc/jwks.
+func newTestModule(t *testing.T, key vosauthtest.Key) (*httptest.Server, *store) {
+	t.Helper()
+	core := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/oidc/jwks" {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write(vosauthtest.JWKS(key))
+	}))
+	t.Cleanup(core.Close)
+	cfg := config{Issuer: testIssuer, ModuleID: testModule, CoreURL: core.URL, DataDir: t.TempDir()}
+	st, err := openStore(cfg.DataDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mod := httptest.NewServer(newServer(cfg, st, core.Client(), time.Now))
+	t.Cleanup(mod.Close)
+	return mod, st
+}
+
+// TestConformance puts the module through every check of the contract
+// (sdk/pflicht-endpunkte.md), with refusals without and with a forged
+// call token first.
+func TestConformance(t *testing.T) {
+	key := vosauthtest.NewKey(t, "k1")
+	mod, st := newTestModule(t, key)
+	const anna = "subject-anna"
+	if err := st.Remember(anna, time.Date(2026, 12, 17, 9, 0, 0, 0, time.UTC)); err != nil {
+		t.Fatal(err)
+	}
+	raw := func(method, target, authorization string) *http.Response {
+		req, err := http.NewRequest(method, mod.URL+target, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if authorization != "" {
+			req.Header.Set("Authorization", authorization)
+		}
+		resp, err := mod.Client().Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return resp
+	}
+	call := func(method, target string) *http.Response {
+		return raw(method, target, "Bearer "+key.CallToken(t, testIssuer, testModule, method, target, time.Now()))
+	}
+	conformtest.Run(t, call, conformtest.Options{
+		ModuleID: testModule, Subject: anna, UnknownSubject: "never-seen",
+		RequireRecordsV2: true,
+		Raw:              raw,
+		Issuer:           testIssuer,
+		Kid:              key.Kid,
+	})
+	if day := st.FirstSeen(anna); day != "" {
+		t.Errorf("after the run FirstSeen = %q, want it erased", day)
+	}
+}
+
+// TestStoreSurvivesRestart: what the store keeps is in the data
+// directory, and an erasure is too.
+func TestStoreSurvivesRestart(t *testing.T) {
+	dir := t.TempDir()
+	st, err := openStore(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := time.Date(2026, 12, 17, 23, 30, 0, 0, time.FixedZone("CET", 3600))
+	for _, at := range []time.Time{first, first.AddDate(0, 0, 3)} {
+		if err := st.Remember("a", at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := st.Remember("b", first); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Erase("b"); err != nil {
+		t.Fatal(err)
+	}
+	again, err := openStore(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for subject, want := range map[string]string{"a": "2026-12-17", "b": ""} {
+		if got := again.FirstSeen(subject); got != want {
+			t.Errorf("FirstSeen(%q) = %q, want %q", subject, got, want)
+		}
+	}
+}
+
+func TestConfigFromEnv(t *testing.T) {
+	full := map[string]string{
+		"VOS_OIDC_ISSUER": testIssuer,
+		"VOS_MODULE_ID":   testModule,
+		"VOS_CORE_URL":    "http://core:8080",
+	}
+	for _, tc := range []struct {
+		name    string
+		env     map[string]string
+		dataDir string
+		missing []string
+	}{
+		{"defaults", full, "/data", nil},
+		{"data directory", with(full, "VOS_DATA_DIR", "/tmp/x"), "/tmp/x", nil},
+		{"no issuer", with(full, "VOS_OIDC_ISSUER", ""), "/data", []string{"VOS_OIDC_ISSUER"}},
+		{"nothing", map[string]string{}, "/data", []string{"VOS_OIDC_ISSUER", "VOS_MODULE_ID", "VOS_CORE_URL"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c, err := configFromEnv(func(k string) string { return tc.env[k] })
+			if c.DataDir != tc.dataDir {
+				t.Errorf("DataDir = %q, want %q", c.DataDir, tc.dataDir)
+			}
+			if (err != nil) != (len(tc.missing) > 0) {
+				t.Fatalf("err = %v, want missing %v", err, tc.missing)
+			}
+			for _, name := range tc.missing {
+				if !strings.Contains(err.Error(), name) {
+					t.Errorf("err = %v, lacks %s", err, name)
+				}
+			}
+		})
+	}
+}
+
+func with(env map[string]string, k, v string) map[string]string {
+	out := map[string]string{k: v}
+	for key, val := range env {
+		if key != k {
+			out[key] = val
+		}
+	}
+	return out
+}
+
+// TestNoSurface: the template has no surface, outside /vos it answers 404.
+func TestNoSurface(t *testing.T) {
+	mod, _ := newTestModule(t, vosauthtest.NewKey(t, "k1"))
+	resp, err := mod.Client().Get(mod.URL + "/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusNotFound {
+		t.Errorf("GET / = %d, want 404", resp.StatusCode)
+	}
+}

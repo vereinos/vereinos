@@ -14,6 +14,8 @@ Der Rest dieser Seite richtet sich an Menschen, die am Code oder an der Doku mit
 4. **Committen:** Commit-Nachrichten, Code und Kommentare auf Englisch, Dokumentation unter `docs/` auf Deutsch (alle Konventionen, für Menschen wie für Claude Code: [`CLAUDE.md`](CLAUDE.md), Abschnitt „Konventionen“).
 5. **Pull Request** (ein Änderungsvorschlag am Code) gegen `main` auf GitHub, mit Verweis auf das Issue.
 
+Wo eine Änderung bewusst etwas verbietet oder eng regelt, gehört der Grund an Ort und Stelle: kurz in der Oberfläche, ausführlich in der Hilfe ([Erklärt, warum](docs/erklaert-warum.md)).
+
 Beiträge stehen unter der [EUPL-1.2](LICENSE), der Lizenz des Projekts. Sicherheitslücken nicht als Issue oder Pull Request, sondern wie in [`SECURITY.md`](SECURITY.md) beschrieben melden. Claude Code ist erlaubt, aber nicht nötig; wie der Maintainer damit arbeitet, steht unter [Maintainer und Softwarefabrik](#maintainer-und-softwarefabrik).
 
 ## Arbeitsumgebung
@@ -256,7 +258,7 @@ Hinweise:
 
 ## Neues Modul
 
-Ordner `modules/<id>/` mit `module.json` (Schema: `sdk/module.schema.json`), README und Code. Das Modul muss die Pflicht-Endpunkte aus `docs/architektur.md` Abschnitt 4 haben. Prüfen mit `./scripts/check`. Wer ein Modul außerhalb dieses Repositorys baut und Vereinen über einen eigenen signierten Katalog anbietet, folgt [Module anbieten](docs/module-anbieten.md).
+Den kleinsten Anfang zeigt die [Modul-Vorlage](templates/module/README.md): nur Standardbibliothek und SDK, Pflicht-Endpunkte, Konformitätstest. Ein Modul in diesem Repository liegt im Ordner `modules/<id>/` mit `module.json` (Schema: `sdk/module.schema.json`), README und Code. Das Modul muss die Pflicht-Endpunkte aus `docs/architektur.md` Abschnitt 4 haben. Prüfen mit `./scripts/check`. Wer ein Modul außerhalb dieses Repositorys baut und Vereinen über einen eigenen signierten Katalog anbietet, folgt [Module anbieten](docs/module-anbieten.md).
 
 Das Image eines Moduls enthält `/LICENSE`, `/NOTICE` (Herkunft, übernommene Vorlagen) und `/LICENSE-3RD-PARTY` mit den Lizenztexten aller Go-Module und npm-Pakete darin, dazu `/sbom.cdx.json` (CycloneDX); Vorbild sind `modules/chat/Dockerfile` und `modules/imkerei/Dockerfile` (`pnpm list --prod --json --depth Infinity --filter @vereinos/<id>` in der Node-Stufe, `go run ./packaging/notices go <programm> npm <liste>` und `go run ./packaging/sbom -name vos-<id> … go <binary> npm <liste> -lock <pnpm-lock.yaml>` in der Go-Stufe; `Dockerfile.dockerignore` lässt `packaging/notices` und `packaging/sbom` durch). Die Stufen vor `FROM scratch` laufen mit `FROM --platform=$BUILDPLATFORM`, Go baut mit `GOOS=linux GOARCH=$TARGETARCH` und `-ldflags "-s -w -buildid="`: So baut `scripts/release` amd64 und arm64 ohne Emulation und reproduzierbar.
 

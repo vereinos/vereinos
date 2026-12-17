@@ -1,6 +1,6 @@
 # Projektführung
 
-Wer VereinOS führt, wer was entscheiden darf und wie eine neue Sitzung (Mensch oder Claude) den Stand findet. Die Seite ist für Menschen geschrieben, die das Projekt übernehmen, mitführen oder prüfen wollen. Stand: 2026-12-16. Den Tagesstand der Arbeit zeigt [`factory/stand.md`](../factory/stand.md).
+Wer VereinOS führt, wer was entscheiden darf und wie eine neue Sitzung (Mensch oder Claude) den Stand findet. Die Seite ist für Menschen geschrieben, die das Projekt übernehmen, mitführen oder prüfen wollen. Stand: 2026-12-17. Den Tagesstand der Arbeit zeigt [`factory/stand.md`](../factory/stand.md).
 
 ## Rollen
 
@@ -48,7 +48,8 @@ Claude bereitet vor und fragt. Ausgeführt wird nur nach einem Ja des Maintainer
 ## Feste Regeln
 
 - Stabilität vor Sicherheit vor Geschwindigkeit vor Ressourcen vor Datensparsamkeit ([`architektur.md`](architektur.md)).
-- **Halbjahres-Zyklus:** Kern-Releases im April und Oktober, ab `2027.4.0` ([`versionen.md`](versionen.md)). Zwischen zwei Releases keine neuen Kern-Funktionen. Ausnahme: Sicherheitsupdates, die nur die Lücke beheben. Module dürfen jederzeit neue Versionen bekommen. Einmalige Ausnahme: `2026.12.6` mit den Änderungen, die später schwer durchzusetzen wären (Entscheidung vom 2026-12-16).
+- **Halbjahres-Zyklus:** Kern-Releases im April und Oktober, ab `2027.4.0` ([`versionen.md`](versionen.md)). Zwischen zwei Releases keine neuen Kern-Funktionen. Ausnahme: Sicherheitsupdates, die nur die Lücke beheben. Module dürfen jederzeit neue Versionen bekommen. Einmalige Ausnahme: `2026.12.6` mit den Änderungen, die später schwer durchzusetzen wären, also mit Umbau und nicht nur als Sicherheitsupdate (Entscheidung vom 2026-12-16).
+- **Erklärt, warum:** Wo VereinOS bewusst etwas nicht kann oder eng regelt, steht der Grund an Ort und Stelle: kurz am Info-Symbol, ausführlich in der Hilfe ([`erklaert-warum.md`](erklaert-warum.md)). Pflicht für die Stufen 1 und 2, Empfehlung für Stufe 3.
 - **Weniger Releases:** erst nach großen Etappen, damit der Maintainer lange testen kann.
 - **Fabrik:** höchstens 3 Nacharbeitsrunden, danach entscheidet der Maintainer. Reviewer immer: Sicherheit und Code. Oberfläche und Bedienung, wenn die Oberfläche (`web/` oder `modules/<id>/web`), die Kommandozeile oder die Hilfe betroffen ist.
 - **Texte für Vereine:** einfach, kurze Sätze, keine Serverbefehle in der Oberfläche. Wörter: Funktion (nicht Rolle), Zugang (nicht Konto), Administration. Ton nach außen: offen, ermutigend, einfach, sehr sicher, günstig.

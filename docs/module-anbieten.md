@@ -4,7 +4,7 @@ Diese Anleitung ist für alle, die Module für VereinOS außerhalb dieses Reposi
 
 Maßgeblich für Formate, Grenzen und Prüfungen ist [Supervisor-Schnittstelle, Kataloge Dritter](supervisor-schnittstelle.md#kataloge-dritter) (mit dem Format unter [Signierter Katalog](supervisor-schnittstelle.md#signierter-katalog)); diese Seite zeigt den Ablauf und verweist dorthin, statt Regeln zu wiederholen. Was die Vereine dabei sehen, steht in der Hilfe [Module anderer Anbieter](hilfe/de/module-anbieter.md).
 
-Vorbild ist die Anleitung von Home Assistant für eigene Add-on-Repositories: Ein Anbieter veröffentlicht eine Liste mit Versionen und Images, die Vereine tragen sie selbst ein. Eine zentrale Freigabe durch VereinOS gibt es nicht.
+Vorbild ist die Anleitung von Home Assistant für eigene Add-on-Repositories: Ein Anbieter veröffentlicht eine Liste mit Versionen und Images, die Vereine tragen sie selbst ein. Eine zentrale Freigabe durch VereinOS gibt es nicht: Ein Modul, das ihr selbst anbietet, ist ein fremdes Modul (Stufe 3 nach [Projektführung, Wer verantwortet was](projektfuehrung.md#wer-verantwortet-was)), und ihr verantwortet es selbst. Einen sicheren Anfang gibt die [Modul-Vorlage](../templates/module/README.md) mit Pflicht-Endpunkten und Konformitätstest, die nur das SDK nutzt.
 
 ## Voraussetzungen {#voraussetzungen}
 
