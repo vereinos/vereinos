@@ -1,0 +1,7 @@
+# Allowlist: only what the build needs goes to the Docker daemon, never
+# .git, a local .env or a test data folder with first-seen.json.
+*
+!go.mod
+!go.sum
+!cmd
+**/*_test.go

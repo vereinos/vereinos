@@ -8,7 +8,7 @@ Erscheint mit dem Kern 2026.12.6. Das Manifest nennt zurzeit die Version 2026.12
 
 ### Neu
 
-- Das Manifest nennt Kachel-Server und Adresssuche von OpenStreetMap in `browser_origins`, damit Karte und Adresssuche unter der Obergrenze der Content-Security-Policy des Kerns weiter funktionieren.
+- Das Manifest nennt Kachel-Server und Adresssuche von OpenStreetMap in `browser_origins`. Ab Kern 2026.12.6 erlaubt der Kern fremde Adressen nur noch daraus. **Nach dem Update von VereinOS bleiben Karte und Adresssuche deshalb leer, bis die Imkerei aktualisiert ist.** Dieses Update kommt nicht von selbst: Die Verwaltung stimmt unter Verwaltung → Module den Browser-Zielen zu.
 
 ### Geändert
 

@@ -24,10 +24,12 @@ Einmalige Ausnahme vom Halbjahres-Zyklus: Umbau vor der Verbreitung ([Versionen]
 - Der Go-Modulpfad heißt `vereinos.org/vereinos`.
 - Die Oberflächen der Module liegen in `modules/<id>/web`.
 - Aktualisiert: Bau-Werkzeug vite 8.3.7.
+- Nach Modul-Updates unter 2026.12.6 nicht von Hand auf den Kern 2026.12.5 zurückgehen: Er liest die Manifeste mit `contract` nicht mehr. Der automatische Rückweg des Kern-Updates ist nicht betroffen ([Supervisor-Schnittstelle, Einzeln überspringen](docs/supervisor-schnittstelle.md#signierter-katalog)).
 
 #### Sicherheit
 
-- Der Kern setzt auf jede Antwort eines Moduls eine Obergrenze der Content-Security-Policy. Ein Modul kann sie nur enger machen, seine Seiten senden keine Daten an andere Adressen als erlaubt.
+- Der Kern setzt auf jede Antwort eines Moduls eine Obergrenze der Content-Security-Policy. Ein Modul kann sie nur enger machen; stilles Laden und Senden im Hintergrund an nicht erlaubte Adressen sperrt der Browser. Eine absichtlich böse Seite hält das nicht vollständig auf ([Ingress, CSP der Modul-Seiten](docs/ingress.md#csp-der-modul-seiten)).
+- Wer die Imkerei nutzt: Nach dem Update von VereinOS bleiben Karte und Adresssuche leer, bis auch die Imkerei aktualisiert ist. Ihr Update kommt nicht von selbst, die Verwaltung muss den neuen Browser-Zielen zustimmen.
 - Service Worker sind nur noch für Beiträge, Finanzen, Imkerei und Spenden erlaubt; bei allen anderen Modulen meldet der Kern einen vorhandenen Worker ab. Zwischenantworten von Modulen (1xx) erreichen den Browser nicht mehr.
 - Aktualisiert: react-router 7.18.7 in allen Oberflächen.
 

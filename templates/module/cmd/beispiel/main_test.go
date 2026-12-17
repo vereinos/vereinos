@@ -1,8 +1,12 @@
 package main
 
 import (
+	"errors"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -106,6 +110,58 @@ func TestStoreSurvivesRestart(t *testing.T) {
 		if got := again.FirstSeen(subject); got != want {
 			t.Errorf("FirstSeen(%q) = %q, want %q", subject, got, want)
 		}
+	}
+}
+
+// TestStoreFailedSave: a change that could not be saved is not taken
+// over, so a retry fails again instead of reporting success. The data
+// directory is removed to make saving fail; that works as root and on
+// Windows too.
+func TestStoreFailedSave(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "data")
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	st, err := openStore(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := time.Date(2026, 12, 17, 9, 0, 0, 0, time.UTC)
+	if err := st.Remember("a", at); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.RemoveAll(dir); err != nil {
+		t.Fatal(err)
+	}
+	for i := range 2 {
+		if err := st.Erase("a"); err == nil {
+			t.Errorf("Erase %d: no error, want one while the store cannot be saved", i+1)
+		}
+		if err := st.Remember("b", at); err == nil {
+			t.Errorf("Remember %d: no error, want one while the store cannot be saved", i+1)
+		}
+	}
+	if got := st.FirstSeen("a"); got != "2026-12-17" {
+		t.Errorf("FirstSeen(a) = %q, want the day still kept on disk", got)
+	}
+	if got := st.FirstSeen("b"); got != "" {
+		t.Errorf("FirstSeen(b) = %q, want nothing that was never saved", got)
+	}
+}
+
+// TestStoreRemovesStaleCopy: a copy left by a broken save does not
+// survive the next start.
+func TestStoreRemovesStaleCopy(t *testing.T) {
+	dir := t.TempDir()
+	stale := filepath.Join(dir, tmpFile)
+	if err := os.WriteFile(stale, []byte(`{"erased":"2026-01-01"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := openStore(dir); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(stale); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("stale copy still there: %v", err)
 	}
 }
 

@@ -5,14 +5,21 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"sync"
 	"time"
 )
 
-// storeFile is the file of the store in the data directory.
-const storeFile = "first-seen.json"
+// storeFile is the file of the store in the data directory. A save
+// writes tmpFile first; its fixed name means a save after a crash
+// overwrites what a broken one left, and openStore removes it, so no
+// stray copy keeps subjects after their erasure.
+const (
+	storeFile = "first-seen.json"
+	tmpFile   = storeFile + ".tmp"
+)
 
 // dayLayout keeps only the day: the module needs no more (data
 // minimisation).
@@ -31,6 +38,9 @@ type store struct {
 // openStore reads the store in dir; a missing file is an empty store.
 func openStore(dir string) (*store, error) {
 	s := &store{path: filepath.Join(dir, storeFile), seen: map[string]string{}}
+	if err := os.Remove(filepath.Join(dir, tmpFile)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, fmt.Errorf("remove stale store copy: %w", err)
+	}
 	data, err := os.ReadFile(s.path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return s, nil
@@ -53,8 +63,9 @@ func (s *store) Remember(subject string, at time.Time) error {
 	if _, ok := s.seen[subject]; ok {
 		return nil
 	}
-	s.seen[subject] = at.UTC().Format(dayLayout)
-	return s.saveLocked()
+	next := maps.Clone(s.seen)
+	next[subject] = at.UTC().Format(dayLayout)
+	return s.commitLocked(next)
 }
 
 // FirstSeen returns the day subject was first seen, "" if never.
@@ -71,8 +82,9 @@ func (s *store) Erase(subject string) error {
 	if _, ok := s.seen[subject]; !ok {
 		return nil
 	}
-	delete(s.seen, subject)
-	return s.saveLocked()
+	next := maps.Clone(s.seen)
+	delete(next, subject)
+	return s.commitLocked(next)
 }
 
 // Ready reports whether the data directory can be read.
@@ -81,30 +93,41 @@ func (s *store) Ready() error {
 	return err
 }
 
-// saveLocked writes the store to a new file and renames it over the old
-// one, so a crash leaves either the old or the new state, never half.
-func (s *store) saveLocked() error {
-	data, err := json.Marshal(s.seen)
+// commitLocked saves next and only then takes it over: if the save
+// fails, memory keeps what is on disk, and a retry of the core fails
+// again instead of reporting an erasure that never reached the disk.
+func (s *store) commitLocked(next map[string]string) error {
+	if err := save(s.path, next); err != nil {
+		return err
+	}
+	s.seen = next
+	return nil
+}
+
+// save writes seen to tmpFile and renames it over path, so a crash
+// leaves either the old or the new state, never half.
+func save(path string, seen map[string]string) error {
+	data, err := json.Marshal(seen)
 	if err != nil {
 		return fmt.Errorf("save store: %w", err)
 	}
-	tmp, err := os.CreateTemp(filepath.Dir(s.path), storeFile+".*")
+	tmp := filepath.Join(filepath.Dir(path), tmpFile)
+	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
 	if err != nil {
 		return fmt.Errorf("save store: %w", err)
 	}
-	defer os.Remove(tmp.Name()) // after the rename there is nothing to remove
-	if _, err := tmp.Write(data); err != nil {
-		tmp.Close()
-		return fmt.Errorf("save store: %w", err)
+	_, err = f.Write(data)
+	if err == nil {
+		err = f.Sync()
 	}
-	if err := tmp.Sync(); err != nil {
-		tmp.Close()
-		return fmt.Errorf("save store: %w", err)
+	if cerr := f.Close(); err == nil {
+		err = cerr
 	}
-	if err := tmp.Close(); err != nil {
-		return fmt.Errorf("save store: %w", err)
+	if err == nil {
+		err = os.Rename(tmp, path)
 	}
-	if err := os.Rename(tmp.Name(), s.path); err != nil {
+	if err != nil {
+		_ = os.Remove(tmp)
 		return fmt.Errorf("save store: %w", err)
 	}
 	return nil

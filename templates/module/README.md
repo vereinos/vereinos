@@ -35,7 +35,8 @@ Fehlt eine Pflicht-Angabe, endet das Programm mit Exit-Code 2. Das Modul lauscht
 
 ## Warum die Vorlage so ist
 
-- **`ingress` ohne Oberfläche:** Der Kern ruft `/vos/*` über den Weg des Ingress auf, und nur damit hat das Modul den Rückweg zum JWKS ([Kern erreichen](../../sdk/kern-erreichen.md#grenzen)). Von außen beantwortet der Kern `/vos` selbst mit `404`; alles andere beantwortet die Vorlage mit `404`.
+- **`ingress` ohne Oberfläche:** Der Kern ruft `/vos/*` über den Weg des Ingress auf, und nur damit hat das Modul den Rückweg zum JWKS ([Kern erreichen](../../sdk/kern-erreichen.md#grenzen)). Von außen beantwortet der Kern `/vos` selbst mit `404`; alles andere beantwortet die Vorlage mit `404`. VereinOS behandelt das installierte Modul deshalb als Modul mit Oberfläche: Wer es öffnet, landet bei `404 not_found`. Eure Kopie sollte unter `/` eine eigene Seite ausliefern.
+- **`.dockerignore` als Allowlist:** Nur `go.mod`, `go.sum` und `cmd/` (ohne Tests) gehen in den Build-Kontext. So landen `.git`, eine lokale `.env` oder ein Test-Datenordner mit Daten von Personen nie beim Docker-Daemon oder einem entfernten Builder. Wer neue Ordner braucht, nimmt sie dort ausdrücklich auf.
 - **`"database": "sqlite"`:** Nur damit bekommt das Modul ein Volume unter `/data`, das bleibt und gesichert wird ([Backup](../../docs/backup.md)). Der Container selbst ist schreibgeschützt.
 - **`permissions: []`, `egress: false`:** Das Modul braucht keine Rechte am Kern und keine Verbindung nach außen. Jedes Recht und jedes Ziel muss der Verein bestätigen; weniger ist leichter zu vertreten.
 - **Keine Logs mit Personenbezug:** Abgelehnte Aufrufe loggen nur den Pfad, nie Query, Subject oder Token.
