@@ -214,10 +214,20 @@ Entscheidungen: Ausnahme vom Halbjahres-Zyklus; `v2026.12.5` bleibt unverändert
 - [x] 2026.12.6 Phase 2a: Go-Modulpfad vereinos.org/vereinos, SDK als eigenes Modul (Tags sdk/v1.JJJJMM.N), Schema-Kennungen (job modulpfad-vereinos-org-und-sdk-als-eigen-989a)
 - [x] 2026.12.6 Phase 2b: ein Modul ist ein Ordner (web/<modul> nach modules/<modul>/web) (job ein-modul-ist-ein-ordner-110e)
 - [x] 2026.12.6 Phase 2c: Modulvertrag `contract: 1`, Katalogformat 2 mit Ersatzschlüssel, zu neue Einträge einzeln überspringen; `docs/module-anbieten.md` nachziehen (Abschnitt Schlüsselwechsel: Ersatzschlüssel), denn `docs/projektfuehrung.md` verweist schon darauf. Dazu (Maintainer 2026-12-16, `dist/archiv-erechnung/pruefung-architektur.md` Abschnitt 4): `contract` ist die kleinste Vertragsnummer, die ein Kern verstehen muss, jedes neue Feld, Recht oder Listenwert hebt sie; die Namen für spätere Verbindungen nach außen (`connections` usw.) nur in der Doku vormerken; `egress` bleibt wie heute (job modulvertrag-1-und-katalogformat-2-4da8)
-- [~] 2026.12.6 Oberfläche fremder Module: Der Kern setzt die Content-Security-Policy selbst, ein Modul kann sie nicht mehr ersetzen, damit seine Seiten keine Daten an andere Adressen senden (Maintainer 2026-12-16; `core/internal/ingress/proxy.go`) (job fremde-modul-seiten-absichern-und-intern-9881)
-- [~] 2026.12.6 „Braucht Internet“ ehrlich benennen (Maintainer 2026-12-16): Der Text sagt, dass das Modul ins Internet **und ins eigene Netz** darf; de + en (job fremde-modul-seiten-absichern-und-intern-9881)
+- [x] 2026.12.6 Oberfläche fremder Module: Der Kern setzt die Content-Security-Policy selbst, ein Modul kann sie nicht mehr ersetzen, damit seine Seiten keine Daten an andere Adressen senden (Maintainer 2026-12-16; `core/internal/ingress/proxy.go`) (job fremde-modul-seiten-absichern-und-intern-9881)
+- [x] 2026.12.6 „Braucht Internet“ ehrlich benennen (Maintainer 2026-12-16): Der Text sagt, dass das Modul ins Internet **und ins eigene Netz** darf; de + en (job fremde-modul-seiten-absichern-und-intern-9881)
 - [ ] Verbindungen nach außen (Release 2027.4.0, Maintainer 2026-12-16): Nur der Kern geht nach außen, die Administration trägt Adresse und Zugangsschlüssel ein, das Modul sieht den Schlüssel nie; Voraussetzung für das Modul Archiv (Paperless-ngx). Entwurf und offene Detailentscheidungen: `dist/archiv-erechnung/pruefung-architektur.md`
 - [ ] 2026.12.6 Phase 2d: templates/module, Verantwortungsstufen und Zyklus-Ausnahme in docs/projektfuehrung.md und docs/versionen.md
+- [ ] 2026.12.6: Grundsatz „Erklärt, warum“ schriftlich in docs/ (Entscheidung Maintainer 2026-12-17): wo VereinOS bewusst etwas nicht kann oder eng regelt, steht die Begründung an Ort und Stelle (Kurztext am Info-Symbol, ausführlich in der Hilfe); Pflicht für offizielle Module (Stufe 1/2), Empfehlung für fremde (Stufe 3); keine Rechtsberatung; Verweis in CONTRIBUTING.md; mit Phase 2d
+- [ ] „Erklärt, warum“ umsetzen (Maintainer 2026-12-17): Info-Symbol in web/ui mit dem Rettungshunde-Modul (J3); ab dann Abschnitt „Begründungen“ in Spec und UX-Review – dafür .claude/agents/spec-writer und reviewer-ux ändern (Ja liegt vor, erst beim Modulbau, eigener Pull Request); bestehende Module nach und nach: Finanzen, Beiträge, Spenden, dann Rechte im Kern, dann Imkerei, Chat
+- [ ] 2026.12.6: Änderungsprotokoll anlegen, je eine Datei für Kern und jedes offizielle Modul (Entscheidung Maintainer 2026-12-17); mit den Doku-Arbeiten von Phase 2d
+- [ ] Nach 2026.12.6 (Entscheidung Maintainer 2026-12-17): GitHub-Meilensteine je Version ohne Datum und Issues nur für das, was nach außen zählt (aufgeschobene Funktionen, zugesagte Nachbesserungen, bekannte Grenzen; etwa 10, kein Massenimport); Backlog-Zeile trägt die Issue-Nummer, Pull Request schließt es; Issue-Texte vor dem Anlegen dem Maintainer zeigen und mit fab scan auf Privates prüfen; offene Sicherheitslücken nie als öffentliches Issue mit Details, sondern über den Weg aus SECURITY.md
+- [ ] Nach 2026.12.6: merge-job prüft, dass die Zeile im Änderungsprotokoll da ist
+- [ ] get.sh nennt bei einer Signatur mit dem Ersatzschlüssel trotzdem „Release-Schlüssel“; Meldung nach Fingerabdruck unterscheiden (Folge aus Pull Request 12, de + en)
+- [ ] 2026.12.6 Versionshinweise: „Bitte die Imkerei aktualisieren, sonst bleiben Karte und Adresssuche leer.“
+- [ ] Folge aus der CSP-Absicherung: Browser-Adressen auch unter „Details“ auf der Katalogkarte nennen
+- [ ] Folge aus der CSP-Absicherung: schickt ein Modul 1xx-Antworten, fehlt auf seinen Seiten Strict-Transport-Security; hsts() in core/cmd/vos-core/main.go als Writer-Wrapper, mit Test
+- [ ] Browsercheck: vereinzelt SQLite „disk I/O error“ (vos-core läuft mit --read-only ohne /tmp, Vermutung); prüfen und beheben
 - [ ] 2026.12.6 DSGVO-Hinweis beim Eintragen eines Anbieters (Maintainer 2026-12-16): Der Assistent „Anbieter hinzufügen“ sagt in einfachen Worten, dass der Verein für die Daten seiner Mitglieder verantwortlich bleibt und mit dem Anbieter meist einen Vertrag zur Auftragsverarbeitung (Art. 28 DSGVO) braucht; Texte de + en, Hilfeseite „Module anderer Anbieter“ mit
 - [ ] 2026.12.6 Ende Phase 2: Tag `sdk/v1.202612.0` setzt der Maintainer, erst wenn Modulvertrag und Katalogformat fertig sind
 - [ ] Folge aus Phase 2c: Eine kaputte Ersatzschlüssel-Datei eines Anbieters ist nur im Protokoll des Servers sichtbar; im Reiter „Anbieter“ anzeigen (mit dem Ersatz-Fingerabdruck)
@@ -227,6 +237,9 @@ Entscheidungen: Ausnahme vom Halbjahres-Zyklus; `v2026.12.5` bleibt unverändert
 - [ ] 2026.12.6 Phase 3: Modulversionen, Neubau, Abnahme auf der VM (Update von 2026.12.5 und frisch)
 
 ## Nachträglich prüfen
+- [ ] Fremde Modul-Seiten absichern und Internet-Recht benennen – 161d4adb0 – Deployment (Ingress-CSP, Service Worker), Zugang (Zustimmung browser_origins)
+- [ ] Ersatzschlüssel fürs Release in packaging/allowed_signers (Pull Request 12) – c1112de3b – Lieferkette (Vertrauensanker)
+- [ ] Vite 8.3.5 auf 8.3.7 (Pull Request 10, Dependabot) – 5d7e32995 – neue Versionen im Lockfile (vite, rolldown, postcss)
 - [ ] Modulvertrag 1 und Katalogformat 2 – d5d09baad – Deployment (Supervisor, Skripte), Lieferkette (Modulvertrag, Katalog, Ersatzschlüssel)
 - [ ] Ein Modul ist ein Ordner – 7a138c11a – Deployment (scripts, Dockerfiles), Lockfile
 - [ ] Modulpfad vereinos.org und SDK als eigenes Modul – 39ff19101 – Deployment (scripts, Dockerfiles), Go-Module (SDK als eigenes Modul)
