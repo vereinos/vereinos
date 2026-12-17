@@ -1,1 +1,7 @@
-{}
+{
+  "beitraege": {"version": "2026.12.0", "digest": "sha256:d7d5ba348441fcd87923f2c358acc8a03608da3fc92d9fa3cb4157dc82125865"},
+  "chat": {"version": "2026.12.0", "digest": "sha256:cb1d337bd4a24311f40eef7a82add7617299396cea3ce51cd751e58bb5244faa"},
+  "finanzen": {"version": "2026.12.0", "digest": "sha256:53b0ef9961785edcc0832069a9dfd5b02697e8e0d39b1a65e82a1bb2d5c8ef46"},
+  "imkerei": {"version": "2026.12.0", "digest": "sha256:6a02e6330dec197f4feedffcf0cc4956fdf111fa7a573693dcc3ebcf2d0bf83c"},
+  "spenden": {"version": "2026.12.0", "digest": "sha256:c24697b334d89ce37d2f774216a30c43c7ba7ec5f95b4bdefcd526c022d68405"}
+}
