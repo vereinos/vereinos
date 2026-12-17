@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 
 /**
@@ -8,10 +9,13 @@ import { useTranslation } from 'react-i18next';
  */
 export function OriginList({ label, list, data, note = false }: { label: string; list: string[]; data: string; note?: boolean }) {
   const { t } = useTranslation();
+  const labelId = useId();
   return (
     <div className="flex flex-col gap-1">
-      <p className="text-label-large">{label}</p>
-      <ul className="list-disc ps-5" data-origins={data}>
+      <p id={labelId} className="text-label-large">
+        {label}
+      </p>
+      <ul className="list-disc ps-5" aria-labelledby={labelId} data-origins={data}>
         {list.map((o) => (
           <li key={o}>
             <code translate="no" className="font-mono wrap-anywhere">

@@ -390,6 +390,9 @@ func TestServiceWorkers(t *testing.T) {
 	})
 	mods := []Module{
 		{ID: "imkerei", Label: testLabel, Upstream: up, Path: "/"},
+		{ID: "beitraege", Label: "beitraege-k7m2qx9a", Upstream: up, Path: "/"},
+		{ID: "finanzen", Label: "finanzen-k7m2qx9a", Upstream: up, Path: "/"},
+		{ID: "spenden", Label: "spenden-k7m2qx9a", Upstream: up, Path: "/"},
 		{ID: "chat", Label: "chat-k7m2qx9a", Upstream: up, Path: "/"},
 		{ID: "acme-lager", Label: "acme-lager-k7m2qx9a", Upstream: up, Path: "/"},
 	}
@@ -400,6 +403,9 @@ func TestServiceWorkers(t *testing.T) {
 		worker       string
 	}{
 		{testLabel, "script", true, "'self'"},
+		{"beitraege-k7m2qx9a", "script", true, "'self'"},
+		{"finanzen-k7m2qx9a", "script", true, "'self'"},
+		{"spenden-k7m2qx9a", "script", true, "'self'"},
 		{"chat-k7m2qx9a", "script", false, "'none'"},
 		{"acme-lager-k7m2qx9a", "script", false, "'none'"},
 		{"chat-k7m2qx9a", "", true, "'none'"},
