@@ -9122,28 +9122,28 @@
       "note": "",
       "backlog": "- [~] 2026.12.6 Phase 2d: templates/module, Verantwortungsstufen und Zyklus-Ausnahme in docs/projektfuehrung.md und docs/versionen.md (job modul-vorlage-verantwortungsstufen-und-a-d12d)",
       "created": "2026-12-17T13:03:37Z",
-      "updated": "2026-12-17T13:43:25Z",
-      "merge_commit": null,
+      "updated": "2026-12-17T14:00:00Z",
+      "merge_commit": "6192f4fd3",
       "migration": null
     },
     {
       "id": "dsgvo-hinweis-beim-anbieter-hinzufuegen-1ecf",
       "title": "DSGVO-Hinweis beim Anbieter hinzufuegen",
-      "status": "build",
+      "status": "merged",
       "round": 2,
       "branch": "factory/dsgvo-hinweis-beim-anbieter-hinzufuegen-1ecf",
       "worktree": ".worktrees/dsgvo-hinweis-beim-anbieter-hinzufuegen-1ecf",
       "reviews": {
         "code": "ok",
-        "security": "changes",
+        "security": "ok",
         "ui": "ok",
         "ux": "ok"
       },
-      "decision": null,
+      "decision": "merge",
       "note": "",
       "backlog": "- [~] 2026.12.6 DSGVO-Hinweis beim Eintragen eines Anbieters (Maintainer 2026-12-16): Der Assistent „Anbieter hinzufügen“ sagt in einfachen Worten, dass der Verein für die Daten seiner Mitglieder verantwortlich bleibt und mit dem Anbieter meist einen Vertrag zur Auftragsverarbeitung (Art. 28 DSGVO) braucht; Texte de + en, Hilfeseite „Module anderer Anbieter“ mit (job dsgvo-hinweis-beim-anbieter-hinzufuegen-1ecf)",
       "created": "2026-12-17T13:03:40Z",
-      "updated": "2026-12-17T13:38:52Z",
+      "updated": "2026-12-17T14:04:07Z",
       "merge_commit": null,
       "migration": null
     }

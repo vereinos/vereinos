@@ -4,29 +4,31 @@ Die meisten Module kommen von VereinOS selbst. Daneben könnt ihr Anbieter hinzu
 
 ## Wer ein Modul herausgibt {#herausgeber}
 
-Auf jeder Karte steht der **Herausgeber**: „VereinOS“ oder der Kurzname des Anbieters, etwa `acme`. Module anderer Anbieter tragen zusätzlich das Kennzeichen **Nicht von VereinOS**. Der Herausgeber gehört fest zum Modul: Updates kommen nur von ihm, nie von einem anderen Anbieter und auch nicht von VereinOS. Bietet VereinOS ein Modul mit demselben Kurznamen an, gilt das von VereinOS; bieten es nur mehrere andere Anbieter an, erscheint es gar nicht. Ein installiertes Modul bleibt bei seinem Herausgeber.
+Auf jeder Karte steht der **Herausgeber**: „VereinOS“ oder der Kurzname des Anbieters, etwa `acme`. Module anderer Anbieter tragen zusätzlich das Kennzeichen **Nicht von VereinOS**. Der Herausgeber gehört fest zum Modul: Updates kommen nur von ihm, nie von einem anderen Anbieter und auch nicht von VereinOS. Bietet VereinOS ein Modul mit demselben Kurznamen an, gilt das von VereinOS; bieten es nur mehrere andere Anbieter an, erscheint es gar nicht. Ein installiertes Modul bleibt bei seinem Herausgeber. Ein Anbieter kann nie Module von VereinOS ersetzen oder für VereinOS unterschreiben.
 
 ## Was „nicht von VereinOS“ heißt {#nicht-von-vereinos}
 
 VereinOS hat ein solches Modul nicht geprüft. Es läuft abgeschottet wie jedes Modul, mit den Grenzen und Rechten, die es beim Installieren nennt, und kommt nicht an die Daten anderer Module. Mit diesen Rechten kann es aber alles tun, was sein Anbieter programmiert hat, etwa Angaben über Mitglieder lesen, wenn es „Mitglieder lesen“ darf. Installiere es deshalb nur, wenn euer Verein dem Anbieter vertraut, und lies die Rechte im Dialog genau. Darauf weist der Dialog beim Installieren und bei jedem Update hin. Im Prüfprotokoll steht bei jedem Installieren und Aktualisieren, von welchem Herausgeber das Modul kam.
 
+## Datenschutz {#datenschutz}
+
+Für die Daten eurer Mitglieder bleibt euer Verein verantwortlich, auch wenn ein Modul von einem anderen Anbieter kommt. Bekommt der Anbieter dabei Angaben über Mitglieder, etwa weil sein Modul ins Internet darf und sie ihm schickt oder weil er euren Server betreut, verarbeitet er sie im Auftrag des Vereins. Dafür braucht es meist einen Vertrag zur Auftragsverarbeitung nach Art. 28 DSGVO, den der Anbieter nennen oder zum Abschluss anbieten kann. Klärt das mit dem Anbieter, bevor ihr ihn hinzufügt.
+
 ## Anbieter hinzufügen {#abonnieren}
 
-Wer Module verwalten darf, fügt einen Anbieter unter **Verwaltung → Module** im Reiter **Anbieter** hinzu. Der Assistent **Anbieter hinzufügen** fragt nach drei Angaben, die dir der Anbieter nennt:
+Wer Module verwalten darf, fügt einen Anbieter unter **Verwaltung → Module** im Reiter **Anbieter** hinzu. Ob ihr einen Vertrag zur Auftragsverarbeitung braucht, klärt ihr vorher mit dem Anbieter, siehe [Datenschutz](#datenschutz). Der Assistent **Anbieter hinzufügen** fragt nach drei Angaben, die dir der Anbieter nennt:
 
 - einem **Kurznamen**, etwa `imkerbund` (3 bis 32 Zeichen: Kleinbuchstaben, Ziffern und Bindestriche, beginnt mit einem Buchstaben, nicht mit `vereinos`),
 - der **Adresse** seines Katalogs, die mit `https://` beginnt,
 - seinem **Schlüssel**, einer Zeile, die mit `ssh-ed25519` beginnt.
 
-Der Assistent zeigt dazu den **Fingerabdruck** des Schlüssels in Vierergruppen. Hat dir der Anbieter einen Fingerabdruck genannt, etwa am Telefon, vergleiche ihn; das ist keine Pflicht, schützt aber vor einem untergeschobenen Schlüssel. Zum Hinzufügen bestätigst du dich mit deinem Passkey; an einem Vereinsterminal geht das nicht. Danach holt VereinOS sofort den ersten Katalog und zeigt, ob es geklappt hat. Seine Module stehen dann unter **Hinzufügen**, mit dem Kennzeichen **Nicht von VereinOS**.
+Der Assistent zeigt dazu den **Fingerabdruck** des Schlüssels in Vierergruppen. Hat dir der Anbieter einen Fingerabdruck genannt, etwa am Telefon, vergleiche ihn; das ist keine Pflicht, schützt aber vor einem untergeschobenen Schlüssel. Zum Hinzufügen bestätigst du dich mit deinem Passkey; an einem Vereinsterminal geht das nicht. Danach holt VereinOS sofort den ersten Katalog und zeigt, ob es geklappt hat. Seine Module stehen dann unter **Hinzufügen**, mit dem Kennzeichen **Nicht von VereinOS**. Jedes Hinzufügen steht im Prüfprotokoll, und alle, die Module verwalten dürfen, bekommen eine Mitteilung.
 
 **Später** merkt sich Kurzname, Adresse und Schlüssel in diesem Browser, etwa wenn du den Anbieter erst nach dem Schlüssel fragen musst. Öffnest du den Reiter **Anbieter** wieder, geht es mit **Fortsetzen** weiter. **Jetzt nicht** vergisst die Angaben. Am Handy siehst du die Liste; hinzufügen und beenden geht am Computer.
 
 Klappt der erste Abruf nicht, etwa weil die Adresse einen Tippfehler hat oder der Schlüssel nicht passt, wähle **Angaben korrigieren**: Deine Angaben bleiben stehen, und beim erneuten Hinzufügen ersetzt VereinOS das gerade angelegte Abo. Hat jemand anderes es inzwischen geändert, bleibt es stehen, und der Assistent sagt dir das. Später geht das so: **Abo beenden** und den Anbieter mit den richtigen Angaben neu hinzufügen. Hat der Anbieter nur seinen Katalog repariert, holst du ihn in der Liste mit **Jetzt abrufen**, ohne auf den nächsten Abruf zu warten.
 
 Ab dann holt VereinOS den Katalog etwa stündlich und zusätzlich, wenn jemand die Modulseite öffnet (dann höchstens alle 15 Minuten). Neue Module und Updates erscheinen so spätestens nach etwa einer Stunde; mit **Jetzt abrufen** in der Liste geht es sofort. Bei jedem Abruf sieht der Anbieter die Adresse eures Servers und die Uhrzeit, keine Angaben über Mitglieder. Der Katalog muss öffentlich im Internet liegen: Adressen im eigenen Netz (etwa `192.168.…` oder `10.…`) ruft VereinOS nicht ab. Den Katalog nimmt VereinOS nur an, wenn er mit dem Schlüssel des Anbieters unterschrieben ist und nicht älter als der bisherige. In der Liste steht bei jedem Anbieter, wann der letzte Abruf war und wie er ausging.
-
-Jedes Hinzufügen steht im Prüfprotokoll, und alle, die Module verwalten dürfen, bekommen eine Mitteilung. Ein Anbieter kann nie Module von VereinOS ersetzen oder für VereinOS unterschreiben. Ein Modul bekommt nur die Rechte, denen du beim Installieren zustimmst, und lässt sich jederzeit wieder **entfernen**.
 
 ## Abo beenden {#abo-beenden}
 

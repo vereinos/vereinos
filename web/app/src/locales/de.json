@@ -2819,6 +2819,7 @@
           "foreign": "Module eines Anbieters sind fremde Programme. Sie stammen nicht von VereinOS.",
           "unchecked": "VereinOS prüft den Anbieter und seine Module nicht. Füge nur einen Anbieter hinzu, dem euer Verein vertraut.",
           "rights": "Ein Modul bekommt nur die Rechte, denen du beim Hinzufügen zustimmst, und lässt sich jederzeit wieder entfernen.",
+          "privacy": "Für die Daten eurer Mitglieder bleibt euer Verein verantwortlich. Bekommt der Anbieter solche Daten, etwa weil sein Modul sie ihm schickt oder er euren Server betreut, braucht ihr mit ihm meist einen Vertrag zur Auftragsverarbeitung (Art. 28 DSGVO). Fragt ihn danach.",
           "address": "Der Anbieter sieht die Adresse eures Servers, wenn VereinOS seinen Katalog holt: etwa stündlich und beim Öffnen dieser Seite, höchstens alle 15 Minuten."
         },
         "name": "Kurzname",
