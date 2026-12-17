@@ -556,6 +556,7 @@ export function AddPublisherWizard({
             <li>{t('modules.publishers.wizard.explain.foreign')}</li>
             <li>{t('modules.publishers.wizard.explain.unchecked')}</li>
             <li>{t('modules.publishers.wizard.explain.rights')}</li>
+            <li>{t('modules.publishers.wizard.explain.privacy')}</li>
             <li>{t('modules.publishers.wizard.explain.address')}</li>
           </ul>
           <HelpLink href={helpHref('module-anbieter', 'abonnieren')}>{t('modules.publishers.help')}</HelpLink>

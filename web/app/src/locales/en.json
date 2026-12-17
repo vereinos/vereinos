@@ -2819,6 +2819,7 @@
           "foreign": "Modules of a publisher are third-party programs. They do not come from VereinOS.",
           "unchecked": "VereinOS does not check the publisher or its modules. Only add a publisher your club trusts.",
           "rights": "A module only gets the rights you agree to when adding it, and can be removed at any time.",
+          "privacy": "Your club stays responsible for its members' data, also in this publisher's modules. If a module processes such data for you, you usually need a data processing agreement with the publisher (Art. 28 GDPR).",
           "address": "The publisher sees the address of your server when VereinOS fetches its catalog: about every hour and when this page opens, at most every 15 minutes."
         },
         "name": "Short name",

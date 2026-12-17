@@ -10,17 +10,19 @@ Every card names the **publisher**: “VereinOS” or the short name of the publ
 
 VereinOS has not checked such a module. It runs sealed off like every module, with the limits and rights it names when you install it, and cannot reach the data of other modules. With these rights, however, it can do anything its publisher has programmed, for example read details about members if it may “Read members”. So install it only if your club trusts the publisher, and read the rights in the dialog carefully. The dialog points this out when you install it and with every update. For every install and update, the audit log records which publisher the module came from.
 
+## Data protection {#datenschutz}
+
+Your club stays responsible for its members' data, also when a module comes from another publisher. If a module may read or store details about members, it processes them on behalf of the club. This usually needs a data processing agreement under Art. 28 GDPR, which the publisher can name or offer. Clarify this with the publisher before you add it.
+
 ## Adding a publisher {#abonnieren}
 
-Whoever may manage modules adds a publisher under **Administration → Modules** in the tab **Publishers**. The assistant **Add publisher** asks for three details the publisher gives you:
+Whoever may manage modules adds a publisher under **Administration → Modules** in the tab **Publishers**; clarify the data processing agreement with the publisher beforehand, see [Data protection](#datenschutz). The assistant **Add publisher** asks for three details the publisher gives you:
 
 - a **short name**, for example `beekeepers` (3 to 32 characters: lowercase letters, digits and hyphens, starting with a letter, not with `vereinos`),
 - the **address** of its catalog, starting with `https://`,
 - its **key**, one line starting with `ssh-ed25519`.
 
-The assistant also shows the **fingerprint** of the key in groups of four. If the publisher gave you a fingerprint, for example on the phone, compare it; this is not required but protects against a slipped-in key. To add the publisher you confirm with your passkey; this is not possible at a club terminal. VereinOS then fetches the first catalog right away and shows whether it worked. Its modules then appear under **Add**, marked **Not from VereinOS**.
-
-**Later** keeps the short name, address and key in this browser, for example when you first have to ask the publisher for the key. When you open the tab **Publishers** again, **Continue** goes on. **Not now** forgets the details. On a phone you see the list; adding and ending work on a computer.
+The assistant also shows the **fingerprint** of the key in groups of four. If the publisher gave you a fingerprint, for example on the phone, compare it; this is not required but protects against a slipped-in key. To add the publisher you confirm with your passkey; this is not possible at a club terminal. VereinOS then fetches the first catalog right away and shows whether it worked. Its modules then appear under **Add**, marked **Not from VereinOS**. **Later** keeps the short name, address and key in this browser, for example when you first have to ask the publisher for the key. When you open the tab **Publishers** again, **Continue** goes on. **Not now** forgets the details. On a phone you see the list; adding and ending work on a computer.
 
 If the first fetch fails, for example because of a typo in the address or a key that does not match, choose **Correct the details**: your details stay, and adding again replaces the subscription just created. If someone else changed it meanwhile, it stays, and the assistant tells you so. Later on it works like this: **End subscription** and add the publisher again with the right details. If the publisher only fixed its catalog, get it in the list with **Fetch now** instead of waiting for the next fetch.
 
