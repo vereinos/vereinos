@@ -9167,6 +9167,27 @@
       "updated": "2026-12-17T15:03:07Z",
       "merge_commit": "0e3c42ce9",
       "migration": null
+    },
+    {
+      "id": "modul-hinzufuegen-wartezeit-der-modul-ad-b74a",
+      "title": "Modul hinzufügen: Wartezeit der Modul-Adresse ehrlich anzeigen",
+      "status": "merged",
+      "round": 2,
+      "branch": "factory/modul-hinzufuegen-wartezeit-der-modul-ad-b74a",
+      "worktree": ".worktrees/modul-hinzufuegen-wartezeit-der-modul-ad-b74a",
+      "reviews": {
+        "code": "ok",
+        "security": "ok",
+        "ui": "ok",
+        "ux": "ok"
+      },
+      "decision": "merge",
+      "note": "",
+      "backlog": null,
+      "created": "2026-12-18T11:34:51Z",
+      "updated": "2026-12-18T12:19:35Z",
+      "merge_commit": null,
+      "migration": null
     }
   ]
 }
