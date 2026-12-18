@@ -2713,10 +2713,10 @@
         "done": "Done"
       },
       "addressWait": {
-        "title": "The page of {{name}} needs a few minutes after adding it",
-        "text": "{{name}} runs right after adding it. Its page, however, can only be reached after up to 5 minutes. Until then your browser may show an error message. That is normal. The dialog tells you as soon as the page is ready.",
+        "title": "Please be patient for a moment after adding",
+        "text": "After adding, VereinOS sets up the page of the module. This takes up to 5 minutes. If you open the page earlier, your browser shows an error message. That is normal. Just wait and reload the page afterwards.",
         "why": "Why does this take a while?",
-        "whyText": "Every module has an address of its own, and that address needs a certificate of its own. The certificate is the ID card the browser uses to check that it really talks to your server. VereinOS looks for new addresses every 5 minutes and then gets the certificate. Without a certificate the browser does not open the page.",
+        "whyText": "Every module gets an internet address and a certificate of its own. The certificate is the proof that the connection is protected. Without it your browser refuses the page, so that nobody can listen in. VereinOS gets the certificate automatically and free of charge from Let's Encrypt, a recognised authority. Let's Encrypt checks that the address really belongs to your server. VereinOS only looks for new addresses every few minutes, so it can take up to 5 minutes. You do not need to do anything.",
         "help": "More about this in the help"
       }
     },

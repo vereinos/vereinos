@@ -111,10 +111,10 @@ describe('the hint before adding a module whose page waits for its certificate',
     // A container of its own, not a footnote: before "Add".
     expect(hint.getAttribute('data-slot')).toBe('alert');
     expect(hint.compareDocumentPosition(dialog.querySelector('[data-install]')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(norm(hint.querySelector('[data-slot="alert-title"]')?.textContent)).toBe(
-      'Die Seite von Vereinskasse braucht nach dem Hinzufügen ein paar Minuten',
+    expect(norm(hint.querySelector('[data-slot="alert-title"]')?.textContent)).toBe('Bitte nach dem Hinzufügen kurz Geduld');
+    expect(norm(hint.querySelector('[data-slot="alert-description"]')?.textContent)).toBe(
+      'Nach dem Hinzufügen richtet VereinOS die Seite des Moduls ein. Das dauert bis zu 5 Minuten. Öffnest du die Seite früher, zeigt dein Browser eine Fehlermeldung. Das ist normal. Warte einfach und lade die Seite danach neu.',
     );
-    expect(norm(hint.textContent)).toContain('erst nach bis zu 5 Minuten erreichbar');
     const why = hint.querySelector<HTMLButtonElement>('[data-address-wait-why]')!;
     const text = hint.querySelector<HTMLElement>('[data-address-wait-why-text]')!;
     expect(norm(why.textContent)).toBe('Warum dauert das?');
@@ -125,7 +125,7 @@ describe('the hint before adding a module whose page waits for its certificate',
     await click(why);
     expect(why.getAttribute('aria-expanded')).toBe('true');
     expect(text.hidden).toBe(false);
-    expect(norm(text.textContent)).toContain('Zertifikat');
+    expect(norm(text.textContent)).toMatch(/^Jedes Modul bekommt eine eigene Internetadresse .* Du musst nichts tun\.$/);
     await click(why);
     expect(text.hidden).toBe(true);
     const help = [...hint.querySelectorAll('a')].find((a) => a.getAttribute('href') === '/hilfe/domain#modulseite');

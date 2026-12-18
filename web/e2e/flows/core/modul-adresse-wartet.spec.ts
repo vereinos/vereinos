@@ -95,7 +95,7 @@ test('Modul hinzufügen, während seine Seite auf das Zertifikat wartet', async 
 
   // Before "Add": the hint, "Why does this take a while?" unfolded, the help.
   const hint = add.locator('[data-wizard-address-wait]');
-  await expect(hint).toContainText(t('modules.wizard.addressWait.title', { name: NAME.de }));
+  await expect(hint).toContainText(t('modules.wizard.addressWait.title'));
   const why = hint.getByRole('button', { name: t('modules.wizard.addressWait.why') });
   await expect(why).toHaveAttribute('aria-expanded', 'false');
   await why.click();

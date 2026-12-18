@@ -431,7 +431,7 @@ function Summary({
           {entry.ingress && <li>{t('modules.wizard.afterOpen', { name })}</li>}
         </ul>
       </div>
-      {addressWait && entry.ingress && <AddressWaitNote name={name} />}
+      {addressWait && entry.ingress && <AddressWaitNote />}
     </div>
   );
 }
@@ -444,7 +444,7 @@ const disclosureClass =
  * minutes for its certificate, with "Why does this take a while?" to
  * unfold and the section of the help.
  */
-function AddressWaitNote({ name }: { name: string }) {
+function AddressWaitNote() {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   const panelId = useId();
@@ -452,8 +452,8 @@ function AddressWaitNote({ name }: { name: string }) {
     <Alert className="bg-secondary-container text-on-secondary-container" data-wizard-address-wait="">
       <Info aria-hidden="true" />
       <div className="flex min-w-0 flex-col items-start gap-1">
-        <AlertTitle className="wrap-anywhere">{t('modules.wizard.addressWait.title', { name })}</AlertTitle>
-        <AlertDescription>{t('modules.wizard.addressWait.text', { name })}</AlertDescription>
+        <AlertTitle className="wrap-anywhere">{t('modules.wizard.addressWait.title')}</AlertTitle>
+        <AlertDescription>{t('modules.wizard.addressWait.text')}</AlertDescription>
         <button
           type="button"
           aria-expanded={open}

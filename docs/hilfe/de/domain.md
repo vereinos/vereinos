@@ -40,9 +40,9 @@ Was ein Terminal ist, wie du eine Einstellung änderst und wann sie gilt, steht 
 
 ## Warum eine neue Modulseite erst nach einigen Minuten geht {#modulseite}
 
-Jedes Modul hat eine eigene Adresse, etwa `termine-x7k2.verein.example`. Für diese Adresse braucht es ein eigenes Zertifikat. Ein Zertifikat ist der Ausweis, mit dem der Browser prüft, dass er wirklich mit deinem Server spricht. Ohne Zertifikat öffnet der Browser die Seite nicht.
+Jedes Modul bekommt eine eigene Internetadresse (etwa `termine-x7k2.verein.example`) und ein eigenes Zertifikat. Das Zertifikat ist der Nachweis, dass die Verbindung geschützt ist. Ohne es lehnt dein Browser die Seite ab, damit niemand mitlesen kann. VereinOS holt das Zertifikat automatisch und kostenlos bei Let's Encrypt, einer anerkannten Stelle. Dabei prüft Let's Encrypt, dass die Adresse wirklich zu deinem Server gehört.
 
-VereinOS schaut alle 5 Minuten nach neuen Adressen und holt dann das Zertifikat bei Let's Encrypt. Nach dem Hinzufügen läuft das Modul also sofort, seine Seite ist aber erst nach bis zu 5 Minuten erreichbar. Bis dahin kann dein Browser eine Fehlermeldung zeigen. Das ist normal und schadet nichts. Der Fertig-Dialog nach dem Hinzufügen schaut selbst nach. Sobald das Zertifikat da ist, gibt er „Öffnen“ und „Einstellungen jetzt vornehmen“ frei. Du kannst den Dialog auch schließen und das Modul später über seine Karte öffnen.
+VereinOS fragt nach neuen Adressen nur alle paar Minuten. Nach dem Hinzufügen läuft das Modul also sofort, seine Seite ist aber erst nach bis zu 5 Minuten erreichbar. Bis dahin kann dein Browser eine Fehlermeldung zeigen. Das ist normal und schadet nichts. Der Fertig-Dialog nach dem Hinzufügen schaut selbst nach. Sobald das Zertifikat da ist, gibt er „Öffnen“ und „Einstellungen jetzt vornehmen“ frei. Du kannst den Dialog auch schließen und das Modul später über seine Karte öffnen.
 
 Meldet der Dialog, dass die Adresse nicht eingerichtet werden konnte, hat Let's Encrypt das Zertifikat mehrmals nicht ausgestellt. Unter „Verwaltung → Verein → Domain und Zertifikate“ steht der Grund. Was dann zu tun ist, steht im nächsten Abschnitt, [Wenn der Zustand „pausiert“ zeigt](#pausiert).
 
