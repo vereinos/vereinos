@@ -1,6 +1,7 @@
 import { act } from 'react';
 import { I18nextProvider } from 'react-i18next';
 import { MemoryRouter } from 'react-router';
+import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { calls, click, flush, jsonResponse, render, stubApi, unmountAll } from '@/test/render';
 import { createI18n } from '@/i18n';
@@ -40,24 +41,27 @@ function stub(answers: Answer[]) {
 
 const handlers = { onOpened: vi.fn(), onLater: vi.fn(), onNotNow: vi.fn() };
 
-async function show(wait: boolean, lang: 'de' | 'en' = 'de') {
-  await render(
-    <I18nextProvider i18n={createI18n(lang)}>
-      <MemoryRouter>
-        <ModuleInstallFinish
-          id="kasse"
-          addressWait={wait}
-          name="Vereinskasse"
-          module={kasse}
-          roles={null}
-          entry={{ roles: [], opened: false }}
-          holders={{}}
-          roleName={(r) => r}
-          {...handlers}
-        />
-      </MemoryRouter>
-    </I18nextProvider>,
-  );
+const finishOf = (wait: boolean, lang: 'de' | 'en' = 'de', domainAllowed = true) => (
+  <I18nextProvider i18n={createI18n(lang)}>
+    <MemoryRouter>
+      <ModuleInstallFinish
+        id="kasse"
+        addressWait={wait}
+        domainAllowed={domainAllowed}
+        name="Vereinskasse"
+        module={kasse}
+        roles={null}
+        entry={{ roles: [], opened: false }}
+        holders={{}}
+        roleName={(r) => r}
+        {...handlers}
+      />
+    </MemoryRouter>
+  </I18nextProvider>
+);
+
+async function show(wait: boolean, lang: 'de' | 'en' = 'de', domainAllowed = true) {
+  await render(finishOf(wait, lang, domainAllowed));
   await flush();
   return document.querySelector<HTMLElement>('[data-finish]')!;
 }
@@ -96,6 +100,7 @@ function expectBlocked(finish: HTMLElement) {
     expect(el.hasAttribute('href')).toBe(false);
     expect(el.getAttribute('aria-describedby')).toBe(note!.id);
     expect(el.tabIndex).toBe(0);
+    expect(el.className).toContain('cursor-not-allowed');
   }
   // Nothing in the finish leads to the page of the module yet.
   expect(finish.querySelector(`a[href^="${KASSE_URL}"]`)).toBeNull();
@@ -188,20 +193,49 @@ describe('the finish while the page of the module waits for its certificate', ()
     expect(finish.querySelector('[data-address-retry]')).toBeNull();
     await advance(1);
     expect(norm(live(finish).textContent)).toContain('dauert länger als erwartet');
+    expect(norm(live(finish).textContent)).toContain('Das Modul läuft trotzdem, du kannst später noch einmal nachsehen.');
     expect(finish.querySelector('[data-address-domain]')?.getAttribute('href')).toBe('/verwaltung/verein/domain');
     expectBlocked(finish);
     expect(vi.getTimerCount()).toBe(0);
     await advance(ADDRESS_WAIT_MS);
     expect(asked(mock)).toBe(before);
 
-    // "Check again": a new round.
+    // "Check again": a new round; the button goes, the focus moves to the heading.
+    finish.querySelector<HTMLElement>('[data-address-retry]')!.focus();
     await click(finish.querySelector('[data-address-retry]'));
     await flush();
+    expect(document.activeElement).toBe(finish.querySelector('h3'));
     expect(asked(mock)).toBe(before + 1);
     expect(finish.querySelector('[data-address-retry]')).toBeNull();
     expect(norm(live(finish).textContent)).toContain('in bis zu 5 Minuten erreichbar');
     await advance(ADDRESS_POLL_MS);
     expect(asked(mock)).toBe(before + 2);
+  });
+
+  it('names the administration instead of the domain page without core.system.read', async () => {
+    stub([address('paused')]);
+    const finish = await show(true, 'de', false);
+    expect(finish.querySelector('[data-address-domain]')).toBeNull();
+    expect(norm(finish.querySelector('[data-address-ask-admin]')?.textContent)).toBe('Frage deine Administration, sie sieht dort den Grund.');
+  });
+
+  it('hands the focus to the heading when the domain link goes with "ready"', async () => {
+    stub([address('paused'), address('ready')]);
+    const finish = await show(true);
+    finish.querySelector<HTMLElement>('[data-address-domain]')!.focus();
+    await advance(ADDRESS_POLL_MS);
+    expect(finish.querySelector('[data-address-domain]')).toBeNull();
+    expect(document.activeElement).toBe(finish.querySelector('h3'));
+  });
+
+  it('fills the live region only after mounting, so the first state is announced', async () => {
+    stub([address('waiting')]);
+    // The first render, before any effect: the region is there and empty.
+    const first = document.createElement('div');
+    first.innerHTML = renderToString(finishOf(true));
+    expect(first.querySelector('[aria-live="polite"][data-address-status]')?.textContent).toBe('');
+    const finish = await show(true);
+    expect(norm(live(finish).textContent)).toContain('in bis zu 5 Minuten erreichbar');
   });
 
   it('ends asking when the finish closes, without a timer left', async () => {

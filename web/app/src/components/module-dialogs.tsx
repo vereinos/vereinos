@@ -279,7 +279,7 @@ export function SetupNowLink({
       <p className="text-body-large">{t(setup.state === 'unknown' ? offered : 'modules.setup.needed', { name })}</p>
       {blockedBy ? (
         <BlockedHint reason={blockedBy.reason}>
-          <Button className={cn(wrapButtonClass, 'opacity-38')} aria-disabled="true" aria-describedby={blockedBy.id} data-blocked="">
+          <Button className={cn(wrapButtonClass, 'cursor-not-allowed opacity-38')} aria-disabled="true" aria-describedby={blockedBy.id} data-blocked="">
             {t('modules.setup.now')}
           </Button>
         </BlockedHint>

@@ -2749,11 +2749,12 @@
         "waiting": "Das Modul läuft. Seine Seite ist in bis zu 5 Minuten erreichbar. Bis dahin kann dein Browser eine Fehlermeldung zeigen. Das ist normal.",
         "ready": "Die Seite von {{name}} ist jetzt erreichbar.",
         "paused": "Das Modul läuft, aber seine Adresse konnte nicht eingerichtet werden. Unter „Domain und Zertifikate“ steht, woran es liegt und was zu tun ist.",
-        "slow": "Das Einrichten der Seite dauert länger als erwartet. Unter „Domain und Zertifikate“ siehst du, woran es liegt.",
+        "slow": "Das Einrichten der Seite dauert länger als erwartet. Unter „Domain und Zertifikate“ siehst du, woran es liegt. Das Modul läuft trotzdem, du kannst später noch einmal nachsehen.",
         "domain": "Zu „Domain und Zertifikate“",
         "retry": "Erneut prüfen",
         "locked": "Die Seite wird noch eingerichtet, das dauert bis zu 5 Minuten.",
-        "lockedStuck": "Die Seite ist noch nicht erreichbar."
+        "lockedStuck": "Die Seite ist noch nicht erreichbar.",
+        "askAdmin": "Frage deine Administration, sie sieht dort den Grund."
       }
     },
     "rollback": {

@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
 import { Circle, CircleCheck, Clock, ExternalLink } from 'lucide-react';
@@ -160,7 +160,7 @@ export function NextStepsList({
                   <BlockedHint reason={note}>
                     <Button
                       variant="default"
-                      className={cn(wrapButtonClass, 'opacity-38')}
+                      className={cn(wrapButtonClass, 'cursor-not-allowed opacity-38')}
                       aria-disabled="true"
                       aria-describedby={noteId}
                       data-next-open=""
@@ -199,8 +199,26 @@ export function NextStepsList({
  * region: waiting, paused, taking too long, or that the page can be
  * reached now. Nothing without tls "acme".
  */
-function AddressLine({ name, address, wait, onRetry }: { name: string; address: AddressView; wait: boolean; onRetry: () => void }) {
+function AddressLine({
+  name,
+  address,
+  wait,
+  domainAllowed,
+  onRetry,
+  onFocusLost,
+}: {
+  name: string;
+  address: AddressView;
+  wait: boolean;
+  /** core.system.read: the domain page opens; without it the line names the administration. */
+  domainAllowed: boolean;
+  onRetry: () => void;
+  /** The focused link or button went away with its state. */
+  onFocusLost: () => void;
+}) {
   const { t } = useTranslation();
+  // Filled after mounting, so screen readers announce the first state as well.
+  const [spoken, setSpoken] = useState<string | null>(null);
   const key =
     address.state === 'ready'
       ? 'ready'
@@ -210,24 +228,55 @@ function AddressLine({ name, address, wait, onRetry }: { name: string; address: 
           ? 'slow'
           : 'waiting';
   const trouble = key === 'paused' || key === 'slow';
+  useEffect(() => setSpoken(key), [key]);
   return (
     <>
-      <div aria-live="polite" aria-atomic="true" className="empty:hidden" data-address-status={wait ? key : ''}>
-        {wait && <p className="text-body-large">{t(`modules.finish.address.${key}`, { name })}</p>}
+      <div aria-live="polite" aria-atomic="true" className="empty:hidden" data-address-status={wait ? (spoken ?? '') : ''}>
+        {wait && spoken && <p className="text-body-large">{t(`modules.finish.address.${spoken}`, { name })}</p>}
       </div>
       {wait && trouble && (
-        <div className="flex flex-col items-start gap-1">
-          <Link to={DOMAIN_PATH} className={linkClass} data-address-domain="">
-            {t('modules.finish.address.domain')}
-          </Link>
+        <Trouble onFocusLost={onFocusLost}>
+          {domainAllowed ? (
+            <Link to={DOMAIN_PATH} className={linkClass} data-address-domain="">
+              {t('modules.finish.address.domain')}
+            </Link>
+          ) : (
+            <p className="text-body-medium" data-address-ask-admin="">
+              {t('modules.finish.address.askAdmin')}
+            </p>
+          )}
           {address.stuck && (
-            <Button variant="outline" className={wrapButtonClass} onClick={onRetry} data-address-retry="">
+            <Button
+              variant="outline"
+              className={wrapButtonClass}
+              onClick={() => {
+                onRetry();
+                onFocusLost();
+              }}
+              data-address-retry=""
+            >
               {t('modules.finish.address.retry')}
             </Button>
           )}
-        </div>
+        </Trouble>
       )}
     </>
+  );
+}
+
+/** The way out when the address does not come; gone with the focus in it, it hands the focus on. */
+function Trouble({ onFocusLost, children }: { onFocusLost: () => void; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    return () => {
+      if (el?.contains(document.activeElement)) onFocusLost();
+    };
+  }, [onFocusLost]);
+  return (
+    <div ref={ref} className="flex flex-col items-start gap-1">
+      {children}
+    </div>
   );
 }
 
@@ -272,6 +321,7 @@ function RolesLine({ roles }: { roles: RolesTaken }) {
 export function ModuleInstallFinish({
   id,
   addressWait = false,
+  domainAllowed = true,
   name,
   module: m,
   roles,
@@ -286,6 +336,8 @@ export function ModuleInstallFinish({
   id: string;
   /** With tls "acme" the page of the new module waits for its certificate: the finish follows it. */
   addressWait?: boolean;
+  /** core.system.read, for the link to "Domain and certificates". */
+  domainAllowed?: boolean;
   name: string;
   /** The module as the list read it after the job; undefined until then. */
   module: ModuleInfo | undefined;
@@ -306,6 +358,7 @@ export function ModuleInstallFinish({
   const titleId = useId();
   useEffect(() => headingRef.current?.focus(), []);
   const { retry, ...address } = useModuleAddress(id, addressWait);
+  const focusHeading = useRef(() => headingRef.current?.focus()).current;
   const ready = address.state === 'ready';
   const HeadingIcon = ready ? CircleCheck : Clock;
   return (
@@ -314,7 +367,14 @@ export function ModuleInstallFinish({
         <HeadingIcon aria-hidden="true" className="mt-0.5 size-6 shrink-0 text-primary" />
         <span className="wrap-anywhere">{t(ready ? 'modules.finish.ready' : 'modules.finish.running', { name })}</span>
       </Heading>
-      <AddressLine name={name} address={address} wait={addressWait} onRetry={retry} />
+      <AddressLine
+        name={name}
+        address={address}
+        wait={addressWait}
+        domainAllowed={domainAllowed}
+        onRetry={retry}
+        onFocusLost={focusHeading}
+      />
       {roles && <RolesLine roles={roles} />}
       {m && nextSteps(m, entry, holders).length > 0 && (
         <div className="flex flex-col gap-2">

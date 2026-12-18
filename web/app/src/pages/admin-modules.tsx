@@ -30,6 +30,7 @@ import { wrapButtonClass } from '@/components/wrap-button';
 import { ApiError } from '@/lib/auth';
 import { useAuth } from '@/lib/auth-context';
 import { BACKUP_PATH } from '@/lib/backup';
+import { RIGHT_SYSTEM_READ } from '@/lib/domain';
 import { grantsHave, useGrants } from '@/lib/grants-context';
 import { helpHref } from '@/lib/help';
 import {
@@ -822,6 +823,7 @@ export function AdminModulesPage() {
     <ModuleInstallFinish
       id={id}
       addressWait={addressWait && entryOf(id)?.ingress !== false}
+      domainAllowed={grantsHave(grants, RIGHT_SYSTEM_READ)}
       name={name}
       module={modules.find((m) => m.id === id)}
       roles={rolesTaken?.module === id ? rolesTaken.result : null}

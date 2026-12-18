@@ -2749,11 +2749,12 @@
         "waiting": "The module is running. Its page can be reached in up to 5 minutes. Until then your browser may show an error message. That is normal.",
         "ready": "The page of {{name}} can be reached now.",
         "paused": "The module is running, but its address could not be set up. “Domain and certificates” shows why and what to do.",
-        "slow": "Setting up the page takes longer than expected. “Domain and certificates” shows why.",
+        "slow": "Setting up the page takes longer than expected. “Domain and certificates” shows why. The module is running anyway, you can check again later.",
         "domain": "Go to “Domain and certificates”",
         "retry": "Check again",
         "locked": "The page is still being set up, this takes up to 5 minutes.",
-        "lockedStuck": "The page cannot be reached yet."
+        "lockedStuck": "The page cannot be reached yet.",
+        "askAdmin": "Ask your administration, they can see the reason there."
       }
     },
     "rollback": {
