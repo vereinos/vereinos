@@ -5,7 +5,7 @@
 // clicked; sessionStorage holds the running install with the IDs of the
 // roles chosen for it, bound to the account that chose them. No names or
 // other personal data.
-import type { ModuleInfo } from './modules';
+import type { AddressState, ModuleInfo } from './modules';
 
 const NEXT_PREFIX = 'vos.modules.next.';
 const INSTALL_KEY = 'vos.modules.install';
@@ -27,6 +27,8 @@ export interface NextStep {
   kind: NextStepKind;
   /** null: this account cannot tell (roles without core.roles.read); not counted. */
   done: boolean | null;
+  /** Settings and "Open" wait until the page of the module can be reached (AddressState). */
+  blocked: boolean;
 }
 
 const isStrings = (v: unknown): v is string[] => Array.isArray(v) && v.every((s) => typeof s === 'string');
@@ -98,18 +100,23 @@ export function nextStepsModules(): string[] {
  * done when finished), giving the roles taken over to people (only with
  * roles; done when each has a person or group, holders[role]; unknown
  * without holders) and opening it (only with a surface; done once clicked).
+ * Settings and opening are blocked until address is "ready": both lead to
+ * the page of the module, which shows an error in the browser until the
+ * core has its certificate.
  */
 export function nextSteps(
   m: Pick<ModuleInfo, 'setup' | 'url'>,
   entry: Pick<NextStepsEntry, 'roles' | 'opened'>,
   holders: Readonly<Record<string, boolean>> | null,
+  address: AddressState = 'ready',
 ): NextStep[] {
+  const blocked = address !== 'ready';
   const steps: NextStep[] = [];
-  if (m.setup) steps.push({ kind: 'setup', done: m.setup.state === 'done' });
+  if (m.setup) steps.push({ kind: 'setup', done: m.setup.state === 'done', blocked });
   if (entry.roles.length > 0) {
-    steps.push({ kind: 'roles', done: holders === null ? null : entry.roles.every((r) => holders[r] === true) });
+    steps.push({ kind: 'roles', done: holders === null ? null : entry.roles.every((r) => holders[r] === true), blocked: false });
   }
-  if (m.url) steps.push({ kind: 'open', done: entry.opened });
+  if (m.url) steps.push({ kind: 'open', done: entry.opened, blocked });
   return steps;
 }
 

@@ -2570,6 +2570,7 @@
       "now": "Configure settings now",
       "needed": "{{name}} needs a few settings before it can be used.",
       "offered": "{{name}} has a wizard for its settings. Right after adding it, it may take a few seconds until the wizard is ready.",
+      "offeredWait": "{{name}} has a wizard for its settings. Right after adding it, it may take up to 5 minutes until the wizard is ready.",
       "button": "Settings"
     },
     "pageMenu": "More actions",
@@ -2710,10 +2711,18 @@
         "adding": "Adding",
         "roles": "Creating roles",
         "done": "Done"
+      },
+      "addressWait": {
+        "title": "Please be patient for a moment after adding",
+        "text": "After adding, VereinOS sets up the page of the module. This takes up to 5 minutes. If you open the page earlier, your browser shows an error message. That is normal. Just wait and reload the page afterwards.",
+        "why": "Why does this take a while?",
+        "whyText": "Every module gets an internet address and a certificate of its own. The certificate is the proof that the connection is protected. Without it your browser refuses the page, so that nobody can listen in. VereinOS gets the certificate automatically and free of charge from Let's Encrypt, a recognised authority. Let's Encrypt checks that the address really belongs to your server. VereinOS only looks for new addresses every few minutes, so it can take up to 5 minutes. You do not need to do anything.",
+        "help": "More about this in the help"
       }
     },
     "finish": {
       "ready": "{{name}} is ready.",
+      "running": "{{name}} is running.",
       "title": "Next steps",
       "dialogTitle": "Next steps for {{name}}",
       "cardHint": "Next steps ({{done}} of {{total}} done)",
@@ -2735,7 +2744,18 @@
       "rolesExtended_other": "{{count}} roles got more rights.",
       "later": "Later",
       "notNow": "Not now",
-      "fresh": "newly added"
+      "fresh": "newly added",
+      "address": {
+        "waiting": "The module is running. Its page can be reached in up to 5 minutes. Until then your browser may show an error message. That is normal.",
+        "ready": "The page of {{name}} can be reached now.",
+        "paused": "The module is running, but its address could not be set up. “Domain and certificates” shows why and what to do.",
+        "slow": "Setting up the page takes longer than expected. “Domain and certificates” shows why. The module is running anyway, you can check again later.",
+        "domain": "Go to “Domain and certificates”",
+        "retry": "Check again",
+        "locked": "The page is still being set up, this takes up to 5 minutes.",
+        "lockedStuck": "The page cannot be reached yet.",
+        "askAdmin": "Ask your administration, they can see the reason there."
+      }
     },
     "rollback": {
       "title": "Previous version",

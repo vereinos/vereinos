@@ -30,6 +30,7 @@ import { wrapButtonClass } from '@/components/wrap-button';
 import { ApiError } from '@/lib/auth';
 import { useAuth } from '@/lib/auth-context';
 import { BACKUP_PATH } from '@/lib/backup';
+import { RIGHT_SYSTEM_READ } from '@/lib/domain';
 import { grantsHave, useGrants } from '@/lib/grants-context';
 import { helpHref } from '@/lib/help';
 import {
@@ -185,6 +186,8 @@ export function AdminModulesPage() {
   const [catalog, setCatalog] = useState<CatalogModule[] | null>(null);
   const [catalogFailed, setCatalogFailed] = useState(false);
   const [tooNew, setTooNew] = useState<TooNewModule[]>([]);
+  // The page of a module added now waits for its certificate (tls "acme").
+  const [addressWait, setAddressWait] = useState(false);
   const looked = useRef(false);
   const catalogAsked = useRef(false);
   // The roles chosen with the running install or update.
@@ -321,6 +324,7 @@ export function AdminModulesPage() {
         if (!controller.signal.aborted) {
           setCatalog(c.modules);
           setTooNew(c.tooNew);
+          setAddressWait(c.addressWait);
         }
       },
       () => {
@@ -341,6 +345,7 @@ export function AdminModulesPage() {
       const c = await getCatalog();
       setCatalog(c.modules);
       setTooNew(c.tooNew);
+      setAddressWait(c.addressWait);
       setCatalogFailed(false);
       return c.modules;
     } catch {
@@ -816,6 +821,9 @@ export function AdminModulesPage() {
   };
   const finishFor = (id: string, name: string, level: 2 | 3) => (
     <ModuleInstallFinish
+      id={id}
+      addressWait={addressWait && entryOf(id)?.ingress !== false}
+      domainAllowed={grantsHave(grants, RIGHT_SYSTEM_READ)}
       name={name}
       module={modules.find((m) => m.id === id)}
       roles={rolesTaken?.module === id ? rolesTaken.result : null}
@@ -1216,6 +1224,7 @@ export function AdminModulesPage() {
         id={wizardID}
         round={wizard?.round ?? 0}
         entry={wizard ? catalog?.find((c) => c.id === wizard.id && !c.installed) : undefined}
+        addressWait={addressWait}
         job={wizardJob}
         finish={wizard && wizardJob?.state === 'succeeded' ? finishFor(wizard.id, nameOf({ job: wizardJob, name: {} }), 3) : null}
         onClose={() => {

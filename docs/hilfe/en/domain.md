@@ -38,6 +38,14 @@ So that Let's Encrypt can check your server, **ports 80 and 443** (the entrances
 
 What a terminal is, how to change a setting and when it takes effect is under [Changing the configuration](/hilfe/konfiguration#config-set).
 
+## Why a new module page only works after a few minutes {#modulseite}
+
+Every module gets an internet address of its own (such as `termine-x7k2.verein.example`) and a certificate of its own. The certificate is the proof that the connection is protected. Without it your browser refuses the page, so that nobody can listen in. VereinOS gets the certificate automatically and free of charge from Let's Encrypt, a recognised authority. Let's Encrypt checks that the address really belongs to your server.
+
+VereinOS only looks for new addresses every few minutes. So after adding a module it runs at once, but its page can only be reached after up to 5 minutes. Until then your browser may show an error message. That is normal and does no harm. The finish dialog after adding checks by itself. As soon as the certificate is there, it enables "Open" and "Configure settings now". You can also close the dialog and open the module later from its card.
+
+If the dialog says the address could not be set up, Let's Encrypt has refused the certificate several times. The reason is shown under "Administration → Club → Domain and certificates". What to do then is in the next section, [When the state says "paused"](#pausiert).
+
 ## When the state says "paused" {#pausiert}
 
 After three failed attempts in a row at Let's Encrypt, VereinOS stops trying by itself. This keeps your account at Let's Encrypt from being blocked. A certificate that is still valid stays in use.

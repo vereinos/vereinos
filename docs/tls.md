@@ -155,9 +155,12 @@ Statt `vos-core tls status` im Terminal zeigt der Schritt „Domain“ des Einri
 | Aufruf | Antwort |
 |--------|---------|
 | `GET /api/v1/setup/domain` | `200 {"host", "host_is_ip", "tls": "acme" \| "off", "addrs": {"v4": […], "v6": […]}, "records": [{"type", "name", "value"}], "hosts": [{"host", "state", "reason", "valid_until", "next_attempt"}]}`, ohne Netzzugriff; `hosts` ist bei `"tls": "off"` leer |
+| `GET /api/v1/modules/{id}/address` | `200 {"tls": "acme" \| "off", "state": "ready" \| "waiting" \| "paused"}` für den Fertig-Dialog nach dem Hinzufügen eines Moduls: `ready` mit `"tls": "off"`, ohne Modul-Adresse oder mit gültigem Zertifikat des Modul-Hosts (auch wenn er pausiert ist), `paused` bei pausiertem Host ohne Zertifikat, sonst `waiting` (`pending` oder noch nicht in `tls_hosts`). Ohne Host, Grund und Zeiten. `404 not_found` für ein nicht registriertes Modul. Braucht `core.modules.manage` |
 | `POST /api/v1/setup/domain/check` mit `{}` | `200 {"mode": "http" \| "dns", "host": {"reason", "addrs"}, "wildcard": {"reason", "addrs"}}`; der Zufallsname kommt nicht zurück. `409 host_is_ip`, `429 busy` oder `rate_limited` mit `Retry-After` |
 
-Beide brauchen `core.system.read` (`401 unauthenticated`, `403 forbidden`) und antworten mit `Cache-Control: no-store`. `POST` verlangt `Content-Type: application/json` (`415`, schützt vor CSRF) und genau `{}` (`400 invalid_body`).
+Die beiden `setup/domain`-Aufrufe brauchen `core.system.read` (`401 unauthenticated`, `403 forbidden`) und antworten mit `Cache-Control: no-store`. `POST` verlangt `Content-Type: application/json` (`415`, schützt vor CSRF) und genau `{}` (`400 invalid_body`).
+
+Der Fertig-Dialog nach dem Hinzufügen eines Moduls fragt `GET /api/v1/modules/{id}/address` alle 5 Sekunden ab, höchstens 10 Minuten lang und nur solange er offen ist. Bis `ready` sind „Öffnen“ und „Einstellungen jetzt vornehmen“ gesperrt, weil der Browser ohne Zertifikat nur eine Fehlerseite zeigt (der Kern liest neue Hosts alle 5 Minuten, siehe [Ablauf](#ablauf), Punkt 5). Ob der Assistent vorher darauf hinweist, sagt `"address_wait"` in `GET /api/v1/modules/catalog` (`true` genau bei `"tls": "acme"`). Die Abfrage schreibt nichts und keine Logzeile.
 
 ## Befehle
 

@@ -682,6 +682,11 @@ export interface TooNewModule {
 export interface Catalog {
   modules: CatalogModule[];
   tooNew: TooNewModule[];
+  /**
+   * The page of a module added now waits a few minutes for its
+   * certificate (tls "acme"); an older core sends nothing, read as false.
+   */
+  addressWait: boolean;
 }
 
 export function toCatalog(body: unknown): CatalogModule[] {
@@ -747,7 +752,27 @@ function jobOf(body: unknown): ModuleJob {
 /** The modules of the catalog; 503 supervisor_off or supervisor_unavailable without supervisor. */
 export async function getCatalog(signal?: AbortSignal): Promise<Catalog> {
   const body = await apiCall('GET', CATALOG, undefined, signal);
-  return { modules: toCatalog(body), tooNew: toTooNew(body) };
+  return { modules: toCatalog(body), tooNew: toTooNew(body), addressWait: ((body ?? {}) as Record<string, unknown>).address_wait === true };
+}
+
+/**
+ * Whether the page of a module can be opened: "waiting" until the core has
+ * its certificate, "paused" when ordering it stopped (docs/tls.md).
+ */
+export type AddressState = 'ready' | 'waiting' | 'paused';
+
+/** How often the finish asks for the address, and for how long at most. */
+export const ADDRESS_POLL_MS = 5000;
+export const ADDRESS_WAIT_MS = 10 * 60 * 1000;
+
+const ADDRESS_STATES: readonly string[] = ['ready', 'waiting', 'paused'];
+
+/** The state of the address of module id; core.modules.manage, 404 for a module the core does not know. */
+export async function getModuleAddress(id: string, signal?: AbortSignal): Promise<AddressState> {
+  const body = (await apiCall('GET', `${BASE}/${encodeURIComponent(id)}/address`, undefined, signal)) as Record<string, unknown> | null;
+  const state = body?.state;
+  if (!isString(state) || !ADDRESS_STATES.includes(state)) invalid();
+  return state as AddressState;
 }
 
 /** The last jobs of the supervisor, newest first. */

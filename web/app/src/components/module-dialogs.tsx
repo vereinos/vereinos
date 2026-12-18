@@ -10,6 +10,7 @@ import { useApiError } from '@/lib/use-api-error';
 import { Checking } from './checking';
 import { Dialog } from './dialog';
 import { HelpLink } from './help-link';
+import { BlockedHint } from './hint';
 import { ReauthCancelled } from './reauth-dialog';
 import { TextField } from './text-field';
 import { wrapButtonClass } from './wrap-button';
@@ -254,19 +255,39 @@ export function ModuleActionDialog({
  * setup wizard (provides.setup), only for an account with its right (the
  * core then gives its address) and while it is not done. Right after the
  * install the core often has no answer yet (unknown), so the text does not
- * claim settings are missing and says the wizard may need a few seconds.
+ * claim settings are missing and says the wizard may need a few seconds,
+ * with wait (tls "acme": the page waits for its certificate) up to 5
+ * minutes. With blockedBy the page cannot be reached yet: the button
+ * stays focusable but leads nowhere, described by the visible note id.
  */
-export function SetupNowLink({ name, setup }: { name: string; setup?: ModuleSetup }) {
+export function SetupNowLink({
+  name,
+  setup,
+  wait = false,
+  blockedBy,
+}: {
+  name: string;
+  setup?: ModuleSetup;
+  wait?: boolean;
+  blockedBy?: { id: string; reason: string };
+}) {
   const { t } = useTranslation();
   if (!setup?.url || setup.state === 'done') return null;
+  const offered = wait ? 'modules.setup.offeredWait' : 'modules.setup.offered';
   return (
     <div className="flex flex-col items-start gap-2" data-setup-now="">
-      <p className="text-body-large">
-        {t(setup.state === 'unknown' ? 'modules.setup.offered' : 'modules.setup.needed', { name })}
-      </p>
-      <Button asChild className={wrapButtonClass}>
-        <a href={setup.url}>{t('modules.setup.now')}</a>
-      </Button>
+      <p className="text-body-large">{t(setup.state === 'unknown' ? offered : 'modules.setup.needed', { name })}</p>
+      {blockedBy ? (
+        <BlockedHint reason={blockedBy.reason}>
+          <Button className={cn(wrapButtonClass, 'cursor-not-allowed opacity-38')} aria-disabled="true" aria-describedby={blockedBy.id} data-blocked="">
+            {t('modules.setup.now')}
+          </Button>
+        </BlockedHint>
+      ) : (
+        <Button asChild className={wrapButtonClass}>
+          <a href={setup.url}>{t('modules.setup.now')}</a>
+        </Button>
+      )}
     </div>
   );
 }

@@ -2570,6 +2570,7 @@
       "now": "Einstellungen jetzt vornehmen",
       "needed": "{{name}} braucht noch ein paar Einstellungen, bevor es genutzt werden kann.",
       "offered": "{{name}} hat einen Assistenten für seine Einstellungen. Direkt nach dem Hinzufügen kann es ein paar Sekunden dauern, bis er bereitsteht.",
+      "offeredWait": "{{name}} hat einen Assistenten für seine Einstellungen. Direkt nach dem Hinzufügen kann es bis zu 5 Minuten dauern, bis er bereitsteht.",
       "button": "Einstellungen"
     },
     "pageMenu": "Weitere Aktionen",
@@ -2710,10 +2711,18 @@
         "adding": "Hinzufügen",
         "roles": "Funktionen anlegen",
         "done": "Fertig"
+      },
+      "addressWait": {
+        "title": "Bitte nach dem Hinzufügen kurz Geduld",
+        "text": "Nach dem Hinzufügen richtet VereinOS die Seite des Moduls ein. Das dauert bis zu 5 Minuten. Öffnest du die Seite früher, zeigt dein Browser eine Fehlermeldung. Das ist normal. Warte einfach und lade die Seite danach neu.",
+        "why": "Warum dauert das?",
+        "whyText": "Jedes Modul bekommt eine eigene Internetadresse und ein eigenes Zertifikat. Das Zertifikat ist der Nachweis, dass die Verbindung geschützt ist. Ohne es lehnt dein Browser die Seite ab, damit niemand mitlesen kann. VereinOS holt das Zertifikat automatisch und kostenlos bei Let's Encrypt, einer anerkannten Stelle. Dabei prüft Let's Encrypt, dass die Adresse wirklich zu deinem Server gehört. VereinOS fragt nach neuen Adressen nur alle paar Minuten, deshalb kann es bis zu 5 Minuten dauern. Du musst nichts tun.",
+        "help": "Mehr dazu in der Hilfe"
       }
     },
     "finish": {
       "ready": "{{name}} ist bereit.",
+      "running": "{{name}} läuft.",
       "title": "Nächste Schritte",
       "dialogTitle": "Nächste Schritte für {{name}}",
       "cardHint": "Nächste Schritte ({{done}} von {{total}} erledigt)",
@@ -2735,7 +2744,18 @@
       "rolesExtended_other": "{{count}} Funktionen haben mehr Rechte bekommen.",
       "later": "Später",
       "notNow": "Jetzt nicht",
-      "fresh": "neu hinzugefügt"
+      "fresh": "neu hinzugefügt",
+      "address": {
+        "waiting": "Das Modul läuft. Seine Seite ist in bis zu 5 Minuten erreichbar. Bis dahin kann dein Browser eine Fehlermeldung zeigen. Das ist normal.",
+        "ready": "Die Seite von {{name}} ist jetzt erreichbar.",
+        "paused": "Das Modul läuft, aber seine Adresse konnte nicht eingerichtet werden. Unter „Domain und Zertifikate“ steht, woran es liegt und was zu tun ist.",
+        "slow": "Das Einrichten der Seite dauert länger als erwartet. Unter „Domain und Zertifikate“ siehst du, woran es liegt. Das Modul läuft trotzdem, du kannst später noch einmal nachsehen.",
+        "domain": "Zu „Domain und Zertifikate“",
+        "retry": "Erneut prüfen",
+        "locked": "Die Seite wird noch eingerichtet, das dauert bis zu 5 Minuten.",
+        "lockedStuck": "Die Seite ist noch nicht erreichbar.",
+        "askAdmin": "Frage deine Administration, sie sieht dort den Grund."
+      }
     },
     "rollback": {
       "title": "Vorige Version",

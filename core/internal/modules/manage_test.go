@@ -136,7 +136,7 @@ func TestManageCatalog(t *testing.T) {
 		`"browser_origins":["https://tile.openstreetmap.org","https://nominatim.openstreetmap.org"]},` +
 		`{"id":"kasse","name":{"en":"Till"},"version":"2026.10.0","database":"","egress":false,"ingress":false,"resources":{"memory_mb":128,"cpu":0.5},"permissions":null,"installed":false,"publisher":"","manifest_sha256":"","installed_version":"","update_available":false,"consent":[],"address_consented":false,` +
 		`"image":"ghcr.io/vereinos/vereinos-kasse","ingress_path":"","unsupported":[],"previous":null,"role_hints":[],"guest_rights":[],"guest_right_names":{},"ledger":[],"browser_origins":[]}],` +
-		`"too_new":[{"id":"zukunft","version":"2027.4.0","publisher":"acme"}]}`
+		`"too_new":[{"id":"zukunft","version":"2027.4.0","publisher":"acme"}],"address_wait":false}`
 	if rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != want {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}
