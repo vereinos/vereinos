@@ -174,6 +174,32 @@ func Status(ctx context.Context, st *store.Store) ([]HostStatus, error) {
 	return out, nil
 }
 
+// StatePaused is the State of a host whose orders wait for `vos-core tls
+// retry` or the long hold (docs/tls.md).
+const StatePaused = statePaused
+
+// HostState returns the status of host; false if the running core does not
+// know it (yet).
+func HostState(ctx context.Context, st *store.Store, host string) (HostStatus, bool, error) {
+	s := HostStatus{Host: host}
+	var next, notAfter sql.NullString
+	err := st.DB().QueryRowContext(ctx, `SELECT h.state, h.reason, h.next_attempt, c.not_after
+		FROM tls_hosts h LEFT JOIN tls_certs c ON c.host = h.host WHERE h.host = ?`, host).Scan(&s.State, &s.Reason, &next, &notAfter)
+	if errors.Is(err, sql.ErrNoRows) {
+		return HostStatus{}, false, nil
+	}
+	if err != nil {
+		return HostStatus{}, false, fmt.Errorf("certs: host state: %w", err)
+	}
+	if s.NextAttempt, err = fromNull(next); err != nil {
+		return HostStatus{}, false, fmt.Errorf("certs: host state: %w", err)
+	}
+	if s.NotAfter, err = fromNull(notAfter); err != nil {
+		return HostStatus{}, false, fmt.Errorf("certs: host state: %w", err)
+	}
+	return s, true, nil
+}
+
 // RetryResult tells what Retry did.
 type RetryResult struct {
 	// Due are the hosts the running core tries at its next tick: without

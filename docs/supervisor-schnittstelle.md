@@ -362,7 +362,8 @@ Die Oberfläche (**Verwaltung → Module**) nutzt diese Endpunkte des Kerns, all
 
 | Endpunkt | Wirkung |
 | --- | --- |
-| `GET /api/v1/modules/catalog` | Katalog des Supervisors, nach Prüfung mit denselben Feldern wie `GET /v1/catalog` (siehe [Katalog](#katalog)) |
+| `GET /api/v1/modules/catalog` | Katalog des Supervisors, nach Prüfung mit denselben Feldern wie `GET /v1/catalog` (siehe [Katalog](#katalog)); oben zusätzlich `"address_wait"` (`true` genau bei `"tls": "acme"`: die Seite eines neuen Moduls wartet auf ihr Zertifikat) |
+| `GET /api/v1/modules/{id}/address` | ob die Seite des registrierten Moduls schon erreichbar ist: `{"tls", "state": "ready" \| "waiting" \| "paused"}`, ohne Supervisor (siehe [TLS, In der Oberfläche](tls.md#in-der-oberfläche)) |
 | `GET /api/v1/modules/jobs` | letzte Aufträge, mit `steps` bei `transport`; auch mit `core.transport.apply` allein, damit `vos stand apply` den Transport verfolgen kann |
 | `POST /api/v1/modules/{id}/install` | Auftrag `install`, Body `{"version": "<YYYY.M.N>", "manifest_sha256": "<64 hex>", "publisher": "<herausgeber>"}` aus dem Katalog |
 | `POST /api/v1/modules/{id}/update` | Auftrag `update`, Body wie bei `install`, dazu optional `"consent": [...]` (siehe [Update mit Zustimmung](#update-mit-zustimmung); in der Oberfläche der Knopf „Auf … aktualisieren“ der Modulübersicht) |

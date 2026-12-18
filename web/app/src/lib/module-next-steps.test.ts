@@ -12,7 +12,7 @@ import {
   writeNextSteps,
   writePendingInstall,
 } from './module-next-steps';
-import type { ModuleSetup } from './modules';
+import type { AddressState, ModuleSetup } from './modules';
 
 const setup = (state: ModuleSetup['state']): ModuleSetup => ({ state, url: '/einrichten', allowed: true });
 const URL = 'https://kasse.verein.example/';
@@ -34,17 +34,36 @@ describe('nextSteps', () => {
     expect(got.map((s) => `${s.kind}:${s.done}`).join(' ')).toBe(want);
   });
 
+  it.each<[AddressState, string]>([
+    ['ready', 'setup:free roles:free open:free'],
+    ['waiting', 'setup:blocked roles:free open:blocked'],
+    ['paused', 'setup:blocked roles:free open:blocked'],
+  ])('with the address %s settings and "Open" are only free once it is ready', (address, want) => {
+    const got = nextSteps({ setup: setup('open'), url: URL }, { roles: ['a'], opened: false }, {}, address);
+    expect(got.map((s) => `${s.kind}:${s.blocked ? 'blocked' : 'free'}`).join(' ')).toBe(want);
+  });
+
+  it('counts the address as ready when nobody says otherwise', () => {
+    expect(nextSteps({ setup: setup('open'), url: URL }, { roles: [], opened: false }, {}).some((s) => s.blocked)).toBe(false);
+  });
+
   it('counts only the steps this account can tell', () => {
-    expect(stepsDone([{ kind: 'setup', done: true }, { kind: 'roles', done: null }, { kind: 'open', done: false }])).toEqual({ done: 1, total: 2 });
+    expect(
+      stepsDone([
+        { kind: 'setup', done: true, blocked: false },
+        { kind: 'roles', done: null, blocked: false },
+        { kind: 'open', done: false, blocked: false },
+      ]),
+    ).toEqual({ done: 1, total: 2 });
     expect(stepsDone([])).toEqual({ done: 0, total: 0 });
   });
 
   it.each([
-    [[{ kind: 'open', done: false }], true],
-    [[{ kind: 'setup', done: true }, { kind: 'open', done: false }], true],
-    [[{ kind: 'setup', done: false }, { kind: 'open', done: false }], false],
+    [[{ kind: 'open', done: false, blocked: false }], true],
+    [[{ kind: 'setup', done: true, blocked: false }, { kind: 'open', done: false, blocked: false }], true],
+    [[{ kind: 'setup', done: false, blocked: false }, { kind: 'open', done: false, blocked: false }], false],
     // Roles this account cannot tell are not "done": the list stays.
-    [[{ kind: 'roles', done: null }, { kind: 'open', done: false }], false],
+    [[{ kind: 'roles', done: null, blocked: false }, { kind: 'open', done: false, blocked: false }], false],
     [[], true],
   ] as const)('onlyOpenLeft(%j) is %s', (steps, want) => {
     expect(onlyOpenLeft(steps)).toBe(want);

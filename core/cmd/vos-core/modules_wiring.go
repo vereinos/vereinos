@@ -15,6 +15,7 @@ import (
 	"vereinos.org/vereinos/core/internal/access"
 	"vereinos.org/vereinos/core/internal/audit"
 	"vereinos.org/vereinos/core/internal/backup"
+	"vereinos.org/vereinos/core/internal/certs"
 	"vereinos.org/vereinos/core/internal/erasure"
 	"vereinos.org/vereinos/core/internal/ingress"
 	"vereinos.org/vereinos/core/internal/manifest"
@@ -34,7 +35,13 @@ func newModulesAPI(c *core, authz access.Authorizer) (*modules.Handler, error) {
 	opts := modules.Options{
 		Registered: func(ctx context.Context) ([]modules.Registered, error) { return registeredModules(ctx, c) },
 		URLs:       c.mods.urls,
-		Disturbed:  c.ingress.Disturbed,
+		// With tls "acme" the page of a new module waits for its
+		// certificate; the certificate manager keeps it in the store.
+		TLS: c.tlsMode,
+		CertState: func(ctx context.Context, host string) (certs.HostStatus, bool, error) {
+			return certs.HostState(ctx, c.st, host)
+		},
+		Disturbed: c.ingress.Disturbed,
 		// The setup wizards come from the cache; an install or update
 		// that succeeded asks the module again.
 		SetupState: func(id string) string { return c.setup.Status(id).State },

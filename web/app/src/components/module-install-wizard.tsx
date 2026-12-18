@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Circle, CircleCheck, Globe, LoaderCircle } from 'lucide-react';
+import { ChevronDown, Circle, CircleCheck, Globe, Info, LoaderCircle } from 'lucide-react';
+import { Alert, AlertDescription, AlertTitle } from '@vereinos/ui/components/alert';
 import { Button } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
 import { ApiError } from '@/lib/auth';
@@ -56,6 +57,7 @@ export function ModuleInstallWizard({
   id,
   round,
   entry,
+  addressWait = false,
   job,
   finish,
   onClose,
@@ -69,6 +71,8 @@ export function ModuleInstallWizard({
   round: number;
   /** Its entry as the catalog has it now; undefined when gone. */
   entry: CatalogModule | undefined;
+  /** The page of a module added now waits a few minutes for its certificate (catalog address_wait). */
+  addressWait?: boolean;
   /** The job the assistant started, as the page follows it; null before the start. */
   job: ModuleJob | null;
   /** What the assistant shows once the job has succeeded. */
@@ -255,7 +259,7 @@ export function ModuleInstallWizard({
                 </IdDetails>
               </>
             )}
-            {current === 'summary' && <Summary entry={entry} name={name} chosen={chosen} address={askAddress && addressConsent} />}
+            {current === 'summary' && <Summary entry={entry} name={name} chosen={chosen} address={askAddress && addressConsent} addressWait={addressWait} />}
           </div>
         )}
         <HelpLink href={helpHref('module', 'installieren')}>{t('modules.catalog.help')}</HelpLink>
@@ -389,11 +393,13 @@ function Summary({
   name,
   chosen,
   address,
+  addressWait,
 }: {
   entry: CatalogModule;
   name: string;
   chosen: RoleHintChoice[];
   address: boolean;
+  addressWait: boolean;
 }) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
@@ -425,6 +431,48 @@ function Summary({
           {entry.ingress && <li>{t('modules.wizard.afterOpen', { name })}</li>}
         </ul>
       </div>
+      {addressWait && entry.ingress && <AddressWaitNote name={name} />}
     </div>
+  );
+}
+
+const disclosureClass =
+  'inline-flex min-h-12 items-center gap-1 rounded-small text-start underline underline-offset-4 focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-offset-2 focus-visible:outline-ring';
+
+/**
+ * Before "Add" with tls "acme": the page of the module needs up to 5
+ * minutes for its certificate, with "Why does this take a while?" to
+ * unfold and the section of the help.
+ */
+function AddressWaitNote({ name }: { name: string }) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const panelId = useId();
+  return (
+    <Alert className="bg-secondary-container text-on-secondary-container" data-wizard-address-wait="">
+      <Info aria-hidden="true" />
+      <div className="flex min-w-0 flex-col items-start gap-1">
+        <AlertTitle className="wrap-anywhere">{t('modules.wizard.addressWait.title', { name })}</AlertTitle>
+        <AlertDescription>{t('modules.wizard.addressWait.text', { name })}</AlertDescription>
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-controls={panelId}
+          onClick={() => setOpen((o) => !o)}
+          className={disclosureClass}
+          data-address-wait-why=""
+        >
+          <Info aria-hidden="true" className="size-4 shrink-0" />
+          {t('modules.wizard.addressWait.why')}
+          <ChevronDown aria-hidden="true" className={cn('size-4 shrink-0 motion-safe:transition-transform', open && 'rotate-180')} />
+        </button>
+        <p id={panelId} hidden={!open} className="text-body-medium" data-address-wait-why-text="">
+          {t('modules.wizard.addressWait.whyText')}
+        </p>
+        <HelpLink href={helpHref('domain', 'modulseite')} className="text-on-secondary-container">
+          {t('modules.wizard.addressWait.help')}
+        </HelpLink>
+      </div>
+    </Alert>
   );
 }

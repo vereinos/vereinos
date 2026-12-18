@@ -255,7 +255,10 @@ func (h *Handler) catalog(w http.ResponseWriter, r *http.Request, p access.Princ
 	writeJSON(w, http.StatusOK, struct {
 		Modules []catalogJSON  `json:"modules"`
 		TooNew  []TooNewModule `json:"too_new"`
-	}{out, tooNew})
+		// AddressWait: the page of a module added now needs a few minutes
+		// for its certificate (tls "acme").
+		AddressWait bool `json:"address_wait"`
+	}{out, tooNew, h.addressWait()})
 }
 
 type jobJSON struct {

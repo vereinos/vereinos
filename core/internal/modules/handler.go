@@ -16,6 +16,7 @@ import (
 	"vereinos.org/vereinos/core/internal/access"
 	"vereinos.org/vereinos/core/internal/audit"
 	"vereinos.org/vereinos/core/internal/backup"
+	"vereinos.org/vereinos/core/internal/certs"
 	"vereinos.org/vereinos/core/internal/manifest"
 	"vereinos.org/vereinos/core/internal/modsetup"
 	"vereinos.org/vereinos/core/internal/routes"
@@ -115,6 +116,15 @@ type Options struct {
 	// URLs returns the addresses the ingress serves modules under, by ID;
 	// nil means none.
 	URLs func() map[string]string
+	// TLS is tls of the configuration (TLSACME or TLSOff). With TLSACME a
+	// new module address waits for its certificate: GET
+	// Prefix/{id}/address asks CertState, and the catalog says
+	// address_wait.
+	TLS string
+	// CertState returns the certificate status of host (certs.HostState);
+	// false if the core does not know the host yet. Nil counts every
+	// address as ready.
+	CertState func(ctx context.Context, host string) (certs.HostStatus, bool, error)
 	// Provisioner sets up address, sign-in and upstream of the modules
 	// the handler installs; nil means the core sets up nothing.
 	Provisioner Provisioner
@@ -230,8 +240,9 @@ type Handler struct {
 }
 
 // NewHandler serves GET Prefix and GET BackupsPath for access.SystemRead
-// or access.ModulesManage, which only read, and the catalog and the jobs
-// of the supervisor for access.ModulesManage (manage.go, actions.go).
+// or access.ModulesManage, which only read, and the catalog, the jobs of
+// the supervisor and whether the address of a module is ready for
+// access.ModulesManage (manage.go, actions.go, addresswait.go).
 func NewHandler(opts Options, auth access.Authorizer) (*Handler, error) {
 	if auth == nil {
 		return nil, errors.New("modules: handler needs an authorizer")
@@ -257,6 +268,7 @@ func NewHandler(opts Options, auth access.Authorizer) (*Handler, error) {
 	h.mux.HandleFunc("GET "+BackupsPath, h.backups)
 	h.mux.HandleFunc("GET "+CatalogPath, h.manage(false, h.catalog))
 	h.mux.HandleFunc("GET "+JobsPath, h.readJobs)
+	h.mux.HandleFunc("GET "+Prefix+"/{id}/address", h.manage(false, h.moduleAddress))
 	h.mux.HandleFunc("POST "+Prefix+"/{id}/install", h.manage(true, h.install))
 	h.mux.HandleFunc("POST "+Prefix+"/{id}/update", h.manage(true, h.update))
 	h.mux.HandleFunc("POST "+Prefix+"/{id}/remove", h.manage(true, h.remove))
