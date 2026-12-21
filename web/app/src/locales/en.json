@@ -1282,6 +1282,7 @@
       "backupStart": "Set up backup",
       "backupDone": "Backups are set up. The server backs up from next night on.",
       "backupNoRight": "Someone with the Administration function sets up the key under Administration → Backup.",
+      "backupFailed": "The state could not be read. You find the backup later under Administration → Backup.",
       "backupLink": "Go to backup",
       "backupHelp": "Help: Setting up and checking backups"
     },

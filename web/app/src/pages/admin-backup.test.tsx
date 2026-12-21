@@ -285,7 +285,9 @@ describe('backup page', () => {
     await settle();
     const dialog = openDialog();
     const status = dialog.querySelector('[data-copy-status]')!;
-    expect(status.getAttribute('aria-live')).toBe('polite');
+    expect(status.getAttribute('role')).toBe('status');
+    expect(status.getAttribute('aria-live')).toBeNull();
+    expect(dialog.querySelector('[data-backup-copy]')?.getAttribute('type')).toBe('button');
     expect(writeText).not.toHaveBeenCalled();
     await click(button(dialog, 'Kopieren'));
     await settle();

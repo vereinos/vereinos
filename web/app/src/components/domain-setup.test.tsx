@@ -172,7 +172,8 @@ describe('setup step "Domain"', () => {
     expect(copy.getAttribute('type')).toBe('button');
     // The live region is there before the first message, so that one is announced too.
     const region = app.container.querySelector('section[aria-labelledby="domain-records-title"] [role="status"]')!;
-    expect(region.getAttribute('aria-live')).toBe('polite');
+    // role="status" is polite already; a second aria-live makes some screen readers read twice.
+    expect(region.getAttribute('aria-live')).toBeNull();
     expect(region.textContent).toBe('');
     await click(copy);
     await flush();

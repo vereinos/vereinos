@@ -1282,6 +1282,7 @@
       "backupStart": "Backup einrichten",
       "backupDone": "Backups sind eingerichtet. Der Server sichert ab der nächsten Nacht.",
       "backupNoRight": "Den Schlüssel legt jemand mit der Funktion Administration unter Verwaltung → Backup an.",
+      "backupFailed": "Der Stand ließ sich nicht lesen. Du findest das Backup später unter Verwaltung → Backup.",
       "backupLink": "Zum Backup",
       "backupHelp": "Hilfe: Backups einrichten und prüfen"
     },

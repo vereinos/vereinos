@@ -16,7 +16,8 @@ import { helpHref } from '@/lib/help';
 import { RIGHT_MODULES_MANAGE } from '@/lib/modules';
 import { useApiError } from '@/lib/use-api-error';
 
-type Key = 'loading' | 'missing' | 'ok' | 'other';
+// noRight: refused (403) or no right to read; failed: the state could not be read.
+type Key = 'loading' | 'missing' | 'ok' | 'noRight' | 'failed';
 
 const cardClass = 'flex flex-col items-start gap-3 rounded-large bg-surface-container-low p-4';
 
@@ -25,8 +26,9 @@ const cardClass = 'flex flex-col items-start gap-3 rounded-large bg-surface-cont
  * modules creates the backup key right here, with the same assistant as
  * Administration → Backup (BackupSetupDialog). "Not now" there only
  * closes it: the reminder on the start page stays, unlike on the backup
- * page. Without the right, or when the state cannot be read, the card
- * names who does it and where. No command for the terminal.
+ * page. Without the right the card names who does it and where; when the
+ * state cannot be read, it says so and links there too. No command for the
+ * terminal.
  *
  * The dialogs are returned apart from the card: the wizard is a form, and
  * the forms of the dialogs must not sit inside it (a submit would bubble
@@ -50,11 +52,12 @@ export function useWizardBackup({ active, onLeave }: { active: boolean; onLeave:
     async (signal?: AbortSignal) => {
       try {
         const report: BackupReport = await getBackupReport(signal);
-        if (!signal?.aborted) setKey(report.key === 'missing' || report.key === 'ok' ? report.key : 'other');
+        if (!signal?.aborted) setKey(report.key === 'missing' || report.key === 'ok' ? report.key : 'failed');
       } catch (err) {
         if (signal?.aborted) return;
         // A refusal or failure is no error page here: the card names the way through the administration.
-        if (handleError(err) !== 'unauthenticated') setKey('other');
+        const problem = handleError(err);
+        if (problem !== 'unauthenticated') setKey(problem === 'forbidden' ? 'noRight' : 'failed');
       }
     },
     [handleError],
@@ -63,7 +66,7 @@ export function useWizardBackup({ active, onLeave }: { active: boolean; onLeave:
   useEffect(() => {
     if (!active || !rightsKnown) return;
     if (!canRead) {
-      setKey('other');
+      setKey('noRight');
       return;
     }
     const controller = new AbortController();
@@ -72,22 +75,22 @@ export function useWizardBackup({ active, onLeave }: { active: boolean; onLeave:
   }, [active, rightsKnown, canRead, refresh]);
 
   const offer = key === 'missing' && canManage;
+  const noRight = key === 'noRight' || (key === 'missing' && !canManage);
 
   const card = (
-    <section aria-labelledby="wizard-backup-title" className={cardClass} data-wizard-backup={key}>
+    <section aria-labelledby="wizard-backup-title" aria-busy={key === 'loading'} className={cardClass} data-wizard-backup={key}>
       <h2 id="wizard-backup-title" className="text-title-medium">
         {t('clubWizard.security.backupTitle')}
       </h2>
-      {key === 'ok' ? (
+      {key === 'ok' && (
         <p role="status" className="flex items-start gap-2 text-body-large" data-wizard-backup-done="">
           <CircleCheck aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-primary" />
           <span>{t('clubWizard.security.backupDone')}</span>
         </p>
-      ) : (
-        <p className="text-body-large">{t('clubWizard.security.backupText')}</p>
       )}
       {offer && (
         <>
+          <p className="text-body-large">{t('clubWizard.security.backupText')}</p>
           <p className="text-body-large">{t('clubWizard.security.backupKeep')}</p>
           {desktop.blocked ? (
             desktop.line
@@ -99,11 +102,17 @@ export function useWizardBackup({ active, onLeave }: { active: boolean; onLeave:
           )}
         </>
       )}
-      {key === 'other' || (key === 'missing' && !canManage) ? (
+      {(noRight || key === 'failed') && (
         <>
-          <p className="text-body-large" data-wizard-backup-no-right="">
-            {t('clubWizard.security.backupNoRight')}
-          </p>
+          {noRight ? (
+            <p className="text-body-large" data-wizard-backup-no-right="">
+              {t('clubWizard.security.backupNoRight')}
+            </p>
+          ) : (
+            <p className="text-body-large" data-wizard-backup-failed="">
+              {t('clubWizard.security.backupFailed')}
+            </p>
+          )}
           <Button asChild variant="outline" className={wrapButtonClass}>
             <Link to={BACKUP_PATH} onClick={onLeave}>
               <DatabaseBackup aria-hidden="true" />
@@ -111,7 +120,7 @@ export function useWizardBackup({ active, onLeave }: { active: boolean; onLeave:
             </Link>
           </Button>
         </>
-      ) : null}
+      )}
       <HelpLink href={helpHref('backup')}>{t('clubWizard.security.backupHelp')}</HelpLink>
     </section>
   );

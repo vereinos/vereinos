@@ -278,6 +278,7 @@ export function BackupSetupDialog({
               </code>
               <div className="flex flex-wrap gap-2">
                 <Button
+                  type="button"
                   variant="outline"
                   className={wrapButtonClass}
                   onClick={() => void copy.copy(pair.identity, t('backup.setup.key.copied'), t('backup.setup.key.copyFailed'))}

@@ -599,7 +599,7 @@ describe('club wizard: backup key', () => {
     return out;
   };
 
-  async function atStep5(routes: Record<string, (init?: RequestInit) => Response> = {}, rights?: unknown) {
+  async function atStep5(routes: Record<string, (init?: RequestInit) => Response | Promise<Response>> = {}, rights?: unknown) {
     const api = clubApi({ club: { name: 'TSV', color: null }, wizard: { state: 'open', step: 4 } });
     const mock = stubApi({ routes: { ...api.routes, ...routes }, ...(rights ? { rights } : {}) });
     const app = await renderApp({ path: CLUB_WIZARD_PATH });
@@ -617,6 +617,8 @@ describe('club wizard: backup key', () => {
   it('opens the assistant in place while the key is missing', async () => {
     const { app } = await atStep5({ [`GET ${BACKUP_API}`]: () => jsonResponse(BACKUP_OFF) });
     expect(card().getAttribute('data-wizard-backup')).toBe('missing');
+    expect(card().getAttribute('aria-busy')).toBe('false');
+    expect(card().textContent).toContain('Du legst ihn hier einmal an');
     await click(button(card(), 'Backup einrichten'));
     const dialog = openDialog();
     expect(dialog.textContent).toContain('Jetzt nicht');
@@ -633,6 +635,17 @@ describe('club wizard: backup key', () => {
     expect(card().querySelector('[data-wizard-backup-done]')?.textContent).toBe('Backups sind eingerichtet. Der Server sichert ab der nächsten Nacht.');
     expect(card().querySelector('button')).toBeNull();
     expect(card().querySelector(`a[href="${BACKUP_PATH}"]`)).toBeNull();
+    expect(card().textContent).not.toContain('Du legst ihn hier');
+  });
+
+  it('shows only the title while the state loads, marked as busy', async () => {
+    await atStep5({ [`GET ${BACKUP_API}`]: () => new Promise<Response>(() => {}) });
+    expect(card().getAttribute('data-wizard-backup')).toBe('loading');
+    expect(card().getAttribute('aria-busy')).toBe('true');
+    expect(card().querySelectorAll('p.text-body-large')).toHaveLength(0);
+    expect(card().textContent).not.toContain('Du legst ihn hier');
+    expect(card().querySelector('button')).toBeNull();
+    expect(card().querySelector(`a[href="${BACKUP_PATH}"]`)).toBeNull();
   });
 
   it.each([
@@ -641,17 +654,36 @@ describe('club wizard: backup key', () => {
   ] as const)('names who sets up the key without the right: %s', async (_name, rights) => {
     const { mock } = await atStep5({ [`GET ${BACKUP_API}`]: () => jsonResponse(BACKUP_OFF) }, rightsOnly(...rights));
     expect(card().querySelector('[data-wizard-backup-no-right]')?.textContent).toContain('mit der Funktion Administration unter Verwaltung → Backup');
+    // No "you set it up here" next to "someone else sets it up".
+    expect(card().textContent).not.toContain('Du legst ihn hier');
     expect(card().querySelector(`a[href="${BACKUP_PATH}"]`)?.textContent).toBe('Zum Backup');
     expect(card().querySelector('button')).toBeNull();
     expect(calls(mock).includes(`GET ${BACKUP_API}`)).toBe(rights.length === 2);
   });
 
-  it('shows the way through the administration when the state cannot be read', async () => {
+  it('names who sets up the key when the state is refused', async () => {
     await atStep5({ [`GET ${BACKUP_API}`]: () => jsonResponse({ error: 'forbidden' }, 403) });
     expect(card().querySelector('[data-wizard-backup-no-right]')).not.toBeNull();
+    expect(card().querySelector('[data-wizard-backup-failed]')).toBeNull();
     expect(card().querySelector(`a[href="${BACKUP_PATH}"]`)).not.toBeNull();
     expect(card().querySelector('button')).toBeNull();
     // No error page: the wizard stays.
+    expect(heading(document.body as HTMLElement)?.textContent).toBe('Verein absichern');
+  });
+
+  it.each([
+    ['a server error', () => jsonResponse({ error: 'internal' }, 500)],
+    ['an unreadable key file', () => jsonResponse({ ...BACKUP_OFF, key: 'unreadable' })],
+  ] as const)('says the state could not be read on %s', async (_name, route) => {
+    await atStep5({ [`GET ${BACKUP_API}`]: route });
+    expect(card().getAttribute('data-wizard-backup')).toBe('failed');
+    expect(card().querySelector('[data-wizard-backup-failed]')?.textContent).toBe(
+      'Der Stand ließ sich nicht lesen. Du findest das Backup später unter Verwaltung → Backup.',
+    );
+    expect(card().querySelector('[data-wizard-backup-no-right]')).toBeNull();
+    expect(card().textContent).not.toContain('Du legst ihn hier');
+    expect(card().querySelector(`a[href="${BACKUP_PATH}"]`)?.textContent).toBe('Zum Backup');
+    expect(card().querySelector('button')).toBeNull();
     expect(heading(document.body as HTMLElement)?.textContent).toBe('Verein absichern');
   });
 
