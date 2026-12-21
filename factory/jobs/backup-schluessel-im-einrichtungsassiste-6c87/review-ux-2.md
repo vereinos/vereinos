@@ -1,0 +1,6 @@
+# UX-Review Runde 2
+## Befunde
+1. [behoben] `wizard-backup.tsx` – Der Kartentext hängt jetzt am Zustand: `backupText` und `backupKeep` und der Knopf nur bei `missing` mit Recht. `backupNoRight` kommt bei fehlendem Recht, `backupFailed` bei Lesefehler. Beim Laden zeigt die Karte nur Titel und Hilfelink (`aria-busy`). Der Widerspruch "Du legst ihn hier an" gefolgt von "jemand anderes" ist weg. Der neue Satz `backupFailed` ist in de und en da: "Der Stand ließ sich nicht lesen. Du findest das Backup später unter Verwaltung → Backup." Er sagt, was zu tun ist, und der Link "Zum Backup" steht daneben.
+2. [niedrig] `docs/hilfe/de|en/backup.md` – Beide Sprachen haben zwei klar getrennte Absätze (Kopieren/Zwischenablage, dann Bestätigen/Eintragen). Die en-Fassung nennt "the button **Enter**" und "before you click **Enter**" und ist verständlich. Der Absatz "Dann tippst du ihre letzten 4 Zeichen" steht nach dem Zwischenablage-Absatz, "ihre" und "its" beziehen sich auf die Identität zwei Absätze davor. → Optional "die letzten 4 Zeichen der Identität" ausschreiben.
+3. [niedrig] Hilfe – Der Hinweis, dass im Einrichtungsassistenten "Jetzt nicht" nur schließt und die Karte weiter erinnert, ist korrekt und deckt sich mit dem Verhalten.
+Urteil: OK

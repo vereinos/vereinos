@@ -1280,8 +1280,13 @@
       "adminText": "If only one person has administration and that person is unavailable, nobody can reach the administration area. Invite a second person and give them the administration role.",
       "adminLink": "Go to people",
       "backupTitle": "Set up backups",
-      "backupText": "VereinOS backs up all data every night, encrypted, as soon as there is a key. Someone with access to the server creates it once, with this command in the terminal:",
-      "backupKeep": "The command shows the secret key (the identity) only once. Keep it in the club's password manager and on paper with the board, never on the server. Without it, no backup can be opened.",
+      "backupText": "VereinOS backs up all data every night, encrypted, as soon as there is a backup key. Create it here once; it takes about two minutes.",
+      "backupKeep": "You see the secret key (the identity) only once. Keep it in the club's password manager and on paper with the board, never on the server. Without it, no backup can be opened.",
+      "backupStart": "Set up backup",
+      "backupDone": "Backups are set up. The server backs up from next night on.",
+      "backupNoRight": "Someone with the Administration function sets up the key under Administration → Backup.",
+      "backupFailed": "The state could not be read. You find the backup later under Administration → Backup.",
+      "backupLink": "Go to backup",
       "backupHelp": "Help: Setting up and checking backups"
     },
     "menu": "Set up the club",
@@ -2763,7 +2768,8 @@
         "retry": "Check again",
         "locked": "The page is still being set up, this takes up to 5 minutes.",
         "lockedStuck": "The page cannot be reached yet.",
-        "askAdmin": "Ask your administration, they can see the reason there."
+        "askAdmin": "Ask your administration, they can see the reason there.",
+        "released": "You can use “Open” again now. If the page does not load, wait a moment or look in the help."
       }
     },
     "rollback": {
@@ -5100,6 +5106,9 @@
         "warning": "The identity is lost when you close this window. Save and print it now.",
         "keep": "Put the file into the password manager of the club and give the printout to the board. Do not send it by email.",
         "label": "Identity (secret key)",
+        "copy": "Copy",
+        "copied": "Key copied. Paste it into the password manager now.",
+        "copyFailed": "Copying did not work. Select the key and copy it yourself.",
         "save": "Save as file",
         "print": "Print",
         "next": "Next, you confirm the last 4 characters; only then does the identity count as kept safe."

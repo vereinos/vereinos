@@ -9185,7 +9185,91 @@
       "note": "",
       "backlog": null,
       "created": "2026-12-18T11:34:51Z",
-      "updated": "2026-12-18T12:19:35Z",
+      "updated": "2026-12-18T12:44:55Z",
+      "merge_commit": "d81078763",
+      "migration": null
+    },
+    {
+      "id": "backup-schluessel-im-einrichtungsassiste-6c87",
+      "title": "Backup-Schlüssel im Einrichtungsassistenten im Browser",
+      "status": "merged",
+      "round": 2,
+      "branch": "factory/backup-schluessel-im-einrichtungsassiste-6c87",
+      "worktree": ".worktrees/backup-schluessel-im-einrichtungsassiste-6c87",
+      "reviews": {
+        "code": "ok",
+        "security": "ok",
+        "ui": "ok",
+        "ux": "ok"
+      },
+      "decision": "merge",
+      "note": "",
+      "backlog": null,
+      "created": "2026-12-21T08:38:24Z",
+      "updated": "2026-12-21T12:42:45Z",
+      "merge_commit": "c927ac80c",
+      "migration": null
+    },
+    {
+      "id": "worker-sperre-der-modul-seiten-web-worke-e183",
+      "title": "Worker-Sperre der Modul-Seiten: Web Worker der eigenen Herkunft erlauben",
+      "status": "needs-human",
+      "round": 1,
+      "branch": "factory/worker-sperre-der-modul-seiten-web-worke-e183",
+      "worktree": ".worktrees/worker-sperre-der-modul-seiten-web-worke-e183",
+      "reviews": {
+        "code": null,
+        "security": null,
+        "ui": null,
+        "ux": null
+      },
+      "decision": null,
+      "note": "geparkt: Sicherheitsbefund hoch (Cache), geht in Vertrag 2 auf",
+      "backlog": null,
+      "created": "2026-12-21T08:38:26Z",
+      "updated": "2026-12-21T09:46:14Z",
+      "merge_commit": null,
+      "migration": null
+    },
+    {
+      "id": "oeffnen-in-modulliste-und-anwendungsmenu-5a61",
+      "title": "Öffnen in Modulliste und Anwendungsmenü sperren, bis die Adresse bereit ist",
+      "status": "merged",
+      "round": 2,
+      "branch": "factory/oeffnen-in-modulliste-und-anwendungsmenu-5a61",
+      "worktree": ".worktrees/oeffnen-in-modulliste-und-anwendungsmenu-5a61",
+      "reviews": {
+        "code": "ok",
+        "security": "ok",
+        "ui": "ok",
+        "ux": "ok"
+      },
+      "decision": "merge",
+      "note": "",
+      "backlog": null,
+      "created": "2026-12-21T08:38:28Z",
+      "updated": "2026-12-21T12:16:28Z",
+      "merge_commit": "22e3ab748",
+      "migration": null
+    },
+    {
+      "id": "versionsnummer-in-der-verwaltung-zeigen-fd9d",
+      "title": "Versionsnummer in der Verwaltung zeigen",
+      "status": "merged",
+      "round": 1,
+      "branch": "factory/versionsnummer-in-der-verwaltung-zeigen-fd9d",
+      "worktree": ".worktrees/versionsnummer-in-der-verwaltung-zeigen-fd9d",
+      "reviews": {
+        "code": "ok",
+        "security": "ok",
+        "ui": "ok",
+        "ux": "ok"
+      },
+      "decision": "merge",
+      "note": "",
+      "backlog": null,
+      "created": "2026-12-21T09:00:17Z",
+      "updated": "2026-12-21T12:42:51Z",
       "merge_commit": null,
       "migration": null
     }
