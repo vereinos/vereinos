@@ -53,7 +53,10 @@ type Client struct {
 	// Manifest is nil if the stored manifest no longer validates (for
 	// example after an update reserved its ID); such a client cannot sign
 	// anyone in until it is set again or removed.
-	Manifest     *manifest.Manifest
+	Manifest *manifest.Manifest
+	// TooNew: the stored manifest needs a newer VereinOS (a higher module
+	// contract, manifest.ErrContractTooNew); Manifest is nil then.
+	TooNew       bool
 	RedirectURIs []string
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
@@ -415,6 +418,8 @@ func scanClient(sc interface{ Scan(dest ...any) error }) (Client, error) {
 	}
 	if m, _, err := manifest.ParseInstalled([]byte(rawManifest)); err == nil && m.ID == c.ID {
 		c.Manifest = m
+	} else if errors.Is(err, manifest.ErrContractTooNew) {
+		c.TooNew = true
 	}
 	var err error
 	if err := json.Unmarshal([]byte(rawURIs), &c.RedirectURIs); err != nil {

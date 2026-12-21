@@ -1,0 +1,381 @@
+package modules
+
+import (
+	"context"
+	"encoding/json"
+	"maps"
+	"net/http"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"vereinos.org/vereinos/core/internal/audit"
+	"vereinos.org/vereinos/core/internal/capability"
+	"vereinos.org/vereinos/core/internal/manifest"
+)
+
+// capManifest is imkerei in version with contract 2 and caps.
+func capManifest(version string, caps ...string) string {
+	list, _ := json.Marshal(caps)
+	return strings.Replace(strings.Replace(testManifest, `"version":"2026.10.0"`, `"version":"`+version+`"`, 1),
+		`{"id"`, `{"contract":2,"capabilities":`+string(list)+`,"id"`, 1)
+}
+
+// capRows returns the grants of imkerei: capability → publisher/job.
+func (e *updateEnv) capRows(t *testing.T) map[string]capability.Grant {
+	t.Helper()
+	g, err := capability.Grants(context.Background(), e.st.DB())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return g["imkerei"]
+}
+
+func (e *updateEnv) capEntries(action string) []audit.Entry {
+	var out []audit.Entry
+	for _, a := range e.aud.all() {
+		if a.Action == action {
+			out = append(out, a)
+		}
+	}
+	return out
+}
+
+func (e *updateEnv) addGrant(t *testing.T, c, publisher, source string) {
+	t.Helper()
+	by := any("earlier")
+	if source == capability.SourceGrandfathered {
+		by = nil
+	}
+	if _, err := e.st.DB().Exec(`INSERT INTO module_capability_grants (module_id, capability, publisher, source, granted_at, granted_by)
+		VALUES ('imkerei', ?, ?, ?, '2026-11-01T08:00:00Z', ?)`, c, publisher, source, by); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Detail keys of the audit entries of capabilities, closed (criterion 5):
+// module (target), capability, publisher, and nothing with names or contents.
+var capabilityDetailKeys = map[string][]string{
+	capability.ActionGranted:       {"capability", "job", "publisher", "via"},
+	capability.ActionRevoked:       {"capability", "publisher", "reason"},
+	capability.ActionGrandfathered: {"capability", "core_version", "publisher"},
+}
+
+func checkCapabilityEntries(t *testing.T, entries []audit.Entry) {
+	t.Helper()
+	for _, en := range entries {
+		allowed, ok := capabilityDetailKeys[en.Action]
+		if !ok {
+			continue
+		}
+		if en.Target.Type != "module" || !manifest.ValidID(en.Target.ID) {
+			t.Errorf("%s: target %+v", en.Action, en.Target)
+		}
+		for k := range en.Details {
+			if !slices.Contains(allowed, k) {
+				t.Errorf("%s: detail %q not in %v", en.Action, k, allowed)
+			}
+		}
+		for _, k := range []string{"capability", "publisher"} {
+			if en.Details[k] == "" {
+				t.Errorf("%s: no %s: %+v", en.Action, k, en.Details)
+			}
+		}
+	}
+}
+
+// Install and update allow what the person ticked, tied to the job; a
+// failed job takes it back; consent to something the manifest does not
+// ask for is refused.
+func TestCapabilityConsentOnJobs(t *testing.T) {
+	install := capManifest("2026.10.0", "offline", "wasm")
+	update := capManifest("2026.11.0", "offline", "wasm")
+	for _, tc := range []struct {
+		name, action, raw, version, extra string
+		state                             string
+		status                            int
+		want                              []string // capabilities with a row afterwards
+		job                               bool     // rows still tied to the job
+	}{
+		{"install without consent", "install", install, "2026.10.0", "", "", http.StatusAccepted, nil, false},
+		{"install allows offline", "install", install, "2026.10.0", `,"capability_consent":["offline"]`, "", http.StatusAccepted, []string{"offline"}, true},
+		{"install succeeds", "install", install, "2026.10.0", `,"capability_consent":["offline","wasm"]`, JobSucceeded, http.StatusAccepted, []string{"offline", "wasm"}, false},
+		{"install fails", "install", install, "2026.10.0", `,"capability_consent":["offline"]`, JobFailed, http.StatusAccepted, nil, false},
+		{"update allows wasm", "update", update, "2026.11.0", `,"consent":["permissions"],"capability_consent":["wasm"]`, JobSucceeded, http.StatusAccepted, []string{"wasm"}, false},
+		{"update fails", "update", update, "2026.11.0", `,"consent":["permissions"],"capability_consent":["wasm"]`, JobFailed, http.StatusAccepted, nil, false},
+		{"not asked for", "install", testManifest, "2026.10.0", `,"capability_consent":["wasm"]`, "", http.StatusBadRequest, nil, false},
+		{"unknown", "install", install, "2026.10.0", `,"capability_consent":["camera"]`, "", http.StatusBadRequest, nil, false},
+		{"twice", "install", install, "2026.10.0", `,"capability_consent":["wasm","wasm"]`, "", http.StatusBadRequest, nil, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newUpdateEnv(t)
+			e.sup.manifests = map[string]string{"imkerei": tc.raw}
+			if tc.action == "install" {
+				e.sup.mods = nil
+			}
+			rec := do(t, e.h, "admin", http.MethodPost, Prefix+"/imkerei/"+tc.action, bindBody(tc.version, tc.raw, tc.extra))
+			if rec.Code != tc.status {
+				t.Fatalf("%d %s", rec.Code, rec.Body)
+			}
+			if tc.state != "" {
+				e.sup.finish(e.sup.jobs[0].ID, tc.state, "")
+				do(t, e.h, "admin", http.MethodGet, JobsPath, "")
+				if tc.action == "update" {
+					e.sup.mods = []Status{{ID: "imkerei", Version: tc.version, State: StateRunning}}
+					do(t, e.h, "admin", http.MethodGet, JobsPath, "")
+				}
+			}
+			rows := e.capRows(t)
+			got := slices.Sorted(maps.Keys(rows))
+			if !slices.Equal(got, tc.want) {
+				t.Fatalf("rows %v, want %v", got, tc.want)
+			}
+			for _, g := range rows {
+				if (g.JobID != "") != tc.job || g.Publisher != "vereinos" || g.GrantedBy != "a" || g.Source != capability.SourceConsent {
+					t.Fatalf("row %+v", g)
+				}
+			}
+			granted := e.capEntries(capability.ActionGranted)
+			if tc.status == http.StatusAccepted && strings.Contains(tc.extra, "capability_consent") && len(granted) == 0 {
+				t.Fatal("no granted entry")
+			}
+			for _, en := range granted {
+				if en.Actor != (audit.Actor{Type: audit.ActorUser, ID: "a"}) || en.Details["via"] != tc.action || en.Details["job"] == "" {
+					t.Fatalf("granted %+v", en)
+				}
+			}
+			if tc.state == JobFailed {
+				revoked := e.capEntries(capability.ActionRevoked)
+				if len(revoked) == 0 || revoked[0].Details["reason"] != capability.ReasonJobFailed {
+					t.Fatalf("revoked %+v", revoked)
+				}
+			}
+			checkCapabilityEntries(t, e.aud.all())
+		})
+	}
+}
+
+// Criterion 9: the update of one of the four to a version with contract
+// 2 asks nothing, the takeover's grant counts for the same publisher;
+// an update from another publisher drops it, so the catalog asks again.
+func TestCapabilityUpdatePublisher(t *testing.T) {
+	update := capManifest("2026.12.1", "offline")
+	for _, tc := range []struct {
+		publisher string
+		keep      bool
+	}{{"vereinos", true}, {"acme", false}} {
+		t.Run(tc.publisher, func(t *testing.T) {
+			e := newUpdateEnv(t)
+			e.sup.manifests = map[string]string{"imkerei": update}
+			e.addGrant(t, "offline", "vereinos", capability.SourceGrandfathered)
+			e.sup.catalog = []CatalogModule{{ID: "imkerei", Name: map[string]string{"en": "Beekeeping"}, Version: "2026.12.1", Installed: true,
+				Publisher: tc.publisher, ManifestSHA256: ManifestSHA256([]byte(update)), InstalledVersion: "2026.10.0", UpdateAvailable: true,
+				Image: "ghcr.io/vereinos/vereinos-imkerei", Contract: 2, Capabilities: []string{"offline"}, Previous: &CatalogPrevious{Version: "2026.10.0", Contract: 1}}}
+			rec := do(t, e.h, "admin", http.MethodGet, CatalogPath, "")
+			var cat struct {
+				Modules []struct {
+					Capabilities        []string `json:"capabilities"`
+					CapabilitiesGranted []string `json:"capabilities_granted"`
+				}
+			}
+			if err := json.Unmarshal(rec.Body.Bytes(), &cat); err != nil || len(cat.Modules) != 1 {
+				t.Fatalf("%d %s", rec.Code, rec.Body)
+			}
+			if asks := !slices.Contains(cat.Modules[0].CapabilitiesGranted, "offline"); asks == tc.keep {
+				t.Fatalf("catalog %+v", cat.Modules[0])
+			}
+			body := strings.Replace(bindBody("2026.12.1", update, `,"consent":["permissions"]`), `"publisher":"vereinos"`, `"publisher":"`+tc.publisher+`"`, 1)
+			if rec := do(t, e.h, "admin", http.MethodPost, Prefix+"/imkerei/update", body); rec.Code != http.StatusAccepted {
+				t.Fatalf("%d %s", rec.Code, rec.Body)
+			}
+			_, ok := e.capRows(t)["offline"]
+			if ok != tc.keep {
+				t.Fatalf("grant kept %v", ok)
+			}
+			if !tc.keep {
+				revoked := e.capEntries(capability.ActionRevoked)
+				if len(revoked) != 1 || revoked[0].Details["reason"] != capability.ReasonPublisherChanged || revoked[0].Details["publisher"] != "vereinos" {
+					t.Fatalf("revoked %+v", revoked)
+				}
+			}
+			checkCapabilityEntries(t, e.aud.all())
+		})
+	}
+}
+
+// The module view allows and switches off; only with
+// core.modules.manage and a fresh confirmation, only what the stored
+// manifest asks for, only for the publisher the supervisor names.
+func TestCapabilityEndpoints(t *testing.T) {
+	e := newUpdateEnv(t)
+	stored, err := manifest.Parse([]byte(capManifest("2026.10.0", "offline")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	reloads := 0
+	e.sup.mods = []Status{{ID: "imkerei", Version: "2026.10.0", State: StateRunning, Publisher: "acme"}}
+	e.h = newTestHandler(t, Options{Supervisor: e.sup, Audit: e.aud, Store: e.st, Now: e.clock.now,
+		Reload: func(context.Context) { reloads++ },
+		InstalledManifest: func(_ context.Context, id string) (*manifest.Manifest, error) {
+			if id != "imkerei" {
+				return nil, ErrNotInstalled
+			}
+			return stored, nil
+		}})
+	path := Prefix + "/imkerei/capabilities/"
+	for _, tc := range []struct {
+		name, who, method, path, body string
+		status                        int
+		code                          string
+	}{
+		{"viewer", "viewer", http.MethodPut, path + "offline", `{"publisher":"acme"}`, http.StatusForbidden, "forbidden"},
+		{"stale", "stale", http.MethodPut, path + "offline", `{"publisher":"acme"}`, http.StatusForbidden, "reauth_required"},
+		{"stale switch off", "stale", http.MethodDelete, path + "offline", "", http.StatusForbidden, "reauth_required"},
+		{"unknown capability", "admin", http.MethodPut, path + "camera", `{"publisher":"acme"}`, http.StatusBadRequest, "invalid_request"},
+		{"not asked for", "admin", http.MethodPut, path + "wasm", `{"publisher":"acme"}`, http.StatusConflict, "not_requested"},
+		{"other publisher", "admin", http.MethodPut, path + "offline", `{"publisher":"vereinos"}`, http.StatusConflict, "publisher_differs"},
+		{"no publisher", "admin", http.MethodPut, path + "offline", `{}`, http.StatusBadRequest, "invalid_request"},
+		{"not installed", "admin", http.MethodPut, Prefix + "/chat/capabilities/offline", `{"publisher":"acme"}`, http.StatusNotFound, "not_installed"},
+	} {
+		rec := do(t, e.h, tc.who, tc.method, tc.path, tc.body)
+		if rec.Code != tc.status || errorCode(t, rec) != tc.code {
+			t.Errorf("%s: %d %s", tc.name, rec.Code, rec.Body)
+		}
+	}
+	if len(e.capRows(t)) != 0 || reloads != 0 {
+		t.Fatalf("refused calls changed something: %+v, %d reloads", e.capRows(t), reloads)
+	}
+	if rec := do(t, e.h, "manager", http.MethodPut, path+"offline", `{"publisher":"acme"}`); rec.Code != http.StatusNoContent {
+		t.Fatalf("allow: %d %s", rec.Code, rec.Body)
+	}
+	if g := e.capRows(t)["offline"]; g.Publisher != "acme" || g.GrantedBy != "m" || g.JobID != "" || reloads != 1 {
+		t.Fatalf("grant %+v, %d reloads", g, reloads)
+	}
+	if en := e.capEntries(capability.ActionGranted); len(en) != 1 || en[0].Details["via"] != capability.ViaModuleView || en[0].Details["publisher"] != "acme" {
+		t.Fatalf("granted %+v", en)
+	}
+	// Allowing again records nothing new.
+	do(t, e.h, "manager", http.MethodPut, path+"offline", `{"publisher":"acme"}`)
+	if en := e.capEntries(capability.ActionGranted); len(en) != 1 {
+		t.Fatalf("granted twice: %+v", en)
+	}
+	if rec := do(t, e.h, "manager", http.MethodDelete, path+"offline", ""); rec.Code != http.StatusNoContent {
+		t.Fatalf("switch off: %d %s", rec.Code, rec.Body)
+	}
+	if len(e.capRows(t)) != 0 {
+		t.Fatalf("rows %+v", e.capRows(t))
+	}
+	if en := e.capEntries(capability.ActionRevoked); len(en) != 1 || en[0].Details["reason"] != capability.ReasonSwitchedOff || en[0].Actor.ID != "m" {
+		t.Fatalf("revoked %+v", en)
+	}
+	// Switching off what is off is no error and records nothing.
+	if rec := do(t, e.h, "manager", http.MethodDelete, path+"offline", ""); rec.Code != http.StatusNoContent || len(e.capEntries(capability.ActionRevoked)) != 1 {
+		t.Fatalf("second switch off: %d", rec.Code)
+	}
+	checkCapabilityEntries(t, e.aud.all())
+}
+
+// GET Prefix tells per module what it asks for, has and uses, the hints
+// of the takeover and the grace period.
+func TestListCapabilities(t *testing.T) {
+	legacy, err := manifest.Parse([]byte(testManifest))
+	if err != nil {
+		t.Fatal(err)
+	}
+	contract2, err := manifest.Parse([]byte(strings.Replace(capManifest("2026.12.1", "offline", "wasm"), `"id":"imkerei"`, `"id":"acme-lager"`, 1)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const published = "sha256:6a02e6330dec197f4feedffcf0cc4956fdf111fa7a573693dcc3ebcf2d0bf83c"
+	const foreign = "sha256:9999999999999999999999999999999999999999999999999999999999999999"
+	first := time.Date(2027, 1, 10, 8, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		name        string
+		grace       string // "", "running", "lapsed", "done"
+		digest      string
+		grant       bool
+		at          time.Time
+		hint        string
+		graceJSON   bool
+		expired     bool
+		fromCatalog bool
+	}{
+		{"within the grace period", "running", published, false, first.Add(time.Hour), "grace", true, false, true},
+		{"after the grace period", "lapsed", published, false, first.Add(25 * time.Hour), "lapsed", true, true, true},
+		{"taken over", "done", published, true, first.Add(time.Hour), "", false, false, true},
+		{"installed by hand", "done", foreign, false, first.Add(time.Hour), "not_from_catalog", false, false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newUpdateEnv(t)
+			e.clock.t = tc.at
+			e.sup.mods = []Status{{ID: "imkerei", Version: "2026.10.0", State: StateRunning, Publisher: "vereinos", Digest: tc.digest},
+				{ID: "acme-lager", Version: "2026.12.1", State: StateRunning, Publisher: "acme"}}
+			reg := []Registered{{ID: "imkerei", Manifest: legacy}, {ID: "acme-lager", Manifest: contract2}, {ID: "zukunft", TooNew: true}}
+			if tc.grace != "" {
+				var done any
+				mods := "[]"
+				if tc.grace == "done" {
+					done = "2027-01-10T08:30:00Z"
+					if tc.grant {
+						mods = `["imkerei"]`
+					}
+				}
+				if _, err := e.st.DB().Exec(`INSERT INTO capability_grandfathering (id, first_seen_at, grace_until, core_version, done_at, modules)
+					VALUES (1, '2027-01-10T08:00:00Z', '2027-01-11T08:00:00Z', 'test', ?, ?)`, done, mods); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tc.grant {
+				e.addGrant(t, "offline", "vereinos", capability.SourceGrandfathered)
+			}
+			h := newTestHandler(t, Options{Supervisor: e.sup, Audit: e.aud, Store: e.st, Now: e.clock.now,
+				Registered: func(context.Context) ([]Registered, error) { return reg, nil }, URLs: func() map[string]string { return nil }})
+			rec := do(t, h, "admin", http.MethodGet, Prefix, "")
+			var out struct {
+				CapabilityGrace *struct {
+					Until   string
+					Expired bool
+					Modules []string
+				} `json:"capability_grace"`
+				Grandfathered []string
+				Modules       []struct {
+					ID                 string
+					Publisher          string
+					FromProjectCatalog bool `json:"from_project_catalog"`
+					TooNew             bool `json:"too_new"`
+					Capabilities       struct{ Requested, Granted, Effective []string }
+					OfflineHint        string `json:"offline_hint"`
+				}
+			}
+			if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil || rec.Code != http.StatusOK {
+				t.Fatalf("%d %s", rec.Code, rec.Body)
+			}
+			if (out.CapabilityGrace != nil) != tc.graceJSON || tc.graceJSON && (out.CapabilityGrace.Expired != tc.expired ||
+				out.CapabilityGrace.Until != "2027-01-11T08:00:00Z" || !slices.Equal(out.CapabilityGrace.Modules, []string{"imkerei"})) {
+				t.Fatalf("grace %+v", out.CapabilityGrace)
+			}
+			byID := map[string]int{}
+			for i, m := range out.Modules {
+				byID[m.ID] = i
+			}
+			imk := out.Modules[byID["imkerei"]]
+			if imk.OfflineHint != tc.hint || imk.FromProjectCatalog != tc.fromCatalog || imk.Publisher != "vereinos" ||
+				!slices.Equal(imk.Capabilities.Requested, []string{"offline"}) {
+				t.Fatalf("imkerei %+v", imk)
+			}
+			works := tc.grace == "running" || tc.grant
+			if slices.Contains(imk.Capabilities.Effective, "offline") != works {
+				t.Fatalf("imkerei effective %v", imk.Capabilities.Effective)
+			}
+			lager := out.Modules[byID["acme-lager"]]
+			if lager.FromProjectCatalog || lager.OfflineHint != "" || !slices.Equal(lager.Capabilities.Requested, []string{"offline", "wasm"}) ||
+				len(lager.Capabilities.Effective) != 0 || lager.Capabilities.Granted == nil {
+				t.Fatalf("acme-lager %+v", lager)
+			}
+			if z := out.Modules[byID["zukunft"]]; !z.TooNew {
+				t.Fatalf("zukunft %+v", z)
+			}
+		})
+	}
+}

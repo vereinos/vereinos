@@ -22,10 +22,14 @@ type ModuleStatus struct {
 	ID string `json:"id"`
 	// Name is the name from the stored module.json, by language; nil if
 	// that file no longer validates.
-	Name        map[string]string `json:"name"`
-	Version     string            `json:"version"`
-	Digest      string            `json:"digest"`
-	InstalledAt time.Time         `json:"installed_at"`
+	Name    map[string]string `json:"name"`
+	Version string            `json:"version"`
+	Digest  string            `json:"digest"`
+	// Publisher is the publisher the module is bound to, "vereinos" for
+	// the project catalog and for a module installed by hand (install
+	// --manifest); only the digest tells those two apart.
+	Publisher   string    `json:"publisher"`
+	InstalledAt time.Time `json:"installed_at"`
 	// Database is "postgres" for a module with its own db service, else "".
 	Database string `json:"database"`
 	// State is the Docker state of the module's container ("running",
@@ -107,7 +111,7 @@ func collect(ctx context.Context, d Docker, dir string, withStats bool, now time
 		if s == nil {
 			continue
 		}
-		m := ModuleStatus{ID: s.ID, Version: s.Version, Digest: s.Digest, InstalledAt: s.InstalledAt, Database: s.Database,
+		m := ModuleStatus{ID: s.ID, Version: s.Version, Digest: s.Digest, Publisher: s.publisherName(), InstalledAt: s.InstalledAt, Database: s.Database,
 			Name: storedName(dir, s.ID, log), Resources: limits(dir, s.ID, log), Update: updatePhase(dir, s.ID, log),
 			Rollback: rollbackStatus(dir, s.ID, now)}
 		cs, err := d.ComposePS(ctx, Project(s.ID), composePath(dir, s.ID))

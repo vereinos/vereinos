@@ -51,7 +51,12 @@ func newModulesAPI(c *core, authz access.Authorizer) (*modules.Handler, error) {
 		// The erasures waiting for a removed module end with its data.
 		Purged: c.erasure.ModulePurged,
 		Store:  c.st,
-		Roles:  c.roles,
+		Reload: func(ctx context.Context) {
+			if err := c.reloadModules(ctx); err != nil {
+				slog.ErrorContext(ctx, "vos-core: building the ingress after a capability changed failed; it takes effect with the next reload", "err", err)
+			}
+		},
+		Roles: c.roles,
 		// The supervisor reads the same file for the backup of an update.
 		BackupRecipients: backup.DefaultRecipients,
 		// The core knows the manifest of a module it registered; only
@@ -107,7 +112,7 @@ func registeredModules(ctx context.Context, c *core) ([]modules.Registered, erro
 	}
 	out := make([]modules.Registered, 0, len(clients))
 	for _, cl := range clients {
-		r := modules.Registered{ID: cl.ID}
+		r := modules.Registered{ID: cl.ID, Manifest: cl.Manifest, TooNew: cl.TooNew}
 		if cl.Manifest != nil {
 			r.Name, r.Version, r.Setup = cl.Manifest.Name, cl.Manifest.Version, cl.Manifest.Provides.Setup
 		}

@@ -180,6 +180,10 @@ type CatalogModule struct {
 	// BrowserOrigins are browser_origins of the catalog version
 	// (manifest.ValidBrowserOrigins); empty without.
 	BrowserOrigins []string
+	// Contract is the module contract of the catalog version, 1 from an
+	// older supervisor; Capabilities its capabilities, empty without.
+	Contract     int
+	Capabilities []string
 }
 
 // CatalogLedgerKind is a kind of booking suggestions a catalog module
@@ -264,6 +268,10 @@ type CatalogPrevious struct {
 	Ledger []CatalogLedgerKind
 	// BrowserOrigins are browser_origins of the installed version.
 	BrowserOrigins []string
+	// Contract and Capabilities of the installed version; 0 when the
+	// supervisor could not read the stored manifest or is older.
+	Contract     int
+	Capabilities []string
 }
 
 // Job is an install, remove, start, stop, backup or transport the
@@ -331,6 +339,10 @@ type JobRequest struct {
 	Consent        []string
 	DataKey        []byte
 	AddressConsent bool
+	// CapabilityConsent, only for install and update, are the
+	// capabilities the person allowed in the dialog (package capability);
+	// they stay in the core.
+	CapabilityConsent []string
 	// Rollback is the way back a rollback takes, as the supervisor
 	// listed it, and fromVersion the version installed then; only for the
 	// audit log and the stored row.
@@ -461,12 +473,17 @@ func (c *Client) CatalogWithTooNew(ctx context.Context) ([]CatalogModule, []TooN
 				Ledger      []manifest.LedgerKind `json:"ledger"`
 				// BrowserOrigins: an older supervisor sends none.
 				BrowserOrigins []string `json:"browser_origins"`
+				Contract       int      `json:"contract"`
+				Capabilities   []string `json:"capabilities"`
 			} `json:"previous"`
 			RoleHints       []wireRoleHint               `json:"role_hints"`
 			GuestRights     []string                     `json:"guest_rights"`
 			GuestRightNames map[string]map[string]string `json:"guest_right_names"`
 			Ledger          []manifest.LedgerKind        `json:"ledger"`
 			BrowserOrigins  []string                     `json:"browser_origins"`
+			// Contract and Capabilities: an older supervisor sends none.
+			Contract     int      `json:"contract"`
+			Capabilities []string `json:"capabilities"`
 		}
 		if err := json.Unmarshal(raw, &w); err != nil {
 			c.drop(idOf(raw), "malformed")
@@ -515,6 +532,9 @@ func (c *Client) CatalogWithTooNew(ctx context.Context) ([]CatalogModule, []TooN
 			problem = "ledger"
 		case !manifest.ValidBrowserOrigins(w.BrowserOrigins), w.Previous != nil && !manifest.ValidBrowserOrigins(w.Previous.BrowserOrigins):
 			problem = "browser_origins"
+		case !validCapabilities(max(w.Contract, 1), w.Capabilities),
+			w.Previous != nil && !validCapabilities(max(w.Previous.Contract, 1), w.Previous.Capabilities):
+			problem = "capabilities"
 		case seen[w.ID]:
 			problem = "duplicate"
 		}
@@ -535,15 +555,30 @@ func (c *Client) CatalogWithTooNew(ctx context.Context) ([]CatalogModule, []TooN
 			Consent: append([]string{}, w.Consent...), Image: w.Image, IngressPath: w.IngressPath,
 			Unsupported: append([]string{}, w.Unsupported...), RoleHints: hints,
 			GuestRights: append([]string{}, w.GuestRights...), GuestRightNames: cloneNames(w.GuestRightNames), Ledger: catalogLedger(w.Ledger),
-			BrowserOrigins: append([]string{}, w.BrowserOrigins...),
+			BrowserOrigins: append([]string{}, w.BrowserOrigins...), Contract: max(w.Contract, 1), Capabilities: append([]string{}, w.Capabilities...),
 		})
 		if p := w.Previous; p != nil {
 			out[len(out)-1].Previous = &CatalogPrevious{Version: p.Version, Image: p.Image, Egress: p.Egress,
 				IngressPath: p.IngressPath, Permissions: append([]string{}, p.Permissions...), GuestRights: append([]string{}, p.GuestRights...),
-				Ledger: catalogLedger(p.Ledger), BrowserOrigins: append([]string{}, p.BrowserOrigins...)}
+				Ledger: catalogLedger(p.Ledger), BrowserOrigins: append([]string{}, p.BrowserOrigins...),
+				Contract: p.Contract, Capabilities: append([]string{}, p.Capabilities...)}
 		}
 	}
 	return out, tooNew, nil
+}
+
+// validCapabilities checks the capabilities of a catalog entry like the
+// manifest does: known, each once, only with a contract that has them.
+func validCapabilities(contract int, caps []string) bool {
+	if len(caps) > 0 && contract < manifest.CapabilitiesContract || contract > manifest.MaxContract {
+		return false
+	}
+	for i, c := range caps {
+		if !manifest.ValidCapability(c) || slices.Contains(caps[:i], c) {
+			return false
+		}
+	}
+	return true
 }
 
 // validGuestRightNames checks the names of the guest rights of a catalog

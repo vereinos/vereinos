@@ -1,0 +1,19 @@
+#!/bin/sh
+# Checks before a merge and before every release that
+# packaging/published-module-digests.json is exactly what
+# scripts/published-module-digests makes of the Git history: a new pin of
+# beitraege, finanzen, imkerei or spenden in packaging/module-images.json
+# needs the file made again. Needs the full history.
+# Exit: 0 equal, 1 different, 2 could not check.
+set -eu
+cd "$(dirname "$0")/.."
+tmp=$(mktemp)
+trap 'rm -f "$tmp"' EXIT
+./scripts/published-module-digests >"$tmp"
+if ! cmp -s "$tmp" packaging/published-module-digests.json; then
+	echo "check-published-digests: packaging/published-module-digests.json differs from the Git history:" >&2
+	diff -u packaging/published-module-digests.json "$tmp" >&2 || true
+	echo "Make it again: scripts/published-module-digests > packaging/published-module-digests.json" >&2
+	exit 1
+fi
+echo "check-published-digests: packaging/published-module-digests.json matches the Git history"

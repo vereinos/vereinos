@@ -709,6 +709,32 @@ var Core = &Doc{
 			ThirdCountryTransfers: []Transfer{},
 		},
 		{
+			// Not part of the access report: the audit log, which the
+			// report shows, names the same account for the same grant.
+			ID:      "module_capability_grants",
+			Storage: "module_capability_grants",
+			Purpose: Text{
+				De: "Einem Modul nur erlauben, was eine Person in der Administration ausdrücklich erlaubt hat (Offline-Betrieb, WebAssembly), und das nachweisen.",
+				En: "Allowing a module only what a person in the administration explicitly allowed (offline mode, WebAssembly), and proving that.",
+			},
+			DataCategories: Text{
+				De: "Modul, Fähigkeit, Herausgeber, Zeitpunkt und Zugang der Person, die zugestimmt hat (bei der Übernahme beim Kern-Update keiner); bis er gelungen ist, der Auftrag, mit dem die Zustimmung kam.",
+				En: "Module, capability, publisher, time and account of the person who agreed (none for the takeover with the core update); until it succeeded, the job the consent came with.",
+			},
+			DataSubjects: Text{De: "Personen mit dem Recht, Module zu installieren und zu entfernen (core.modules.manage), die einem Modul eine Fähigkeit erlauben.", En: "Persons with the right to install and remove modules (core.modules.manage) who allow a module a capability."},
+			LegalBasis:   Text{De: "Art. 6 Abs. 1 lit. f DSGVO (Nachvollziehbarkeit, wer Modulen Fähigkeiten erlaubt hat).", En: "Art. 6(1)(f) GDPR (traceability of who allowed modules capabilities)."},
+			Retention: Text{
+				De: "Solange das Modul installiert ist; die Zeile geht mit dem Ausschalten in der Modulansicht, dem Entfernen des Moduls, einem Wechsel des Herausgebers oder wenn der Auftrag scheitert, mit dem sie kam. Die Einträge module.capability_granted und module.capability_revoked bleiben so lange wie das Prüfprotokoll.",
+				En: "As long as the module is installed; the row goes when it is switched off in the module view, the module is removed, the publisher changes or the job it came with fails. The entries module.capability_granted and module.capability_revoked stay as long as the audit log.",
+			},
+			Recipients: Text{
+				De: "Keine. Module und Supervisor sehen den Zugang nicht.",
+				En: "None. Modules and the supervisor do not see the account.",
+			},
+			RecipientCategories:   []string{},
+			ThirdCountryTransfers: []Transfer{},
+		},
+		{
 			ID:      "role_directory",
 			Storage: "memory",
 			Purpose: Text{

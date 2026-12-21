@@ -237,6 +237,7 @@ func (h *Handler) settleLocked(ctx context.Context, jobs []Job) {
 		case job != nil && job.State == JobFailed:
 			h.log.InfoContext(ctx, "modules api: the update failed; the module keeps its rights", "module", u.module, "version", u.version, "code", job.Code)
 			h.settleAddressConsent(ctx, u.module, u.jobID, false)
+			h.settleCapabilityGrants(ctx, u.module, u.jobID, false)
 			h.dropUpdate(ctx, u.module)
 			continue
 		case job == nil:
@@ -248,6 +249,7 @@ func (h *Handler) settleLocked(ctx context.Context, jobs []Job) {
 		if now.Sub(u.createdAt) > updateRetention {
 			h.log.WarnContext(ctx, "modules api: the update did not end within 7 days; the module keeps its rights", "module", u.module, "version", u.version)
 			h.settleAddressConsent(ctx, u.module, u.jobID, false)
+			h.settleCapabilityGrants(ctx, u.module, u.jobID, false)
 			h.dropUpdate(ctx, u.module)
 		}
 	}
@@ -287,6 +289,7 @@ func (h *Handler) applyUpdate(ctx context.Context, u pendingUpdate) {
 	} else {
 		h.dropAddressConsent(ctx, u.module)
 	}
+	h.settleCapabilityGrants(ctx, u.module, u.jobID, true)
 	h.dropUpdate(ctx, u.module)
 }
 

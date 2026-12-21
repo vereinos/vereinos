@@ -465,3 +465,31 @@ func TestMemberAddress(t *testing.T) {
 		t.Errorf("consents: storage %q, categories %v", consents.Storage, consents.RecipientCategories)
 	}
 }
+
+// The grants of capabilities (migration 0057) have a record: the table,
+// no recipients, and what goes when.
+func TestCapabilityGrantsRecord(t *testing.T) {
+	i := slices.IndexFunc(Core.Records, func(r Record) bool { return r.ID == "module_capability_grants" })
+	if i < 0 {
+		t.Fatal("record missing")
+	}
+	r := Core.Records[i]
+	if r.Storage != "module_capability_grants" || len(r.RecipientCategories) != 0 || len(r.ThirdCountryTransfers) != 0 {
+		t.Fatalf("record %+v", r)
+	}
+	for _, w := range []string{"Offline-Betrieb", "WebAssembly"} {
+		if !strings.Contains(r.Purpose.De, w) {
+			t.Errorf("purpose de: %q missing", w)
+		}
+	}
+	for _, w := range []string{"Ausschalten", "Entfernen", "Herausgebers", "scheitert"} {
+		if !strings.Contains(r.Retention.De, w) {
+			t.Errorf("retention de: %q missing", w)
+		}
+	}
+	for _, w := range []string{"switched off", "removed", "publisher changes", "fails"} {
+		if !strings.Contains(r.Retention.En, w) {
+			t.Errorf("retention en: %q missing", w)
+		}
+	}
+}

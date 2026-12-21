@@ -143,7 +143,7 @@ func TestSetListRemoveLoad(t *testing.T) {
 	}
 	mods, err := Load(ctx, st, quiet)
 	want := Module{ID: "imkerei", Label: label, Upstream: "unix:/run/vereinos/ingress/imkerei.sock", Path: "/app/",
-		Name: map[string]string{"de": "Imkerei", "en": "Beekeeping"}, Rights: []string{"imkerei.voelker.lesen", "imkerei.helfen"}, GuestRights: []string{"imkerei.helfen"}, Group: group, SelfService: self, Offline: true}
+		Name: map[string]string{"de": "Imkerei", "en": "Beekeeping"}, Rights: []string{"imkerei.voelker.lesen", "imkerei.helfen"}, GuestRights: []string{"imkerei.helfen"}, Group: group, SelfService: self}
 	if err != nil || len(mods) != 1 || !reflect.DeepEqual(mods[0], want) {
 		t.Fatalf("load: %+v, %v", mods, err)
 	}
@@ -267,5 +267,79 @@ func TestLoadSkipsBadEntries(t *testing.T) {
 	}
 	if !strings.Contains(warnings.String(), "module=aaa") || !strings.Contains(warnings.String(), "module=bbb") {
 		t.Fatalf("warnings:\n%s", warnings.String())
+	}
+}
+
+// Load makes a capability effective only when the stored manifest asks
+// for it and it is allowed; offline of the four modules of the old list
+// of names (contract 1) also while the grace period of the takeover runs,
+// and never for another module.
+func TestLoadCapabilities(t *testing.T) {
+	ctx := context.Background()
+	first := time.Date(2027, 1, 10, 8, 0, 0, 0, time.UTC)
+	type want struct{ offline, wasm bool }
+	contract2 := func(id string, caps ...string) *manifest.Manifest {
+		m := testManifest(id, &manifest.Ingress{Port: 3000, Path: "/app/"})
+		m.Contract = 2
+		m.Capabilities = caps
+		return m
+	}
+	legacy := func(id string) *manifest.Manifest {
+		return testManifest(id, &manifest.Ingress{Port: 3000, Path: "/app/"})
+	}
+	for _, tc := range []struct {
+		name   string
+		m      *manifest.Manifest
+		grants []string
+		grace  string // "", "running", "done"
+		at     time.Time
+		want   want
+	}{
+		{"asked, not allowed", contract2("acme-lager", "offline", "wasm"), nil, "", first, want{}},
+		{"asked and allowed", contract2("acme-lager", "offline", "wasm"), []string{"offline", "wasm"}, "", first, want{true, true}},
+		{"allowed, not asked", contract2("acme-lager"), []string{"offline", "wasm"}, "", first, want{}},
+		{"only wasm allowed", contract2("acme-lager", "offline", "wasm"), []string{"wasm"}, "", first, want{false, true}},
+		{"legacy without grace or grant", legacy("imkerei"), nil, "", first, want{}},
+		{"legacy within the grace period", legacy("imkerei"), nil, "running", first.Add(23 * time.Hour), want{offline: true}},
+		{"legacy after the grace period", legacy("imkerei"), nil, "running", first.Add(24 * time.Hour), want{}},
+		{"legacy after the takeover without grant", legacy("imkerei"), nil, "done", first.Add(time.Hour), want{}},
+		{"legacy with grant", legacy("imkerei"), []string{"offline"}, "done", first.Add(48 * time.Hour), want{offline: true}},
+		{"fifth module within the grace period", legacy("chat"), nil, "running", first.Add(time.Hour), want{}},
+		{"contract 2 of a legacy ID within the grace period", contract2("imkerei", "offline"), nil, "running", first.Add(time.Hour), want{}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			st := storetest.New(t)
+			log, err := audit.New(st, audit.Options{Key: testKey})
+			if err != nil {
+				t.Fatal(err)
+			}
+			addClient(t, st, tc.m)
+			if _, err := Set(ctx, st, log, cli, tc.m.ID, "http://"+tc.m.ID+":3000", first); err != nil {
+				t.Fatal(err)
+			}
+			for _, c := range tc.grants {
+				if _, err := st.DB().Exec(`INSERT INTO module_capability_grants (module_id, capability, publisher, source, granted_at, granted_by)
+					VALUES (?, ?, 'vereinos', 'consent', '2027-01-10T08:00:00Z', 'u1')`, tc.m.ID, c); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tc.grace != "" {
+				done := any(nil)
+				if tc.grace == "done" {
+					done = "2027-01-10T08:30:00Z"
+				}
+				if _, err := st.DB().Exec(`INSERT INTO capability_grandfathering (id, first_seen_at, grace_until, core_version, done_at)
+					VALUES (1, '2027-01-10T08:00:00Z', '2027-01-11T08:00:00Z', 'test', ?)`, done); err != nil {
+					t.Fatal(err)
+				}
+			}
+			mods, err := LoadAt(ctx, st, quiet, tc.at)
+			if err != nil || len(mods) != 1 {
+				t.Fatalf("load: %+v, %v", mods, err)
+			}
+			if got := (want{mods[0].Offline, mods[0].Wasm}); got != tc.want {
+				t.Fatalf("offline %v wasm %v, want %+v", got.offline, got.wasm, tc.want)
+			}
+		})
 	}
 }

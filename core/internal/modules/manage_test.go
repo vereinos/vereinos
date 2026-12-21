@@ -119,7 +119,8 @@ func TestManageCatalog(t *testing.T) {
 		Database: "postgres", Egress: true, Ingress: true, MemoryMB: 384, CPU: 1, Permissions: []string{"core.members.read"}, Installed: true,
 		Publisher: "acme", ManifestSHA256: testSHA, InstalledVersion: "2026.9.0", UpdateAvailable: true, Consent: []string{"permissions"},
 		Image: "ghcr.io/vereinos/vereinos-imkerei", IngressPath: "/app",
-		Previous:       &CatalogPrevious{Version: "2026.9.0", Image: "ghcr.io/vereinos/vereinos-imkerei", IngressPath: "/", BrowserOrigins: []string{"https://tile.openstreetmap.org"}},
+		Previous: &CatalogPrevious{Version: "2026.9.0", Image: "ghcr.io/vereinos/vereinos-imkerei", IngressPath: "/", BrowserOrigins: []string{"https://tile.openstreetmap.org"}, Contract: 1},
+		Contract: 2, Capabilities: []string{"wasm", "offline"},
 		BrowserOrigins: []string{"https://tile.openstreetmap.org", "https://nominatim.openstreetmap.org"},
 		Ledger:         []CatalogLedgerKind{{Kind: "donations.single", Name: map[string]string{"de": "Einzelspende", "en": "Single donation"}, Personal: true}}},
 		{ID: "kasse", Name: map[string]string{"en": "Till"}, Version: "2026.10.0", MemoryMB: 128, CPU: 0.5, Image: "ghcr.io/vereinos/vereinos-kasse"}},
@@ -128,14 +129,19 @@ func TestManageCatalog(t *testing.T) {
 	if _, err := st.DB().Exec(`INSERT INTO module_address_consents (module_id, granted_at, granted_by) VALUES ('imkerei', '2026-11-24T08:00:00Z', 'admin')`); err != nil {
 		t.Fatal(err)
 	}
+	// Granted counts only for the publisher of the entry.
+	if _, err := st.DB().Exec(`INSERT INTO module_capability_grants (module_id, capability, publisher, source, granted_at, granted_by) VALUES
+		('imkerei', 'wasm', 'acme', 'consent', '2026-11-24T08:00:00Z', 'admin'), ('imkerei', 'offline', 'vereinos', 'consent', '2026-11-24T08:00:00Z', 'admin')`); err != nil {
+		t.Fatal(err)
+	}
 	h := newTestHandler(t, Options{Supervisor: sup, Store: st})
 	rec := do(t, h, "admin", http.MethodGet, CatalogPath, "")
 	want := `{"modules":[{"id":"imkerei","name":{"de":"Imkerei","en":"Beekeeping"},"version":"2026.10.0","database":"postgres","egress":true,"ingress":true,"resources":{"memory_mb":384,"cpu":1},"permissions":["core.members.read"],"installed":true,"publisher":"acme","manifest_sha256":"` + testSHA + `","installed_version":"2026.9.0","update_available":true,"consent":["permissions"],"address_consented":true,` +
-		`"image":"ghcr.io/vereinos/vereinos-imkerei","ingress_path":"/app","unsupported":[],"previous":{"version":"2026.9.0","image":"ghcr.io/vereinos/vereinos-imkerei","egress":false,"ingress_path":"/","permissions":[],"guest_rights":[],"ledger":[],"browser_origins":["https://tile.openstreetmap.org"]},"role_hints":[],"guest_rights":[],"guest_right_names":{},` +
+		`"image":"ghcr.io/vereinos/vereinos-imkerei","ingress_path":"/app","unsupported":[],"previous":{"version":"2026.9.0","image":"ghcr.io/vereinos/vereinos-imkerei","egress":false,"ingress_path":"/","permissions":[],"guest_rights":[],"ledger":[],"browser_origins":["https://tile.openstreetmap.org"],"contract":1,"capabilities":["offline"]},"role_hints":[],"guest_rights":[],"guest_right_names":{},` +
 		`"ledger":[{"kind":"donations.single","name":{"de":"Einzelspende","en":"Single donation"},"personal":true}],` +
-		`"browser_origins":["https://tile.openstreetmap.org","https://nominatim.openstreetmap.org"]},` +
+		`"browser_origins":["https://tile.openstreetmap.org","https://nominatim.openstreetmap.org"],"contract":2,"capabilities":["offline","wasm"],"capabilities_granted":["wasm"]},` +
 		`{"id":"kasse","name":{"en":"Till"},"version":"2026.10.0","database":"","egress":false,"ingress":false,"resources":{"memory_mb":128,"cpu":0.5},"permissions":null,"installed":false,"publisher":"","manifest_sha256":"","installed_version":"","update_available":false,"consent":[],"address_consented":false,` +
-		`"image":"ghcr.io/vereinos/vereinos-kasse","ingress_path":"","unsupported":[],"previous":null,"role_hints":[],"guest_rights":[],"guest_right_names":{},"ledger":[],"browser_origins":[]}],` +
+		`"image":"ghcr.io/vereinos/vereinos-kasse","ingress_path":"","unsupported":[],"previous":null,"role_hints":[],"guest_rights":[],"guest_right_names":{},"ledger":[],"browser_origins":[],"contract":0,"capabilities":[],"capabilities_granted":[]}],` +
 		`"too_new":[{"id":"zukunft","version":"2027.4.0","publisher":"acme"}],"address_wait":false}`
 	if rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != want {
 		t.Fatalf("%d %s", rec.Code, rec.Body)

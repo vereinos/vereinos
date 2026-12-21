@@ -7,6 +7,7 @@
 package modules
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -64,7 +65,11 @@ type Status struct {
 	Version string
 	// Digest is the digest of the module's image ("sha256:…"), "" when
 	// the supervisor does not know it.
-	Digest      string
+	Digest string
+	// Publisher is the publisher the supervisor binds the module to,
+	// "vereinos" also for a module installed by hand; "" from an older
+	// supervisor, which counts as vereinos.
+	Publisher   string
 	InstalledAt time.Time
 	// Database is "postgres" for a module with its own db service.
 	Database string
@@ -198,6 +203,7 @@ type wireModule struct {
 	Name        map[string]string `json:"name"`
 	Version     string            `json:"version"`
 	Digest      string            `json:"digest"`
+	Publisher   string            `json:"publisher"`
 	InstalledAt time.Time         `json:"installed_at"`
 	Database    string            `json:"database"`
 	State       string            `json:"state"`
@@ -282,7 +288,7 @@ func (c *Client) parse(body []byte) ([]Status, error) {
 		}
 		r := w.Resources
 		out = append(out, Status{
-			ID: w.ID, Name: w.Name, Version: w.Version, Digest: w.Digest, InstalledAt: w.InstalledAt, Database: w.Database,
+			ID: w.ID, Name: w.Name, Version: w.Version, Digest: w.Digest, Publisher: cmp.Or(w.Publisher, PublisherVereinOS), InstalledAt: w.InstalledAt, Database: w.Database,
 			State: w.State, Health: w.Health, DBState: w.DBState, DBHealth: w.DBHealth,
 			MemoryLimitMB: r.MemoryLimitMB, CPULimit: r.CPULimit, MemoryUsedBytes: r.MemoryUsedBytes, CPUPercent: r.CPUPercent,
 			Update: updatePhase(w.Update), Rollback: rb,
@@ -307,6 +313,8 @@ func check(w wireModule) string {
 		return "version"
 	case w.Digest != "" && !digestRe.MatchString(w.Digest):
 		return "digest"
+	case w.Publisher != "" && !validPublisher(w.Publisher):
+		return "publisher"
 	case !validNames(w.Name):
 		return "name"
 	case w.Database != "" && w.Database != "postgres":

@@ -275,6 +275,20 @@ func list(ctx context.Context, q interface {
 // upstream is valid. Others are left out with a warning, so one bad entry
 // does not stop the core.
 func Load(ctx context.Context, st *store.Store, logger *slog.Logger) ([]Module, error) {
+	return LoadAt(ctx, st, logger, time.Now())
+}
+
+// LoadAt is Load with the time that decides whether the grace period of
+// the takeover runs (package capability).
+func LoadAt(ctx context.Context, st *store.Store, logger *slog.Logger, now time.Time) ([]Module, error) {
+	grants, err := capability.Grants(ctx, st.DB())
+	if err != nil {
+		return nil, fmt.Errorf("ingress: load: %w", err)
+	}
+	grace, err := capability.ReadGrace(ctx, st.DB())
+	if err != nil {
+		return nil, fmt.Errorf("ingress: load: %w", err)
+	}
 	rows, err := st.DB().QueryContext(ctx, `SELECT i.module_id, coalesce(a.label, ''), i.upstream, c.manifest
 		FROM module_ingress i JOIN oidc_clients c ON c.id = i.module_id
 		LEFT JOIN module_addresses a ON a.module_id = i.module_id ORDER BY i.module_id`)
@@ -306,7 +320,10 @@ func Load(ctx context.Context, st *store.Store, logger *slog.Logger) ([]Module, 
 			continue
 		}
 		out = append(out, Module{ID: id, Label: label, Upstream: upstream, Path: m.Ingress.Path, Name: m.Name, Rights: m.Provides.Rights, GuestRights: m.Provides.GuestRights, Group: m.Provides.Group, SelfService: m.Provides.SelfService,
-			BrowserOrigins: m.BrowserOrigins, Offline: capability.LegacyOffline(m)})
+			BrowserOrigins: m.BrowserOrigins})
+		eff := capability.Effective(m, grants[id], grace, now)
+		out[len(out)-1].Offline = capability.Has(eff, manifest.CapabilityOffline)
+		out[len(out)-1].Wasm = capability.Has(eff, manifest.CapabilityWasm)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("ingress: load: %w", err)

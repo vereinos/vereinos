@@ -383,6 +383,11 @@ func run(ctx context.Context, cfg config.Config, key []byte) error {
 	})
 	// Hints and pushes committed before a crash go out with the first round.
 	wg.Go(func() { c.inbox.RunOutbox(ctx) })
+	if t, err := newTakeover(c.st, c.audit, c.supervisorSocket); err != nil {
+		slog.ErrorContext(ctx, "vos-core: the list of published module digests is invalid; no takeover of the offline mode", "err", err)
+	} else {
+		wg.Go(func() { c.runTakeover(ctx, t) })
+	}
 	wg.Go(func() { c.push.Run(ctx) })
 	wg.Go(func() { c.auth.RunFailCounter(ctx) })
 	// Before the first run of the worker: erasures a restore brought back.
@@ -899,6 +904,9 @@ func newCore(st *store.Store, cfg config.Config, key []byte, setupLog *slog.Logg
 		Logger:   setupLog,
 	})
 	if err != nil {
+		return nil, err
+	}
+	if err := startTakeover(context.Background(), st, auditLog); err != nil {
 		return nil, err
 	}
 	// Entries the CLI sets later count from the next start; modules the

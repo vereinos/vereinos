@@ -53,6 +53,25 @@ func Open(ctx context.Context, path string) (*Store, error) {
 	return &Store{db: db}, nil
 }
 
+// OpenMigrations is Open with the migrations of fsys instead of the
+// embedded ones. Tests of other packages build a database in the state of
+// an older release with it (a prefix of Migrations) and migrate it on
+// (Migrations, perhaps with test migrations after it); vos-core uses Open.
+func OpenMigrations(ctx context.Context, path string, fsys fs.FS) (*Store, error) {
+	db, err := openDB(ctx, path)
+	if err != nil {
+		return nil, err
+	}
+	if err := migrate(ctx, db, fsys); err != nil {
+		_ = db.Close()
+		return nil, err
+	}
+	return &Store{db: db}, nil
+}
+
+// Migrations are the embedded migrations, NNNN_name.sql.
+func Migrations() fs.FS { return embeddedMigrations() }
+
 // Close closes all pool connections.
 func (s *Store) Close() error { return s.db.Close() }
 

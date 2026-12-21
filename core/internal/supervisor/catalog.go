@@ -117,6 +117,11 @@ type CatalogModule struct {
 	Ledger []CatalogLedgerKind `json:"ledger"`
 	// BrowserOrigins are browser_origins of the catalog version; [] without.
 	BrowserOrigins []string `json:"browser_origins"`
+	// Contract is the module contract of the catalog version (1 without
+	// the field) and Capabilities its capabilities; [] without. The core
+	// asks the administration before it allows one.
+	Contract     int      `json:"contract"`
+	Capabilities []string `json:"capabilities"`
 }
 
 // CatalogLedgerKind is a kind of provides.ledger: the booking
@@ -196,6 +201,10 @@ type CatalogPrevious struct {
 	// BrowserOrigins are browser_origins of the installed version; []
 	// without, and when the stored module.json cannot be read.
 	BrowserOrigins []string `json:"browser_origins"`
+	// Contract and Capabilities of the installed version; 0 and [] when
+	// the stored module.json cannot be read.
+	Contract     int      `json:"contract"`
+	Capabilities []string `json:"capabilities"`
 }
 
 // CatalogResources are the limits from the manifest.
@@ -508,7 +517,7 @@ func catalogModules(entries []catalogEntry, dir string, noPull bool, log *slog.L
 			Resources:   CatalogResources{MemoryMB: m.Resources.MemoryMB, CPU: m.Resources.CPU},
 			Permissions: nonNil(m.Permissions), Installed: st != nil, ManifestSHA256: manifestSHA256(e.raw),
 			Consent: []string{}, Unsupported: []string{}, RoleHints: roleHints(m), Ledger: ledgerKinds(m),
-			BrowserOrigins: nonNil(m.BrowserOrigins),
+			BrowserOrigins: nonNil(m.BrowserOrigins), Contract: m.ContractNumber(), Capabilities: nonNil(m.Capabilities),
 		}
 		cm.GuestRights, cm.GuestRightNames = guestRights(m)
 		if st != nil {
@@ -535,7 +544,7 @@ func servedOnSocket(e catalogEntry, st *State) bool {
 // cannot be read offers no update.
 func updateOffer(cm *CatalogModule, e catalogEntry, dir string, st *State, noPull bool, log *slog.Logger) {
 	cm.Previous = &CatalogPrevious{Version: st.Version, Permissions: []string{}, GuestRights: []string{}, Ledger: []CatalogLedgerKind{},
-		BrowserOrigins: []string{}}
+		BrowserOrigins: []string{}, Capabilities: []string{}}
 	oldRaw, err := os.ReadFile(manifestPath(dir, st.ID))
 	var old *manifest.Manifest
 	if err == nil {
@@ -546,7 +555,8 @@ func updateOffer(cm *CatalogModule, e catalogEntry, dir string, st *State, noPul
 		return
 	}
 	cm.Previous = &CatalogPrevious{Version: old.Version, Image: old.Image, Egress: old.Egress, IngressPath: ingressPath(old), Permissions: nonNil(old.Permissions),
-		GuestRights: nonNil(old.Provides.GuestRights), Ledger: ledgerKinds(old), BrowserOrigins: nonNil(old.BrowserOrigins)}
+		GuestRights: nonNil(old.Provides.GuestRights), Ledger: ledgerKinds(old), BrowserOrigins: nonNil(old.BrowserOrigins),
+		Contract: old.ContractNumber(), Capabilities: nonNil(old.Capabilities)}
 	cm.Consent = nonNil(consentChanges(old, e.m))
 	cm.Unsupported = nonNil(unsupportedChanges(old, e.m))
 	c, err := compareVersions(st.Version, e.m.Version)

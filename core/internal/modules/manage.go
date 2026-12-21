@@ -9,11 +9,13 @@ import (
 	"net/http"
 	"slices"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
 	"vereinos.org/vereinos/core/internal/access"
 	"vereinos.org/vereinos/core/internal/audit"
+	"vereinos.org/vereinos/core/internal/capability"
 	"vereinos.org/vereinos/core/internal/manifest"
 )
 
@@ -176,6 +178,13 @@ type catalogJSON struct {
 	// BrowserOrigins are where the surface of the catalog version loads
 	// from in the browser besides the module and the core (browser_origins).
 	BrowserOrigins []string `json:"browser_origins"`
+	// Contract is the module contract of the catalog version;
+	// Capabilities what it asks for (capability.Requested) and
+	// CapabilitiesGranted what the module has allowed for the publisher of
+	// the entry already: the dialogs ask only for the rest.
+	Contract            int      `json:"contract"`
+	Capabilities        []string `json:"capabilities"`
+	CapabilitiesGranted []string `json:"capabilities_granted"`
 }
 
 type ledgerKindJSON struct {
@@ -202,6 +211,10 @@ type catalogPreviousJSON struct {
 	GuestRights    []string         `json:"guest_rights"`
 	Ledger         []ledgerKindJSON `json:"ledger"`
 	BrowserOrigins []string         `json:"browser_origins"`
+	// Contract (0 when unknown) and the capabilities the installed
+	// version asks for.
+	Contract     int      `json:"contract"`
+	Capabilities []string `json:"capabilities"`
 }
 
 type catalogResources struct {
@@ -229,6 +242,12 @@ func (h *Handler) catalog(w http.ResponseWriter, r *http.Request, p access.Princ
 		writeError(w, http.StatusInternalServerError, "internal")
 		return
 	}
+	grants, err := capability.Grants(r.Context(), h.opts.Store.DB())
+	if err != nil {
+		h.log.ErrorContext(r.Context(), "modules api: reading the capabilities failed", "err", err)
+		writeError(w, http.StatusInternalServerError, "internal")
+		return
+	}
 	out := make([]catalogJSON, 0, len(mods))
 	for _, m := range mods {
 		c := catalogJSON{ID: m.ID, Name: m.Name, Version: m.Version, Database: m.Database, Egress: m.Egress,
@@ -236,7 +255,9 @@ func (h *Handler) catalog(w http.ResponseWriter, r *http.Request, p access.Princ
 			Publisher: m.Publisher, ManifestSHA256: m.ManifestSHA256, InstalledVersion: m.InstalledVersion, UpdateAvailable: m.UpdateAvailable, Consent: nonNil(m.Consent),
 			Image: m.Image, IngressPath: m.IngressPath, Unsupported: nonNil(m.Unsupported), RoleHints: []roleHintJSON{},
 			GuestRights: nonNil(m.GuestRights), GuestRightNames: m.GuestRightNames, AddressConsented: consented[m.ID],
-			Ledger: ledgerJSON(m.Ledger), BrowserOrigins: nonNil(m.BrowserOrigins)}
+			Ledger: ledgerJSON(m.Ledger), BrowserOrigins: nonNil(m.BrowserOrigins), Contract: m.Contract,
+			Capabilities:        capability.Requested(&manifest.Manifest{ID: m.ID, Contract: m.Contract, Capabilities: m.Capabilities}),
+			CapabilitiesGranted: grantsFor(grants[m.ID], m.Publisher)}
 		if c.GuestRightNames == nil {
 			c.GuestRightNames = map[string]map[string]string{}
 		}
@@ -248,7 +269,10 @@ func (h *Handler) catalog(w http.ResponseWriter, r *http.Request, p access.Princ
 		if p := m.Previous; p != nil {
 			c.Previous = &catalogPreviousJSON{Version: p.Version, Image: p.Image, Egress: p.Egress, IngressPath: p.IngressPath,
 				Permissions: nonNil(p.Permissions), GuestRights: nonNil(p.GuestRights), Ledger: ledgerJSON(p.Ledger),
-				BrowserOrigins: nonNil(p.BrowserOrigins)}
+				BrowserOrigins: nonNil(p.BrowserOrigins), Contract: p.Contract, Capabilities: []string{}}
+			if p.Contract > 0 {
+				c.Previous.Capabilities = capability.Requested(&manifest.Manifest{ID: m.ID, Contract: p.Contract, Capabilities: p.Capabilities})
+			}
 		}
 		out = append(out, c)
 	}
@@ -343,6 +367,7 @@ func (h *Handler) recordEnd(r *http.Request, j Job) {
 	// (settleLocked).
 	if j.Action == ActionInstall {
 		h.settleAddressConsent(r.Context(), j.Module, j.ID, j.State == JobSucceeded)
+		h.settleCapabilityGrants(r.Context(), j.Module, j.ID, j.State == JobSucceeded)
 	}
 	if j.Action == ActionInstall && j.State == JobFailed && !p.superseded && h.opts.Provisioner != nil {
 		h.cleanUpFailedInstall(context.WithoutCancel(r.Context()), j, p)
@@ -428,16 +453,17 @@ func (h *Handler) boundJob(w http.ResponseWriter, r *http.Request, p access.Prin
 		return
 	}
 	var in struct {
-		Version        string    `json:"version"`
-		ManifestSHA256 string    `json:"manifest_sha256"`
-		Publisher      string    `json:"publisher"`
-		Consent        *[]string `json:"consent"`
-		AddressConsent bool      `json:"address_consent"`
+		Version           string    `json:"version"`
+		ManifestSHA256    string    `json:"manifest_sha256"`
+		Publisher         string    `json:"publisher"`
+		Consent           *[]string `json:"consent"`
+		AddressConsent    bool      `json:"address_consent"`
+		CapabilityConsent []string  `json:"capability_consent"`
 	}
 	dec := json.NewDecoder(bytes.NewReader(body))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&in); err != nil || !versionRe.MatchString(in.Version) || !manifestHashRe.MatchString(in.ManifestSHA256) ||
-		!validPublisher(in.Publisher) || (in.Consent != nil && action != ActionUpdate) {
+		!validPublisher(in.Publisher) || (in.Consent != nil && action != ActionUpdate) || !checkCapabilityConsent(in.CapabilityConsent) {
 		writeError(w, http.StatusBadRequest, "invalid_request")
 		return
 	}
@@ -454,7 +480,7 @@ func (h *Handler) boundJob(w http.ResponseWriter, r *http.Request, p access.Prin
 		return
 	}
 	h.start(w, r, p, JobRequest{Action: action, Module: id, Version: in.Version, ManifestSHA256: in.ManifestSHA256,
-		Publisher: in.Publisher, Consent: consent, AddressConsent: in.AddressConsent})
+		Publisher: in.Publisher, Consent: consent, AddressConsent: in.AddressConsent, CapabilityConsent: in.CapabilityConsent})
 }
 
 // checkConsent checks the consent of an update request: ConsentKinds,
@@ -614,6 +640,9 @@ func (h *Handler) startJob(ctx context.Context, rq requester, in JobRequest) (st
 	if in.AddressConsent {
 		details["address_consent"] = "true"
 	}
+	if len(in.CapabilityConsent) > 0 {
+		details["capability_consent"] = strings.Join(in.CapabilityConsent, ",")
+	}
 	if rq.via == ViaTerminal {
 		details["terminal"] = rq.terminal
 	}
@@ -647,6 +676,12 @@ func (h *Handler) startJob(ctx context.Context, rq requester, in JobRequest) (st
 			h.log.WarnContext(ctx, "modules api: the catalog differs from the request; the job was not started", "module", in.Module,
 				"action", in.Action, "version", in.Version, "manifest_sha256", in.ManifestSHA256)
 			return startedJob{}, http.StatusConflict, "catalog_differs"
+		}
+		for _, c := range in.CapabilityConsent {
+			if !slices.Contains(capability.Requested(m), c) {
+				h.log.WarnContext(ctx, "modules api: consent to a capability the module does not ask for; the job was not started", "module", in.Module, "capability", c)
+				return startedJob{}, http.StatusBadRequest, "invalid_request"
+			}
 		}
 		if needsAddress(m) {
 			has, err := h.addressConsented(ctx, in.Module)
@@ -737,6 +772,11 @@ func (h *Handler) startJob(ctx context.Context, rq requester, in JobRequest) (st
 	}
 	if _, err := h.opts.Audit.Append(dctx, audit.Entry{Actor: actor, Action: ActionJobStarted, Target: target, Details: started}); err != nil {
 		h.log.ErrorContext(dctx, "modules api: recording a started job failed", "job", j.ID, "module", in.Module, "action", in.Action, "err", err)
+	}
+	if in.Action == ActionInstall || in.Action == ActionUpdate {
+		// Before the sign-in is registered, which builds the ingress: the
+		// module starts with what the person allowed.
+		h.grantCapabilities(dctx, actor, in, j.ID)
 	}
 	signInFailed := false
 	switch {
