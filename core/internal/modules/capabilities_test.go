@@ -87,8 +87,9 @@ func checkCapabilityEntries(t *testing.T, entries []audit.Entry) {
 	}
 }
 
-// Install and update allow what the person ticked, tied to the job; a
-// failed job takes it back; consent to something the manifest does not
+// Install allows what the person ticked, tied to the job, and a failed
+// install takes it back; an update grants it only once it succeeded, a
+// failed one grants nothing; consent to something the manifest does not
 // ask for is refused.
 func TestCapabilityConsentOnJobs(t *testing.T) {
 	install := capManifest("2026.10.0", "offline", "wasm")
@@ -105,6 +106,7 @@ func TestCapabilityConsentOnJobs(t *testing.T) {
 		{"install succeeds", "install", install, "2026.10.0", `,"capability_consent":["offline","wasm"]`, JobSucceeded, http.StatusAccepted, []string{"offline", "wasm"}, false},
 		{"install fails", "install", install, "2026.10.0", `,"capability_consent":["offline"]`, JobFailed, http.StatusAccepted, nil, false},
 		{"update allows wasm", "update", update, "2026.11.0", `,"consent":["permissions"],"capability_consent":["wasm"]`, JobSucceeded, http.StatusAccepted, []string{"wasm"}, false},
+		{"update waits", "update", update, "2026.11.0", `,"consent":["permissions"],"capability_consent":["wasm"]`, "", http.StatusAccepted, nil, false},
 		{"update fails", "update", update, "2026.11.0", `,"consent":["permissions"],"capability_consent":["wasm"]`, JobFailed, http.StatusAccepted, nil, false},
 		{"not asked for", "install", testManifest, "2026.10.0", `,"capability_consent":["wasm"]`, "", http.StatusBadRequest, nil, false},
 		{"unknown", "install", install, "2026.10.0", `,"capability_consent":["camera"]`, "", http.StatusBadRequest, nil, false},
@@ -139,19 +141,20 @@ func TestCapabilityConsentOnJobs(t *testing.T) {
 				}
 			}
 			granted := e.capEntries(capability.ActionGranted)
-			if tc.status == http.StatusAccepted && strings.Contains(tc.extra, "capability_consent") && len(granted) == 0 {
-				t.Fatal("no granted entry")
+			if (len(granted) != 0) != (tc.status == http.StatusAccepted && strings.Contains(tc.extra, "capability_consent") && (tc.action == "install" || tc.state == JobSucceeded)) {
+				t.Fatalf("granted %+v", granted)
 			}
 			for _, en := range granted {
 				if en.Actor != (audit.Actor{Type: audit.ActorUser, ID: "a"}) || en.Details["via"] != tc.action || en.Details["job"] == "" {
 					t.Fatalf("granted %+v", en)
 				}
 			}
-			if tc.state == JobFailed {
-				revoked := e.capEntries(capability.ActionRevoked)
-				if len(revoked) == 0 || revoked[0].Details["reason"] != capability.ReasonJobFailed {
-					t.Fatalf("revoked %+v", revoked)
-				}
+			revoked := e.capEntries(capability.ActionRevoked)
+			if tc.state == JobFailed && tc.action == "install" && (len(revoked) == 0 || revoked[0].Details["reason"] != capability.ReasonJobFailed) {
+				t.Fatalf("revoked %+v", revoked)
+			}
+			if tc.action == "update" && len(revoked) != 0 {
+				t.Fatalf("revoked on update %+v", revoked)
 			}
 			checkCapabilityEntries(t, e.aud.all())
 		})
@@ -159,15 +162,24 @@ func TestCapabilityConsentOnJobs(t *testing.T) {
 }
 
 // Criterion 9: the update of one of the four to a version with contract
-// 2 asks nothing, the takeover's grant counts for the same publisher;
-// an update from another publisher drops it, so the catalog asks again.
+// 2 asks nothing, the takeover's grant counts for the same publisher; an
+// update from another publisher asks again and drops the old grant only
+// once it succeeded: while it runs or after it failed, the module
+// installed before keeps it.
 func TestCapabilityUpdatePublisher(t *testing.T) {
 	update := capManifest("2026.12.1", "offline")
 	for _, tc := range []struct {
-		publisher string
-		keep      bool
-	}{{"vereinos", true}, {"acme", false}} {
-		t.Run(tc.publisher, func(t *testing.T) {
+		name, publisher, state string
+		consent                bool
+		keep                   bool   // the grant of vereinos stays
+		want                   string // publisher of the offline grant at the end, "" for none
+	}{
+		{"same publisher", "vereinos", JobSucceeded, false, true, "vereinos"},
+		{"other publisher fails", "acme", JobFailed, true, true, "vereinos"},
+		{"other publisher succeeds", "acme", JobSucceeded, false, false, ""},
+		{"other publisher succeeds with consent", "acme", JobSucceeded, true, false, "acme"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
 			e := newUpdateEnv(t)
 			e.sup.manifests = map[string]string{"imkerei": update}
 			e.addGrant(t, "offline", "vereinos", capability.SourceGrandfathered)
@@ -184,22 +196,37 @@ func TestCapabilityUpdatePublisher(t *testing.T) {
 			if err := json.Unmarshal(rec.Body.Bytes(), &cat); err != nil || len(cat.Modules) != 1 {
 				t.Fatalf("%d %s", rec.Code, rec.Body)
 			}
-			if asks := !slices.Contains(cat.Modules[0].CapabilitiesGranted, "offline"); asks == tc.keep {
+			if asks := !slices.Contains(cat.Modules[0].CapabilitiesGranted, "offline"); asks == (tc.publisher == "vereinos") {
 				t.Fatalf("catalog %+v", cat.Modules[0])
 			}
-			body := strings.Replace(bindBody("2026.12.1", update, `,"consent":["permissions"]`), `"publisher":"vereinos"`, `"publisher":"`+tc.publisher+`"`, 1)
+			extra := `,"consent":["permissions"]`
+			if tc.consent {
+				extra += `,"capability_consent":["offline"]`
+			}
+			body := strings.Replace(bindBody("2026.12.1", update, extra), `"publisher":"vereinos"`, `"publisher":"`+tc.publisher+`"`, 1)
 			if rec := do(t, e.h, "admin", http.MethodPost, Prefix+"/imkerei/update", body); rec.Code != http.StatusAccepted {
 				t.Fatalf("%d %s", rec.Code, rec.Body)
 			}
-			_, ok := e.capRows(t)["offline"]
-			if ok != tc.keep {
-				t.Fatalf("grant kept %v", ok)
+			// While the job runs nothing changes.
+			if g, ok := e.capRows(t)["offline"]; !ok || g.Publisher != "vereinos" {
+				t.Fatalf("grant while the job runs %+v %v", g, ok)
 			}
-			if !tc.keep {
-				revoked := e.capEntries(capability.ActionRevoked)
-				if len(revoked) != 1 || revoked[0].Details["reason"] != capability.ReasonPublisherChanged || revoked[0].Details["publisher"] != "vereinos" {
-					t.Fatalf("revoked %+v", revoked)
-				}
+			e.sup.finish(e.sup.jobs[0].ID, tc.state, "")
+			do(t, e.h, "admin", http.MethodGet, JobsPath, "")
+			g, ok := e.capRows(t)["offline"]
+			if got := map[bool]string{true: g.Publisher}[ok]; got != tc.want {
+				t.Fatalf("grant at the end %+v %v, want %q", g, ok, tc.want)
+			}
+			revoked := e.capEntries(capability.ActionRevoked)
+			if tc.keep && len(revoked) != 0 {
+				t.Fatalf("revoked %+v", revoked)
+			}
+			if !tc.keep && (len(revoked) != 1 || revoked[0].Details["reason"] != capability.ReasonPublisherChanged || revoked[0].Details["publisher"] != "vereinos") {
+				t.Fatalf("revoked %+v", revoked)
+			}
+			granted := e.capEntries(capability.ActionGranted)
+			if (len(granted) == 1) != (tc.want == "acme") || (len(granted) == 1 && (granted[0].Details["publisher"] != "acme" || granted[0].Details["via"] != "update")) {
+				t.Fatalf("granted %+v", granted)
 			}
 			checkCapabilityEntries(t, e.aud.all())
 		})

@@ -150,21 +150,64 @@ func (h *Handler) reload(ctx context.Context) {
 }
 
 // grantCapabilities stores the capabilities a person allowed with an
-// install or update of module from publisher, tied to job, and drops
-// grants of another publisher first: they do not carry over.
+// install of module from publisher, tied to job, and drops grants of
+// another publisher first: they do not carry over. The grants count while
+// the job runs, because registering the sign-in builds the ingress and the
+// module starts with them; they go if it fails. An update stores nothing
+// here: its consent waits with the update (reserveUpdate) and is granted
+// once it succeeded (grantUpdateCapabilities), so a failed update leaves
+// the module installed before with exactly the grants it had.
 func (h *Handler) grantCapabilities(ctx context.Context, by audit.Actor, in JobRequest, job string) {
+	if in.Action != ActionInstall {
+		return
+	}
 	if err := h.revokeGrants(ctx, by, in.Module, capability.ReasonPublisherChanged, "publisher <> ?", in.Publisher); err != nil {
 		h.log.ErrorContext(ctx, "modules api: removing the capabilities of another publisher failed", "module", in.Module, "err", err)
 	}
-	via := capability.ViaInstall
-	if in.Action == ActionUpdate {
-		via = capability.ViaUpdate
-	}
 	for _, c := range in.CapabilityConsent {
-		if err := h.storeCapabilityGrant(ctx, by, in.Module, c, in.Publisher, job, via); err != nil {
+		if err := h.storeCapabilityGrant(ctx, by, in.Module, c, in.Publisher, job, capability.ViaInstall); err != nil {
 			h.log.ErrorContext(ctx, "modules api: storing a capability failed; the module runs without it", "module", in.Module, "capability", c, "err", err)
 		}
 	}
+}
+
+// dropForeignGrants removes the grants of another publisher than the one
+// of the succeeded update u; nothing for a rollback.
+func (h *Handler) dropForeignGrants(ctx context.Context, u pendingUpdate) {
+	if u.publisher == "" {
+		return
+	}
+	by := audit.Actor{Type: audit.ActorUser, ID: u.accountID}
+	if err := h.revokeGrants(ctx, by, u.module, capability.ReasonPublisherChanged, "publisher <> ?", u.publisher); err != nil {
+		h.log.ErrorContext(ctx, "modules api: removing the capabilities of another publisher failed", "module", u.module, "err", err)
+	}
+}
+
+// grantUpdateCapabilities grants what the administration allowed with the
+// succeeded update u and builds the ingress again.
+func (h *Handler) grantUpdateCapabilities(ctx context.Context, u pendingUpdate) {
+	if u.publisher == "" || len(u.capabilities) == 0 {
+		return
+	}
+	by := audit.Actor{Type: audit.ActorUser, ID: u.accountID}
+	for _, c := range u.capabilities {
+		if err := h.storeCapabilityGrant(ctx, by, u.module, c, u.publisher, u.jobID, capability.ViaUpdate); err != nil {
+			h.log.ErrorContext(ctx, "modules api: storing a capability failed; the module runs without it", "module", u.module, "capability", c, "err", err)
+		}
+	}
+	h.settleCapabilityGrants(ctx, u.module, u.jobID, true)
+	h.reload(ctx)
+}
+
+// capabilityOrder returns caps in the order of manifest.CapabilityNames.
+func capabilityOrder(caps []string) []string {
+	out := []string{}
+	for _, c := range manifest.CapabilityNames {
+		if slices.Contains(caps, c) {
+			out = append(out, c)
+		}
+	}
+	return out
 }
 
 // setCapability answers PUT Prefix/{id}/capabilities/{capability} with

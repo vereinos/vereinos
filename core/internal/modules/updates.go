@@ -39,6 +39,11 @@ type pendingUpdate struct {
 	// jobID is "" until the supervisor accepted the job.
 	jobID     string
 	createdAt time.Time
+	// capabilities, only for an update, are the capabilities the
+	// administration allowed with it (capability_consent), granted for
+	// publisher once it succeeded (applyUpdate).
+	capabilities []string
+	publisher    string
 	// eraseSince, only for a rollback that brings back the data of the
 	// module, is when the update it takes back began: the erasures since
 	// then are done again once it succeeded. Nil once they are queued.
@@ -60,7 +65,8 @@ func (h *Handler) loadUpdate(ctx context.Context, module string) (*pendingUpdate
 }
 
 func (h *Handler) queryUpdates(ctx context.Context, where string, args ...any) ([]pendingUpdate, error) {
-	rows, err := h.opts.Store.DB().QueryContext(ctx, `SELECT module_id, version, from_version, manifest_sha256, manifest, changes, account_id, job_id, created_at, erase_since
+	rows, err := h.opts.Store.DB().QueryContext(ctx, `SELECT module_id, version, from_version, manifest_sha256, manifest, changes, account_id, job_id, created_at, erase_since,
+			capability_consent, publisher
 		FROM module_update_consents `+where+` ORDER BY module_id`, args...)
 	if err != nil {
 		return nil, fmt.Errorf("modules: read pending updates: %w", err)
@@ -71,8 +77,13 @@ func (h *Handler) queryUpdates(ctx context.Context, where string, args ...any) (
 		var u pendingUpdate
 		var created string
 		var since sql.NullString
-		if err := rows.Scan(&u.module, &u.version, &u.fromVersion, &u.sha, &u.manifest, &u.changes, &u.accountID, &u.jobID, &created, &since); err != nil {
+		var caps string
+		if err := rows.Scan(&u.module, &u.version, &u.fromVersion, &u.sha, &u.manifest, &u.changes, &u.accountID, &u.jobID, &created, &since,
+			&caps, &u.publisher); err != nil {
 			return nil, fmt.Errorf("modules: read pending updates: %w", err)
+		}
+		if caps != "" {
+			u.capabilities = strings.Split(caps, ",")
 		}
 		if u.createdAt, err = time.Parse(time.RFC3339, created); err != nil {
 			return nil, fmt.Errorf("modules: pending update of %s: %w", u.module, err)
@@ -98,8 +109,10 @@ func (h *Handler) insertUpdate(ctx context.Context, u pendingUpdate) error {
 		since = u.eraseSince.UTC().Format(time.RFC3339)
 	}
 	_, err := h.opts.Store.DB().ExecContext(ctx, `INSERT INTO module_update_consents
-		(module_id, version, from_version, manifest_sha256, manifest, changes, account_id, job_id, created_at, erase_since) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		u.module, u.version, u.fromVersion, u.sha, u.manifest, u.changes, u.accountID, u.jobID, u.createdAt.UTC().Format(time.RFC3339), since)
+		(module_id, version, from_version, manifest_sha256, manifest, changes, account_id, job_id, created_at, erase_since, capability_consent, publisher)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		u.module, u.version, u.fromVersion, u.sha, u.manifest, u.changes, u.accountID, u.jobID, u.createdAt.UTC().Format(time.RFC3339), since,
+		strings.Join(capabilityOrder(u.capabilities), ","), u.publisher)
 	if err != nil {
 		return fmt.Errorf("modules: store pending update: %w", err)
 	}
@@ -142,7 +155,7 @@ func (h *Handler) reserveUpdate(ctx context.Context, rq requester, in JobRequest
 		return http.StatusConflict, "busy"
 	}
 	u := pendingUpdate{module: in.Module, version: in.Version, fromVersion: from, sha: in.ManifestSHA256, manifest: raw, changes: consentChanges(in.Consent),
-		accountID: rq.p.ID, createdAt: h.opts.Now()}
+		accountID: rq.p.ID, createdAt: h.opts.Now(), capabilities: in.CapabilityConsent, publisher: in.Publisher}
 	if err := h.insertUpdate(ctx, u); err != nil {
 		h.log.ErrorContext(ctx, "modules api: storing the pending update failed; the update was not started", "module", in.Module, "err", err)
 		return http.StatusInternalServerError, "internal"
@@ -237,7 +250,6 @@ func (h *Handler) settleLocked(ctx context.Context, jobs []Job) {
 		case job != nil && job.State == JobFailed:
 			h.log.InfoContext(ctx, "modules api: the update failed; the module keeps its rights", "module", u.module, "version", u.version, "code", job.Code)
 			h.settleAddressConsent(ctx, u.module, u.jobID, false)
-			h.settleCapabilityGrants(ctx, u.module, u.jobID, false)
 			h.dropUpdate(ctx, u.module)
 			continue
 		case job == nil:
@@ -249,7 +261,6 @@ func (h *Handler) settleLocked(ctx context.Context, jobs []Job) {
 		if now.Sub(u.createdAt) > updateRetention {
 			h.log.WarnContext(ctx, "modules api: the update did not end within 7 days; the module keeps its rights", "module", u.module, "version", u.version)
 			h.settleAddressConsent(ctx, u.module, u.jobID, false)
-			h.settleCapabilityGrants(ctx, u.module, u.jobID, false)
 			h.dropUpdate(ctx, u.module)
 		}
 	}
@@ -269,7 +280,12 @@ func (h *Handler) applyUpdate(ctx context.Context, u pendingUpdate) {
 	case m.ID != u.module || m.Version != u.version || ManifestSHA256(u.manifest) != u.sha:
 		err = errors.New("the stored manifest is not the one agreed to")
 	case h.opts.Provisioner != nil:
+		// The new code runs already: grants of another publisher go
+		// before its manifest takes effect.
+		h.dropForeignGrants(ctx, u)
 		err = h.opts.Provisioner.UpdateManifest(ctx, audit.Actor{Type: audit.ActorUser, ID: u.accountID}, m)
+	default:
+		h.dropForeignGrants(ctx, u)
 	}
 	if err != nil {
 		// Settling runs with every poll of the jobs: an error that stays
@@ -289,7 +305,7 @@ func (h *Handler) applyUpdate(ctx context.Context, u pendingUpdate) {
 	} else {
 		h.dropAddressConsent(ctx, u.module)
 	}
-	h.settleCapabilityGrants(ctx, u.module, u.jobID, true)
+	h.grantUpdateCapabilities(ctx, u)
 	h.dropUpdate(ctx, u.module)
 }
 
