@@ -26,21 +26,29 @@ git cat-file -e "$floor_commit^{commit}" 2>/dev/null || {
 modules="beitraege finanzen imkerei spenden"
 file=packaging/module-images.json
 tmp=$(mktemp)
-trap 'rm -f "$tmp"' EXIT
+commits=$(mktemp)
+images=$(mktemp)
+trap 'rm -f "$tmp" "$commits" "$images"' EXIT
 # The floor commit itself, then every later commit that changed the file,
-# oldest first: id, digest, version and commit, one line each.
-{
-	echo "$floor_commit"
-	git log --reverse --format=%H "$floor_commit..HEAD" -- "$file"
-} | while read -r c; do
-	short=$(git rev-parse --short=9 "$c")
-	git show "$c:$file" 2>/dev/null | while IFS= read -r line; do
+# oldest first. Into files, not through pipes: with set -e a failing git
+# stops the script instead of shortening the list.
+git rev-parse "$floor_commit^{commit}" >"$commits"
+git log --reverse --format=%H "$floor_commit..HEAD" -- "$file" >>"$commits"
+# id, digest, version and commit, one line each. The commit is cut to 12
+# characters (not git's --short, which grows when a prefix gets ambiguous),
+# so the output stays the same for the same history.
+while read -r c; do
+	short=$(printf '%s\n' "$c" | cut -c1-12)
+	if ! git cat-file -e "$c:$file" 2>/dev/null; then
+		# A commit that deleted the file pins nothing.
+		continue
+	fi
+	git show "$c:$file" >"$images"
+	while IFS= read -r line; do
 		for id in $modules; do
 			case $line in
 			*"\"$id\":"*)
 				entry=$(printf '%s\n' "$line" | sed -n 's/^ *"'"$id"'": *{ *"version": *"\([0-9][0-9.]*\)", *"digest": *"\(sha256:[0-9a-f]\{64\}\)" *},\{0,1\} *$/\2 \1/p')
-				# The loops run in subshells of the pipe: an unreadable entry
-				# is marked in the output and stops the script below.
 				if [ -z "$entry" ]; then
 					echo "! unreadable entry of $id in $file at $short: $line"
 				else
@@ -49,8 +57,8 @@ trap 'rm -f "$tmp"' EXIT
 				;;
 			esac
 		done
-	done
-done >"$tmp"
+	done <"$images"
+done <"$commits" >"$tmp"
 if grep '^!' "$tmp" >&2; then
 	echo "published-module-digests: the history has entries this script cannot read" >&2
 	exit 2

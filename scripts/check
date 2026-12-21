@@ -45,6 +45,9 @@ if ! local_go && command -v git >/dev/null 2>&1 && [ "$(uname -s)" = Linux ]; th
   mkdir -p .cache
   $run go test -c -o .cache/fab.test ./factory/tools/fab
   (cd factory/tools/fab && ../../../.cache/fab.test -test.run '^(TestToolsFlow|TestPRFlow)$')
+  echo "→ test published module digests against the history (git of this system)"
+  $run go test -c -o .cache/capability.test ./core/internal/capability
+  (cd core/internal/capability && ../../../.cache/capability.test -test.run '^TestPublishedDigestsMatchHistory$')
 fi
 # The same for scripts/wiki-sync (docs/wiki); on the host a missing git or sh fails the test.
 if ! local_go && [ "$(uname -s)" = Linux ]; then

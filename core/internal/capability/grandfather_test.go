@@ -6,7 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -53,6 +55,13 @@ func TestPublishedDigests(t *testing.T) {
 	if total < 18 {
 		t.Errorf("%d digests, want at least 18", total)
 	}
+	// The 18 digests of the history when the spec was written (build.md,
+	// round 1): they stay in the list even without the git history.
+	for _, d := range specDigests {
+		if !pub[d.id][d.digest] {
+			t.Errorf("%s: digest %s of the spec is not in published-module-digests.json", d.id, d.digest)
+		}
+	}
 	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "packaging", "module-images.json"))
 	if err != nil {
 		t.Fatal(err)
@@ -73,6 +82,105 @@ func TestPublishedDigests(t *testing.T) {
 	} {
 		if _, err := ParsePublished([]byte(bad)); err == nil {
 			t.Errorf("accepted %s", bad)
+		}
+	}
+}
+
+var specDigests = []struct{ id, digest string }{
+	{"beitraege", "sha256:bc3caf5789e398b4c838f64c08a8b09c4076846ee50da8ec4802b1146ddce9fe"},
+	{"beitraege", "sha256:bc12a0bddd119dc898554fdb7094ef1b9d19cc819c022e3f56912426d023ac1d"},
+	{"beitraege", "sha256:8ca52caa808e8b89cc4283dad518668eb82bb0489c2825ea5f83736a1b25550e"},
+	{"beitraege", "sha256:a9659ebf99416b4b8e63c4d5469c7e1ad25f9b09d5578b99d478b3e69c993d87"},
+	{"beitraege", beitraegeDigest},
+	{"finanzen", "sha256:066f7ff6864fc8da8fc1ac9c80b72ed6cd0fb8146034261d75a732a0691fd9a6"},
+	{"finanzen", "sha256:686ae6af381eac2b6a4959c815fb377728319aeeba5635e3e321a0fa0b8b5f40"},
+	{"finanzen", "sha256:470030dfd739c42b1918b159f3d40ae27c854d5210c906baa1ab7460ce9bc1b9"},
+	{"finanzen", finanzenDigest},
+	{"imkerei", imkereiOld},
+	{"imkerei", "sha256:cd9daeddd8797eb0abe625e43c257491bd78b45abdd0886f9d5d13058c0fbd7b"},
+	{"imkerei", "sha256:95ea0288ea906eda8101e49cd8125dd26b255adc6a6596b5f16a81538c49163d"},
+	{"imkerei", "sha256:b3291f972e2fd2ca2916ff4bd7fceb25622b4eb919bfbd4b6d3d641121729293"},
+	{"imkerei", imkereiDigest},
+	{"spenden", "sha256:7d83fc9a78c98f25f2b2e950b87fad6fe73318f3c10f70a1fabaffa350a7cc68"},
+	{"spenden", "sha256:6448d329660087e625bc23ec3834a660f226aa6f5f91e65acb7bad8d80fa59fb"},
+	{"spenden", "sha256:8c9e392c97fc3e904ef485bfa38aaa0a124bba989522300a5da625f7298f28f6"},
+	{"spenden", spendenDigest},
+}
+
+// The file is what the git history of module-images.json since the
+// catalog floor pins for the four modules, digest by digest with version
+// and commit of the first appearance, read here in Go independently of
+// scripts/published-module-digests. Skipped without git or in a shallow
+// clone; scripts/check-published-digests needs the history as well.
+func TestPublishedDigestsMatchHistory(t *testing.T) {
+	root := filepath.Join("..", "..", "..")
+	git := func(args ...string) (string, error) {
+		out, err := exec.Command("git", append([]string{"-C", root}, args...)...).Output()
+		return string(out), err
+	}
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	if shallow, err := git("rev-parse", "--is-shallow-repository"); err != nil || strings.TrimSpace(shallow) != "false" {
+		t.Skipf("no full git history (%q, %v)", strings.TrimSpace(shallow), err)
+	}
+	floorRaw, err := os.ReadFile(filepath.Join(root, "packaging", "catalog-floor"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	floor := strings.Fields(string(floorRaw))
+	if len(floor) < 2 {
+		t.Fatalf("catalog-floor %q", floorRaw)
+	}
+	first, err := git("rev-parse", floor[1]+"^{commit}")
+	if err != nil {
+		t.Fatalf("floor commit %s: %v", floor[1], err)
+	}
+	later, err := git("log", "--reverse", "--format=%H", strings.TrimSpace(first)+"..HEAD", "--", "packaging/module-images.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	type entry struct{ Digest, Version, Commit string }
+	want := map[string][]entry{}
+	seen := map[string]bool{}
+	for _, c := range append([]string{strings.TrimSpace(first)}, strings.Fields(later)...) {
+		if _, err := git("cat-file", "-e", c+":packaging/module-images.json"); err != nil {
+			continue // the commit deleted the file
+		}
+		raw, err := git("show", c+":packaging/module-images.json")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var pins map[string]struct{ Version, Digest string }
+		if err := json.Unmarshal([]byte(raw), &pins); err != nil {
+			t.Fatalf("module-images.json at %s: %v", c, err)
+		}
+		for _, id := range slices.Sorted(maps.Keys(legacyOffline)) {
+			p, ok := pins[id]
+			if !ok || seen[id+p.Digest] {
+				continue
+			}
+			seen[id+p.Digest] = true
+			want[id] = append(want[id], entry{p.Digest, p.Version, c[:12]})
+		}
+	}
+	raw, err := os.ReadFile(filepath.Join(root, "packaging", "published-module-digests.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var file struct {
+		Floor   string
+		Modules map[string][]entry
+	}
+	if err := json.Unmarshal(raw, &file); err != nil {
+		t.Fatal(err)
+	}
+	if file.Floor != floor[0] {
+		t.Errorf("floor %q, want %q", file.Floor, floor[0])
+	}
+	for _, id := range slices.Sorted(maps.Keys(legacyOffline)) {
+		if !slices.Equal(file.Modules[id], want[id]) {
+			t.Errorf("%s:\n file    %v\n history %v", id, file.Modules[id], want[id])
 		}
 	}
 }
@@ -469,15 +577,24 @@ func TestGraceAnsweredInTime(t *testing.T) {
 // Criterion 14 (a): nothing ties the takeover to a version of the core or
 // a number of a migration; it depends only on the state.
 func TestTakeoverNotTiedToVersions(t *testing.T) {
-	files := []string{"grandfather.go", "grants.go", "capability.go"}
+	// The package, the grants of the module API, the wiring in vos-core
+	// and the lines of its main.go that start the takeover.
+	files := []string{"grandfather.go", "grants.go", "capability.go",
+		filepath.Join("..", "modules", "capabilities.go"),
+		filepath.Join("..", "..", "cmd", "vos-core", "capability_wiring.go"),
+		filepath.Join("..", "..", "cmd", "vos-core", "main.go")}
 	version := regexp.MustCompile(`20\d\d\.\d{1,2}\.\d+|\b00\d\d\b|SchemaVersion|schema_migrations|version\.Core|CoreVersion\s*[<>=!]=?`)
 	for _, f := range files {
 		raw, err := os.ReadFile(f)
 		if err != nil {
 			t.Fatal(err)
 		}
+		onlyTakeover := filepath.Base(f) == "main.go"
 		for i, line := range strings.Split(string(raw), "\n") {
 			code, _, _ := strings.Cut(line, "//")
+			if onlyTakeover && !strings.Contains(code, "akeover") {
+				continue
+			}
 			if version.MatchString(code) {
 				t.Errorf("%s:%d ties to a version or migration: %s", f, i+1, strings.TrimSpace(line))
 			}
