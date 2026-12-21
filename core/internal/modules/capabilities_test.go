@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"maps"
 	"net/http"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -329,7 +331,7 @@ func TestListCapabilities(t *testing.T) {
 			if tc.grant {
 				e.addGrant(t, "offline", "vereinos", capability.SourceGrandfathered)
 			}
-			h := newTestHandler(t, Options{Supervisor: e.sup, Audit: e.aud, Store: e.st, Now: e.clock.now,
+			h := newTestHandler(t, Options{Supervisor: e.sup, Audit: e.aud, Store: e.st, Now: e.clock.now, Published: publishedDigests(t),
 				Registered: func(context.Context) ([]Registered, error) { return reg, nil }, URLs: func() map[string]string { return nil }})
 			rec := do(t, h, "admin", http.MethodGet, Prefix, "")
 			var out struct {
@@ -378,4 +380,18 @@ func TestListCapabilities(t *testing.T) {
 			}
 		})
 	}
+}
+
+// publishedDigests reads the file vos-core embeds.
+func publishedDigests(t *testing.T) map[string]map[string]bool {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "packaging", "published-module-digests.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pub, err := capability.ParsePublished(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return pub
 }

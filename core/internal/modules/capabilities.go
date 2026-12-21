@@ -300,10 +300,7 @@ func (h *Handler) addCapabilities(ctx context.Context, out *listJSON, installed 
 	if err != nil {
 		return err
 	}
-	published, err := capability.Published()
-	if err != nil {
-		return err
-	}
+	published := h.opts.Published
 	now := h.opts.Now()
 	out.Grandfathered = nonNil(grace.Modules)
 	if grace.Active(now) || grace.Lapsed(now) {

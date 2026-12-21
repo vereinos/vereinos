@@ -35,7 +35,7 @@ const (
 // The file holds valid, distinct sha256 values, at least one per module,
 // and every digest of the four modules pinned in module-images.json.
 func TestPublishedDigests(t *testing.T) {
-	pub, err := Published()
+	pub, err := published(t)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,7 +71,7 @@ func TestPublishedDigests(t *testing.T) {
 		`{"modules":{"imkerei":[{"digest":"sha256:12"}]}}`,
 		`{"modules":{"imkerei":[{"digest":"` + imkereiDigest + `"},{"digest":"` + imkereiDigest + `"}]}}`,
 	} {
-		if _, err := parsePublished([]byte(bad)); err == nil {
+		if _, err := ParsePublished([]byte(bad)); err == nil {
 			t.Errorf("accepted %s", bad)
 		}
 	}
@@ -99,8 +99,21 @@ func newEnv(t *testing.T, st *store.Store) *env {
 	return &env{st: st, log: log, clk: &clock{time.Date(2027, 1, 10, 8, 0, 0, 0, time.UTC)}}
 }
 
-func (e *env) takeover() *Takeover {
-	pub, _ := Published()
+// published reads the file vos-core embeds.
+func published(t *testing.T) (map[string]map[string]bool, error) {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join("..", "..", "..", "packaging", "published-module-digests.json"))
+	if err != nil {
+		return nil, err
+	}
+	return ParsePublished(raw)
+}
+
+func (e *env) takeover(t *testing.T) *Takeover {
+	pub, err := published(t)
+	if err != nil {
+		t.Fatal(err)
+	}
 	return &Takeover{Store: e.st, Audit: e.log, CoreVersion: "2027.4.0", Published: pub, Now: e.clk.now,
 		Modules: func(context.Context) ([]Installed, error) {
 			e.calls++
@@ -247,7 +260,7 @@ func TestTakeoverAfterMigration(t *testing.T) {
 			}
 			e := newEnv(t, st)
 			e.sup = tc.sup
-			tk := e.takeover()
+			tk := e.takeover(t)
 			if err := tk.Start(ctx); err != nil {
 				t.Fatal(err)
 			}
@@ -330,7 +343,7 @@ func TestGracePeriod(t *testing.T) {
 	}
 	e := newEnv(t, st)
 	e.down = true
-	tk := e.takeover()
+	tk := e.takeover(t)
 	start := e.clk.t
 
 	// (a) First start: the mark with +24 h and grace_started; a restart
@@ -339,7 +352,7 @@ func TestGracePeriod(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.clk.t = start.Add(3 * time.Hour)
-	if err := e.takeover().Start(ctx); err != nil {
+	if err := e.takeover(t).Start(ctx); err != nil {
 		t.Fatal(err)
 	}
 	g := e.grace(t)
@@ -420,7 +433,7 @@ func TestGraceAnsweredInTime(t *testing.T) {
 	addClient(t, st, "imkerei", 1)
 	e := newEnv(t, st)
 	e.down = true
-	tk := e.takeover()
+	tk := e.takeover(t)
 	if err := tk.Start(ctx); err != nil {
 		t.Fatal(err)
 	}

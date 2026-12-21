@@ -6,6 +6,8 @@
 !core
 !sdk
 !docs/hilfe
+!packaging/published.go
+!packaging/published-module-digests.json
 !web/package.json
 !web/pnpm-lock.yaml
 !web/pnpm-workspace.yaml

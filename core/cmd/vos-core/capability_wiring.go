@@ -10,6 +10,7 @@ import (
 	"vereinos.org/vereinos/core/internal/modules"
 	"vereinos.org/vereinos/core/internal/store"
 	"vereinos.org/vereinos/core/internal/version"
+	"vereinos.org/vereinos/packaging"
 )
 
 // takeoverInterval is how often the core tries the takeover of the
@@ -27,7 +28,7 @@ func startTakeover(ctx context.Context, st *store.Store, log *audit.Log) error {
 // modules. Without a supervisor nothing is installed from the catalog:
 // the takeover ends at once and grants nothing.
 func newTakeover(st *store.Store, log *audit.Log, supervisorSocket string) (*capability.Takeover, error) {
-	pub, err := capability.Published()
+	pub, err := capability.ParsePublished(packaging.PublishedModuleDigests)
 	if err != nil {
 		return nil, err
 	}

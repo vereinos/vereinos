@@ -15,12 +15,14 @@ import (
 	"vereinos.org/vereinos/core/internal/access"
 	"vereinos.org/vereinos/core/internal/audit"
 	"vereinos.org/vereinos/core/internal/backup"
+	"vereinos.org/vereinos/core/internal/capability"
 	"vereinos.org/vereinos/core/internal/certs"
 	"vereinos.org/vereinos/core/internal/erasure"
 	"vereinos.org/vereinos/core/internal/ingress"
 	"vereinos.org/vereinos/core/internal/manifest"
 	"vereinos.org/vereinos/core/internal/modules"
 	"vereinos.org/vereinos/core/internal/oidc"
+	"vereinos.org/vereinos/packaging"
 )
 
 // newModulesAPI builds /api/v1/modules: the modules of the supervisor (if
@@ -32,6 +34,10 @@ import (
 // asked for in a web terminal wait for the confirmation in the browser
 // (c.terminal, built before).
 func newModulesAPI(c *core, authz access.Authorizer) (*modules.Handler, error) {
+	published, err := capability.ParsePublished(packaging.PublishedModuleDigests)
+	if err != nil {
+		return nil, fmt.Errorf("published module digests: %w", err)
+	}
 	opts := modules.Options{
 		Registered: func(ctx context.Context) ([]modules.Registered, error) { return registeredModules(ctx, c) },
 		URLs:       c.mods.urls,
@@ -49,8 +55,9 @@ func newModulesAPI(c *core, authz access.Authorizer) (*modules.Handler, error) {
 		Succeeded:  func(_, id string) { c.setup.Refresh(id) },
 		Audit:      c.audit,
 		// The erasures waiting for a removed module end with its data.
-		Purged: c.erasure.ModulePurged,
-		Store:  c.st,
+		Purged:    c.erasure.ModulePurged,
+		Store:     c.st,
+		Published: published,
 		Reload: func(ctx context.Context) {
 			if err := c.reloadModules(ctx); err != nil {
 				slog.ErrorContext(ctx, "vos-core: building the ingress after a capability changed failed; it takes effect with the next reload", "err", err)

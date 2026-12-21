@@ -35,6 +35,8 @@ ENV CGO_ENABLED=0
 COPY go.mod go.sum ./
 COPY core ./core
 COPY sdk ./sdk
+# The digests the takeover of the offline mode compares (go:embed in package packaging).
+COPY packaging/published.go packaging/published-module-digests.json ./packaging/
 COPY docs/hilfe ./docs/hilfe
 COPY --from=web /src/core/internal/webui/static ./core/internal/webui/static
 RUN go build -trimpath -buildvcs=false \

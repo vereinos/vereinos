@@ -13,7 +13,6 @@ import (
 
 	"vereinos.org/vereinos/core/internal/audit"
 	"vereinos.org/vereinos/core/internal/store"
-	"vereinos.org/vereinos/packaging"
 )
 
 // GracePeriod is how long the four modules of the old list of names keep
@@ -23,15 +22,13 @@ const GracePeriod = 24 * time.Hour
 
 var digestRe = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
 
-// Published returns the digests of packaging/published-module-digests.json
-// by module: the images of the four modules the project published since
-// the catalog floor. They tell a module of the project catalog from one
-// installed by hand; a digest grants nothing by itself.
-func Published() (map[string]map[string]bool, error) {
-	return parsePublished(packaging.PublishedModuleDigests)
-}
-
-func parsePublished(raw []byte) (map[string]map[string]bool, error) {
+// ParsePublished reads packaging/published-module-digests.json (vos-core
+// embeds it) into the digests by module: the images of the four modules
+// the project published since the catalog floor. They tell a module of the
+// project catalog from one installed by hand; a digest grants nothing by
+// itself. The file lives outside the core packages, so test cores and
+// images that do not need it build without it.
+func ParsePublished(raw []byte) (map[string]map[string]bool, error) {
 	var f struct {
 		Modules map[string][]struct {
 			Digest string `json:"digest"`

@@ -186,6 +186,10 @@ type Options struct {
 	// Reload builds the ingress again after a capability was allowed or
 	// switched off; nil means it changes with the next reload.
 	Reload func(ctx context.Context)
+	// Published are the digests of the four modules of the old list of
+	// names the project published (capability.ParsePublished); only they
+	// count as from the project catalog. nil: none does.
+	Published map[string]map[string]bool
 	// Store keeps the updates the core started until they are settled
 	// (updates.go); required.
 	Store *store.Store
