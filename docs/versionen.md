@@ -40,13 +40,13 @@ Einmalige Ausnahme: `2026.12.6` erscheint außerhalb des Zyklus und bringt neben
 Gemeint sind die Verträge in `sdk/contracts/*.vN.json`, das Manifest-Schema `sdk/module.schema.json` und die Go-Pakete in `sdk/` (`vosauth`, `vosconform`, `vosdatakey`).
 
 - Innerhalb einer Hauptversion ändern sie sich nur **additiv** (neue optionale Felder, neue Werte, wo der Vertrag sie zulässt), und das nur mit einem Release.
-- Ein Bruch kommt als neue Vertragsversion `vN+1`. Die alte Version bleibt mindestens **zwei Releases** gültig, also etwa ein Jahr, und wird in den Release-Notizen spätestens ein Release vorher als „läuft aus“ angekündigt. Begründung: Ein Modulanbieter, der nur einmal im Jahr arbeitet, kommt so mit einer Umstellung je Jahr aus.
+- Ein Bruch kommt als neue Vertragsversion `vN+1`. Die alte Version bleibt mindestens **zwei Releases und mindestens 12 Monate** gültig (was später endet) und wird in den Release-Notizen spätestens ein Release vorher als „läuft aus“ angekündigt. Begründung: Ein Modulanbieter, der nur einmal im Jahr arbeitet, hat so mindestens ein Jahr Zeit für eine Umstellung, auch wenn die Releases dichter aufeinander folgen.
 - Vorbild sind `vos-records.v1` und `vos-records.v2`, die heute nebeneinander gelten ([Formen der Antworten](../sdk/pflicht-endpunkte.md#formen-der-antworten)).
 - **Ausnahme Sicherheit:** Lässt sich eine Lücke nur mit einem Bruch schließen, geht die Sicherheit vor (Leitplanke 2), auch in einem Sicherheitsupdate. Die Release-Notizen begründen das.
 
 ## Update ohne Datenverlust
 
-**Ein Release darf übersprungen werden.** Ein Verein muss nicht jedes Release einspielen. Er kann direkt auf das übernächste gehen. Beispiel: Auf „Umsteigen“ folgt „Schnittstellenmanagement“. Ein Verein auf `2026.12.6` geht direkt auf „Schnittstellenmanagement“ und lässt „Umsteigen“ aus. Wer mehr als ein Release verpasst hat, geht über ein Zwischenrelease. Sicherheitsupdates (`YYYY.M.N`) zählen dabei nicht als Release. Begründung: Ein Verein, der nur einmal im Jahr aktualisiert, kommt so immer auf die neueste Version.
+**Ein Release darf übersprungen werden.** Ein Verein muss nicht jedes Release einspielen. Er kann direkt auf das übernächste gehen. Beispiel: Auf „Umsteigen“ folgt „Schnittstellenmanagement“. Ein Verein auf `2026.12.6` geht direkt auf „Schnittstellenmanagement“ und lässt „Umsteigen“ aus. Wer mehr als ein Release verpasst hat, geht über ein Zwischenrelease. Sicherheitsupdates (`YYYY.M.N`) zählen dabei nicht als Release. Begründung: Ein Verein muss nicht jedes Release mitmachen. Was 2027 gilt: Es erscheinen drei Releases („Umsteigen“, „Schnittstellenmanagement“, „Tiefe Anbindungen“). Wer nur einmal im Jahr aktualisiert, kommt 2027 deshalb nicht immer auf die neueste Version, sondern muss je nach Ausgangsstand über ein Zwischenrelease gehen. Ein Verein auf `2026.12.6`, der erst Ende 2027 aktualisiert, geht zum Beispiel erst auf „Schnittstellenmanagement“ und dann auf „Tiefe Anbindungen“. Sobald wieder etwa zwei Releases im Jahr erscheinen, kommt ein Verein mit einem Update im Jahr wieder direkt auf die neueste Version.
 
 **Noch nicht umgesetzt:** Das Überspringen eines Releases ist bisher weder automatisch noch in der Abnahme geprüft. Die [Abnahme](abnahme-debian-vm.md) enthält den Punkt ab jetzt; ein automatischer Test fehlt (siehe [Später](#später)).
 
@@ -61,7 +61,7 @@ Was heute gilt:
 ## Support-Fenster
 
 - Die jeweils **neueste Linie** bekommt alle Sicherheitsupdates, die erscheinen. Nach den Stufen unten sind das die Lücken der Stufen kritisch und hoch; mittlere und niedrige behebt das nächste Release.
-- Die **vorige Linie** bekommt nach Erscheinen der neuen noch **3 Monate** Sicherheitsupdates der Stufen kritisch und hoch für das **Kern-Paket**. Begründung: Ein Verein hat so ein Quartal Zeit für das Update, und ein einzelner, ehrenamtlicher Maintainer muss höchstens zwei Linien pflegen.
+- Die **vorige Linie** bekommt nach Erscheinen der neuen noch **3 Monate** Sicherheitsupdates der Stufen kritisch und hoch für das **Kern-Paket**. Begründung: Ein Verein hat so ein Quartal Zeit für das Update. Der einzelne, ehrenamtliche Maintainer pflegt in der Regel höchstens zwei Linien. Ehrlich gesagt sind es nach dem Schnittstellen-Release drei Monate lang drei: 2026.12 (bleibt geschützt, damit „Umsteigen“ übersprungen werden kann), „Umsteigen“ und „Schnittstellenmanagement“. Danach sind es wieder zwei.
 - **Ältere Linien** bekommen nichts mehr.
 - Bis zum Erscheinen von „Umsteigen“ ist 2026.12 die neueste Linie (Sicherheitsupdates `2026.12.7` usw.). Sie bekommt Sicherheitsupdates bis **3 Monate nach dem Schnittstellen-Release**, weil Vereine „Umsteigen“ überspringen dürfen.
 
