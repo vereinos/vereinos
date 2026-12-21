@@ -480,6 +480,7 @@ Vorbild ist YunoHost: Daten gehen nur mit ausdrücklicher Löschung.
 | `vos-core` startet nicht, Exit-Code 2 | Konfiguration falsch, die Meldung nennt Schlüssel und Wert (siehe [Konfiguration](konfiguration.md#fehlermeldungen-und-exit-codes)). |
 | Browser meldet „zu viele Weiterleitungen“ | Ein Reverse-Proxy schreibt den `Host`-Header um: `Host` unverändert weitergeben (nginx: `proxy_set_header Host $host;`) oder den Proxy in `trusted_proxies` eintragen (siehe [Reverse-Proxy](konfiguration.md#reverse-proxy)). |
 | Welche Version läuft? | `vos-core --version` (ebenso `vos-supervisor --version`, `vos --version`). |
+| `ERR_SSL_PROTOCOL_ERROR` („Diese Website kann keine sichere Verbindung bereitstellen“) oder eine Zertifikatswarnung auf der Adresse eines **neu hinzugefügten Moduls** | **Kein Fehler, nur Warten.** Jedes Modul bekommt eine eigene Adresse mit eigenem Zertifikat. VereinOS sieht neue Adressen nur alle paar Minuten und bestellt es dann bei Let's Encrypt; bis dahin ist die Seite bis zu **5 Minuten** nicht erreichbar (gemessen: 1 bis 5 Minuten). Im Fenster nach dem Hinzufügen sind „Öffnen“ und „Einstellungen jetzt vornehmen“ bis dahin gesperrt. Die Knöpfe „Öffnen“ in der Modulliste und im Anwendungsmenü sind es in 2026.12.6 noch nicht: nach dem Hinzufügen 5 Minuten warten, dann die Seite neu laden. Ändert sich nach 15 Minuten nichts, siehe die nächste Zeile. |
 | Zertifikat kommt nicht | Siehe [TLS, Fehlersuche](tls.md#fehlersuche); meist DNS oder die Firewall beim Anbieter. |
 
 ## Test- und Produktionsinstanz
