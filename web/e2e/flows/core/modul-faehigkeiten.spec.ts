@@ -125,6 +125,14 @@ test('Aktualisieren auf Vertrag 2 mit Offline-Betrieb (Projektmodul)', async ({ 
   await expect(warning).toContainText(t('modules.update.noWayBack'));
   await expect(warning).toContainText(t('modules.update.emergencyExit'));
   await expect(warning.getByRole('link', { name: t('modules.rollback.help') })).toHaveAttribute('href', /\/hilfe\/module#vorige-version$/);
+  // The second paragraph starts under the text beside the icon, not under the icon.
+  const textLeft = await warning.getByText(t('modules.update.noWayBack')).evaluate((el) => el.getBoundingClientRect().left);
+  const exitLeft = await warning.locator('[data-emergency-exit]').evaluate((el) => {
+    const r = document.createRange();
+    r.selectNodeContents(el);
+    return r.getClientRects()[0]?.left ?? Number.NaN;
+  });
+  expect(Math.abs(exitLeft - textLeft)).toBeLessThanOrEqual(2);
   await warning.scrollIntoViewIfNeeded();
   await vos.check('Modul aktualisieren mit Vertrag 2');
 

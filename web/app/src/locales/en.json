@@ -2940,14 +2940,14 @@
         "projectTitle": "Allow WebAssembly for {{module}}?",
         "projectText": "{{module}} wants to run program parts written in a fast intermediate language (WebAssembly), for example to show PDF files or maps. Your browser runs these parts without VereinOS being able to check them when they load. The module itself comes from the VereinOS catalogue and is signed by the project. You can switch this off in the module view at any time.",
         "foreignTitle": "Warning: {{module}} wants to run program parts that VereinOS cannot check",
-        "foreignText": "{{module}} is not from the VereinOS project but from {{publisher}}. {{module}} wants to run program parts that VereinOS cannot check (WebAssembly, for example for PDF files or maps). A harmful module could use this to pass your club's data on to others unnoticed. Only allow this if you trust the publisher. When in doubt: do not allow. The module keeps running, just without these program parts.",
+        "foreignText": "{{module}} is not from the VereinOS project but from {{publisher}}. The program parts are written in WebAssembly, for example for PDF files or maps. A harmful module could use this to pass your club's data on to others unnoticed. Only allow this if you trust the publisher. When in doubt: do not allow. The module keeps running, just without these program parts.",
         "foreignCheck": "I trust {{publisher}} and I know VereinOS cannot check these program parts.",
         "offTitle": "Switch off WebAssembly for {{module}}?",
         "offText": "After that {{module}} no longer runs program parts in WebAssembly. What depends on them, such as showing PDF files or maps, no longer works in the module."
       },
       "grace": "VereinOS is checking where {{modules}} come from. Offline mode keeps working as before until {{date}}.",
       "lapsed": "Offline mode of {{module}} is switched off because VereinOS could not check where the module comes from. You can allow it in the module view if you trust the module.",
-      "notFromCatalog": "Offline mode switched off because the module does not come from the project catalogue.",
+      "notFromCatalog": "Offline mode switched off because the module does not come from the project catalogue. Only allow it if you trust the publisher.",
       "cancel": "Cancel"
     },
     "tooNew": {

@@ -161,6 +161,21 @@ describe('texts of the emergency exit', () => {
   });
 });
 
+describe('texts decided by the maintainer', () => {
+  it('says the WebAssembly warning once and names the next step by hand', () => {
+    for (const text of [de.modules.capabilities.wasm.foreignText, en.modules.capabilities.wasm.foreignText]) {
+      expect(text.split('{{module}}')).toHaveLength(2);
+      expect(text).toContain('WebAssembly');
+    }
+    expect(de.modules.capabilities.notFromCatalog).toBe(
+      'Offline-Betrieb ausgeschaltet, weil das Modul nicht aus dem Projektkatalog stammt. Erlaube ihn nur, wenn du dem Herausgeber vertraust.',
+    );
+    expect(en.modules.capabilities.notFromCatalog).toBe(
+      'Offline mode switched off because the module does not come from the project catalogue. Only allow it if you trust the publisher.',
+    );
+  });
+});
+
 describe('TooNewHint', () => {
   it('says it in plain words with the way to the core update', async () => {
     const r = await render(wrap(<TooNewHint />));

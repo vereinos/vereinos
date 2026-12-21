@@ -2940,14 +2940,14 @@
         "projectTitle": "WebAssembly für {{module}} erlauben?",
         "projectText": "{{module}} will Programmteile ausführen, die in einer schnellen Zwischensprache (WebAssembly) geschrieben sind, zum Beispiel zum Anzeigen von PDF-Dateien oder Karten. Dein Browser führt diese Teile aus, ohne dass VereinOS sie beim Laden prüfen kann. Das Modul selbst stammt aus dem Katalog von VereinOS und ist vom Projekt signiert. Du kannst das jederzeit in der Modulansicht ausschalten.",
         "foreignTitle": "Achtung: {{module}} will Programmteile ausführen, die VereinOS nicht prüfen kann",
-        "foreignText": "{{module}} stammt nicht vom VereinOS-Projekt, sondern von {{publisher}}. {{module}} will Programmteile ausführen, die VereinOS nicht prüfen kann (WebAssembly, zum Beispiel für PDF-Dateien oder Karten). Ein schädliches Modul könnte damit Daten deines Vereins unbemerkt an Dritte weitergeben. Erlaube das nur, wenn du dem Herausgeber vertraust. Im Zweifel: nicht erlauben. Das Modul läuft dann weiter, nur ohne diese Programmteile.",
+        "foreignText": "{{module}} stammt nicht vom VereinOS-Projekt, sondern von {{publisher}}. Die Programmteile sind in WebAssembly geschrieben, zum Beispiel für PDF-Dateien oder Karten. Ein schädliches Modul könnte damit Daten deines Vereins unbemerkt an Dritte weitergeben. Erlaube das nur, wenn du dem Herausgeber vertraust. Im Zweifel: nicht erlauben. Das Modul läuft dann weiter, nur ohne diese Programmteile.",
         "foreignCheck": "Ich vertraue {{publisher}} und weiß, dass VereinOS diese Programmteile nicht prüfen kann.",
         "offTitle": "WebAssembly für {{module}} ausschalten?",
         "offText": "Danach führt {{module}} keine Programmteile in WebAssembly mehr aus. Was davon abhängt, etwa das Anzeigen von PDF-Dateien oder Karten, geht dann im Modul nicht mehr."
       },
       "grace": "VereinOS prüft gerade, woher {{modules}} stammen. Der Offline-Betrieb läuft bis {{date}} unverändert weiter.",
       "lapsed": "Der Offline-Betrieb von {{module}} ist ausgeschaltet, weil VereinOS nicht prüfen konnte, woher das Modul stammt. Du kannst ihn in der Modulansicht erlauben, wenn du dem Modul vertraust.",
-      "notFromCatalog": "Offline-Betrieb ausgeschaltet, weil das Modul nicht aus dem Projektkatalog stammt.",
+      "notFromCatalog": "Offline-Betrieb ausgeschaltet, weil das Modul nicht aus dem Projektkatalog stammt. Erlaube ihn nur, wenn du dem Herausgeber vertraust.",
       "cancel": "Abbrechen"
     },
     "tooNew": {

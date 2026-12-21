@@ -17,16 +17,16 @@ With **Do not allow** the module still runs. It just may not do more than other 
 
 In the module view, **What the module may do in addition** shows what the module wants and what you have allowed. There you can switch a permission off at any time (**Switch off**, after you confirm). Or you allow it later (**Allow**).
 
-If you switch offline mode off, the module only starts with internet. Entries made on a device without internet stay there. They go out as soon as the module is opened there with internet again.
+If you switch offline mode off, the module only starts with internet. Entries made on a device without internet stay there. They are sent as soon as the module is opened there with internet again.
 
 You confirm with your passkey. Every change is in the audit log.
 
 ## After the core update {#uebernahme}
 
-**The usual case:** Membership fees, Club treasury, Beekeeping and Donations from the project catalogue keep their offline mode. VereinOS does not ask you anything about it. The result of the update says which modules this applies to.
+**The usual case:** [Membership fees](/hilfe/beitraege), [Club treasury](/hilfe/finanzen), [Beekeeping](/hilfe/imkerei) and [Donations](/hilfe/spenden) from the project catalogue keep their offline mode. VereinOS does not ask you anything about it. The result of the update says which modules this applies to.
 
 **If the check does not work:** after the update VereinOS checks where these modules come from. If that does not work right away, offline mode keeps working for up to 24 hours. The top of the module list says until when. If the check still does not work by then, VereinOS switches offline mode off and tells you. You can then allow it in the module view if you trust the module.
 
-**Installed by hand:** if one of these modules was not installed from the project catalogue but by hand on the server, offline mode is off. It stays off until you allow it. Only allow it if you know who installed the module.
+**Installed by hand:** if one of these modules was not installed from the project catalogue but by hand on the server, offline mode is off. It stays off until you allow it. Only allow it if you trust the publisher.
 
 **Version too new:** if a module needs a newer version of VereinOS, its card says so. The link there leads to the guide for the [core update](/hilfe/kern-update).

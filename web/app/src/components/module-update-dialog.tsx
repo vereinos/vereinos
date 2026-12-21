@@ -186,8 +186,10 @@ export function ModuleUpdateDialog({
                     <TriangleAlert aria-hidden="true" className="mt-0.5 size-5 shrink-0" />
                     <span>{t('modules.update.noWayBack')}</span>
                   </p>
-                  <p className="text-body-medium wrap-anywhere">{t('modules.update.emergencyExit')}</p>
-                  <HelpLink href={helpHref('module', 'vorige-version')} className="text-on-tertiary-container">
+                  <p className="pl-7 text-body-medium wrap-anywhere" data-emergency-exit="">
+                    {t('modules.update.emergencyExit')}
+                  </p>
+                  <HelpLink href={helpHref('module', 'vorige-version')} className="-mt-2 pl-7 text-on-tertiary-container">
                     {t('modules.rollback.help')}
                   </HelpLink>
                 </section>
