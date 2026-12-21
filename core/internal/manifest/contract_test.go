@@ -19,7 +19,9 @@ func TestContract(t *testing.T) {
 		{name: "absent", raw: valid, want: 1},
 		{name: "1", raw: withContract(`"contract": 1`), want: 1},
 		{name: "1 with spaces", raw: withContract(`"contract" :  1 `), want: 1},
-		{name: "2", raw: withContract(`"contract": 2`), tooNew: true},
+		{name: "2", raw: withContract(`"contract": 2`), want: 2},
+		{name: "2 with capabilities", raw: withContract(`"contract": 2, "capabilities": ["offline"]`), want: 2},
+		{name: "3", raw: withContract(`"contract": 3`), tooNew: true},
 		{name: "99", raw: withContract(`"contract": 99`), tooNew: true},
 		{name: "beyond int", raw: withContract(`"contract": 99999999999999999999999`), tooNew: true},
 		{name: "99 with unknown field", raw: withContract(`"contract": 99, "connections": [{"kind": "http"}]`), tooNew: true},
@@ -31,6 +33,8 @@ func TestContract(t *testing.T) {
 		{name: "exponent", raw: withContract(`"contract": 1e0`), invalid: true},
 		{name: "null", raw: withContract(`"contract": null`), invalid: true},
 		{name: "1 with unknown field", raw: withContract(`"contract": 1, "connections": []`), invalid: true},
+		{name: "1 with capabilities", raw: withContract(`"contract": 1, "capabilities": ["offline"]`), invalid: true},
+		{name: "absent with capabilities", raw: withContract(`"capabilities": ["offline"]`), invalid: true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -47,7 +51,7 @@ func TestContract(t *testing.T) {
 					if !errors.Is(err, ErrContractTooNew) || strings.Contains(err.Error(), "unknown field") {
 						t.Fatalf("%s: want ErrContractTooNew, got %v", parse.name, err)
 					}
-					if !strings.Contains(err.Error(), "needs a newer VereinOS (contract ") || !strings.Contains(err.Error(), "this core knows 1)") {
+					if !strings.Contains(err.Error(), "needs a newer VereinOS (contract ") || !strings.Contains(err.Error(), "this core knows 2)") {
 						t.Fatalf("%s: message %q", parse.name, err)
 					}
 				case tc.invalid:

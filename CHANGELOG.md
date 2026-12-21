@@ -2,6 +2,14 @@
 
 Was sich an Kern (`core/`, `web/`), Paket (`packaging/`) und SDK (`sdk/`) für Vereine, Administration und Modul-Anbieter ändert, neueste Version oben. Die Module haben je ein eigenes Protokoll in `modules/<id>/CHANGELOG.md`. Nicht hinein gehören Arbeit an Fabrik und Backlog und Änderungen nur an Tests. Gruppen: Neu, Geändert, Behoben, Sicherheit (nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/)). Sicherheitseinträge nennen keine Einzelheiten zur Ausnutzung.
 
+## 2026.12.7
+
+### Kern und Paket
+
+#### Geändert
+
+- Module dürfen Web Worker ihrer eigenen Adresse nutzen; Service Worker bleiben den Modulen des Projekts vorbehalten.
+
 ## 2026.12.6
 
 Einmalige Ausnahme vom Halbjahres-Zyklus: Umbau vor der Verbreitung ([Versionen](docs/versionen.md#wunschliste-und-zyklus)).

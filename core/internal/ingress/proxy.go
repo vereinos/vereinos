@@ -119,9 +119,13 @@ type module struct {
 	home     string
 	csp      string
 	// ceiling is the CSP the core adds to every answer (ceilingCSP);
-	// origins are the browser_origins in it.
+	// origins are the browser_origins in it, wasm whether it allows
+	// WebAssembly.
 	ceiling string
 	origins []string
+	wasm    bool
+	// offline: the module may run a service worker (Module.Offline).
+	offline bool
 	proxy   *httputil.ReverseProxy
 	tr      *http.Transport
 	br      *breaker
@@ -214,7 +218,7 @@ func (p *Proxy) Build(mods []Module, prev *Routes) (*Routes, error) {
 			}
 		}
 		if old := prev.module(md.Label); old != nil && old.id == md.ID && old.upstream == md.Upstream && old.path == md.Path &&
-			slices.Equal(old.origins, md.BrowserOrigins) {
+			slices.Equal(old.origins, md.BrowserOrigins) && old.offline == md.Offline && old.wasm == md.Wasm {
 			r.byLabel[md.Label] = old
 			continue
 		}
@@ -223,9 +227,11 @@ func (p *Proxy) Build(mods []Module, prev *Routes) (*Routes, error) {
 			path:     md.Path,
 			upstream: md.Upstream,
 			home:     p.home,
-			csp:      defaultCSP(strings.TrimSuffix(p.home, "/")),
-			ceiling:  ceilingCSP(strings.TrimSuffix(p.home, "/"), md.BrowserOrigins, workerModules[md.ID]),
+			csp:      defaultCSP(strings.TrimSuffix(p.home, "/"), md.Wasm),
+			ceiling:  ceilingCSP(strings.TrimSuffix(p.home, "/"), md.BrowserOrigins, md.Wasm),
 			origins:  slices.Clone(md.BrowserOrigins),
+			wasm:     md.Wasm,
+			offline:  md.Offline,
 			tr:       newTransport(up, p.dial, p.header, int(p.requests.perModule)),
 			br:       &breaker{module: md.ID, now: p.now, log: p.log},
 			log:      p.log,
@@ -378,6 +384,9 @@ func (p *Proxy) subdomain(hostport string) (string, bool) {
 }
 
 func (p *Proxy) serve(w http.ResponseWriter, r *http.Request, m *module) {
+	// First of all: every answer, the pages of the core included, carries
+	// it, whatever its status (varyServiceWorker).
+	varyServiceWorker(w.Header())
 	if r.URL.Path == "/" && m.path != "/" && (r.Method == http.MethodGet || r.Method == http.MethodHead) {
 		redirect(w, m.path, http.StatusFound)
 		return
@@ -390,7 +399,7 @@ func (p *Proxy) serve(w http.ResponseWriter, r *http.Request, m *module) {
 		writePage(w, r, http.StatusNotFound, pageNotFound, p.home)
 		return
 	}
-	if r.Header.Get("Service-Worker") == "script" && !workerModules[m.id] {
+	if isServiceWorkerScript(r) && !m.offline {
 		serveUnregisterWorker(w)
 		return
 	}
@@ -705,6 +714,13 @@ func (m *module) modifyResponse(resp *http.Response) error {
 	}
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("X-Frame-Options", "DENY")
+	if isServiceWorkerScript(resp.Request) {
+		// Only a module with offline gets here (serve). A worker script
+		// never lands in the HTTP cache, so once offline is switched off
+		// the next update check of the browser reaches the server and gets
+		// unregisterWorker (varyServiceWorker).
+		h.Set("Cache-Control", "no-store")
+	}
 	limitCSP(h, m.csp, m.ceiling)
 	if h.Get("Referrer-Policy") == "" {
 		h.Set("Referrer-Policy", "no-referrer")

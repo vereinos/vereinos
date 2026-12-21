@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"vereinos.org/vereinos/core/internal/audit"
+	"vereinos.org/vereinos/core/internal/capability"
 	"vereinos.org/vereinos/core/internal/manifest"
 	"vereinos.org/vereinos/core/internal/store"
 )
@@ -127,6 +128,11 @@ type Module struct {
 	// ceiling CSP allows for images and requests besides the module and
 	// the core (ceilingCSP).
 	BrowserOrigins []string
+	// Offline and Wasm are the effective capabilities of the module:
+	// requested by its stored manifest and allowed by the administration
+	// (docs/modul-faehigkeiten.md). Offline lets it run a service worker,
+	// Wasm adds 'wasm-unsafe-eval' to its ceiling.
+	Offline, Wasm bool
 }
 
 // Set stores the upstream of a registered module whose manifest declares
@@ -300,7 +306,7 @@ func Load(ctx context.Context, st *store.Store, logger *slog.Logger) ([]Module, 
 			continue
 		}
 		out = append(out, Module{ID: id, Label: label, Upstream: upstream, Path: m.Ingress.Path, Name: m.Name, Rights: m.Provides.Rights, GuestRights: m.Provides.GuestRights, Group: m.Provides.Group, SelfService: m.Provides.SelfService,
-			BrowserOrigins: m.BrowserOrigins})
+			BrowserOrigins: m.BrowserOrigins, Offline: capability.LegacyOffline(m)})
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("ingress: load: %w", err)

@@ -188,6 +188,13 @@ type TestCore struct {
 	topbar *topbar.Handler
 	client *http.Client
 
+	// mods are the modules the ingress serves; routes is the table built
+	// from them, rebuilt when POST /testcore/capabilities changes the
+	// capabilities of the module under test (capabilities.go).
+	modsMu sync.Mutex
+	mods   []ingress.Module
+	routes atomic.Pointer[ingress.Routes]
+
 	mu    sync.Mutex
 	codes map[string]grant
 	// ledgerSteps are the calls of POST /testcore/ledger/advance in order.
@@ -260,11 +267,15 @@ func New(cfg Config) (*TestCore, error) {
 		tc.upstream = "http://" + net.JoinHostPort("127.0.0.1", strconv.Itoa(m.Ingress.Port))
 	}
 	tc.members.Store(membersPending)
+	// The capabilities the module asks for count as allowed: the flows
+	// run as after the consent of the administration.
+	offline, wasm := moduleCapabilities(m)
 	mods := []ingress.Module{{ID: m.ID, Label: label, Upstream: tc.upstream, Path: m.Ingress.Path, Name: m.Name, Rights: m.Provides.Rights, Group: m.Provides.Group, SelfService: m.Provides.SelfService,
-		BrowserOrigins: browserOrigins(m)}}
+		BrowserOrigins: browserOrigins(m), Offline: offline, Wasm: wasm}}
 	bar := []topbar.Module{{ID: m.ID, Name: m.Name, URL: moduleURL, Rights: m.Provides.Rights, GuestRights: m.Provides.GuestRights, Group: m.Provides.Group, SelfService: m.Provides.SelfService}}
 	if cfg.SelftestUpstream != "" {
 		mods = append(mods, ingress.Module{ID: selftestID, Label: selftestID + addressSuffix, Upstream: cfg.SelftestUpstream, Path: "/"})
+		mods = append(mods, selftestCapabilityModules(cfg.SelftestUpstream)...)
 		selftestURL, err := ingress.ModuleURL(PublicURL, selftestID+addressSuffix)
 		if err != nil {
 			return nil, err
@@ -312,10 +323,17 @@ func New(cfg Config) (*TestCore, error) {
 			}
 		}
 	}
-	tc.proxy, err = ingress.New(mods, ingress.Options{PublicURL: PublicURL, Logger: tc.log})
+	tc.proxy, err = ingress.New(nil, ingress.Options{PublicURL: PublicURL, Logger: tc.log})
 	if err != nil {
 		return nil, err
 	}
+	routes, err := tc.proxy.Build(mods, nil)
+	if err != nil {
+		return nil, err
+	}
+	tc.mods = mods
+	tc.routes.Store(routes)
+	tc.proxy.Use(tc.routes.Load)
 	tc.topbar, err = topbar.NewHandler(topbar.Options{
 		CoreURL:    PublicURL,
 		Modules:    bar,
@@ -353,6 +371,7 @@ func (tc *TestCore) Handler() http.Handler {
 	mux.HandleFunc("GET /api/v1/module/ledger", tc.ledgerSourcesAnswer)
 	mux.HandleFunc("GET /api/v1/module/ledger/{module}", tc.ledgerFeed)
 	mux.HandleFunc("POST /testcore/ledger/advance", tc.ledgerAdvance)
+	mux.HandleFunc("POST /testcore/capabilities", tc.setCapabilities)
 	mux.HandleFunc("GET /api/v1/module/ledger/{module}/ids", tc.ledgerIDs)
 	mux.HandleFunc("POST /api/v1/module/notifications", tc.discard)
 	mux.HandleFunc("POST /api/v1/module/counters", tc.discard)
@@ -376,6 +395,9 @@ func (tc *TestCore) Handler() http.Handler {
 		if isGeocoderHost(r.Host) {
 			geocoder(w, r)
 			return
+		}
+		if isWithoutVary(r.Host) {
+			w = &stripVary{ResponseWriter: w}
 		}
 		modules.ServeHTTP(w, r)
 	})
