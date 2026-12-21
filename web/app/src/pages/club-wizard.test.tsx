@@ -103,8 +103,8 @@ describe('club wizard', () => {
     expect(progress(app.container)).toBe('Schritt 1 von 5');
     expect(document.activeElement).toBe(heading(app.container));
     expect(calls(fetchMock)).toContain(`GET ${WIZARD}`);
-    // Straight there, the home page never showed.
-    expect(calls(fetchMock)).not.toContain('GET /vos/health');
+    // Straight there, the home page never showed (the rail of the administration asks /vos/health itself).
+    expect(calls(fetchMock).some((c) => c.startsWith('GET /api/v1/desk'))).toBe(false);
   });
 
   it('sends the chosen language to the account once, on leaving step 1', async () => {

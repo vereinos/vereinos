@@ -7,6 +7,7 @@ import { afterEach, vi } from 'vitest';
 import { App } from '@/app';
 import { createI18n, type Language } from '@/i18n';
 import { ACCOUNT_LANGUAGE_PATH } from '@/lib/account-language';
+import { resetCoreVersion } from '@/lib/core-version';
 import type { Settings } from '@/lib/settings';
 import { SettingsProvider } from '@/lib/settings-context';
 
@@ -90,6 +91,8 @@ export async function warmUp(path: string, rights: unknown = RIGHTS_ADMIN, ready
   unmountAll();
   // Drop the warm-up fetch stub so each test starts from its own stubApi().
   vi.unstubAllGlobals();
+  // Forget the warm-up's version of the core, as a reload would.
+  resetCoreVersion();
 }
 
 /**

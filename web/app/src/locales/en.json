@@ -40,6 +40,9 @@
       "toggle": "Side navigation labels",
       "collapse": "Hide labels",
       "expand": "Show labels"
+    },
+    "version": {
+      "text": "VereinOS {{version}}"
     }
   },
   "settings": {
@@ -1851,7 +1854,13 @@
         "error": "This could not be saved. Please try again.",
         "forbidden": "You do not have permission for this."
       },
-      "memberFields": "Which details you record about members, such as email, address or date of birth."
+      "memberFields": "Which details you record about members, such as email, address or date of birth.",
+      "version": {
+        "label": "Version",
+        "value": "VereinOS {{version}}",
+        "loading": "Checking the version …",
+        "error": "The version could not be checked right now."
+      }
     },
     "terminal": {
       "title": "Terminal",

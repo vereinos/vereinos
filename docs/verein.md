@@ -48,6 +48,10 @@ Fehler kommen feldweise wie bei den anderen APIs: `400 {"error": "invalid", "fie
 
 Die Pfade liegen unter `/api/v1/` wie alle Kern-APIs; `/vos/` ist den Pflicht-Endpunkten jedes Dienstes vorbehalten (`/vos/health` usw.).
 
+## Version von VereinOS
+
+Die Seite Verein (`/verwaltung/verein`) zeigt unter den Kacheln die Zeile „Version: VereinOS <Version>“ als markierbaren Text, auch am Handy; ab 600 px steht dieselbe Angabe in der Verwaltung unten in der Seitenleiste über dem Knopf zum Ein- und Ausklappen (ohne Beschriftung als Info-Symbol mit Tooltip). Quelle ist `GET /vos/health` (ohne Anmeldung), einmal je Seitenaufruf abgefragt; eine Entwicklungsversion wie `dev+abc1234.dirty` steht unverändert da. Lässt sich die Version nicht abfragen, sagt die Seite Verein das, die Seitenleiste lässt die Angabe weg.
+
 ## Prüfprotokoll
 
 Jede Änderung von Name oder Farbe schreibt in derselben Transaktion genau einen Eintrag `club.update` (Auslöser: das handelnde Konto, Ziel `club/club`, Detail `fields` = `name`, `color` oder `name,color`). Ein `PUT` ohne Änderung schreibt keinen. Der Stand des Assistenten wird nicht protokolliert: Er sagt nichts über den Verein, nur über die Bedienung.

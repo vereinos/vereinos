@@ -1,4 +1,5 @@
 import { afterEach, vi } from 'vitest';
+import { resetCoreVersion } from '@/lib/core-version';
 import { resetMedia } from './media';
 
 // React's act() warns unless the environment declares it.
@@ -10,6 +11,7 @@ afterEach(() => {
   document.documentElement.removeAttribute('style');
   window.localStorage.clear();
   resetMedia();
+  resetCoreVersion();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   // After restoreAllMocks: a test may have replaced the getter.
