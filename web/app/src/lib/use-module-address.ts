@@ -31,6 +31,11 @@ export interface AddressView {
   state: AddressState;
   /** Ten minutes passed without "ready": asking stopped. */
   stuck: boolean;
+  /**
+   * until passed without "ready": asking stopped and a page may let the
+   * user try anyway, but nothing says the address works.
+   */
+  expired: boolean;
 }
 
 /**
@@ -38,9 +43,9 @@ export interface AddressView {
  * ADDRESS_POLL_MS until "ready", at most ADDRESS_WAIT_MS; without it the
  * address is ready at once. A failed request changes nothing and the next
  * one follows; 403 and 404 count as ready, there is nothing this account
- * could wait for. Past until (ms since the epoch) the address counts as
- * ready as well: the domain page tells about lasting trouble. retry starts
- * a new round after the time is up.
+ * could wait for. Past until (ms since the epoch) asking stops and
+ * expired is set, the state stays as last answered: the domain page tells
+ * about lasting trouble. retry starts a new round after the time is up.
  */
 export function useModuleAddress(id: string, wait: boolean, until?: number): AddressView & { retry: () => void } {
   // null until the first answer; wait may only arrive later, with the catalog.
@@ -48,7 +53,7 @@ export function useModuleAddress(id: string, wait: boolean, until?: number): Add
   const [stuck, setStuck] = useState(false);
   const [expired, setExpired] = useState(false);
   const [round, setRound] = useState(0);
-  const state: AddressState = !wait || expired ? 'ready' : (answer ?? 'waiting');
+  const state: AddressState = !wait ? 'ready' : (answer ?? 'waiting');
   const ready = state === 'ready';
   useEffect(() => {
     if (!wait || ready || until === undefined) return;
@@ -56,7 +61,7 @@ export function useModuleAddress(id: string, wait: boolean, until?: number): Add
     return () => clearTimeout(timer);
   }, [wait, ready, until]);
   useEffect(() => {
-    if (!wait || ready) return;
+    if (!wait || ready || expired) return;
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
     const stop = () => {
@@ -90,10 +95,11 @@ export function useModuleAddress(id: string, wait: boolean, until?: number): Add
     ask();
     return stop;
     // A new round only with "Check again"; "ready" ends it for good.
-  }, [id, wait, ready, round]);
+  }, [id, wait, ready, expired, round]);
   return {
     state,
     stuck: stuck && !ready,
+    expired: expired && wait && !ready,
     retry: () => {
       setStuck(false);
       setRound((r) => r + 1);

@@ -22,7 +22,7 @@ import { cn } from '@vereinos/ui/lib/utils';
 import { DOMAIN_PATH } from '@/lib/domain';
 import { helpHref } from '@/lib/help';
 import { moduleDetailPath, moduleName, PUBLISHER_VEREINOS, type ModuleInfo, type ModuleJob, type ModuleState } from '@/lib/modules';
-import { freshUntil, useModuleAddress } from '@/lib/use-module-address';
+import { ADDRESS_FRESH_MS, freshUntil, useModuleAddress } from '@/lib/use-module-address';
 import { ActionMenu, type MenuAction } from './action-menu';
 import { Checking } from './checking';
 import { HelpLink } from './help-link';
@@ -268,30 +268,107 @@ const blockedClass = cn(wrapButtonClass, 'cursor-not-allowed opacity-38');
 const linkClass =
   'inline-flex min-h-12 items-center rounded-small text-primary underline underline-offset-4 focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-ring';
 
+/** After this long since adding, "takes up to 5 minutes" would be a broken promise. */
+export const ADDRESS_USUAL_MS = 5 * 60 * 1000;
+
+/** How long the live region keeps "can be reached now" before it empties. */
+export const ADDRESS_ANNOUNCE_MS = 10 * 1000;
+
+/** How a blocked "Open" came free: the core said ready, or the fresh window ended (after "paused"). */
+type Released = 'ready' | 'expired' | 'expiredPaused';
+
+// The live region that announces "can be reached now" at the moment, if any.
+let announcing: HTMLElement | null = null;
+
+/** True from time at (ms since the epoch) on; false for null. */
+function usePassed(at: number | null): boolean {
+  const [passed, setPassed] = useState(() => at !== null && at <= Date.now());
+  useEffect(() => {
+    setPassed(at !== null && at <= Date.now());
+    if (at === null) return;
+    const timer = setTimeout(() => setPassed(true), Math.min(Math.max(at - Date.now(), 0), 2 ** 31 - 1));
+    return () => clearTimeout(timer);
+  }, [at]);
+  return passed;
+}
+
 /**
  * "Open" and "Settings": the two everyday buttons of a module. While the
  * page of a module added a few minutes ago waits for its certificate
  * (addressWait from the catalog, see freshUntil), both are blocked with
- * the reason below them, and free again by themselves once it is ready.
+ * the reason below them until the core says the page is ready or the
+ * fresh window ends. Only a real "ready" is announced as reachable; the
+ * end of the window frees them with a careful sentence instead.
  */
-export function ModuleButtons({ module: m, titleId, addressWait = false }: { module: ModuleInfo; titleId: string; addressWait?: boolean }) {
+export function ModuleButtons({
+  module: m,
+  titleId,
+  addressWait = false,
+  domainAllowed = true,
+}: {
+  module: ModuleInfo;
+  titleId: string;
+  addressWait?: boolean;
+  /** The account may read "Domain and certificates" (core.system.read); else it is told to ask. */
+  domainAllowed?: boolean;
+}) {
   const { t, i18n } = useTranslation();
   const noteId = useId();
   const setup = m.setup && m.setup.state !== 'unknown' && m.setup.url ? m.setup : null;
   const until = freshUntil(m, addressWait, Date.now());
   const address = useModuleAddress(m.id, until !== null, until ?? undefined);
-  const blocked = until !== null && address.state !== 'ready' && !address.stuck;
-  // Only a change from blocked to ready is announced, not a page that was free all along.
-  const [wasBlocked, setWasBlocked] = useState(false);
+  const blocked = until !== null && address.state !== 'ready' && !address.expired;
+  const slow = usePassed(blocked && until !== null ? until - ADDRESS_FRESH_MS + ADDRESS_USUAL_MS : null);
+  // Only a change from blocked to free says something, not a page that was free all along.
+  const wasBlocked = useRef(false);
+  const pausedLast = useRef(false);
+  const statusRef = useRef<HTMLDivElement>(null);
+  const [released, setReleased] = useState<Released | null>(null);
+  const confirmed = until !== null && address.state === 'ready';
   useEffect(() => {
-    if (blocked) setWasBlocked(true);
-  }, [blocked]);
-  const freed = wasBlocked && address.state === 'ready';
+    if (blocked) {
+      wasBlocked.current = true;
+      pausedLast.current = address.state === 'paused';
+      setReleased(null);
+      return;
+    }
+    if (!wasBlocked.current) return;
+    wasBlocked.current = false;
+    if (!confirmed) {
+      setReleased(pausedLast.current ? 'expiredPaused' : 'expired');
+      return;
+    }
+    // Several fresh cards may turn ready at once: one announcement is enough.
+    if (announcing?.isConnected && announcing !== statusRef.current) return;
+    announcing = statusRef.current;
+    setReleased('ready');
+  }, [blocked, confirmed, address.state]);
+  useEffect(() => {
+    if (released !== 'ready') return;
+    const el = statusRef.current;
+    const timer = setTimeout(() => setReleased(null), ADDRESS_ANNOUNCE_MS);
+    return () => {
+      clearTimeout(timer);
+      if (announcing === el) announcing = null;
+    };
+  }, [released]);
   if (!m.url && !setup) return null;
   const paused = address.state === 'paused';
-  const note = blocked ? t(paused ? 'modules.finish.address.paused' : 'modules.finish.address.locked') : '';
+  const note = blocked
+    ? t(paused ? 'modules.finish.address.paused' : slow ? 'modules.finish.address.lockedStuck' : 'modules.finish.address.locked')
+    : '';
   const describedBy = blocked ? `${titleId} ${noteId}` : titleId;
   const setupBlocked = blocked && setup !== null && !!m.url && sameOrigin(setup.url!, m.url);
+  const domain = domainAllowed ? (
+    <Link to={DOMAIN_PATH} className={linkClass} data-address-domain="">
+      {t('modules.finish.address.domain')}
+    </Link>
+  ) : (
+    <p className="text-body-medium text-on-surface-variant" data-address-ask-admin="">
+      {t('modules.finish.address.askAdmin')}
+    </p>
+  );
+  const help = <HelpLink href={helpHref('domain', 'modulseite')}>{t('modules.wizard.addressWait.help')}</HelpLink>;
   return (
     <div className="flex flex-col items-start gap-1" data-address={until === null ? undefined : address.state}>
       <div className="flex flex-wrap gap-2">
@@ -338,21 +415,27 @@ export function ModuleButtons({ module: m, titleId, addressWait = false }: { mod
       </div>
       {blocked && (
         <>
-          <p id={noteId} className="text-body-medium text-on-surface-variant" data-address-locked="">
+          <p id={noteId} className="text-body-medium text-on-surface-variant" data-address-locked={slow && !paused ? 'slow' : ''}>
             {note}
           </p>
-          {paused ? (
-            <Link to={DOMAIN_PATH} className={linkClass} data-address-domain="">
-              {t('modules.finish.address.domain')}
-            </Link>
-          ) : (
-            <HelpLink href={helpHref('domain', 'modulseite')}>{t('modules.wizard.addressWait.help')}</HelpLink>
-          )}
+          {paused ? domain : help}
         </>
       )}
-      <div aria-live="polite" aria-atomic="true" className="text-body-medium empty:hidden" data-address-status="">
-        {freed ? t('modules.finish.address.ready', { name: moduleName(m, i18n.language) }) : ''}
+      <div
+        ref={statusRef}
+        aria-live="polite"
+        aria-atomic="true"
+        className="text-body-medium empty:hidden"
+        data-address-status={released === null ? '' : released === 'ready' ? 'ready' : 'expired'}
+      >
+        {released === 'ready'
+          ? t('modules.finish.address.ready', { name: moduleName(m, i18n.language) })
+          : released !== null
+            ? t('modules.finish.address.released')
+            : ''}
       </div>
+      {released === 'expired' && help}
+      {released === 'expiredPaused' && domain}
     </div>
   );
 }
@@ -370,12 +453,15 @@ export function ModuleCard({
   error,
   fresh = false,
   addressWait = false,
+  domainAllowed = true,
   ...hint
 }: HintProps & {
   /** Just added: highlighted until the page is loaded again. */
   fresh?: boolean;
   /** The catalog says the page of a new module waits for its certificate (address_wait). */
   addressWait?: boolean;
+  /** The account may read "Domain and certificates" (core.system.read). */
+  domainAllowed?: boolean;
   module: ModuleInfo;
   /** Who publishes the module, from its catalog entry; null or undefined when unknown. */
   publisher?: string | null;
@@ -436,7 +522,7 @@ export function ModuleCard({
       <ThirdPartyChip publisher={publisher} />
       {job && <CardJobLine job={job} />}
       <HintLine module={m} titleId={titleId} {...hint} />
-      <ModuleButtons module={m} titleId={titleId} addressWait={addressWait} />
+      <ModuleButtons module={m} titleId={titleId} addressWait={addressWait} domainAllowed={domainAllowed} />
       <div aria-live="assertive" aria-atomic="true" className="text-body-medium text-error empty:hidden" data-action-error="">
         {error}
       </div>

@@ -6,13 +6,14 @@ import { calls, click, flush, jsonResponse, render, stubApi, unmountAll } from '
 import { createI18n } from '@/i18n';
 import { ADDRESS_POLL_MS, ADDRESS_WAIT_MS, toModule, type ModuleInfo } from '@/lib/modules';
 import { ADDRESS_FRESH_MS, freshUntil } from '@/lib/use-module-address';
-import { ModuleCard } from './module-card';
+import { ADDRESS_ANNOUNCE_MS, ADDRESS_USUAL_MS, ModuleCard } from './module-card';
 
 const ADDRESS = 'GET /api/v1/modules/kasse/address';
 const KASSE_URL = 'https://kasse-abcdefgh.verein.example/';
 const SETTINGS_URL = 'https://kasse-abcdefgh.verein.example/einstellungen';
 
-const MINUTE = 60 * 1000;
+const SECOND = 1000;
+const MINUTE = 60 * SECOND;
 const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
 
 const kasse = (installedAgo: number, extra: Record<string, unknown> = {}) =>
@@ -44,16 +45,27 @@ function stub(answers: Answer[]) {
   });
 }
 
-const cardOf = (m: ModuleInfo, addressWait: boolean) => (
-  <ModuleCard module={m} job={null} menu={[]} error="" offer={null} updateLock={null} noSurface={false} askAddress={false} addressWait={addressWait} />
+const cardOf = (m: ModuleInfo, addressWait: boolean, domainAllowed: boolean) => (
+  <ModuleCard
+    module={m}
+    job={null}
+    menu={[]}
+    error=""
+    offer={null}
+    updateLock={null}
+    noSurface={false}
+    askAddress={false}
+    addressWait={addressWait}
+    domainAllowed={domainAllowed}
+  />
 );
 
-async function show(modules: ModuleInfo[], addressWait = true, lang: 'de' | 'en' = 'de') {
+async function show(modules: ModuleInfo[], addressWait = true, lang: 'de' | 'en' = 'de', domainAllowed = true) {
   await render(
     <I18nextProvider i18n={createI18n(lang)}>
       <MemoryRouter>
         {modules.map((m, i) => (
-          <div key={i}>{cardOf(m, addressWait)}</div>
+          <div key={i}>{cardOf(m, addressWait, domainAllowed)}</div>
         ))}
       </MemoryRouter>
     </I18nextProvider>,
@@ -168,16 +180,48 @@ describe('"Open" on the card while the page of a new module waits for its certif
     expect(asked(mock)).toBe(1);
   });
 
-  it('frees the buttons when the fresh window ends without "ready"', async () => {
+  it('frees the buttons when the fresh window ends without "ready", without saying the page works', async () => {
     const mock = stub([address('waiting')]);
     const card = await show([kasse(ADDRESS_FRESH_MS - MINUTE)]);
-    expectBlocked(card, 'Die Seite wird noch eingerichtet, das dauert bis zu 5 Minuten.');
+    expectBlocked(card, 'Die Seite ist noch nicht erreichbar.');
     await advance(MINUTE);
     expectFree(card);
+    expect(norm(live(card).textContent)).toBe(
+      'Öffnen ist jetzt wieder möglich. Falls die Seite nicht lädt, warte kurz oder schau in der Hilfe nach.',
+    );
+    expect(live(card).getAttribute('data-address-status')).toBe('expired');
+    expect(card.textContent).not.toContain('erreichbar.');
+    expect(card.querySelector('a[href="/hilfe/domain#modulseite"]')).not.toBeNull();
     const before = asked(mock);
     await advance(ADDRESS_WAIT_MS);
     expect(asked(mock)).toBe(before);
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('keeps the buttons blocked after ten minutes of asking, until the fresh window ends', async () => {
+    const mock = stub([address('waiting')]);
+    const card = await show([kasse(MINUTE)]);
+    await advance(ADDRESS_WAIT_MS);
+    const before = asked(mock);
+    expectBlocked(card, 'Die Seite ist noch nicht erreichbar.');
+    expect(live(card).textContent).toBe('');
+    // Date.now runs on while the test sets up: keep a second to spare.
+    await advance(ADDRESS_FRESH_MS - MINUTE - ADDRESS_WAIT_MS - SECOND);
+    expectBlocked(card, 'Die Seite ist noch nicht erreichbar.');
+    expect(asked(mock)).toBe(before);
+    await advance(SECOND);
+    expectFree(card);
+    expect(live(card).getAttribute('data-address-status')).toBe('expired');
+  });
+
+  it('stops promising "up to 5 minutes" once they have passed', async () => {
+    stub([address('waiting')]);
+    const card = await show([kasse(MINUTE)]);
+    await advance(ADDRESS_USUAL_MS - MINUTE - SECOND);
+    expectBlocked(card, 'Die Seite wird noch eingerichtet, das dauert bis zu 5 Minuten.');
+    await advance(SECOND);
+    expectBlocked(card, 'Die Seite ist noch nicht erreichbar.');
+    expect(card.querySelector('[data-address-locked="slow"]')).not.toBeNull();
   });
 
   it('keeps the buttons blocked when the address is paused and points to the domain page', async () => {
@@ -189,6 +233,44 @@ describe('"Open" on the card while the page of a new module waits for its certif
     );
     expect(card.querySelector('[data-address-domain]')?.getAttribute('href')).toBe('/verwaltung/verein/domain');
     expect(card.textContent).not.toContain('vos-core');
+  });
+
+  it('tells an account without core.system.read to ask the administration when paused', async () => {
+    stub([address('paused')]);
+    const card = await show([kasse(MINUTE)], true, 'de', false);
+    expect(card.querySelector('[data-address-domain]')).toBeNull();
+    expect(norm(card.querySelector('[data-address-ask-admin]')?.textContent)).toBe('Frage deine Administration, sie sieht dort den Grund.');
+  });
+
+  it('never says "can be reached" when a paused address runs out of its window', async () => {
+    stub([address('paused')]);
+    const card = await show([kasse(ADDRESS_FRESH_MS - MINUTE)]);
+    await advance(MINUTE);
+    expectFree(card);
+    expect(live(card).getAttribute('data-address-status')).toBe('expired');
+    expect(card.textContent).not.toContain('erreichbar.');
+    expect(card.querySelector('[data-address-domain]')?.getAttribute('href')).toBe('/verwaltung/verein/domain');
+  });
+
+  it('announces once when several cards turn ready together, and empties the region after a while', async () => {
+    let state = 'waiting';
+    const mock = stubApi({
+      routes: {
+        'GET /api/v1/modules/kasse/address': () => jsonResponse({ tls: 'acme', state }),
+        'GET /api/v1/modules/chat/address': () => jsonResponse({ tls: 'acme', state }),
+      },
+    });
+    await show([kasse(MINUTE), kasse(MINUTE, { id: 'chat' })]);
+    expect(asked(mock)).toBe(2);
+    state = 'ready';
+    await advance(ADDRESS_POLL_MS);
+    const cards = [...document.querySelectorAll<HTMLElement>('article[data-module]')];
+    cards.forEach(expectFree);
+    const said = cards.map((c) => norm(live(c).textContent)).filter(Boolean);
+    expect(said).toHaveLength(1);
+    await advance(ADDRESS_ANNOUNCE_MS);
+    expect(cards.map((c) => live(c).textContent)).toEqual(['', '']);
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   it('leaves settings on another address free', async () => {
