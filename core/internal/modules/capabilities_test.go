@@ -233,6 +233,48 @@ func TestCapabilityUpdatePublisher(t *testing.T) {
 	}
 }
 
+// A capability switched off in the module view while an update that
+// allows it runs stays off once the update succeeded; what else the
+// update allows is granted.
+func TestCapabilityRevokedDuringUpdate(t *testing.T) {
+	update := capManifest("2026.11.0", "offline", "wasm")
+	stored, err := manifest.Parse([]byte(capManifest("2026.10.0", "offline", "wasm")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := newUpdateEnv(t)
+	e.sup.manifests = map[string]string{"imkerei": update}
+	e.h = newTestHandler(t, Options{Supervisor: e.sup, Provisioner: e.prov, Audit: e.aud, Store: e.st, Now: e.clock.now,
+		InstalledManifest: func(context.Context, string) (*manifest.Manifest, error) { return stored, nil }})
+	e.addGrant(t, "offline", "vereinos", capability.SourceConsent)
+	body := bindBody("2026.11.0", update, `,"consent":["permissions"],"capability_consent":["offline","wasm"]`)
+	if rec := do(t, e.h, "admin", http.MethodPost, Prefix+"/imkerei/update", body); rec.Code != http.StatusAccepted {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	if rec := do(t, e.h, "admin", http.MethodDelete, Prefix+"/imkerei/capabilities/offline", ""); rec.Code != http.StatusNoContent {
+		t.Fatalf("switch off %d %s", rec.Code, rec.Body)
+	}
+	if rows := e.rows(t); len(rows) != 1 || !slices.Equal(rows[0].capabilities, []string{"wasm"}) {
+		t.Fatalf("pending update %+v", rows)
+	}
+	e.sup.finish(e.sup.jobs[0].ID, JobSucceeded, "")
+	do(t, e.h, "admin", http.MethodGet, JobsPath, "")
+	e.sup.mods = []Status{{ID: "imkerei", Version: "2026.11.0", State: StateRunning}}
+	do(t, e.h, "admin", http.MethodGet, JobsPath, "")
+	if len(e.rows(t)) != 0 {
+		t.Fatal("update still pending")
+	}
+	if got := slices.Sorted(maps.Keys(e.capRows(t))); !slices.Equal(got, []string{"wasm"}) {
+		t.Fatalf("grants %v, want [wasm]", got)
+	}
+	for _, en := range e.capEntries(capability.ActionGranted) {
+		if en.Details["capability"] == "offline" {
+			t.Fatalf("offline granted again %+v", en)
+		}
+	}
+	checkCapabilityEntries(t, e.aud.all())
+}
+
 // The module view allows and switches off; only with
 // core.modules.manage and a fresh confirmation, only what the stored
 // manifest asks for, only for the publisher the supervisor names.

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strings"
 	"time"
 
 	"vereinos.org/vereinos/core/internal/access"
@@ -284,13 +285,41 @@ func (h *Handler) deleteCapability(w http.ResponseWriter, r *http.Request, p acc
 		writeError(w, status, code)
 		return
 	}
-	if err := h.revokeGrants(r.Context(), audit.Actor{Type: audit.ActorUser, ID: p.ID}, id, capability.ReasonSwitchedOff, "capability = ?", c); err != nil {
+	// Under h.updates, so that an update succeeding at the same time does
+	// not grant again what was just switched off.
+	h.updates.Lock()
+	err := h.revokeGrants(r.Context(), audit.Actor{Type: audit.ActorUser, ID: p.ID}, id, capability.ReasonSwitchedOff, "capability = ?", c)
+	if err == nil {
+		err = h.dropUpdateCapability(r.Context(), id, c)
+	}
+	h.updates.Unlock()
+	if err != nil {
 		h.log.ErrorContext(r.Context(), "modules api: switching a capability off failed", "module", id, "err", err)
 		writeError(w, http.StatusInternalServerError, "internal")
 		return
 	}
 	h.reload(r.Context())
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// dropUpdateCapability strikes c from the consent of the pending update
+// of module, if it has one: the update must not grant it once it
+// succeeded. The caller holds h.updates.
+func (h *Handler) dropUpdateCapability(ctx context.Context, module, c string) error {
+	ctx = context.WithoutCancel(ctx)
+	u, err := h.loadUpdate(ctx, module)
+	if err != nil {
+		return err
+	}
+	if u == nil || !slices.Contains(u.capabilities, c) {
+		return nil
+	}
+	rest := slices.DeleteFunc(slices.Clone(u.capabilities), func(s string) bool { return s == c })
+	if _, err := h.opts.Store.DB().ExecContext(ctx, `UPDATE module_update_consents SET capability_consent = ? WHERE module_id = ?`,
+		strings.Join(capabilityOrder(rest), ","), module); err != nil {
+		return fmt.Errorf("modules: strike a capability from a pending update: %w", err)
+	}
+	return nil
 }
 
 func capabilityPath(w http.ResponseWriter, r *http.Request) (id, c string, ok bool) {
