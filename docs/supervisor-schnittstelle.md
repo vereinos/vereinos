@@ -40,6 +40,7 @@ Erreichbar ist der Supervisor so nur für Prozesse mit Zugriff auf die Socket-Da
 | Feld | Herkunft |
 | --- | --- |
 | `id`, `version`, `digest`, `installed_at`, `database` | `state.json` (`database` ist `""` ohne `postgres`) |
+| `publisher` | `state.json`: der Herausgeber, an den der Supervisor das Modul bindet; `vereinos` für Module des Projekts und für von Hand installierte ohne `--publisher` (gespeichert als `""`). Der Kern liest daraus mit `digest`, ob ein Modul aus dem Katalog des Projekts stammt ([Fähigkeiten, Übernahme](modul-faehigkeiten.md#übernahme)) |
 | `name` | gespeicherte `module.json`; `null`, wenn sie nicht mehr gültig ist |
 | `state`, `health` | `docker compose ps` wie bei `list`: Containerzustand (`running`, `exited`, `restarting`, …, `not created`, `unknown`, wenn Docker nicht antwortet) und Health (`healthy`, `unhealthy`, `starting` oder `""`) |
 | `db_state`, `db_health` | dasselbe für den Dienst `db`, sonst `""` |
