@@ -61,7 +61,7 @@ Was heute gilt:
 ## Support-Fenster
 
 - Die jeweils **neueste Linie** bekommt alle Sicherheitsupdates, die erscheinen. Nach den Stufen unten sind das die Lücken der Stufen kritisch und hoch; mittlere und niedrige behebt das nächste Release.
-- Die **vorige Linie** bekommt nach Erscheinen der neuen noch **3 Monate** Sicherheitsupdates der Stufen kritisch und hoch für das **Kern-Paket**. Begründung: Ein Verein hat so ein Quartal Zeit für das Update. Der einzelne, ehrenamtliche Maintainer pflegt in der Regel höchstens zwei Linien. Ehrlich gesagt sind es nach dem Schnittstellen-Release drei Monate lang drei: 2026.12 (bleibt geschützt, damit „Umsteigen“ übersprungen werden kann), „Umsteigen“ und „Schnittstellenmanagement“. Danach sind es wieder zwei.
+- Die **vorige Linie** bekommt nach Erscheinen der neuen noch **3 Monate** Sicherheitsupdates der Stufen kritisch und hoch für das **Kern-Paket**. Begründung: Ein Verein hat so ein Quartal Zeit für das Update. Der einzelne, ehrenamtliche Maintainer pflegt in der Regel höchstens zwei Linien. Genauer: Es sind nach dem Schnittstellen-Release drei Monate lang drei: 2026.12 (bleibt geschützt, damit „Umsteigen“ übersprungen werden kann), „Umsteigen“ und „Schnittstellenmanagement“. Danach sind es wieder zwei.
 - **Ältere Linien** bekommen nichts mehr.
 - Bis zum Erscheinen von „Umsteigen“ ist 2026.12 die neueste Linie (Sicherheitsupdates `2026.12.7` usw.). Sie bekommt Sicherheitsupdates bis **3 Monate nach dem Schnittstellen-Release**, weil Vereine „Umsteigen“ überspringen dürfen.
 
