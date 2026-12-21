@@ -111,18 +111,22 @@ var specDigests = []struct{ id, digest string }{
 // catalog floor pins for the four modules, digest by digest with version
 // and commit of the first appearance, read here in Go independently of
 // scripts/published-module-digests. Skipped without git or in a shallow
-// clone; scripts/check-published-digests needs the history as well.
+// clone, unless VOS_REQUIRE_GIT_HISTORY=1 (the CI) makes that a failure;
+// scripts/check-published-digests needs the history as well.
 func TestPublishedDigestsMatchHistory(t *testing.T) {
 	root := filepath.Join("..", "..", "..")
 	git := func(args ...string) (string, error) {
 		out, err := exec.Command("git", append([]string{"-C", root}, args...)...).Output()
 		return string(out), err
 	}
+	require := os.Getenv("VOS_REQUIRE_GIT_HISTORY") == "1"
 	if _, err := exec.LookPath("git"); err != nil {
-		t.Skip("no git")
+		noHistory(t, require, "no git")
+		return
 	}
 	if shallow, err := git("rev-parse", "--is-shallow-repository"); err != nil || strings.TrimSpace(shallow) != "false" {
-		t.Skipf("no full git history (%q, %v)", strings.TrimSpace(shallow), err)
+		noHistory(t, require, fmt.Sprintf("no full git history (%q, %v)", strings.TrimSpace(shallow), err))
+		return
 	}
 	floorRaw, err := os.ReadFile(filepath.Join(root, "packaging", "catalog-floor"))
 	if err != nil {
@@ -598,6 +602,37 @@ func TestTakeoverNotTiedToVersions(t *testing.T) {
 			if version.MatchString(code) {
 				t.Errorf("%s:%d ties to a version or migration: %s", f, i+1, strings.TrimSpace(line))
 			}
+		}
+	}
+}
+
+// noHistory skips the test for reason, or fails it when the history is
+// required.
+func noHistory(t testing.TB, require bool, reason string) {
+	t.Helper()
+	if require {
+		t.Fatalf("%s; VOS_REQUIRE_GIT_HISTORY=1 needs the full history", reason)
+		return
+	}
+	t.Skip(reason)
+}
+
+type outcomeTB struct {
+	testing.TB
+	failed, skipped bool
+}
+
+func (o *outcomeTB) Helper()               {}
+func (o *outcomeTB) Fatalf(string, ...any) { o.failed = true }
+func (o *outcomeTB) Skip(...any)           { o.skipped = true }
+
+// Without the history the test skips, or fails in the CI.
+func TestNoHistory(t *testing.T) {
+	for _, require := range []bool{false, true} {
+		o := &outcomeTB{TB: t}
+		noHistory(o, require, "shallow")
+		if o.failed != require || o.skipped == require {
+			t.Errorf("require %v: failed %v, skipped %v", require, o.failed, o.skipped)
 		}
 	}
 }

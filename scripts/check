@@ -77,11 +77,15 @@ done
 echo "→ i18n"
 $run go run ./scripts/i18ncheck web/app/src/locales modules/chat/web/src/locales modules/imkerei/web/src/locales modules/beitraege/web/src/locales modules/spenden/web/src/locales modules/finanzen/web/src/locales web/topbar/src/locales core/internal/i18n/locales
 # The digests of the takeover of the offline mode come from the Git history
-# (core/internal/capability); a shallow clone (CI) cannot tell, the test
-# TestPublishedDigests still checks the pins of HEAD.
+# (core/internal/capability); a shallow clone cannot tell, the test
+# TestPublishedDigests still checks the pins of HEAD. The CI loads the
+# history and sets VOS_REQUIRE_GIT_HISTORY=1: there a missing one fails.
 if command -v git >/dev/null 2>&1 && [ "$(git rev-parse --is-shallow-repository 2>/dev/null)" = false ]; then
   echo "→ published module digests"
   ./scripts/check-published-digests
+elif [ "${VOS_REQUIRE_GIT_HISTORY:-}" = 1 ]; then
+  echo "published module digests: no full git history, but VOS_REQUIRE_GIT_HISTORY=1" >&2
+  exit 1
 else
   echo "→ published module digests: übersprungen (kein voller Git-Verlauf)"
 fi
