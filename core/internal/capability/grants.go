@@ -124,15 +124,18 @@ type Grace struct {
 
 // Active reports whether the modules of the old list of names keep their
 // offline mode without a grant at now: the takeover is not done and the
-// grace period runs.
+// grace period runs. Once it has expired it stays over, and a clock before
+// the first start does not count, so setting the clock back (a restored
+// snapshot, a wrong RTC) never brings it back or extends it.
 func (g Grace) Active(now time.Time) bool {
-	return g.Present && g.Done.IsZero() && now.Before(g.Until)
+	return g.Present && g.Done.IsZero() && g.Expired.IsZero() &&
+		!now.Before(g.FirstSeen) && now.Before(g.Until)
 }
 
-// Lapsed reports whether the grace period ended without the takeover:
-// those modules are locked until it succeeds.
+// Lapsed reports whether the takeover is not done and the grace period does
+// not apply at now: those modules are locked until the takeover succeeds.
 func (g Grace) Lapsed(now time.Time) bool {
-	return g.Present && g.Done.IsZero() && !now.Before(g.Until)
+	return g.Present && g.Done.IsZero() && !g.Active(now)
 }
 
 // ReadGrace returns the mark of the takeover; Present is false without one.

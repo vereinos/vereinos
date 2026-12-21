@@ -3,6 +3,7 @@ package capability
 import (
 	"slices"
 	"testing"
+	"time"
 
 	"vereinos.org/vereinos/core/internal/manifest"
 )
@@ -30,6 +31,40 @@ func TestRequested(t *testing.T) {
 			}
 			if got := LegacyOffline(tc.m); got != tc.isLegacy {
 				t.Errorf("LegacyOffline %v, want %v", got, tc.isLegacy)
+			}
+		})
+	}
+}
+
+func TestGraceActive(t *testing.T) {
+	first := time.Date(2027, 1, 10, 8, 0, 0, 0, time.UTC)
+	until := first.Add(GracePeriod)
+	running := Grace{Present: true, FirstSeen: first, Until: until}
+	expired := running
+	expired.Expired = until
+	done := running
+	done.Done = first.Add(time.Hour)
+	for _, c := range []struct {
+		name           string
+		g              Grace
+		now            time.Time
+		active, lapsed bool
+	}{
+		{"no mark", Grace{}, first, false, false},
+		{"at the first start", running, first, true, false},
+		{"within the period", running, first.Add(23 * time.Hour), true, false},
+		{"at the end", running, until, false, true},
+		{"clock before the first start", running, first.Add(-time.Minute), false, true},
+		{"clock set back after the expiry", expired, first.Add(time.Hour), false, true},
+		{"expired", expired, until.Add(time.Hour), false, true},
+		{"done", done, first.Add(2 * time.Hour), false, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			if got := c.g.Active(c.now); got != c.active {
+				t.Errorf("Active = %v, want %v", got, c.active)
+			}
+			if got := c.g.Lapsed(c.now); got != c.lapsed {
+				t.Errorf("Lapsed = %v, want %v", got, c.lapsed)
 			}
 		})
 	}

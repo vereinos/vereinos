@@ -394,6 +394,16 @@ func TestGracePeriod(t *testing.T) {
 	if eff := Effective(&manifest.Manifest{ID: "imkerei"}, nil, g, e.clk.now()); len(eff) != 0 {
 		t.Fatalf("effective after expiry: %v", eff)
 	}
+	// The clock set back after the expiry (a restored snapshot) does not
+	// bring the grace period back, and the expiry is not written again.
+	e.clk.t = start.Add(time.Hour)
+	if eff := Effective(&manifest.Manifest{ID: "imkerei"}, nil, e.grace(t), e.clk.now()); len(eff) != 0 {
+		t.Fatalf("effective with the clock set back: %v", eff)
+	}
+	if changed, err := tk.Step(ctx); err != nil || changed {
+		t.Fatalf("step with the clock set back: %v %v", changed, err)
+	}
+	e.clk.t = start.Add(26 * time.Hour)
 
 	// (d) The supervisor answers later: catalog modules are taken over,
 	// one with a foreign digest stays locked.

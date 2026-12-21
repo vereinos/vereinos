@@ -109,7 +109,7 @@ func (t *Takeover) Step(ctx context.Context) (changed bool, err error) {
 		return false, err
 	}
 	now := t.Now().UTC()
-	if g.Lapsed(now) && g.Expired.IsZero() {
+	if !now.Before(g.Until) && g.Expired.IsZero() {
 		if err := t.expire(ctx, g, now); err != nil {
 			return false, err
 		}
