@@ -1,3 +1,4 @@
+import { TooNewHint } from './module-capabilities';
 import { useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
@@ -63,6 +64,7 @@ export function ModuleDetail({
   job,
   care,
   previous,
+  capabilities,
   heading,
   aside,
   stepsList,
@@ -80,6 +82,8 @@ export function ModuleDetail({
   care: ReactNode;
   /** The section "Previous version"; null without a way back or without the right. */
   previous?: ReactNode;
+  /** The section "What the module may do in addition". */
+  capabilities?: ReactNode;
   /** The h1 of the page, with the id that names the page. */
   heading: (name: string, id: string) => ReactNode;
   /** Beside the name, at the end of the head row (the refresh button). */
@@ -114,6 +118,7 @@ export function ModuleDetail({
         )}
         <ThirdPartyChip publisher={publisher} />
         {job && <CardJobLine job={job} />}
+        {m.tooNew && <TooNewHint />}
         <HintLine module={m} titleId={titleId} {...hint} />
         <ModuleButtons module={m} titleId={titleId} addressWait={addressWait} domainAllowed={domainAllowed} />
       </header>
@@ -153,6 +158,12 @@ export function ModuleDetail({
           <Link to={ROLES_PATH} className="inline-flex min-h-12 items-center self-start text-primary underline" data-to-roles="">
             {t('modules.roleHints.toRoles')}
           </Link>
+        </Section>
+      )}
+
+      {capabilities && (
+        <Section title={t('modules.capabilities.title')} data="capabilities">
+          {capabilities}
         </Section>
       )}
 

@@ -118,7 +118,7 @@ describe('the section "Previous version"', () => {
     const dialog = await openRollback();
     expect(dialog.querySelector('h2')?.textContent).toBe('Imkerei auf Version 2026.10.0 zurücksetzen?');
     expect(dialog.querySelector('[data-rollback-loss]')?.textContent).toContain(
-      `Alles, was seit ${dateTime('de', SINCE, true)} in diesem Modul eingetragen oder geändert wurde, geht verloren.`,
+      `Alle Einträge, die seit ${dateTime('de', SINCE, true)} in diesem Modul gemacht oder geändert wurden, gehen verloren. Das lässt sich nicht rückgängig machen.`,
     );
     expect(dialog.querySelector('[data-rollback-loss]')?.textContent).toContain('Was seitdem darin gelöscht wurde, ist wieder da.');
     expect(norm(dialog.querySelector('[data-rollback-submit]')?.textContent)).toBe('Zurücksetzen');

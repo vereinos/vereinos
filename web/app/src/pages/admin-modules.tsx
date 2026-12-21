@@ -22,7 +22,8 @@ import { ModuleUpdateDialog } from '@/components/module-update-dialog';
 import { ModuleUpdates, type UpdateOffer } from '@/components/module-updates';
 import { RoleHintsDialog, RoleHintsOutcome } from '@/components/module-role-hints';
 import { PageHeading } from '@/components/page-heading';
-import { useReauth } from '@/components/reauth-dialog';
+import { ReauthCancelled, useReauth } from '@/components/reauth-dialog';
+import { CapabilityGraceHint, ModuleCapabilities, useCapabilityConsent } from '@/components/module-capabilities';
 import { ModulePublishers } from '@/components/module-publishers';
 import { useCatalogRefresh } from '@/components/use-catalog-refresh';
 import { Tabs } from '@/components/tabs';
@@ -62,6 +63,10 @@ import {
   JOB_POLL_MS,
   moduleDetailPath,
   moduleName,
+  capabilitiesToAsk,
+  deleteCapability,
+  PUBLISHER_VEREINOS,
+  setCapability,
   MODULE_TABS,
   MODULES_PATH,
   openRoleHints,
@@ -421,9 +426,21 @@ export function AdminModulesPage() {
     rolesAfter.current = choices.length > 0 ? { jobId: job.id, module, name, choices } : null;
   }, []);
 
+  // Asks for each capability of entry not allowed yet; a cancelled question starts nothing.
+  const [askCapabilities, capabilityDialog] = useCapabilityConsent();
+  const capabilitiesFor = useCallback(
+    async (entry: CatalogModule) => {
+      const allowed = await askCapabilities(moduleName(entry, i18n.language), entry.publisher, entry.publisher === PUBLISHER_VEREINOS, capabilitiesToAsk(entry));
+      if (allowed === null) throw new ReauthCancelled();
+      return allowed;
+    },
+    [askCapabilities, i18n.language],
+  );
+
   const install = useCallback(
     async (m: CatalogModule, roles: RoleHintChoice[], addressConsent: boolean) => {
-      const job = await withReauth(() => installModule(m, addressConsent));
+      const capabilities = await capabilitiesFor(m);
+      const job = await withReauth(() => installModule(m, addressConsent, capabilities));
       rolesWith(job, m.id, m.name, roles);
       // Only IDs and the rights an extended role had: after a reload the roles are taken from the catalog again.
       if (accountRef.current) {
@@ -439,7 +456,7 @@ export function AdminModulesPage() {
       setRunning({ job, name: m.name, added: true });
       setWizard((w) => (w && w.id === m.id ? { ...w, jobId: job.id } : w));
     },
-    [rolesWith, withReauth],
+    [capabilitiesFor, rolesWith, withReauth],
   );
 
   // Takes the chosen roles over. The module stays installed whatever
@@ -507,7 +524,8 @@ export function AdminModulesPage() {
   const setUp = useCallback(
     async (m: ModuleInfo, entry: CatalogModule, addressConsent: boolean) => {
       try {
-        const job = await withReauth(() => installModule(entry, addressConsent));
+        const capabilities = await capabilitiesFor(entry);
+        const job = await withReauth(() => installModule(entry, addressConsent, capabilities));
         setOutcome(null);
         setRunning({ job, name: m.name });
       } catch (err) {
@@ -515,7 +533,7 @@ export function AdminModulesPage() {
         throw err;
       }
     },
-    [reloadCatalog, withReauth],
+    [capabilitiesFor, reloadCatalog, withReauth],
   );
 
   // A started job: its bar takes the place and, after a dialog, the focus.
@@ -565,7 +583,8 @@ export function AdminModulesPage() {
     async (m: ModuleInfo, entry: CatalogModule, roles: RoleHintChoice[], addressConsent: boolean) => {
       let job: ModuleJob;
       try {
-        job = await withReauth(() => updateModule(entry, entry.consent, addressConsent));
+        const capabilities = await capabilitiesFor(entry);
+        job = await withReauth(() => updateModule(entry, entry.consent, addressConsent, capabilities));
       } catch (err) {
         if (err instanceof ApiError && err.code === 'catalog_differs') await reloadCatalog();
         throw err;
@@ -574,7 +593,7 @@ export function AdminModulesPage() {
       setUpdating(null);
       track(job, m.name);
     },
-    [reloadCatalog, rolesWith, track, withReauth],
+    [capabilitiesFor, reloadCatalog, rolesWith, track, withReauth],
   );
 
   const remove = useCallback(
@@ -997,6 +1016,23 @@ export function AdminModulesPage() {
               stepsList={stepsListOf(m)}
               addressWait={addressWaitOf(m.id)}
               domainAllowed={domainAllowed}
+              capabilities={
+                m.capabilities.requested.length > 0 || m.offlineHint !== '' ? (
+                  <ModuleCapabilities
+                    module={m}
+                    grace={load.data.capabilityGrace}
+                    canAct={canAct && m.managed && m.publisher !== ''}
+                    onAllow={async (c) => {
+                      await withReauth(() => setCapability(m.id, c, m.publisher));
+                      refresh();
+                    }}
+                    onSwitchOff={async (c) => {
+                      await withReauth(() => deleteCapability(m.id, c));
+                      refresh();
+                    }}
+                  />
+                ) : null
+              }
               previous={
                 canAct && m.managed && hasPrevious(m) ? (
                   <ModulePrevious
@@ -1071,6 +1107,7 @@ export function AdminModulesPage() {
         {load.state === 'ready' && (
           <>
             {jobArea}
+            <CapabilityGraceHint grace={load.data.capabilityGrace} modules={modules} />
             <Tabs
               label={t('modules.tabs.label')}
               selected={tab}
@@ -1190,6 +1227,7 @@ export function AdminModulesPage() {
   return (
     <div className="flex flex-col gap-6" data-catalog-state={catalogView.state}>
       {body}
+      {capabilityDialog}
       <RemoveModuleDialog
         module={removing}
         permissions={removing ? (entryOf(removing.id)?.previous?.permissions ?? entryOf(removing.id)?.permissions ?? []) : []}

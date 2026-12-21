@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { Link } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { Download, Info, RefreshCw, TriangleAlert } from 'lucide-react';
@@ -20,6 +20,7 @@ import {
 } from '@/lib/core-update';
 import { ERASURES_PATH } from '@/lib/erasures';
 import { helpHref } from '@/lib/help';
+import { getModules, moduleName } from '@/lib/modules';
 
 const boxClass = 'flex flex-col gap-2 rounded-large bg-surface-container-low p-4';
 const hintsClass = 'flex list-disc flex-col gap-1 ps-6 text-body-medium';
@@ -215,6 +216,10 @@ export function CoreUpdateResult({
           {t('transport.core.updatedTitle')}
         </h2>
         <p className="text-body-large">{t('transport.core.updated', { to: update.to })}</p>
+        <OfflineKept />
+        <p className="text-body-large" data-modules-later="">
+          {t('transport.core.modulesLater', { version: update.to })}
+        </p>
         <HelpLink href={helpHref('kern-update', 'ablauf')}>{t('transport.core.help')}</HelpLink>
         <div className="flex max-w-full flex-wrap gap-2">
           <Button type="button" className={wrapButtonClass} aria-disabled={busy || undefined} onClick={onContinue}>
@@ -299,5 +304,35 @@ export function CoreUpdateResult({
         </Button>
       </div>
     </section>
+  );
+}
+
+/**
+ * The modules whose offline mode the new core took over, by name; nothing
+ * while it does not know (or the account may not read the modules).
+ */
+function OfflineKept() {
+  const { t, i18n } = useTranslation();
+  const [names, setNames] = useState<string[]>([]);
+  useEffect(() => {
+    const ctrl = new AbortController();
+    getModules(ctrl.signal)
+      .then((o) =>
+        setNames(
+          o.grandfathered.map((id) => {
+            const m = o.modules.find((x) => x.id === id);
+            return m ? moduleName(m, i18n.language) : id;
+          }),
+        ),
+      )
+      .catch(() => setNames([]));
+    return () => ctrl.abort();
+  }, [i18n.language]);
+  if (names.length === 0) return null;
+  const list = new Intl.ListFormat(i18n.language, { style: 'long', type: 'conjunction' }).format(names);
+  return (
+    <p className="text-body-large" data-offline-kept="">
+      {t('transport.core.offlineKept', { modules: list })}
+    </p>
   );
 }

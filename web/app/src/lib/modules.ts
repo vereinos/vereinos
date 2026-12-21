@@ -55,6 +55,42 @@ export interface ModuleInfo {
   rollback: ModuleRollback | null;
   /** The setup wizard of a module with provides.setup; undefined without one. */
   setup?: ModuleSetup;
+  /** The publisher the supervisor binds the module to; '' for one it does not run. */
+  publisher: string;
+  /** The capability dialogs may say the module comes from the catalog of the project. */
+  fromProjectCatalog: boolean;
+  /** The stored manifest needs a newer VereinOS. */
+  tooNew: boolean;
+  /** What the module asks for, has allowed and uses now. */
+  capabilities: ModuleCapabilities;
+  /** Why offline is not effective although asked for, or runs on the grace period. */
+  offlineHint: OfflineHint;
+}
+
+/** The capabilities a module may ask for in its manifest (contract 2). */
+export const CAPABILITIES = ['offline', 'wasm'] as const;
+export type Capability = (typeof CAPABILITIES)[number];
+
+export interface ModuleCapabilities {
+  requested: Capability[];
+  granted: Capability[];
+  effective: Capability[];
+}
+
+/**
+ * "grace": the takeover after the core update still checks where the
+ * module comes from, offline runs meanwhile; "lapsed": it could not
+ * check in time, offline is off; "not_from_catalog": the module was not
+ * installed from the catalog of the project.
+ */
+export type OfflineHint = '' | 'grace' | 'lapsed' | 'not_from_catalog';
+
+/** The grace period of the takeover of the offline mode, while it matters. */
+export interface CapabilityGrace {
+  until: string;
+  expired: boolean;
+  /** The modules it concerns. */
+  modules: string[];
 }
 
 /**
@@ -97,6 +133,10 @@ export interface ModuleOverview {
   /** undefined when the core does not tell. */
   backupKey?: BackupKeyState;
   modules: ModuleInfo[];
+  /** null when it does not matter, also from an older core. */
+  capabilityGrace: CapabilityGrace | null;
+  /** The modules whose offline mode the takeover kept. */
+  grandfathered: string[];
 }
 
 const BACKUP_KEY_STATES: readonly string[] = ['ok', 'missing', 'unreadable', 'invalid'];
@@ -179,6 +219,27 @@ function toRollback(v: unknown): ModuleRollback | null {
   return null;
 }
 
+const OFFLINE_HINTS: readonly string[] = ['grace', 'lapsed', 'not_from_catalog'];
+
+/** Known capabilities only, in their order; one a newer core knows is left out. */
+function toCapabilities(v: unknown): Capability[] {
+  if (v === undefined || v === null) return [];
+  if (!isStrings(v)) invalid();
+  return CAPABILITIES.filter((c) => v.includes(c));
+}
+
+function toModuleCapabilities(v: unknown): ModuleCapabilities {
+  const c = (v ?? {}) as Record<string, unknown>;
+  return { requested: toCapabilities(c.requested), granted: toCapabilities(c.granted), effective: toCapabilities(c.effective) };
+}
+
+function toGrace(v: unknown): CapabilityGrace | null {
+  if (v === undefined || v === null) return null;
+  const g = v as Record<string, unknown>;
+  if (typeof g !== 'object' || !isTime(g.until) || typeof g.expired !== 'boolean' || !isStrings(g.modules)) invalid();
+  return { until: g.until, expired: g.expired, modules: g.modules };
+}
+
 export function toModule(v: unknown): ModuleInfo {
   const m = (v ?? {}) as Record<string, unknown>;
   const name = (m.name ?? {}) as Record<string, unknown>;
@@ -210,6 +271,12 @@ export function toModule(v: unknown): ModuleInfo {
     update: toUpdate(m.update),
     rollback: toRollback(m.rollback),
     setup: toSetup(m.setup),
+    // An older core sends none of these.
+    publisher: isString(m.publisher) ? m.publisher : '',
+    fromProjectCatalog: m.from_project_catalog === true,
+    tooNew: m.too_new === true,
+    capabilities: toModuleCapabilities(m.capabilities),
+    offlineHint: isString(m.offline_hint) && OFFLINE_HINTS.includes(m.offline_hint) ? (m.offline_hint as OfflineHint) : '',
   };
 }
 
@@ -218,7 +285,12 @@ export function toOverview(body: unknown): ModuleOverview {
   if ((b.supervisor !== 'ok' && b.supervisor !== 'off' && b.supervisor !== 'unavailable') || !Array.isArray(b.modules)) {
     invalid();
   }
-  const overview: ModuleOverview = { supervisor: b.supervisor, modules: b.modules.map(toModule) };
+  const overview: ModuleOverview = {
+    supervisor: b.supervisor,
+    modules: b.modules.map(toModule),
+    capabilityGrace: toGrace(b.capability_grace),
+    grandfathered: isStrings(b.grandfathered) ? b.grandfathered : [],
+  };
   // An unknown state is left out: the supervisor decides anyway.
   if (typeof b.backup_key === 'string' && BACKUP_KEY_STATES.includes(b.backup_key)) {
     overview.backupKey = b.backup_key as BackupKeyState;
@@ -382,6 +454,12 @@ export interface CatalogModule {
   ledger: LedgerKind[];
   /** Foreign origins the surface of the catalog version loads from in the browser (browser_origins); empty without. */
   browserOrigins: string[];
+  /** The module contract of the catalog version; 1 from an older core. */
+  contract: number;
+  /** What the catalog version asks for beyond the ceiling of the ingress. */
+  capabilities: Capability[];
+  /** What the module has allowed for the publisher of the entry already. */
+  capabilitiesGranted: Capability[];
 }
 
 /** A kind of booking suggestions a module offers the cash book (provides.ledger). */
@@ -475,6 +553,8 @@ export interface CatalogPrevious {
   ledger: LedgerKind[];
   /** Foreign origins the surface of the installed version loads from in the browser. */
   browserOrigins: string[];
+  /** The module contract of the installed version; 0 when unknown. */
+  contract: number;
 }
 
 /** The guest rights of e that the installed version does not have. */
@@ -565,6 +645,7 @@ function toPrevious(v: unknown): CatalogPrevious | null {
     guestRights: p.guest_rights ?? [],
     ledger: toLedger(p.ledger),
     browserOrigins: p.browser_origins ?? [],
+    contract: typeof p.contract === 'number' ? p.contract : 0,
   };
 }
 
@@ -665,6 +746,9 @@ function toCatalogModule(v: unknown): CatalogModule {
     guestRightNames: (m.guest_right_names as Record<string, Record<string, string>> | undefined) ?? {},
     ledger: toLedger(m.ledger),
     browserOrigins: (m.browser_origins as string[] | undefined) ?? [],
+    contract: typeof m.contract === 'number' && m.contract > 0 ? m.contract : 1,
+    capabilities: toCapabilities(m.capabilities),
+    capabilitiesGranted: toCapabilities(m.capabilities_granted),
   };
 }
 
@@ -800,6 +884,35 @@ const bindingOf = (e: CatalogBinding) => ({
 
 const addressOf = (addressConsent: boolean) => (addressConsent ? { address_consent: true } : {});
 
+const capabilitiesOf = (allowed: readonly Capability[]) => (allowed.length > 0 ? { capability_consent: [...allowed] } : {});
+
+/** What install or update to e asks the person: the capabilities of the version not allowed yet. */
+export function capabilitiesToAsk(e: Pick<CatalogModule, 'capabilities' | 'capabilitiesGranted'>): Capability[] {
+  return e.capabilities.filter((c) => !e.capabilitiesGranted.includes(c));
+}
+
+/** The first contract with capabilities; an update to it from below cannot go back to 2026.12.6 directly. */
+export const CAPABILITIES_CONTRACT = 2;
+
+/** Whether the update to e raises the module to contract 2 or higher from below. */
+export function raisesContract(e: Pick<CatalogModule, 'contract' | 'previous'>): boolean {
+  return e.contract >= CAPABILITIES_CONTRACT && e.previous !== null && e.previous.contract > 0 && e.previous.contract < CAPABILITIES_CONTRACT;
+}
+
+/**
+ * Allows capability c of module id from the module view; publisher is the
+ * one the page showed. 409 not_requested, publisher_differs; 403
+ * reauth_required.
+ */
+export async function setCapability(id: string, c: Capability, publisher: string): Promise<void> {
+  await apiCall('PUT', `${BASE}/${encodeURIComponent(id)}/capabilities/${c}`, { publisher });
+}
+
+/** Switches capability c of module id off; 403 reauth_required. */
+export async function deleteCapability(id: string, c: Capability): Promise<void> {
+  await apiCall('DELETE', `${BASE}/${encodeURIComponent(id)}/capabilities/${c}`);
+}
+
 /**
  * Starts installing a module of the catalog in the version, with the
  * manifest and from the publisher the page showed; 409 busy, 404
@@ -807,11 +920,12 @@ const addressOf = (addressConsent: boolean) => (addressConsent ? { address_conse
  * addressConsent is the tick that the module may read postal addresses;
  * without it a version that asks for them gets 409 consent_required.
  */
-export async function installModule(entry: CatalogBinding, addressConsent = false): Promise<ModuleJob> {
+export async function installModule(entry: CatalogBinding, addressConsent = false, capabilities: readonly Capability[] = []): Promise<ModuleJob> {
   return jobOf(
     await apiCall('POST', `${BASE}/${encodeURIComponent(entry.id)}/install`, {
       ...bindingOf(entry),
       ...addressOf(addressConsent),
+      ...capabilitiesOf(capabilities),
     }),
   );
 }
@@ -828,12 +942,14 @@ export async function updateModule(
   entry: CatalogBinding,
   consent: readonly string[],
   addressConsent = false,
+  capabilities: readonly Capability[] = [],
 ): Promise<ModuleJob> {
   return jobOf(
     await apiCall('POST', `${BASE}/${encodeURIComponent(entry.id)}/update`, {
       ...bindingOf(entry),
       consent,
       ...addressOf(addressConsent),
+      ...capabilitiesOf(capabilities),
     }),
   );
 }
