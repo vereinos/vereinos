@@ -22,6 +22,8 @@ import {
 } from '@/lib/domain';
 import { helpHref } from '@/lib/help';
 import { useApiError } from '@/lib/use-api-error';
+import { useCopy, type CopyState } from '@/lib/clipboard';
+import { CopyStatus } from './copy-status';
 import { HelpLink } from './help-link';
 import { formatDateTime } from './invite-dialog';
 import { wrapButtonClass } from './wrap-button';
@@ -250,39 +252,6 @@ function Status({ kind, children }: { kind: Kind; children: ReactNode }) {
   );
 }
 
-/** Copying to the clipboard with a message for everyone, also for screen readers. */
-function useCopy() {
-  const { t } = useTranslation();
-  // `n` renews the message node, so the same message is announced again.
-  const [message, setMessage] = useState({ text: '', n: 0 });
-  const copy = useCallback(
-    async (value: string, done: string) => {
-      let text: string;
-      try {
-        await navigator.clipboard.writeText(value);
-        text = done;
-      } catch {
-        text = t('domain.records.copyFailed');
-      }
-      setMessage((m) => ({ text, n: m.n + 1 }));
-    },
-    [t],
-  );
-  return { message, copy };
-}
-
-type CopyState = ReturnType<typeof useCopy>;
-
-/** The live region of useCopy: always in the page, so the first message is announced too. */
-function CopyStatus({ copy }: { copy: CopyState }) {
-  const { text, n } = copy.message;
-  return (
-    <p role="status" aria-live="polite" className={cn('text-body-medium text-on-surface-variant', !text && 'sr-only')}>
-      <span key={n}>{text}</span>
-    </p>
-  );
-}
-
 /** A line to type on the server, with "Kopieren" when `copy` is given. */
 function CodeBlock({ code, copy }: { code: string; copy?: CopyState }) {
   const { t } = useTranslation();
@@ -297,7 +266,7 @@ function CodeBlock({ code, copy }: { code: string; copy?: CopyState }) {
           variant="outline"
           className={wrapButtonClass}
           aria-label={t('domain.code.copyLabel', { code })}
-          onClick={() => void copy.copy(code, t('domain.code.copied'))}
+          onClick={() => void copy.copy(code, t('domain.code.copied'), t('domain.records.copyFailed'))}
         >
           <Copy aria-hidden="true" />
           {t('domain.records.copy')}
@@ -394,7 +363,7 @@ function Records({ domain }: { domain: Domain }) {
                     variant="outline"
                     className={cn(wrapButtonClass, 'self-start')}
                     aria-label={t('domain.records.copyLabel', { type: r.type, name: r.name })}
-                    onClick={() => void copy.copy(r.value!, t('domain.records.copied', { type: r.type, name: r.name }))}
+                    onClick={() => void copy.copy(r.value!, t('domain.records.copied', { type: r.type, name: r.name }), t('domain.records.copyFailed'))}
                   >
                     <Copy aria-hidden="true" />
                     {t('domain.records.copy')}

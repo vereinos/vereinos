@@ -6,9 +6,9 @@ import { Button } from '@vereinos/ui/components/button';
 import { DEFAULT_SEED, SEED_SUGGESTIONS } from '@vereinos/ui/theme';
 import { DomainSetup } from '@/components/domain-setup';
 import { Forbidden } from '@/components/forbidden';
-import { HelpLink } from '@/components/help-link';
 import { PageHeading } from '@/components/page-heading';
 import { TextField } from '@/components/text-field';
+import { useWizardBackup } from '@/components/wizard-backup';
 import { MemberStepFields, useMemberStep } from '@/components/wizard-member-step';
 import { wrapButtonClass } from '@/components/wrap-button';
 import { OFFERED, type Language } from '@/i18n';
@@ -27,7 +27,6 @@ import {
 } from '@/lib/club';
 import { useClubWizard } from '@/lib/club-wizard-context';
 import { grantsHave, useGrants } from '@/lib/grants-context';
-import { helpHref } from '@/lib/help';
 import { RIGHT_MEMBERS_WRITE } from '@/lib/roles';
 import { useSettings } from '@/lib/settings-context';
 import { useApiError } from '@/lib/use-api-error';
@@ -40,8 +39,6 @@ export interface ClubWizardState {
 
 
 const LAST_STEP = WIZARD_STEPS - 1;
-/** Run once on the server; the wizard cannot check it (no API). */
-const BACKUP_KEYGEN = 'sudo vos-core backup keygen';
 const STEP_KEYS = ['language', 'club', 'member', 'domain', 'security'] as const;
 const MEMBER_STEP = 2;
 
@@ -96,6 +93,8 @@ export function ClubWizardPage() {
   const sentLanguage = useRef<string | null>(null);
   // The account did not take the language once: the next way out of the first step goes on without it.
   const [languageFailed, setLanguageFailed] = useState(false);
+  // Its own dialogs stand outside the form of the wizard.
+  const backup = useWizardBackup({ active: view === 'ready' && step === LAST_STEP, onLeave: () => rememberLastStep() });
 
   // location.key: the menu entry starts again even while the wizard is open.
   useEffect(() => {
@@ -303,185 +302,178 @@ export function ClubWizardPage() {
   const custom = !SEED_SUGGESTIONS.some((s) => s.hex === shownColor);
 
   return (
-    <form noValidate onSubmit={submit} className="flex flex-col gap-6">
-      <header className="flex flex-col gap-2">
-        <p aria-live="polite" aria-atomic="true" className="text-label-large text-on-surface-variant">
-          {t('clubWizard.progress', { step: step + 1, total: WIZARD_STEPS })}
-        </p>
-        {/* A new heading per step takes the focus, so screen readers announce the step. */}
-        <PageHeading key={key}>{t(`clubWizard.${key}.title`)}</PageHeading>
-        <p className="text-body-large text-on-surface-variant">{t(`clubWizard.${key}.intro`)}</p>
-      </header>
+    <>
+      <form noValidate onSubmit={submit} className="flex flex-col gap-6">
+        <header className="flex flex-col gap-2">
+          <p aria-live="polite" aria-atomic="true" className="text-label-large text-on-surface-variant">
+            {t('clubWizard.progress', { step: step + 1, total: WIZARD_STEPS })}
+          </p>
+          {/* A new heading per step takes the focus, so screen readers announce the step. */}
+          <PageHeading key={key}>{t(`clubWizard.${key}.title`)}</PageHeading>
+          <p className="text-body-large text-on-surface-variant">{t(`clubWizard.${key}.intro`)}</p>
+        </header>
 
-      {step === 0 && (
-        <fieldset className="flex flex-col">
-          <legend className="mb-1 text-title-small text-on-surface-variant">
-            {t('clubWizard.language.label')}
-          </legend>
-          {OFFERED.map((language) => (
-            <label key={language} lang={language} className={optionClass}>
-              <input
-                type="radio"
-                name="vos-wizard-language"
-                value={language}
-                checked={settings.language === language}
-                onChange={() => chooseLanguage(language)}
-                className="size-5 accent-primary"
-              />
-              {t(`language.${language}`)}
-            </label>
-          ))}
-        </fieldset>
-      )}
-
-      {step === 1 && (
-        <>
-          <TextField
-            label={t('clubWizard.club.nameLabel')}
-            hint={t('clubWizard.club.nameHint')}
-            error={nameError || undefined}
-            name="club_name"
-            autoComplete="organization"
-            maxLength={100}
-            required
-            value={name}
-            onChange={(e) => changeName(e.target.value)}
-          />
-          <fieldset aria-describedby={colorHint} className="flex flex-col gap-2">
+        {step === 0 && (
+          <fieldset className="flex flex-col">
             <legend className="mb-1 text-title-small text-on-surface-variant">
-              {t('clubWizard.club.colorLabel')}
+              {t('clubWizard.language.label')}
             </legend>
-            <p id={colorHint} className="text-body-medium text-on-surface-variant">
-              {t('clubWizard.club.colorHint')}
-            </p>
-            <div className="grid grid-cols-1 gap-1 medium:grid-cols-2 expanded:grid-cols-3">
-              {SEED_SUGGESTIONS.map((s) => (
-                <label key={s.id} className={optionClass}>
-                  <input
-                    type="radio"
-                    name="vos-club-color"
-                    value={s.hex}
-                    checked={shownColor === s.hex}
-                    onChange={() => pick(s.hex)}
-                    className="size-5 accent-primary"
-                  />
-                  <span
-                    aria-hidden="true"
-                    className="size-8 shrink-0 rounded-full border border-outline-variant"
-                    style={{ backgroundColor: s.hex }}
-                  />
-                  {t(`clubWizard.club.colors.${s.id}`)}
-                </label>
-              ))}
-            </div>
-            <label className={optionClass}>
-              <input
-                type="color"
-                name="club_color"
-                value={shownColor}
-                onChange={(e) => pick(e.target.value.toLowerCase())}
-                aria-invalid={colorError ? true : undefined}
-                className="size-10 shrink-0 cursor-pointer rounded-small border border-outline-variant bg-transparent"
-              />
-              <span>
-                {t('clubWizard.club.custom')}
-                {custom && <span className="sr-only">{` (${shownColor})`}</span>}
-              </span>
-            </label>
-            {colorError && <p className="text-body-small text-error">{colorError}</p>}
+            {OFFERED.map((language) => (
+              <label key={language} lang={language} className={optionClass}>
+                <input
+                  type="radio"
+                  name="vos-wizard-language"
+                  value={language}
+                  checked={settings.language === language}
+                  onChange={() => chooseLanguage(language)}
+                  className="size-5 accent-primary"
+                />
+                {t(`language.${language}`)}
+              </label>
+            ))}
           </fieldset>
-        </>
-      )}
+        )}
 
-      {step === MEMBER_STEP && <MemberStepFields step={memberStep} linked={account?.member === true} />}
+        {step === 1 && (
+          <>
+            <TextField
+              label={t('clubWizard.club.nameLabel')}
+              hint={t('clubWizard.club.nameHint')}
+              error={nameError || undefined}
+              name="club_name"
+              autoComplete="organization"
+              maxLength={100}
+              required
+              value={name}
+              onChange={(e) => changeName(e.target.value)}
+            />
+            <fieldset aria-describedby={colorHint} className="flex flex-col gap-2">
+              <legend className="mb-1 text-title-small text-on-surface-variant">
+                {t('clubWizard.club.colorLabel')}
+              </legend>
+              <p id={colorHint} className="text-body-medium text-on-surface-variant">
+                {t('clubWizard.club.colorHint')}
+              </p>
+              <div className="grid grid-cols-1 gap-1 medium:grid-cols-2 expanded:grid-cols-3">
+                {SEED_SUGGESTIONS.map((s) => (
+                  <label key={s.id} className={optionClass}>
+                    <input
+                      type="radio"
+                      name="vos-club-color"
+                      value={s.hex}
+                      checked={shownColor === s.hex}
+                      onChange={() => pick(s.hex)}
+                      className="size-5 accent-primary"
+                    />
+                    <span
+                      aria-hidden="true"
+                      className="size-8 shrink-0 rounded-full border border-outline-variant"
+                      style={{ backgroundColor: s.hex }}
+                    />
+                    {t(`clubWizard.club.colors.${s.id}`)}
+                  </label>
+                ))}
+              </div>
+              <label className={optionClass}>
+                <input
+                  type="color"
+                  name="club_color"
+                  value={shownColor}
+                  onChange={(e) => pick(e.target.value.toLowerCase())}
+                  aria-invalid={colorError ? true : undefined}
+                  className="size-10 shrink-0 cursor-pointer rounded-small border border-outline-variant bg-transparent"
+                />
+                <span>
+                  {t('clubWizard.club.custom')}
+                  {custom && <span className="sr-only">{` (${shownColor})`}</span>}
+                </span>
+              </label>
+              {colorError && <p className="text-body-small text-error">{colorError}</p>}
+            </fieldset>
+          </>
+        )}
 
-      {step === 3 && <DomainSetup inWizard />}
+        {step === MEMBER_STEP && <MemberStepFields step={memberStep} linked={account?.member === true} />}
 
-      {step === 4 && (
-        <div className="flex flex-col gap-4">
-          <section aria-labelledby="wizard-reserve-title" className={cardClass}>
-            <h2 id="wizard-reserve-title" className="text-title-medium">
-              {t('clubWizard.security.reserveTitle')}
-            </h2>
-            <p className="text-body-large">{t('clubWizard.security.reserveText')}</p>
-            <Button asChild variant="outline" className={wrapButtonClass}>
-              <Link to={SECURITY_PATH} onClick={rememberLastStep}>
-                <KeyRound aria-hidden="true" />
-                {t('clubWizard.security.reserveLink')}
-              </Link>
-            </Button>
-          </section>
-          <section aria-labelledby="wizard-admin-title" className={cardClass}>
-            <h2 id="wizard-admin-title" className="text-title-medium">
-              {t('clubWizard.security.adminTitle')}
-            </h2>
-            <p className="text-body-large">{t('clubWizard.security.adminText')}</p>
-            <Button asChild variant="outline" className={wrapButtonClass}>
-              <Link to={MEMBERS_PATH} onClick={rememberLastStep}>
-                <UserPlus aria-hidden="true" />
-                {t('clubWizard.security.adminLink')}
-              </Link>
-            </Button>
-          </section>
-          <section aria-labelledby="wizard-backup-title" className={cardClass}>
-            <h2 id="wizard-backup-title" className="text-title-medium">
-              {t('clubWizard.security.backupTitle')}
-            </h2>
-            <p className="text-body-large">{t('clubWizard.security.backupText')}</p>
-            <pre className="max-w-full rounded-small bg-surface-container-high px-3 py-2 whitespace-pre-wrap" translate="no">
-              <code className="font-mono text-body-medium break-all">{BACKUP_KEYGEN}</code>
-            </pre>
-            <p className="text-body-large">{t('clubWizard.security.backupKeep')}</p>
-            <HelpLink href={helpHref('backup')}>{t('clubWizard.security.backupHelp')}</HelpLink>
-          </section>
+        {step === 3 && <DomainSetup inWizard />}
+
+        {step === 4 && (
+          <div className="flex flex-col gap-4">
+            <section aria-labelledby="wizard-reserve-title" className={cardClass}>
+              <h2 id="wizard-reserve-title" className="text-title-medium">
+                {t('clubWizard.security.reserveTitle')}
+              </h2>
+              <p className="text-body-large">{t('clubWizard.security.reserveText')}</p>
+              <Button asChild variant="outline" className={wrapButtonClass}>
+                <Link to={SECURITY_PATH} onClick={rememberLastStep}>
+                  <KeyRound aria-hidden="true" />
+                  {t('clubWizard.security.reserveLink')}
+                </Link>
+              </Button>
+            </section>
+            <section aria-labelledby="wizard-admin-title" className={cardClass}>
+              <h2 id="wizard-admin-title" className="text-title-medium">
+                {t('clubWizard.security.adminTitle')}
+              </h2>
+              <p className="text-body-large">{t('clubWizard.security.adminText')}</p>
+              <Button asChild variant="outline" className={wrapButtonClass}>
+                <Link to={MEMBERS_PATH} onClick={rememberLastStep}>
+                  <UserPlus aria-hidden="true" />
+                  {t('clubWizard.security.adminLink')}
+                </Link>
+              </Button>
+            </section>
+            {backup.card}
+          </div>
+        )}
+
+        <div aria-live="assertive" aria-atomic="true" className="text-body-medium text-error empty:hidden">
+          {message || (step === MEMBER_STEP ? memberStep.message : '')}
         </div>
-      )}
+        <p aria-live="polite" className="text-body-medium text-on-surface-variant empty:hidden">
+          {busy || memberStep.busy ? t('clubWizard.saving') : ''}
+        </p>
 
-      <div aria-live="assertive" aria-atomic="true" className="text-body-medium text-error empty:hidden">
-        {message || (step === MEMBER_STEP ? memberStep.message : '')}
-      </div>
-      <p aria-live="polite" className="text-body-medium text-on-surface-variant empty:hidden">
-        {busy || memberStep.busy ? t('clubWizard.saving') : ''}
-      </p>
-
-      <div className="flex flex-col gap-3">
-        <div className="flex max-w-full flex-wrap gap-2">
-          {step > 0 && (
+        <div className="flex flex-col gap-3">
+          <div className="flex max-w-full flex-wrap gap-2">
+            {step > 0 && (
+              <Button
+                type="button"
+                variant="outline"
+                className={wrapButtonClass}
+                onClick={() => goTo(step === MEMBER_STEP + 1 && skipMember ? MEMBER_STEP - 1 : step - 1)}
+              >
+                {t('clubWizard.back')}
+              </Button>
+            )}
+            <Button type="submit" className={wrapButtonClass} aria-disabled={busy || memberStep.busy || undefined}>
+              {step === LAST_STEP ? t('clubWizard.finish') : t('clubWizard.next')}
+            </Button>
+          </div>
+          <div className="flex max-w-full flex-wrap gap-2">
             <Button
               type="button"
-              variant="outline"
+              variant="ghost"
               className={wrapButtonClass}
-              onClick={() => goTo(step === MEMBER_STEP + 1 && skipMember ? MEMBER_STEP - 1 : step - 1)}
+              aria-disabled={busy || undefined}
+              onClick={() => void leave('later', t('clubWizard.later'))}
             >
-              {t('clubWizard.back')}
+              {t('clubWizard.later')}
             </Button>
-          )}
-          <Button type="submit" className={wrapButtonClass} aria-disabled={busy || memberStep.busy || undefined}>
-            {step === LAST_STEP ? t('clubWizard.finish') : t('clubWizard.next')}
-          </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              className={wrapButtonClass}
+              aria-disabled={busy || undefined}
+              onClick={() => void leave('dismissed', t('clubWizard.notNow'))}
+            >
+              {t('clubWizard.notNow')}
+            </Button>
+          </div>
+          <p className="text-body-small text-on-surface-variant">{t('clubWizard.skipHint')}</p>
         </div>
-        <div className="flex max-w-full flex-wrap gap-2">
-          <Button
-            type="button"
-            variant="ghost"
-            className={wrapButtonClass}
-            aria-disabled={busy || undefined}
-            onClick={() => void leave('later', t('clubWizard.later'))}
-          >
-            {t('clubWizard.later')}
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            className={wrapButtonClass}
-            aria-disabled={busy || undefined}
-            onClick={() => void leave('dismissed', t('clubWizard.notNow'))}
-          >
-            {t('clubWizard.notNow')}
-          </Button>
-        </div>
-        <p className="text-body-small text-on-surface-variant">{t('clubWizard.skipHint')}</p>
-      </div>
-    </form>
+      </form>
+      {backup.dialogs}
+    </>
   );
 }
