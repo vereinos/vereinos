@@ -32,10 +32,10 @@ Ein frisch bestellter Debian-13-Server erfüllt sie in aller Regel; `install.sh`
 Du bist an der Konsole des Servers als root angemeldet (in der Webkonsole des VPS-Anbieters oder per SSH). Gib diesen einen Befehl ein und drück Enter:
 
 ```sh
-curl -fsSL https://github.com/vereinos/vereinos/releases/download/v2026.12.5/get.sh | sh
+curl -fsSL https://github.com/vereinos/vereinos/releases/download/v2026.12.6/get.sh | sh
 ```
 
-`2026.12.5` ist die Version. Gibt es unter [Releases](https://github.com/vereinos/vereinos/releases) schon eine neuere, nimm deren Nummer.
+`2026.12.6` ist die Version. Gibt es unter [Releases](https://github.com/vereinos/vereinos/releases) schon eine neuere, nimm deren Nummer.
 
 Meldet der Server `curl: not found`, gib zuerst `apt-get update && apt-get install -y curl` ein und danach den Befehl noch einmal. Bist du nicht als root, sondern als normaler Benutzer angemeldet, lautet das Ende `| sudo sh`. Meldet der Server dann `sudo: not found`, melde dich als root an (in der Konsole des Anbieters oder mit `su -`) und nimm den Befehl ohne `sudo`.
 
@@ -63,7 +63,7 @@ Auch beim ausführlichen Weg. Ohne Optionen fragt `install.sh` im Terminal, nur 
 **Gehärtete Fassung.** Der Befehl oben ist mit Absicht kurz, damit man ihn auch an einer Konsole ohne Einfügen (VNC im Browser des Anbieters) abtippen kann. Wer einfügen kann, kann stattdessen diese Fassung nehmen: Sie lädt nur über https mit TLS 1.2 oder neuer, auch wenn eine Weiterleitung auf `http://` zeigt.
 
 ```sh
-curl -fsSL --proto '=https' --tlsv1.2 https://github.com/vereinos/vereinos/releases/download/v2026.12.5/get.sh | sh
+curl -fsSL --proto '=https' --tlsv1.2 https://github.com/vereinos/vereinos/releases/download/v2026.12.6/get.sh | sh
 ```
 
 **Optionen.** Die Fragen kommen über das Terminal (`/dev/tty`), nicht über die Pipe; deshalb klappen sie auch bei `curl … | sh`. Ohne Terminal (etwa aus einem Skript) fragt das Skript nichts und wartet nicht. Optionen gibt es weiterhin, angehängt mit `sh -s --`, z. B. `… | sh -s -- --domain verein.example -y`: `--domain` beantwortet die erste Frage, `-y` (`--yes`) überspringt die Frage nach der Domain und schaltet Docker ohne Rückfrage ab, `-p` (`--proxy`) richtet VereinOS ohne Rückfrage hinter Apache oder nginx ein (nur mit Domain; ohne Domain wirkt es nicht).
@@ -105,7 +105,7 @@ Als normaler Benutzer mit `sudo` davor: `sudo apt-get update && sudo apt-get ins
 Auf einem ARM-Server vorher `arch=arm64` eingeben und Enter. Im Zweifel zeigt `uname -m` es an: `aarch64` heißt ARM; bei `x86_64` nichts weiter eingeben.
 
 ```sh
-v=2026.12.5
+v=2026.12.6
 [ -n "${arch:-}" ] || arch=amd64   # ARM-Server: vorher arch=arm64 eingeben
 (
 set -e   # in den Klammern: beim ersten Fehler aufhören, die Shell bleibt offen
@@ -129,7 +129,7 @@ sudo sh install.sh --deb $deb
 
 **Was du siehst.** Erst den Fortschritt der Downloads, dann `Good "vereinos-release" signature for release@vereinos with ED25519 key SHA256:…` und zweimal eine Zeile mit `OK` (für `install.sh` und das Paket). Danach startet `install.sh` und stellt dieselben [Fragen im Terminal](#fragen-im-terminal) wie beim kurzen Weg, zuerst die nach der Internetadresse (Domain). Am Ende nennt es die DNS-Einträge, die Adresse der Einrichtung und den Einmal-Code.
 
-Endet der Block mit `File exists`, liegt ein früherer Versuch noch da: `rm -r vereinos-2026.12.5` eingeben (mit der Version aus der ersten Zeile), dann den Block noch einmal einfügen.
+Endet der Block mit `File exists`, liegt ein früherer Versuch noch da: `rm -r vereinos-2026.12.6` eingeben (mit der Version aus der ersten Zeile), dann den Block noch einmal einfügen.
 
 **Nur installieren?** Dann reicht es, bis hierher zu lesen: Danach geht es im Browser weiter. Der Rest der Seite erklärt, warum der Block so genau prüft, und Einzelheiten.
 

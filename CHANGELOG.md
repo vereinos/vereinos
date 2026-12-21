@@ -23,6 +23,7 @@ Einmalige Ausnahme vom Halbjahres-Zyklus: Umbau vor der Verbreitung ([Versionen]
 - Der Assistent „Anbieter hinzufügen“ weist auf den Datenschutz hin: Der Verein bleibt verantwortlich und braucht meist einen Vertrag zur Auftragsverarbeitung, wenn der Anbieter Daten von Mitgliedern bekommt ([Module anderer Anbieter, Datenschutz](docs/hilfe/de/module-anbieter.md#datenschutz)).
 - Ersatzschlüssel für Releases: `allowed_signers` enthält einen zweiten, offline aufbewahrten Schlüssel ([Ersatzschlüssel](SECURITY.md#ersatzschlüssel)).
 - Wiki mit kurzen Seiten für Vereinsleitungen (Quellen in `docs/wiki`).
+- Modul hinzufügen: Vor dem Hinzufügen steht der Hinweis „Bitte nach dem Hinzufügen kurz Geduld“ (die Adresse eines neuen Moduls braucht bis zu 5 Minuten für ihr Zertifikat). Das Fenster danach sagt „Das Modul läuft“, und „Einstellungen jetzt vornehmen“ und „Öffnen“ sind gesperrt, bis die Adresse bereit ist. Bekannt: „Öffnen“ in der Modulliste und im Anwendungsmenü ist noch nicht gesperrt; bis zu 5 Minuten nach dem Hinzufügen zeigt der Browser dort eine Fehlermeldung ([Installation, Fehlersuche](docs/installation.md#fehlersuche)).
 
 #### Geändert
 

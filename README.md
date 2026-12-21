@@ -31,7 +31,7 @@ Die Daten liegen auf eurem eigenen Server, nicht in einer fremden Cloud, und ohn
 
 ### Was schon geht und was als Nächstes kommt
 
-**Schon da:** Der Kern und die fünf Module Imkerei, Chat, Beiträge, Spenden und Finanzen laufen auf einem Testsystem. Installierbar ist VereinOS ab Release **2026.12.5**, dem ersten veröffentlichten. Module installiert, aktualisiert und entfernt ihr im Browser; ein Update lässt sich dort auch wieder zurücknehmen. Ein Backup des Kerns stellt ihr ebenfalls im Browser wieder her; Backups einzelner Module noch per Befehl (siehe [Backup](docs/backup.md#wiederherstellen)).
+**Schon da:** Der Kern und die fünf Module Imkerei, Chat, Beiträge, Spenden und Finanzen laufen auf einem Testsystem. Installierbar ist VereinOS ab Release **2026.12.6** (das erste, 2026.12.5, ist überholt). Module installiert, aktualisiert und entfernt ihr im Browser; ein Update lässt sich dort auch wieder zurücknehmen. Ein Backup des Kerns stellt ihr ebenfalls im Browser wieder her; Backups einzelner Module noch per Befehl (siehe [Backup](docs/backup.md#wiederherstellen)).
 
 **Als Nächstes:** erste Erfahrungen in echten Vereinen, denn in einem echten Verein ist VereinOS noch nicht erprobt. Ihr möchtet zu den ersten gehören? Meldet euch per E-Mail an **kontakt@vereinos.org** oder über ein Issue auf GitHub (eine öffentliche Meldung im Projekt, mit kostenlosem GitHub-Konto, siehe unten). Bis zur ersten stabilen Version können sich Schnittstellen und Datenformate noch ändern. Fahrplan: [`docs/architektur.md`](docs/architektur.md#13-fahrplan), Aufgaben: [`factory/backlog.md`](factory/backlog.md).
 
@@ -58,7 +58,7 @@ Details: [`docs/architektur.md`](docs/architektur.md).
 Auf einem eigenen Server mit Debian 13 als root (dem Hauptbenutzer des Servers, der alles darf) diesen einen Befehl eingeben:
 
 ```sh
-curl -fsSL https://github.com/vereinos/vereinos/releases/download/v2026.12.5/get.sh | sh
+curl -fsSL https://github.com/vereinos/vereinos/releases/download/v2026.12.6/get.sh | sh
 ```
 
 Er lädt VereinOS, prüft Signatur und Prüfsummen, fragt nach der Internetadresse (Domain) und installiert. Danach legt ihr die zwei DNS-Einträge an, die das Skript nennt (Einstellungen im Kundenbereich eures Domain-Anbieters, damit die Domain auf euren Server zeigt), und richtet VereinOS im Browser mit dem Einmal-Code ein. Gibt es unter [Releases](https://github.com/vereinos/vereinos/releases) eine neuere Version, nehmt deren Nummer. Schritt für Schritt, auch mit eigenen Prüfbefehlen: [`docs/installation.md`](docs/installation.md); was der kurze Befehl weniger schützt als die eigenen Prüfbefehle, steht unter [Was der kurze Weg weniger schützt](docs/installation.md#was-der-kurze-weg-weniger-schützt).

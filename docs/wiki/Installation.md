@@ -6,7 +6,7 @@ Für VereinOS brauchst du zwei Dinge:
 Melde dich an der Konsole des Servers als root an. root ist der Hauptbenutzer des Servers, der alles darf. Die Zugangsdaten stehen meist in der Bestellung bei deinem Anbieter. Die Konsole findest du oft direkt im Kundenbereich des Anbieters, als Fenster im Browser. Gib diesen einen Befehl ein und drück Enter:
 
 ```sh
-curl -fsSL https://github.com/vereinos/vereinos/releases/download/v2026.12.5/get.sh | sh
+curl -fsSL https://github.com/vereinos/vereinos/releases/download/v2026.12.6/get.sh | sh
 ```
 
 Bist du als normaler Benutzer angemeldet, endet der Befehl auf `| sudo sh`.
