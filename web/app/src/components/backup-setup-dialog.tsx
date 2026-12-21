@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
-import { ArrowLeft, ArrowRight, Download, KeyRound, Printer, RefreshCw, RotateCcw, TriangleAlert } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Copy, Download, KeyRound, Printer, RefreshCw, RotateCcw, TriangleAlert } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
 import { ApiError } from '@/lib/auth';
+import { useCopy } from '@/lib/clipboard';
 import { helpHref } from '@/lib/help';
 import {
   downloadIdentity,
@@ -15,6 +16,7 @@ import {
   keyTail,
   type KeyPair,
 } from '@/lib/backup';
+import { CopyStatus } from './copy-status';
 import { Dialog } from './dialog';
 import { HelpLink } from './help-link';
 import { ReauthCancelled } from './reauth-dialog';
@@ -68,6 +70,7 @@ export function BackupSetupDialog({
   const [tail, setTail] = useState('');
   const [tailError, setTailError] = useState('');
   const [install, setInstall] = useState<Install>({ state: 'idle' });
+  const copy = useCopy();
   const inFlight = useRef(false);
   const alive = useRef(true);
 
@@ -87,6 +90,7 @@ export function BackupSetupDialog({
     setTail('');
     setTailError('');
     setInstall({ state: 'idle' });
+    copy.clear();
   }
 
   function later() {
@@ -276,6 +280,15 @@ export function BackupSetupDialog({
                 <Button
                   variant="outline"
                   className={wrapButtonClass}
+                  onClick={() => void copy.copy(pair.identity, t('backup.setup.key.copied'), t('backup.setup.key.copyFailed'))}
+                  data-backup-copy=""
+                >
+                  <Copy aria-hidden="true" />
+                  {t('backup.setup.key.copy')}
+                </Button>
+                <Button
+                  variant="outline"
+                  className={wrapButtonClass}
                   onClick={() => downloadIdentity(pair, window.location.host)}
                 >
                   <Download aria-hidden="true" />
@@ -290,6 +303,7 @@ export function BackupSetupDialog({
                   {t('backup.setup.key.print')}
                 </Button>
               </div>
+              <CopyStatus copy={copy} />
               <p className="text-body-medium text-on-surface-variant" data-backup-key-next="">
                 {t('backup.setup.key.next')}
               </p>

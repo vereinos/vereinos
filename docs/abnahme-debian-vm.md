@@ -123,11 +123,25 @@ Im Browser:
 
 ## 9. Backup und Wiederherstellung
 
+Den Backup-Schlüssel zuerst im Browser einrichten, wie es eine Vereinsleitung tut, ohne Befehl: im Einrichtungsassistenten, Schritt 5 „Verein absichern“, mit **Backup einrichten** (der Assistent öffnet sich auf derselben Seite), sonst unter Verwaltung → Backup. Prüfen:
+
+- Im Schritt 5 steht kein Befehl, nur der Knopf **Backup einrichten**; am Handy steht dort stattdessen „Ändern geht hier nur am Computer.“
+- **Kopieren** meldet „Schlüssel kopiert …“; **Als Datei speichern** lädt `vereinos-backup-identitaet-<datum>.txt` auf den eigenen Rechner. Diese Datei als `backup-identitaet.txt` für die Wiederherstellung unten aufheben.
+- Nach den letzten 4 Zeichen und **Eintragen** mit Passkey meldet der Assistent „Fertig“, und die Karte im Schritt 5 zeigt „Backups sind eingerichtet“.
+
+Dann auf dem Server ein Backup anlegen und prüfen:
+
 ```sh
-sudo vos-core backup keygen > ~/backup-identitaet.txt   # schreibt /etc/vereinos/backup-recipients.txt; Identität sofort vom Server holen und dort löschen!
+sudo cat /etc/vereinos/backup-recipients.txt          # der öffentliche Schlüssel aus dem Browser (age1pq1…)
 sudo -u vereinos vos-core backup create
 sudo ls -l /var/backups/vereinos/core/
 sudo -u vereinos vos-core backup verify /var/backups/vereinos/core/<datei>.tar.age   # ohne Identität: Prüfsumme
+```
+
+Weg für technisch Versierte, statt im Browser (oder wenn der Assistent nach 30 Sekunden meldet „Der Server hat den Schlüssel noch nicht übernommen“):
+
+```sh
+sudo vos-core backup keygen > ~/backup-identitaet.txt   # schreibt /etc/vereinos/backup-recipients.txt; Identität sofort vom Server holen und dort löschen!
 scp <benutzer>@<server>:~/backup-identitaet.txt .   # auf dem eigenen Rechner
 ssh <benutzer>@<server> shred -u ~/backup-identitaet.txt
 ```

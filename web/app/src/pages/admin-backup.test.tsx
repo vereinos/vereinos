@@ -1,7 +1,7 @@
 import { act } from 'react';
 import { afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { SOURCE_LANGUAGES } from '@/i18n';
-import { BACKUP_PATH, identityFile, identityFileName, keyTail, offsiteView } from '@/lib/backup';
+import { BACKUP_PATH, identityFile, identityFileName, keyTail, offsiteView, reminderDismissed } from '@/lib/backup';
 import { PHONE, setDevice } from '@/test/media';
 import { stubWebAuthn } from '@/test/webauthn';
 import { calls, click, expectForbidden, flush, jsonResponse, renderApp, rightsOnly, stubApi, warmUp } from '@/test/render';
@@ -268,6 +268,44 @@ describe('backup page', () => {
     await click(openDialog().querySelector('[data-backup-later]'));
     expect([...document.querySelectorAll('dialog')].some((d) => d.open)).toBe(false);
     expect(calls(mock).filter((c) => c.startsWith('POST'))).toEqual([`POST ${API}/keygen`]);
+  });
+
+  it('"Copy" puts exactly the identity on the clipboard and says so; a refusal says how to copy by hand', async () => {
+    stubApi({ routes: { [`GET ${API}`]: () => jsonResponse(OFF), [`POST ${API}/keygen`]: () => jsonResponse(PAIR) } });
+    const writeText = vi.fn().mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('denied'));
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    onTestFinished(() => {
+      delete (navigator as { clipboard?: unknown }).clipboard;
+    });
+    await renderApp({ path: BACKUP_PATH });
+    await settle();
+    await click(button(main(), 'Backup einrichten'));
+    await click(button(openDialog(), 'Weiter'));
+    await click(openDialog().querySelector('[data-backup-generate]'));
+    await settle();
+    const dialog = openDialog();
+    const status = dialog.querySelector('[data-copy-status]')!;
+    expect(status.getAttribute('aria-live')).toBe('polite');
+    expect(writeText).not.toHaveBeenCalled();
+    await click(button(dialog, 'Kopieren'));
+    await settle();
+    expect(writeText).toHaveBeenCalledExactlyOnceWith(IDENTITY);
+    expect(status.textContent).toBe('Schlüssel kopiert. Füge ihn jetzt in den Passwortmanager ein.');
+    await click(button(dialog, 'Kopieren'));
+    await settle();
+    expect(status.textContent).toBe('Kopieren ging nicht. Markiere den Schlüssel und kopiere ihn selbst.');
+    expect(stored().some((s) => s.includes('AGE-SECRET'))).toBe(false);
+  });
+
+  it('"Not now" of the assistant hides the reminder on the start page', async () => {
+    stubApi({ routes: { [`GET ${API}`]: () => jsonResponse(OFF) } });
+    await renderApp({ path: BACKUP_PATH });
+    await settle();
+    expect(reminderDismissed()).toBe(false);
+    await click(button(main(), 'Backup einrichten'));
+    await click(button(openDialog(), 'Jetzt nicht'));
+    expect([...document.querySelectorAll('dialog')].some((d) => d.open)).toBe(false);
+    expect(reminderDismissed()).toBe(true);
   });
 
   for (const tc of [

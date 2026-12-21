@@ -368,7 +368,7 @@ sudo VOS_UPGRADE_WITHOUT_BACKUP=1 apt-get install ./$deb
 
 Ohne Abbruch, aber mit Warnung (im Protokoll `/var/log/apt/term.log`) läuft das Update ohne Backup weiter, wenn
 
-- noch kein Schlüssel eingerichtet ist (`/etc/vereinos/backup-recipients.txt` fehlt oder ist leer; einrichten mit `sudo vos-core backup keygen`),
+- noch kein Schlüssel eingerichtet ist (`/etc/vereinos/backup-recipients.txt` fehlt oder ist leer; einrichten im Browser unter Verwaltung → Backup oder im Einrichtungsassistenten, Schritt 5; für technisch Versierte mit `sudo vos-core backup keygen`),
 - `VOS_UPGRADE_WITHOUT_BACKUP=1` gesetzt ist,
 - systemd nicht läuft (chroot, Container),
 - `/usr/sbin/policy-rc.d` den Start verbietet (Exit-Code 101, wie bei `deb-systemd-invoke`; dann nur diese Unit; startet so keine der beiden, warnt `preinst` zusätzlich „no backup unit was started“),
@@ -474,7 +474,7 @@ Vorbild ist YunoHost: Daten gehen nur mit ausdrücklicher Löschung.
 | `vos-docker` startet nicht | `sudo journalctl -u vos-docker`. Fehlt der Eintrag in `/etc/subuid`, `sudo dpkg-reconfigure vereinos`. |
 | `vos-supervisor` startet nicht | Er braucht `vos-docker`: erst den reparieren, dann `sudo systemctl restart vos-supervisor`. |
 | `vereinos: warning: the system-wide Docker daemon …` | Beim `apt-get install` ohne `install.sh` läuft noch der Docker-Daemon von `docker.io` als root. Ist `/var/lib/docker/containers` leer: `sudo systemctl disable --now docker.socket docker.service`. |
-| `backups are off: no recipients …` im Journal | Es gibt noch keinen Backup-Schlüssel: `sudo vos-core backup keygen` (siehe [Backup](backup.md#einmalig-schlüssel-einrichten)). |
+| `backups are off: no recipients …` im Journal | Es gibt noch keinen Backup-Schlüssel: im Browser einrichten (Verwaltung → Backup, „Backup einrichten“, oder Einrichtungsassistent, Schritt 5); für technisch Versierte `sudo vos-core backup keygen` (siehe [Backup](backup.md#einmalig-schlüssel-einrichten)). |
 | `vos-supervisor-backup` fehlgeschlagen | `sudo journalctl -u vos-supervisor-backup`: Die letzte Zeile nennt `failed: <ids>`, die Zeilen davor den Grund je Modul. Läuft `vos-docker` nicht, scheitert der Lauf sofort. |
 | Kein Einmal-Code | `sudo journalctl -u vos-core`. Gibt es schon ein Administrationskonto, gibt es keinen Code; sonst `sudo systemctl restart vos-core` für einen neuen. |
 | `vos-core` startet nicht, Exit-Code 2 | Konfiguration falsch, die Meldung nennt Schlüssel und Wert (siehe [Konfiguration](konfiguration.md#fehlermeldungen-und-exit-codes)). |

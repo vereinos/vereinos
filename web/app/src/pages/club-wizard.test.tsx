@@ -1,17 +1,21 @@
 import { act } from 'react';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { buildTheme, DEFAULT_SEED, SEED_SUGGESTIONS } from '@vereinos/ui/theme';
 import { OFFERED } from '@/i18n';
 import { CLUB_STORAGE_KEY, CLUB_WIZARD_PATH, type Club, type Wizard } from '@/lib/club';
+import { BACKUP_PATH, keyTail, reminderDismissed } from '@/lib/backup';
 import { MEMBERS_PATH } from '@/lib/members';
 import { CLUB_PATH } from '@/lib/admin';
 import { SECURITY_PATH } from '@/pages/security';
 import { calls, click, expectForbidden, flush, jsonResponse, NO_ACCOUNT, renderApp, rightsOnly, SIGNED_IN, stubApi, settingsButton } from '@/test/render';
 import { SETUP_CARD, setupDesk } from '@/test/desk';
+import { PHONE, setDevice } from '@/test/media';
 import { stubWebAuthn } from '@/test/webauthn';
 
 const WIZARD = '/api/v1/club/wizard';
 const CLUB = '/api/v1/club';
+const BACKUP_API = '/api/v1/system/backup';
+const BACKUP_OFF = { level: 'off', key: 'missing', supervisor: 'ok', grace: false, parts: [] };
 
 /** An in-memory club API; `forbidden` answers the wizard with 403. */
 function clubApi({
@@ -520,18 +524,18 @@ describe('club wizard', () => {
   it.each([
     ['de', 'Backups einrichten', 'nie auf dem Server', 'Hilfe: Backups einrichten und prüfen'],
     ['en', 'Set up backups', 'never on the server', 'Help: Setting up and checking backups'],
-  ] as const)('step 5 shows the backup card with the command and the help (%s)', async (language, title, keep, help) => {
+  ] as const)('step 5 shows the backup card without a command, with the help (%s)', async (language, title, keep, help) => {
     const api = clubApi({ club: { name: 'TSV', color: null }, wizard: { state: 'open', step: 4 } });
-    stubApi({ routes: api.routes });
+    stubApi({ routes: { ...api.routes, [`GET ${BACKUP_API}`]: () => jsonResponse(BACKUP_OFF) } });
     const app = await renderApp({ path: CLUB_WIZARD_PATH, settings: { scheme: 'light', language } });
+    await flush();
     await flush();
     const card = app.container.querySelector('main section[aria-labelledby="wizard-backup-title"]')!;
     expect(card.querySelector('h2')?.textContent).toBe(title);
-    const code = card.querySelector('pre code');
-    expect(code?.textContent).toBe('sudo vos-core backup keygen');
-    expect(code?.className).toContain('font-mono');
-    expect(card.querySelector('pre')?.getAttribute('translate')).toBe('no');
     expect(card.textContent).toContain(keep);
+    // For the leadership of a club: no command anywhere in the step.
+    expect(app.container.querySelector('main')?.textContent).not.toMatch(/vos-core|sudo/);
+    expect(card.querySelector('pre, code')).toBeNull();
     const link = card.querySelector<HTMLAnchorElement>('a[href="/hilfe/backup"]');
     expect(link?.textContent).toContain(help);
     expect(link?.target).toBe('_blank');
@@ -575,6 +579,151 @@ describe('club wizard', () => {
     await flush();
     expect(club.container.querySelector('main a[href="' + CLUB_WIZARD_PATH + '"]')).toBeNull();
     expect(areaLink(club.container, 'Domain und Zertifikate')).toBeTruthy();
+  });
+});
+
+describe('club wizard: backup key', () => {
+  const IDENTITY = 'AGE-SECRET-KEY-PQ-1QQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQQX7K2';
+  const PAIR = { identity: IDENTITY, recipient: 'age1pq1' + 'q'.repeat(60), created: '2026-11-19T10:00:00Z' };
+  const card = () => document.querySelector('main section[aria-labelledby="wizard-backup-title"]')!;
+  const openDialog = () => {
+    const d = [...document.querySelectorAll('dialog')].find((e) => e.open);
+    if (!d) throw new Error('no open dialog');
+    return d;
+  };
+  const stored = () => {
+    const out: string[] = [];
+    for (const s of [window.localStorage, window.sessionStorage]) {
+      for (let i = 0; i < s.length; i++) out.push(`${s.key(i)}=${s.getItem(s.key(i)!)}`);
+    }
+    return out;
+  };
+
+  async function atStep5(routes: Record<string, (init?: RequestInit) => Response> = {}, rights?: unknown) {
+    const api = clubApi({ club: { name: 'TSV', color: null }, wizard: { state: 'open', step: 4 } });
+    const mock = stubApi({ routes: { ...api.routes, ...routes }, ...(rights ? { rights } : {}) });
+    const app = await renderApp({ path: CLUB_WIZARD_PATH });
+    await flush();
+    await flush();
+    await flush();
+    return { app, api, mock };
+  }
+
+  afterEach(() => {
+    window.localStorage.clear();
+    window.sessionStorage.clear();
+  });
+
+  it('opens the assistant in place while the key is missing', async () => {
+    const { app } = await atStep5({ [`GET ${BACKUP_API}`]: () => jsonResponse(BACKUP_OFF) });
+    expect(card().getAttribute('data-wizard-backup')).toBe('missing');
+    await click(button(card(), 'Backup einrichten'));
+    const dialog = openDialog();
+    expect(dialog.textContent).toContain('Jetzt nicht');
+    await click(button(dialog, 'Weiter'));
+    expect(openDialog().querySelector('[data-backup-generate]')).not.toBeNull();
+    // The wizard stays where it is: no change of page.
+    expect(heading(app.container)?.textContent).toBe('Verein absichern');
+    expect(progress(app.container)).toBe('Schritt 5 von 5');
+    expect(app.container.querySelector('a[href="' + BACKUP_PATH + '"]')).toBeNull();
+  });
+
+  it('confirms a key in place, without a button', async () => {
+    await atStep5({ [`GET ${BACKUP_API}`]: () => jsonResponse({ ...BACKUP_OFF, level: 'ok', key: 'ok' }) });
+    expect(card().querySelector('[data-wizard-backup-done]')?.textContent).toBe('Backups sind eingerichtet. Der Server sichert ab der nächsten Nacht.');
+    expect(card().querySelector('button')).toBeNull();
+    expect(card().querySelector(`a[href="${BACKUP_PATH}"]`)).toBeNull();
+  });
+
+  it.each([
+    ['only reading the state', ['core.club.write', 'core.system.read']],
+    ['no right for backups at all', ['core.club.write']],
+  ] as const)('names who sets up the key without the right: %s', async (_name, rights) => {
+    const { mock } = await atStep5({ [`GET ${BACKUP_API}`]: () => jsonResponse(BACKUP_OFF) }, rightsOnly(...rights));
+    expect(card().querySelector('[data-wizard-backup-no-right]')?.textContent).toContain('mit der Funktion Administration unter Verwaltung → Backup');
+    expect(card().querySelector(`a[href="${BACKUP_PATH}"]`)?.textContent).toBe('Zum Backup');
+    expect(card().querySelector('button')).toBeNull();
+    expect(calls(mock).includes(`GET ${BACKUP_API}`)).toBe(rights.length === 2);
+  });
+
+  it('shows the way through the administration when the state cannot be read', async () => {
+    await atStep5({ [`GET ${BACKUP_API}`]: () => jsonResponse({ error: 'forbidden' }, 403) });
+    expect(card().querySelector('[data-wizard-backup-no-right]')).not.toBeNull();
+    expect(card().querySelector(`a[href="${BACKUP_PATH}"]`)).not.toBeNull();
+    expect(card().querySelector('button')).toBeNull();
+    // No error page: the wizard stays.
+    expect(heading(document.body as HTMLElement)?.textContent).toBe('Verein absichern');
+  });
+
+  it('"Not now" of the assistant only closes it: the reminder on the start page stays', async () => {
+    await atStep5({ [`GET ${BACKUP_API}`]: () => jsonResponse(BACKUP_OFF) });
+    await click(button(card(), 'Backup einrichten'));
+    await click(button(openDialog(), 'Jetzt nicht'));
+    expect([...document.querySelectorAll('dialog')].some((d) => d.open)).toBe(false);
+    expect(reminderDismissed()).toBe(false);
+    expect(heading(document.body as HTMLElement)?.textContent).toBe('Verein absichern');
+  });
+
+  it('sets up the key in the wizard, with a fresh confirmation, and drops the identity', async () => {
+    stubWebAuthn();
+    let installed = false;
+    let entered = 0;
+    const { app, api, mock } = await atStep5({
+      [`GET ${BACKUP_API}`]: () => jsonResponse(installed ? { ...BACKUP_OFF, level: 'ok', key: 'ok', grace: true } : BACKUP_OFF),
+      [`POST ${BACKUP_API}/keygen`]: () => jsonResponse(PAIR),
+      [`POST ${BACKUP_API}/recipient`]: () => {
+        if (entered++ === 0) return jsonResponse({ error: 'reauth_required' }, 403);
+        installed = true;
+        return jsonResponse({}, 202);
+      },
+      'POST /api/v1/auth/reauth/begin': () => jsonResponse({ ceremony: 'r1', options: { challenge: 'r' } }),
+      'POST /api/v1/auth/reauth/finish': () => jsonResponse({}),
+    });
+    await click(button(card(), 'Backup einrichten'));
+    await click(button(openDialog(), 'Weiter'));
+    await click(openDialog().querySelector('[data-backup-generate]'));
+    await flush();
+    await flush();
+    expect(openDialog().querySelector('[data-backup-identity]')?.textContent).toBe(IDENTITY);
+    await click(button(openDialog(), 'Weiter'));
+    const dialog = openDialog();
+    await type(dialog.querySelector('input'), keyTail(IDENTITY));
+    await act(async () => dialog.querySelector('form')!.requestSubmit());
+    // The form of the dialog does not reach the form of the wizard.
+    expect(api.state.puts).toEqual([]);
+    await click(openDialog().querySelector('[data-backup-enter]'));
+    await flush();
+    await click(button(document.body, 'Mit Passkey bestätigen'));
+    await flush();
+    await flush();
+    await flush();
+    expect(entered).toBe(2);
+    const body = mock.mock.calls.filter(([url, init]) => String(url) === `${BACKUP_API}/recipient` && init?.method === 'POST').map(([, init]) => JSON.parse(String(init?.body)));
+    expect(body).toEqual([{ recipient: PAIR.recipient }, { recipient: PAIR.recipient }]);
+    await click(button(openDialog(), 'Fertig'));
+    await flush();
+    await flush();
+    expect(card().querySelector('[data-wizard-backup-done]')).not.toBeNull();
+    expect(card().querySelector('button')).toBeNull();
+    expect(document.body.innerHTML).not.toContain('AGE-SECRET');
+    expect(stored().some((s) => s.includes('AGE-SECRET'))).toBe(false);
+    expect(api.state.puts).toEqual([]);
+    expect(heading(app.container)?.textContent).toBe('Verein absichern');
+  });
+
+  it('"Finish" without a key closes the wizard as before', async () => {
+    const { app, api } = await atStep5({ [`GET ${BACKUP_API}`]: () => jsonResponse(BACKUP_OFF) });
+    await click(button(app.container, 'Fertig'));
+    await flush();
+    expect(api.state.puts).toEqual([{ state: 'done', step: 4 }]);
+    expect(heading(app.container)?.textContent).toBe('Willkommen bei TSV');
+  });
+
+  it('on a phone shows the notice for a computer in place of the button', async () => {
+    setDevice(PHONE);
+    await atStep5({ [`GET ${BACKUP_API}`]: () => jsonResponse(BACKUP_OFF) });
+    expect(card().querySelector('[data-desktop-only="backup"]')?.textContent).toContain('am Computer');
+    expect(card().querySelector('[data-wizard-backup-start]')).toBeNull();
   });
 });
 
