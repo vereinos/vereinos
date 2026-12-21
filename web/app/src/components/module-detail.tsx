@@ -66,6 +66,7 @@ export function ModuleDetail({
   heading,
   aside,
   stepsList,
+  addressWait = false,
   ...hint
 }: HintProps & {
   module: ModuleInfo;
@@ -84,6 +85,8 @@ export function ModuleDetail({
   aside?: ReactNode;
   /** The next steps after adding it, until all are done (also after "Not now"). */
   stepsList?: ReactNode;
+  /** The catalog says the page of a new module waits for its certificate (address_wait). */
+  addressWait?: boolean;
 }) {
   const { t, i18n } = useTranslation();
   const titleId = useId();
@@ -109,7 +112,7 @@ export function ModuleDetail({
         <ThirdPartyChip publisher={publisher} />
         {job && <CardJobLine job={job} />}
         <HintLine module={m} titleId={titleId} {...hint} />
-        <ModuleButtons module={m} titleId={titleId} />
+        <ModuleButtons module={m} titleId={titleId} addressWait={addressWait} />
       </header>
 
       {stepsList && (

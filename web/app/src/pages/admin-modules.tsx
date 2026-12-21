@@ -714,6 +714,8 @@ export function AdminModulesPage() {
     (a, b) => Number(b.id === fresh) - Number(a.id === fresh) || moduleName(a, lang).localeCompare(moduleName(b, lang), lang),
   );
   const entryOf = (id: string) => catalog?.find((c) => c.id === id);
+  // As for the finish: the page of a module without ingress waits for nothing.
+  const addressWaitOf = (id: string) => addressWait && entryOf(id)?.ingress !== false;
   // The name of a job's module: as installed, as started, as in the catalog, else its ID.
   const nameOf = (tracked: Tracked) => {
     const id = tracked.job.module;
@@ -822,7 +824,7 @@ export function AdminModulesPage() {
   const finishFor = (id: string, name: string, level: 2 | 3) => (
     <ModuleInstallFinish
       id={id}
-      addressWait={addressWait && entryOf(id)?.ingress !== false}
+      addressWait={addressWaitOf(id)}
       domainAllowed={grantsHave(grants, RIGHT_SYSTEM_READ)}
       name={name}
       module={modules.find((m) => m.id === id)}
@@ -992,6 +994,7 @@ export function AdminModulesPage() {
               heading={(name, id) => <PageHeading id={id}>{name}</PageHeading>}
               aside={refreshButton}
               stepsList={stepsListOf(m)}
+              addressWait={addressWaitOf(m.id)}
               previous={
                 canAct && m.managed && hasPrevious(m) ? (
                   <ModulePrevious
@@ -1125,6 +1128,7 @@ export function AdminModulesPage() {
                             menu={menuFor(m)}
                             error={actionError?.target === m.id ? actionError.text : ''}
                             fresh={m.id === fresh}
+                            addressWait={addressWaitOf(m.id)}
                             {...hintFor(m)}
                             onTakeBack={
                               canAct && m.managed && m.rollback?.kind === 'interrupted'
