@@ -2759,7 +2759,8 @@
         "retry": "Check again",
         "locked": "The page is still being set up, this takes up to 5 minutes.",
         "lockedStuck": "The page cannot be reached yet.",
-        "askAdmin": "Ask your administration, they can see the reason there."
+        "askAdmin": "Ask your administration, they can see the reason there.",
+        "released": "You can use “Open” again now. If the page does not load, wait a moment or look in the help."
       }
     },
     "rollback": {

@@ -4,12 +4,12 @@ import { Link } from 'react-router';
 import { Circle, CircleCheck, Clock, ExternalLink } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
-import { ApiError } from '@/lib/auth';
 import { DOMAIN_PATH } from '@/lib/domain';
 import { MEMBERS_PATH } from '@/lib/members';
 import { nextSteps, type NextStepsEntry } from '@/lib/module-next-steps';
-import { ADDRESS_POLL_MS, ADDRESS_WAIT_MS, getModuleAddress, type AddressState, type ModuleInfo } from '@/lib/modules';
+import type { ModuleInfo } from '@/lib/modules';
 import { roleEditPath, ROLES_PATH } from '@/lib/roles';
+import { useModuleAddress, type AddressView } from '@/lib/use-module-address';
 import { Dialog } from './dialog';
 import { BlockedHint } from './hint';
 import { SetupNowLink } from './module-dialogs';
@@ -20,72 +20,6 @@ export type RolesTaken = { kind: 'pending' } | { kind: 'applied'; created: numbe
 
 const linkClass =
   'inline-flex min-h-12 items-center rounded-small text-primary underline underline-offset-4 focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-ring';
-
-/** The address of a module as the finish follows it. */
-export interface AddressView {
-  state: AddressState;
-  /** Ten minutes passed without "ready": the finish stopped asking. */
-  stuck: boolean;
-}
-
-/**
- * Follows the address of module id while the finish is open: with wait
- * (tls "acme") it asks every ADDRESS_POLL_MS until "ready", at most
- * ADDRESS_WAIT_MS; without it the address is ready at once. A failed
- * request changes nothing and the next one follows; 403 and 404 count as
- * ready, there is nothing this account could wait for. retry starts a new
- * round after the time is up.
- */
-export function useModuleAddress(id: string, wait: boolean): AddressView & { retry: () => void } {
-  const [state, setState] = useState<AddressState>(wait ? 'waiting' : 'ready');
-  const [stuck, setStuck] = useState(false);
-  const [round, setRound] = useState(0);
-  const ready = state === 'ready';
-  useEffect(() => {
-    if (!wait || ready) return;
-    const controller = new AbortController();
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const stop = () => {
-      clearTimeout(timer);
-      clearTimeout(deadline);
-      controller.abort();
-    };
-    const deadline = setTimeout(() => {
-      stop();
-      setStuck(true);
-    }, ADDRESS_WAIT_MS);
-    const ask = () => {
-      getModuleAddress(id, controller.signal).then(
-        (s) => {
-          if (controller.signal.aborted) return;
-          setState(s);
-          if (s === 'ready') stop();
-          else timer = setTimeout(ask, ADDRESS_POLL_MS);
-        },
-        (err: unknown) => {
-          if (controller.signal.aborted) return;
-          if (err instanceof ApiError && (err.status === 403 || err.status === 404)) {
-            stop();
-            setState('ready');
-            return;
-          }
-          timer = setTimeout(ask, ADDRESS_POLL_MS);
-        },
-      );
-    };
-    ask();
-    return stop;
-    // A new round only with "Check again"; "ready" ends it for good.
-  }, [id, wait, ready, round]);
-  return {
-    state,
-    stuck: stuck && !ready,
-    retry: () => {
-      setStuck(false);
-      setRound((r) => r + 1);
-    },
-  };
-}
 
 /**
  * The next steps after adding module m, each with a tick once done: its

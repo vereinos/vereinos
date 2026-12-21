@@ -2759,7 +2759,8 @@
         "retry": "Erneut prüfen",
         "locked": "Die Seite wird noch eingerichtet, das dauert bis zu 5 Minuten.",
         "lockedStuck": "Die Seite ist noch nicht erreichbar.",
-        "askAdmin": "Frage deine Administration, sie sieht dort den Grund."
+        "askAdmin": "Frage deine Administration, sie sieht dort den Grund.",
+        "released": "Öffnen ist jetzt wieder möglich. Falls die Seite nicht lädt, warte kurz oder schau in der Hilfe nach."
       }
     },
     "rollback": {

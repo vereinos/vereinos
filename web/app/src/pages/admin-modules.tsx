@@ -714,6 +714,9 @@ export function AdminModulesPage() {
     (a, b) => Number(b.id === fresh) - Number(a.id === fresh) || moduleName(a, lang).localeCompare(moduleName(b, lang), lang),
   );
   const entryOf = (id: string) => catalog?.find((c) => c.id === id);
+  // As for the finish: the page of a module without ingress waits for nothing.
+  const addressWaitOf = (id: string) => addressWait && entryOf(id)?.ingress !== false;
+  const domainAllowed = grantsHave(grants, RIGHT_SYSTEM_READ);
   // The name of a job's module: as installed, as started, as in the catalog, else its ID.
   const nameOf = (tracked: Tracked) => {
     const id = tracked.job.module;
@@ -822,8 +825,8 @@ export function AdminModulesPage() {
   const finishFor = (id: string, name: string, level: 2 | 3) => (
     <ModuleInstallFinish
       id={id}
-      addressWait={addressWait && entryOf(id)?.ingress !== false}
-      domainAllowed={grantsHave(grants, RIGHT_SYSTEM_READ)}
+      addressWait={addressWaitOf(id)}
+      domainAllowed={domainAllowed}
       name={name}
       module={modules.find((m) => m.id === id)}
       roles={rolesTaken?.module === id ? rolesTaken.result : null}
@@ -992,6 +995,8 @@ export function AdminModulesPage() {
               heading={(name, id) => <PageHeading id={id}>{name}</PageHeading>}
               aside={refreshButton}
               stepsList={stepsListOf(m)}
+              addressWait={addressWaitOf(m.id)}
+              domainAllowed={domainAllowed}
               previous={
                 canAct && m.managed && hasPrevious(m) ? (
                   <ModulePrevious
@@ -1125,6 +1130,8 @@ export function AdminModulesPage() {
                             menu={menuFor(m)}
                             error={actionError?.target === m.id ? actionError.text : ''}
                             fresh={m.id === fresh}
+                            addressWait={addressWaitOf(m.id)}
+                            domainAllowed={domainAllowed}
                             {...hintFor(m)}
                             onTakeBack={
                               canAct && m.managed && m.rollback?.kind === 'interrupted'
