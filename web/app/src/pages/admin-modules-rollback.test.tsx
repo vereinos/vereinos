@@ -120,7 +120,9 @@ describe('the section "Previous version"', () => {
     expect(dialog.querySelector('[data-rollback-loss]')?.textContent).toContain(
       `Alle Einträge, die seit ${dateTime('de', SINCE, true)} in diesem Modul gemacht oder geändert wurden, gehen verloren. Das lässt sich nicht rückgängig machen.`,
     );
-    expect(dialog.querySelector('[data-rollback-loss]')?.textContent).toContain('Was seitdem darin gelöscht wurde, ist wieder da.');
+    expect(dialog.querySelector('[data-rollback-loss] [data-rollback-erasures]')?.textContent).toContain('Was seitdem darin gelöscht wurde, ist wieder da.');
+    // Indented to the text under the warning sign.
+    expect(dialog.querySelector('[data-rollback-erasures]')?.classList.contains('pl-7')).toBe(true);
     expect(norm(dialog.querySelector('[data-rollback-submit]')?.textContent)).toBe('Zurücksetzen');
     await click(dialog.querySelector('[data-not-now]'));
     await until(() => openDialog() === undefined);

@@ -187,6 +187,9 @@ export function ModuleUpdateDialog({
                     <span>{t('modules.update.noWayBack')}</span>
                   </p>
                   <p className="text-body-medium wrap-anywhere">{t('modules.update.emergencyExit')}</p>
+                  <HelpLink href={helpHref('module', 'vorige-version')} className="text-on-tertiary-container">
+                    {t('modules.rollback.help')}
+                  </HelpLink>
                 </section>
               )}
               {askAddress && <AddressConsentBox checked={addressConsent} onChange={setAddressConsent} isNew={!offered.previous?.permissions.includes(ADDRESS_PERMISSION)} />}

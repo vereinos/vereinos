@@ -124,6 +124,7 @@ test('Aktualisieren auf Vertrag 2 mit Offline-Betrieb (Projektmodul)', async ({ 
   const warning = dialog.locator('[data-contract-warning]');
   await expect(warning).toContainText(t('modules.update.noWayBack'));
   await expect(warning).toContainText(t('modules.update.emergencyExit'));
+  await expect(warning.getByRole('link', { name: t('modules.rollback.help') })).toHaveAttribute('href', /\/hilfe\/module#vorige-version$/);
   await warning.scrollIntoViewIfNeeded();
   await vos.check('Modul aktualisieren mit Vertrag 2');
 
