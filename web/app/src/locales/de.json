@@ -40,6 +40,9 @@
       "toggle": "Beschriftung der Seitenleiste",
       "collapse": "Beschriftung ausblenden",
       "expand": "Beschriftung einblenden"
+    },
+    "version": {
+      "text": "VereinOS {{version}}"
     }
   },
   "settings": {
@@ -1846,7 +1849,13 @@
         "error": "Das ließ sich nicht speichern. Bitte versuche es erneut.",
         "forbidden": "Dafür fehlt dir die Berechtigung."
       },
-      "memberFields": "Welche Angaben ihr zu Mitgliedern erfasst, etwa E-Mail, Anschrift oder Geburtsdatum."
+      "memberFields": "Welche Angaben ihr zu Mitgliedern erfasst, etwa E-Mail, Anschrift oder Geburtsdatum.",
+      "version": {
+        "label": "Version",
+        "value": "VereinOS {{version}}",
+        "loading": "Version wird abgefragt …",
+        "error": "Die Version ließ sich gerade nicht abfragen."
+      }
     },
     "terminal": {
       "title": "Terminal",

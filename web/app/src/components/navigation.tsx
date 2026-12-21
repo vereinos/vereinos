@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router';
-import { Ellipsis, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+import { Ellipsis, Info, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Tooltip } from '@vereinos/ui/components/tooltip';
 import { cn } from '@vereinos/ui/lib/utils';
 import { ADMIN_PATH, hasAnyRight, hasAnyRightSomewhere, isAdminPath } from '@/lib/admin';
+import { useCoreVersion } from '@/lib/core-version';
 import { useGrants, type GrantsState } from '@/lib/grants-context';
 import { useSettings } from '@/lib/settings-context';
 import { ADMIN_DESTINATIONS, MEMBER_DESTINATIONS, type Destination } from './destinations';
@@ -94,6 +95,7 @@ export function Navigation() {
           pathname={pathname}
         />
       )}
+      {admin && <Version iconsOnly={iconsOnly} />}
       <Tooltip mode="label" text={t(iconsOnly ? 'nav.rail.expand' : 'nav.rail.collapse')}>
         <button
           type="button"
@@ -101,13 +103,50 @@ export function Navigation() {
           aria-controls={listId}
           aria-label={t('nav.rail.toggle')}
           onClick={() => update({ rail: iconsOnly ? 'labels' : 'icons' })}
-          className="flex size-12 shrink-0 items-center justify-center rounded-full text-on-surface-variant hover:bg-on-surface/8 focus-visible:outline-3 focus-visible:outline-solid focus-visible:-outline-offset-3 focus-visible:outline-ring max-medium:hidden medium:mt-auto"
+          className={cn(
+            'flex size-12 shrink-0 items-center justify-center rounded-full text-on-surface-variant hover:bg-on-surface/8 focus-visible:outline-3 focus-visible:outline-solid focus-visible:-outline-offset-3 focus-visible:outline-ring max-medium:hidden',
+            // The version block holds the foot of the rail in the administration.
+            !admin && 'medium:mt-auto',
+          )}
           data-rail-toggle=""
         >
           {iconsOnly ? <PanelLeftOpen aria-hidden="true" className="size-6" /> : <PanelLeftClose aria-hidden="true" className="size-6" />}
         </button>
       </Tooltip>
     </nav>
+  );
+}
+
+/**
+ * The version of the core at the foot of the rail, above the toggle; only in
+ * the administration and only from 600px. With labels as selectable text,
+ * without them an info symbol whose name and tooltip carry the text. While
+ * loading the block keeps its height; after an error it is left out.
+ */
+function Version({ iconsOnly }: { iconsOnly: boolean }) {
+  const { t } = useTranslation();
+  const version = useCoreVersion();
+  // Nothing to show, but the toggle stays at the foot of the rail.
+  if (version.state === 'error') return <div className="max-medium:hidden medium:mt-auto" />;
+  const text = version.state === 'ok' ? t('nav.version.text', { version: version.version }) : '';
+  return (
+    <div className="flex min-h-12 w-full shrink-0 items-center justify-center px-1 max-medium:hidden medium:mt-auto" data-core-version="">
+      {text &&
+        (iconsOnly ? (
+          <Tooltip mode="label" text={text}>
+            <span
+              tabIndex={0}
+              role="img"
+              aria-label={text}
+              className="flex size-12 items-center justify-center rounded-full text-on-surface-variant focus-visible:outline-3 focus-visible:outline-solid focus-visible:-outline-offset-3 focus-visible:outline-ring"
+            >
+              <Info aria-hidden="true" className="size-6" />
+            </span>
+          </Tooltip>
+        ) : (
+          <p className="w-full text-center text-label-small text-on-surface-variant select-text [overflow-wrap:anywhere]">{text}</p>
+        ))}
+    </div>
   );
 }
 

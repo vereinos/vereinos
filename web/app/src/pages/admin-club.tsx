@@ -8,6 +8,7 @@ import { allowedDestinations } from '@/components/navigation';
 import { AI_PATH, RIGHT_AI_MANAGE } from '@/lib/ai';
 import { PageHeading } from '@/components/page-heading';
 import { CLUB_WIZARD_PATH, getClub, GUESTS_ANCHOR, RIGHT_CLUB_WRITE, saveGuestsEnabled } from '@/lib/club';
+import { useCoreVersion } from '@/lib/core-version';
 import { DOMAIN_PATH, RIGHT_SYSTEM_READ } from '@/lib/domain';
 import { useGrants } from '@/lib/grants-context';
 import { MAIL_PATH } from '@/lib/mail';
@@ -68,6 +69,7 @@ export function AdminClubPage() {
         <Description className="text-body-large text-on-surface-variant">{t('admin.club.intro')}</Description>
       </header>
       <AreaTiles areas={areas} />
+      <CoreVersionRow />
       {guests && (
         // The anchor holds the notice too while it stands in for the switch.
         <div id={GUESTS_ANCHOR} ref={guestsCard}>
@@ -75,6 +77,26 @@ export function AdminClubPage() {
         </div>
       )}
     </div>
+  );
+}
+
+/** The version of the core as selectable text, for questions and error reports; also on a phone. */
+function CoreVersionRow() {
+  const { t } = useTranslation();
+  const version = useCoreVersion();
+  return (
+    <dl className="flex flex-col gap-1 rounded-large bg-surface-container-low p-4 medium:p-6" data-core-version="">
+      <dt className="text-title-medium">{t('admin.club.version.label')}</dt>
+      <dd className="text-body-large [overflow-wrap:anywhere]">
+        {version.state === 'ok' && <span className="select-text">{t('admin.club.version.value', { version: version.version })}</span>}
+        {version.state === 'loading' && (
+          <span role="status" className="text-on-surface-variant">
+            {t('admin.club.version.loading')}
+          </span>
+        )}
+        {version.state === 'error' && <span className="text-on-surface-variant">{t('admin.club.version.error')}</span>}
+      </dd>
+    </dl>
   );
 }
 

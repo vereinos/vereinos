@@ -262,3 +262,66 @@ describe('the rail from 600px', () => {
     expect(classes(railRadio(app.container, 'icons')!.closest('fieldset'))).toContain('max-medium:hidden');
   });
 });
+
+const versionBlock = (c: HTMLElement) => c.querySelector<HTMLElement>('nav [data-core-version]');
+const healthCalls = (mock: ReturnType<typeof stubApi>) => mock.mock.calls.filter(([input]) => String(input) === '/vos/health').length;
+const ICONS = { scheme: 'system', language: 'de', rail: 'icons' } as const;
+
+describe('the version of the core in the rail', () => {
+  it('shows "VereinOS <version>" as selectable text above the toggle in the administration', async () => {
+    stubApi({ health: { status: 'ok', version: '2026.12.6' } });
+    const app = await renderApp({ path: '/verwaltung' });
+    await flush();
+    const block = versionBlock(app.container)!;
+    expect(block.textContent).toBe('VereinOS 2026.12.6');
+    expect(classes(block)).toEqual(expect.arrayContaining(['max-medium:hidden', 'medium:mt-auto', 'min-h-12']));
+    expect(classes(block.querySelector('p'))).toEqual(expect.arrayContaining(['select-text', '[overflow-wrap:anywhere]', 'text-label-small']));
+    expect(block.nextElementSibling).toBe(railToggle(app.container));
+    // The block holds the foot of the rail, not the toggle.
+    expect(classes(railToggle(app.container))).not.toContain('medium:mt-auto');
+  });
+
+  it('shows an info symbol named "VereinOS <version>" with a label tooltip without labels', async () => {
+    stubApi({ health: { status: 'ok', version: '2026.12.6' } });
+    const app = await renderApp({ path: '/verwaltung', settings: ICONS });
+    await flush();
+    const symbol = versionBlock(app.container)!.querySelector<HTMLElement>('[role="img"]')!;
+    expect(symbol.getAttribute('aria-label')).toBe('VereinOS 2026.12.6');
+    expect(symbol.tabIndex).toBe(0);
+    expect(symbol.hasAttribute('title')).toBe(false);
+    expect(symbol.querySelector('svg')!.getAttribute('aria-hidden')).toBe('true');
+    expect(tooltipOf(symbol)).toBe('VereinOS 2026.12.6');
+    expect(versionBlock(app.container)!.querySelector('p')).toBeNull();
+  });
+
+  it('shows a development version as it is', async () => {
+    stubApi({ health: { status: 'ok', version: 'dev+abc1234.dirty' } });
+    const app = await renderApp({ path: '/verwaltung' });
+    await flush();
+    expect(versionBlock(app.container)!.textContent).toBe('VereinOS dev+abc1234.dirty');
+  });
+
+  it('shows nothing in the members area and does not ask for it there', async () => {
+    const mock = stubApi();
+    const app = await renderApp({ path: '/kalender' });
+    await flush();
+    expect(versionBlock(app.container)).toBeNull();
+    expect(healthCalls(mock)).toBe(0);
+    expect(classes(railToggle(app.container))).toContain('medium:mt-auto');
+  });
+
+  it('keeps the block empty while loading and leaves it out after an error', async () => {
+    let answer!: (r: Response) => void;
+    stubApi({ routes: { 'GET /vos/health': () => new Promise<Response>((resolve) => (answer = resolve)) } });
+    const app = await renderApp({ path: '/verwaltung' });
+    await flush();
+    expect(versionBlock(app.container)!.textContent).toBe('');
+    expect(classes(versionBlock(app.container))).toContain('min-h-12');
+    await act(async () => answer(jsonResponse({ error: 'down' }, 503)));
+    await flush();
+    expect(versionBlock(app.container)).toBeNull();
+    expect(app.container.querySelector('nav')!.textContent).not.toContain('VereinOS');
+    // The toggle stays at the foot of the rail.
+    expect(railToggle(app.container)!.previousElementSibling!.className).toContain('medium:mt-auto');
+  });
+});

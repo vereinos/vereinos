@@ -88,3 +88,60 @@ test('Seitenleiste', async ({ page, vos }) => {
   expect(await stored(page)).toBe('labels');
   await vos.check('Wieder mit Beschriftung');
 });
+
+// The version of the core from /vos/health: in the administration at the
+// foot of the rail (text with labels, info symbol with tooltip without), not
+// in the bar below 600px; on the club page as a row, also on a phone.
+test('Version in der Verwaltung', async ({ page, vos }) => {
+  const health = (await (await page.request.get('/vos/health')).json()) as { version: string };
+  const text = t('nav.version.text', { version: health.version });
+  await page.goto('/verwaltung');
+  const nav = page.getByRole('navigation', { name: t('nav.adminLabel') });
+  await expect(nav).toBeVisible();
+  const block = nav.locator('[data-core-version]');
+
+  if (onPhone()) {
+    await expect(nav.getByRole('link', { name: t('nav.overview') })).toBeVisible();
+    await expect(block).toBeHidden();
+    await expect(nav.getByText(text)).toBeHidden();
+  } else {
+    const toggle = nav.getByRole('button', { name: t('nav.rail.toggle') });
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    const label = block.getByText(text, { exact: true });
+    await expect(label).toBeVisible();
+    // Directly above the toggle, inside the 96px rail, selectable.
+    const box = async (l: Locator) => (await l.boundingBox())!;
+    const [n, b, tg] = [await box(nav), await box(label), await box(toggle)];
+    expect(b.x).toBeGreaterThanOrEqual(n.x);
+    expect(b.x + b.width).toBeLessThanOrEqual(n.x + n.width + 0.5);
+    expect(b.y + b.height).toBeLessThanOrEqual(tg.y + 0.5);
+    expect(await label.evaluate((el) => getComputedStyle(el).userSelect)).toBe('text');
+    expect(await label.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await vos.check('Version mit Beschriftung');
+
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    const symbol = block.getByRole('img', { name: text });
+    await expect(symbol).toBeVisible();
+    await expect(symbol).not.toHaveAttribute('title');
+    await expect(tooltipOf(symbol)).toHaveText(text);
+    await expect(tooltipOf(symbol)).toBeHidden();
+    // Keyboard focus (focus-visible) opens it: the symbol comes right before the toggle.
+    await expect(toggle).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(symbol).toBeFocused();
+    await expect(tooltipOf(symbol)).toBeVisible();
+    const s = await box(symbol);
+    const narrow = await box(nav);
+    expect(s.x + s.width).toBeLessThanOrEqual(narrow.x + narrow.width + 0.5);
+    await vos.check('Version nur Symbol');
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  }
+
+  await page.goto('/verwaltung/verein');
+  const row = page.getByRole('main').locator('dl[data-core-version]');
+  await expect(row.getByRole('term')).toHaveText(t('admin.club.version.label'));
+  await expect(row.getByRole('definition')).toHaveText(t('admin.club.version.value', { version: health.version }));
+  await vos.check('Version auf der Seite Verein');
+});
