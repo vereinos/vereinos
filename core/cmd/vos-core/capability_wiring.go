@@ -22,8 +22,8 @@ const takeoverInterval = time.Minute
 // long one stays after a module was replaced by hand on the server.
 const originInterval = time.Minute
 
-// runOrigins calls ReconcileOrigins every interval until ctx ends; serve
-// has called it once before it listens.
+// runOrigins calls ReconcileOriginsSlow every interval until ctx ends; serve
+// has called ReconcileOrigins once before it listens.
 func (c *core) runOrigins(ctx context.Context, interval time.Duration) {
 	tick := time.NewTicker(interval)
 	defer tick.Stop()
@@ -32,7 +32,7 @@ func (c *core) runOrigins(ctx context.Context, interval time.Duration) {
 		case <-ctx.Done():
 			return
 		case <-tick.C:
-			c.modulesAPI.ReconcileOrigins(ctx)
+			c.modulesAPI.ReconcileOriginsSlow(ctx)
 		}
 	}
 }

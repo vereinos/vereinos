@@ -375,7 +375,9 @@ func run(ctx context.Context, cfg config.Config, key []byte) error {
 	// Before the first request: a module replaced by hand on the server, or
 	// a restored core.db next to one, must not start with what a person
 	// allowed the module of the catalog. The client of the supervisor
-	// bounds the wait (3 seconds).
+	// bounds the wait: 3 seconds, or twice that when a permission waits for
+	// a job, which asks for the jobs first. On a slower server runOrigins
+	// follows with more time.
 	c.modulesAPI.ReconcileOrigins(ctx)
 
 	// Deferred in this order, so on return: cancel, wait for the purge loop,

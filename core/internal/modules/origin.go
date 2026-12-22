@@ -88,49 +88,52 @@ func originLost(s Status) bool {
 // allowed them saw the calm dialog, not the warning. It records
 // module.capability_revoked and builds the ingress again. Without an
 // answer of the supervisor, and for a module without a stored origin, it
-// takes back nothing. vos-core calls it before it listens and then every
-// minute, the handler after every job.
+// takes back nothing. vos-core calls it before it listens, the handler
+// after every job; ReconcileOriginsSlow follows every minute.
 func (h *Handler) ReconcileOrigins(ctx context.Context) {
-	sup := h.opts.Supervisor
-	if sup == nil {
-		return
+	if h.opts.Supervisor != nil {
+		h.reconcileOrigins(ctx, h.opts.Supervisor.Modules)
 	}
-	h.updates.Lock()
-	defer h.updates.Unlock()
+}
+
+// ReconcileOriginsSlow is ReconcileOrigins with the longer limit of
+// ModulesSlow: on a slow server the short one could fail every time.
+func (h *Handler) ReconcileOriginsSlow(ctx context.Context) {
+	if h.opts.Supervisor != nil {
+		h.reconcileOrigins(ctx, h.opts.Supervisor.ModulesSlow)
+	}
+}
+
+func (h *Handler) reconcileOrigins(ctx context.Context, modules func(context.Context) ([]Status, error)) {
 	// In this order: a grant or a finished job read here is older than the
-	// state of the modules it is compared with.
-	all, err := capability.Grants(ctx, h.opts.Store.DB())
-	if err != nil {
-		h.log.ErrorContext(ctx, "modules api: comparing the capabilities with the origin of the modules failed", "err", err)
-		return
-	}
-	project, tied := map[string]map[string]capability.Grant{}, false
-	for id, grants := range all {
-		for c, g := range grants {
-			if g.Origin != ShownProject {
-				continue
-			}
-			if project[id] == nil {
-				project[id] = map[string]capability.Grant{}
-			}
-			project[id][c] = g
-			tied = tied || g.JobID != ""
-		}
-	}
-	if len(project) == 0 {
+	// state of the modules it is compared with. The supervisor is asked
+	// without h.updates, so a slow answer holds up no install or consent.
+	before, tied, err := h.projectGrants(ctx)
+	if err != nil || len(before) == 0 {
 		return
 	}
 	var jobs []Job
 	if tied {
-		if jobs, err = sup.Jobs(ctx); err != nil {
+		if jobs, err = h.opts.Supervisor.Jobs(ctx); err != nil {
 			h.originsUnread(ctx, err)
 			return
 		}
 	}
-	mods, err := sup.Modules(ctx)
+	mods, err := modules(ctx)
 	if err != nil {
 		h.originsUnread(ctx, err)
 		return
+	}
+	h.updates.Lock()
+	defer h.updates.Unlock()
+	// A grant that changed meanwhile may be newer than the answer; the
+	// next comparison looks at it.
+	project, _, err := h.projectGrants(ctx)
+	if err != nil {
+		return
+	}
+	for id, grants := range project {
+		maps.DeleteFunc(grants, func(c string, g capability.Grant) bool { return before[id][c] != g })
 	}
 	h.originsFailed = false
 	by := audit.Actor{Type: audit.ActorSystem, ID: "modules"}
@@ -159,9 +162,30 @@ func (h *Handler) ReconcileOrigins(ctx context.Context) {
 	}
 }
 
+// projectGrants returns the grants for modules of the project catalog, by
+// module and capability; tied reports that one waits for its job.
+func (h *Handler) projectGrants(ctx context.Context) (project map[string]map[string]capability.Grant, tied bool, err error) {
+	project, err = capability.Grants(ctx, h.opts.Store.DB())
+	if err != nil {
+		h.log.ErrorContext(ctx, "modules api: comparing the capabilities with the origin of the modules failed", "err", err)
+		return nil, false, err
+	}
+	for id, grants := range project {
+		maps.DeleteFunc(grants, func(_ string, g capability.Grant) bool { return g.Origin != ShownProject })
+		for _, g := range grants {
+			tied = tied || g.JobID != ""
+		}
+		if len(grants) == 0 {
+			delete(project, id)
+		}
+	}
+	return project, tied, nil
+}
+
 // originsUnread logs once per outage that the supervisor did not answer.
-// The caller holds h.updates.
 func (h *Handler) originsUnread(ctx context.Context, err error) {
+	h.updates.Lock()
+	defer h.updates.Unlock()
 	if !h.originsFailed && !errors.Is(err, context.Canceled) {
 		h.originsFailed = true
 		h.log.WarnContext(ctx, "modules api: the origin of the modules is unavailable; their capabilities stay until the supervisor answers", "err", err)

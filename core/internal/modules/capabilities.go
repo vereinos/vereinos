@@ -379,6 +379,22 @@ func decodeStrict(body []byte, v any) error {
 	return nil
 }
 
+// switchedOff reports whether capability c of module last went because a
+// person switched it off, as far as the audit log goes back.
+func (h *Handler) switchedOff(ctx context.Context, module, c string) (bool, error) {
+	target := jobTarget(module, false)
+	recs, err := h.opts.Audit.List(ctx, audit.Filter{Action: capability.ActionRevoked, TargetType: target.Type, TargetID: target.ID})
+	if err != nil {
+		return false, fmt.Errorf("modules: read why a capability went: %w", err)
+	}
+	for _, r := range recs {
+		if r.Details["capability"] == c {
+			return r.Details["reason"] == capability.ReasonSwitchedOff, nil
+		}
+	}
+	return false, nil
+}
+
 // addCapabilities fills in the capabilities of the modules of out and the
 // grace period of the takeover.
 func (h *Handler) addCapabilities(ctx context.Context, out *listJSON, installed []Status, registered []Registered) error {
@@ -427,7 +443,14 @@ func (h *Handler) addCapabilities(ctx context.Context, out *listJSON, installed 
 			out.CapabilityGrace.Modules = append(out.CapabilityGrace.Modules, m.ID)
 		case !grace.Done.IsZero() && !works && m.Origin != ShownProject &&
 			(!slices.Contains(grace.Modules, m.ID) || originLost(status[m.ID])):
-			m.OfflineHint = "not_from_catalog"
+			// Not the origin if a person switched it off before.
+			off, err := h.switchedOff(ctx, m.ID, manifest.CapabilityOffline)
+			if err != nil {
+				return err
+			}
+			if !off {
+				m.OfflineHint = "not_from_catalog"
+			}
 		}
 	}
 	return nil

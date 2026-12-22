@@ -188,6 +188,8 @@ type fakeJobSupervisor struct {
 	previous []byte
 	// origin is where the installed modules come from ("": not stored).
 	origin string
+	// slow delays the answer of GET /v1/modules, as docker stats does.
+	slow time.Duration
 }
 
 func (f *fakeJobSupervisor) done(code string) {
@@ -238,6 +240,12 @@ func (f *fakeJobSupervisor) serve(t *testing.T) string {
 		t.Skipf("no unix sockets here: %v", err)
 	}
 	srv := &http.Server{ReadHeaderTimeout: time.Second, Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		f.mu.Lock()
+		slow := f.slow
+		f.mu.Unlock()
+		if r.URL.Path == "/v1/modules" {
+			time.Sleep(slow)
+		}
 		f.mu.Lock()
 		defer f.mu.Unlock()
 		w.Header().Set("Content-Type", "application/json")

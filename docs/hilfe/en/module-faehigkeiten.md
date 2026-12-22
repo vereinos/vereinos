@@ -13,7 +13,7 @@ If the module is not from the VereinOS catalogue, the dialog warns clearly. **Al
 
 - **Another publisher:** it is named. Only allow it if you trust that publisher.
 - **Installed by hand on the server:** VereinOS cannot check who built the module. Ask the person who runs the server where it comes from.
-- **Origin cannot be checked:** VereinOS does not know where this version comes from. This happens with modules that were installed some time ago. After the next update of the module from the VereinOS catalogue VereinOS knows.
+- **Origin cannot be checked:** VereinOS does not know where this version comes from. This happens with modules that were installed some time ago. After the next update of the module from the VereinOS catalogue, the origin is known.
 
 With **Do not allow** the module still runs. It just may not do more than other modules.
 

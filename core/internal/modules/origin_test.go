@@ -6,6 +6,7 @@ import (
 	"errors"
 	"maps"
 	"net/http"
+	"strings"
 	"testing"
 
 	"vereinos.org/vereinos/core/internal/audit"
@@ -167,6 +168,74 @@ func TestListReconcilesOrigins(t *testing.T) {
 	}
 	if m := out.Modules[0]; m.Origin != ShownManual || m.OfflineHint != "not_from_catalog" || len(m.Capabilities.Granted)+len(m.Capabilities.Effective) != 0 {
 		t.Fatalf("module %+v", m)
+	}
+}
+
+// Switched off by the administration before the module was replaced by
+// hand: the page does not name the origin as the reason.
+func TestHintNotAfterSwitchedOff(t *testing.T) {
+	legacy, err := manifest.Parse([]byte(testManifest))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name, hint string
+		reasons    []string // "capability reason", oldest first
+	}{
+		{"never allowed", "not_from_catalog", nil},
+		{"switched off", "", []string{"offline switched_off"}},
+		{"switched off, then another capability went", "", []string{"offline switched_off", "wasm origin_changed"}},
+		{"another capability switched off", "not_from_catalog", []string{"wasm switched_off"}},
+		{"allowed again, then replaced by hand", "not_from_catalog", []string{"offline switched_off", "offline origin_changed"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e, _ := newOriginEnv(t, Status{Publisher: "vereinos", Origin: OriginManual, Digest: foreignDigest})
+			e.h.opts.Registered = func(context.Context) ([]Registered, error) {
+				return []Registered{{ID: "imkerei", Manifest: legacy}}, nil
+			}
+			if _, err := e.st.DB().Exec(`INSERT INTO capability_grandfathering (id, first_seen_at, grace_until, core_version, done_at, modules)
+				VALUES (1, '2026-01-10T08:00:00Z', '2026-01-11T08:00:00Z', 'test', '2026-01-10T08:30:00Z', '["imkerei"]')`); err != nil {
+				t.Fatal(err)
+			}
+			for _, r := range tc.reasons {
+				c, reason, _ := strings.Cut(r, " ")
+				if _, err := e.aud.Append(context.Background(), audit.Entry{Action: capability.ActionRevoked, Target: jobTarget("imkerei", false),
+					Details: map[string]string{"capability": c, "reason": reason}}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			rec := do(t, e.h, "admin", http.MethodGet, Prefix, "")
+			var out struct {
+				Modules []struct {
+					OfflineHint string `json:"offline_hint"`
+				}
+			}
+			if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil || len(out.Modules) != 1 || out.Modules[0].OfflineHint != tc.hint {
+				t.Fatalf("%d %s, want hint %q", rec.Code, rec.Body, tc.hint)
+			}
+		})
+	}
+}
+
+// While a slow supervisor is asked, nothing else waits, and what was
+// allowed meanwhile stays: the answer may be older.
+func TestReconcileOriginsSlowKeepsNewGrant(t *testing.T) {
+	e, _ := newOriginEnv(t, Status{Publisher: "vereinos", Origin: OriginManual})
+	e.addGrantFor(t, "offline", "vereinos", capability.SourceConsent, ShownProject)
+	e.addGrantFor(t, "wasm", "vereinos", capability.SourceConsent, ShownProject)
+	e.sup.whileSlow = func() {
+		if !e.h.updates.TryLock() {
+			t.Error("installs and consents wait for the supervisor")
+			return
+		}
+		e.h.updates.Unlock()
+		if _, err := e.st.DB().Exec(`UPDATE module_capability_grants SET granted_at = '2027-05-01T08:00:00Z' WHERE capability = 'offline'`); err != nil {
+			t.Error(err)
+		}
+	}
+	e.h.ReconcileOriginsSlow(context.Background())
+	if rows := e.capRows(t); len(rows) != 1 || rows["offline"].Origin != ShownProject {
+		t.Fatalf("rows %+v", rows)
 	}
 }
 

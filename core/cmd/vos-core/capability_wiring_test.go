@@ -6,12 +6,17 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
+	"vereinos.org/vereinos/core/internal/auth"
 	"vereinos.org/vereinos/core/internal/capability"
+	"vereinos.org/vereinos/core/internal/config"
 	"vereinos.org/vereinos/core/internal/ingress"
 	"vereinos.org/vereinos/core/internal/modules"
+	"vereinos.org/vereinos/core/internal/store"
 )
 
 // originFixture is an imkerei installed by hand that a person updated from
@@ -87,23 +92,73 @@ func TestCapabilityGoesWithRollbackToByHand(t *testing.T) {
 }
 
 // Replaced by hand on the server while nobody looks: the loop takes the
-// permission back and builds the ingress again.
+// permission back and builds the ingress again, also on a server where the
+// supervisor needs longer than the pages wait for it.
 func TestCapabilityGoesWithinTheInterval(t *testing.T) {
-	f, serviceWorker := originFixture(t)
-	f.sup.set(func(s *fakeJobSupervisor) { s.origin = modules.OriginManual })
-	if got := serviceWorker(); got != "worker of the module" {
-		t.Fatalf("before the comparison: %q", got)
+	for _, tc := range []struct {
+		name string
+		slow time.Duration
+	}{{"quick supervisor", 0}, {"slower than the limit of the pages", modules.Timeout + 300*time.Millisecond}} {
+		t.Run(tc.name, func(t *testing.T) {
+			f, serviceWorker := originFixture(t)
+			f.sup.set(func(s *fakeJobSupervisor) { s.origin, s.slow = modules.OriginManual, tc.slow })
+			if got := serviceWorker(); got != "worker of the module" {
+				t.Fatalf("before the comparison: %q", got)
+			}
+			ctx, cancel := context.WithCancel(context.Background())
+			done := make(chan struct{})
+			go func() {
+				defer close(done)
+				f.c.runOrigins(ctx, 10*time.Millisecond)
+			}()
+			for deadline := time.Now().Add(tc.slow + 5*time.Second); serviceWorker() == "worker of the module" && time.Now().Before(deadline); {
+				time.Sleep(10 * time.Millisecond)
+			}
+			cancel()
+			<-done
+			f.wantTakenBack(serviceWorker)
+		})
+	}
+}
+
+// Replaced by hand while the core was down: the permission is gone when
+// the core answers its first request, long before the loop would look.
+func TestCapabilityGoesBeforeTheFirstRequest(t *testing.T) {
+	sup := &fakeJobSupervisor{installed: []string{"imkerei"}, origin: modules.OriginManual}
+	cfg := config.Defaults()
+	cfg.Addr, cfg.DataDir, cfg.SupervisorSocket = freeAddr(t), filepath.Join(t.TempDir(), "data"), sup.serve(t)
+	if err := os.MkdirAll(cfg.DataDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	st, err := store.Open(context.Background(), filepath.Join(cfg.DataDir, "core.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	if _, err := st.DB().Exec(`INSERT INTO oidc_clients (id, manifest, redirect_uris, secret_sha256, created_at, updated_at) VALUES ('imkerei', '{}', '["http://imkerei.localhost/cb"]', zeroblob(32), '2026-01-10T08:00:00Z', '2026-01-10T08:00:00Z');
+		INSERT INTO module_capability_grants (module_id, capability, publisher, source, origin, granted_at) VALUES ('imkerei', 'offline', 'vereinos', 'grandfathered', 'project', '2026-01-10T08:00:00Z')`); err != nil {
+		t.Fatal(err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		f.c.runOrigins(ctx, 10*time.Millisecond)
-	}()
-	for deadline := time.Now().Add(5 * time.Second); serviceWorker() == "worker of the module" && time.Now().Before(deadline); {
-		time.Sleep(10 * time.Millisecond)
+	defer cancel()
+	errc := make(chan error, 1)
+	go func() { errc <- run(ctx, cfg, testKey) }()
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		resp, err := http.Get("http://" + cfg.Addr + auth.Prefix + "/status")
+		if err == nil {
+			resp.Body.Close()
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("server not reachable: %v", err)
+		}
+	}
+	grants, err := capability.Grants(context.Background(), st.DB())
+	if err != nil || len(grants) != 0 {
+		t.Fatalf("still allowed at the first request: %+v (%v)", grants, err)
 	}
 	cancel()
-	<-done
-	f.wantTakenBack(serviceWorker)
+	if err := <-errc; err != nil {
+		t.Fatal(err)
+	}
 }

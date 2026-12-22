@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -64,6 +65,8 @@ type fakeSup struct {
 	mods  []Status
 	err   error
 	calls int
+	// whileSlow runs while ModulesSlow waits for its answer.
+	whileSlow func()
 
 	catalog    []CatalogModule
 	catalogErr error
@@ -116,6 +119,13 @@ func (f *fakeSup) Modules(context.Context) ([]Status, error) {
 	defer f.mu.Unlock()
 	f.calls++
 	return f.mods, f.err
+}
+
+func (f *fakeSup) ModulesSlow(ctx context.Context) ([]Status, error) {
+	if f.whileSlow != nil {
+		f.whileSlow()
+	}
+	return f.Modules(ctx)
 }
 
 func (f *fakeSup) Catalog(context.Context) ([]CatalogModule, error) {
@@ -204,6 +214,17 @@ func (a *fakeAudit) Append(_ context.Context, e audit.Entry) (int64, error) {
 	}
 	a.entries = append(a.entries, e)
 	return int64(len(a.entries)), nil
+}
+
+func (a *fakeAudit) List(_ context.Context, f audit.Filter) ([]audit.Record, error) {
+	out := []audit.Record{}
+	for i, e := range a.all() {
+		if e.Action == f.Action && e.Target == (audit.Target{Type: f.TargetType, ID: f.TargetID}) {
+			out = append(out, audit.Record{Seq: int64(i + 1), Entry: e})
+		}
+	}
+	slices.Reverse(out)
+	return out, nil
 }
 
 func (a *fakeAudit) all() []audit.Entry {

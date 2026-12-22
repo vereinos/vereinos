@@ -13,7 +13,7 @@ Stammt das Modul nicht aus dem Katalog von VereinOS, warnt der Dialog deutlich. 
 
 - **Anderer Herausgeber:** Er steht mit Namen da. Erlaube es nur, wenn du ihm vertraust.
 - **Von Hand am Server installiert:** VereinOS kann nicht prüfen, wer das Modul gebaut hat. Frag die Person, die den Server betreut, woher es kommt.
-- **Herkunft nicht prüfbar:** VereinOS weiß nicht, woher diese Version stammt. Das kommt bei Modulen vor, die schon länger installiert sind. Nach dem nächsten Update des Moduls aus dem Katalog von VereinOS weiß VereinOS es.
+- **Herkunft nicht prüfbar:** VereinOS weiß nicht, woher diese Version stammt. Das kommt bei Modulen vor, die schon länger installiert sind. Nach dem nächsten Update des Moduls aus dem Katalog von VereinOS ist die Herkunft bekannt.
 
 Mit **Nicht erlauben** läuft das Modul trotzdem. Es darf dann nur nicht mehr als andere Module.
 

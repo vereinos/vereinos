@@ -46,6 +46,8 @@ const (
 // its jobs, and starts jobs; *Client is one.
 type Supervisor interface {
 	Modules(ctx context.Context) ([]Status, error)
+	// ModulesSlow is Modules with a longer limit, for background work.
+	ModulesSlow(ctx context.Context) ([]Status, error)
 	Catalog(ctx context.Context) ([]CatalogModule, error)
 	// CatalogWithTooNew is Catalog with the entries left out because
 	// they need a newer VereinOS.
@@ -90,9 +92,11 @@ type Provisioner interface {
 	UpdateManifest(ctx context.Context, by audit.Actor, m *manifest.Manifest) error
 }
 
-// Auditor records an entry in the audit log; *audit.Log is one.
+// Auditor records and reads entries of the audit log; *audit.Log is one.
 type Auditor interface {
 	Append(ctx context.Context, e audit.Entry) (int64, error)
+	// List returns the matching records, newest first.
+	List(ctx context.Context, f audit.Filter) ([]audit.Record, error)
 }
 
 // Registered is a module the core knows: an OIDC client.
@@ -352,8 +356,8 @@ type moduleJSON struct {
 	// "grace" while the grace period of the takeover runs (it still is),
 	// "lapsed" after it without the takeover, "not_from_catalog" for one
 	// of the four modules whose origin is not ShownProject and that the
-	// takeover left out or that lost it since (ReconcileOrigins); ""
-	// otherwise.
+	// takeover left out or that lost it since (ReconcileOrigins), unless
+	// the administration switched it off; "" otherwise.
 	OfflineHint string `json:"offline_hint"`
 }
 

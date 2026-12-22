@@ -29,6 +29,9 @@ import (
 const (
 	// Timeout bounds the whole call, connecting included.
 	Timeout = 3 * time.Second
+	// SlowTimeout bounds ModulesSlow: longer than one collection of the
+	// supervisor, which asks docker stats and takes up to 12 seconds.
+	SlowTimeout = 15 * time.Second
 	// MaxAnswer is the largest answer the core reads.
 	MaxAnswer = 256 << 10
 )
@@ -151,13 +154,14 @@ func NewClient(path string, logger *slog.Logger) *Client {
 		},
 		MaxIdleConns:           1,
 		IdleConnTimeout:        30 * time.Second,
-		ResponseHeaderTimeout:  Timeout,
+		ResponseHeaderTimeout:  SlowTimeout,
 		MaxResponseHeaderBytes: 16 << 10,
 	}
 	return &Client{
 		hc: &http.Client{
-			Transport:     tr,
-			Timeout:       Timeout,
+			Transport: tr,
+			// Every call sets its own, shorter or equal limit.
+			Timeout:       SlowTimeout,
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 		},
 		log: logger,
@@ -175,7 +179,17 @@ var (
 // Modules returns the installed modules. Entries that fail a check are
 // left out and logged with their ID (if valid) and the kind of problem.
 func (c *Client) Modules(ctx context.Context) ([]Status, error) {
-	ctx, cancel := context.WithTimeout(ctx, Timeout)
+	return c.modules(ctx, Timeout)
+}
+
+// ModulesSlow is Modules for background work nobody waits for: it gives a
+// slow server SlowTimeout.
+func (c *Client) ModulesSlow(ctx context.Context) ([]Status, error) {
+	return c.modules(ctx, SlowTimeout)
+}
+
+func (c *Client) modules(ctx context.Context, limit time.Duration) ([]Status, error) {
+	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, modulesURL, nil)
 	if err != nil {
