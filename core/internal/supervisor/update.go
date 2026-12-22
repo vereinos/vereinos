@@ -135,7 +135,9 @@ type updateOptions struct {
 	catalog              catalogSource
 	recipients, outDir   string
 	noPull, allowRootful bool
-	rollback             bool
+	// ownCatalog: see the function ownCatalog; never set by serve.
+	ownCatalog bool
+	rollback   bool
 	// abandonSnapshot gives up the snapshot of a sqlite module in a
 	// rollback (abandonable): the module waits for the backup instead.
 	abandonSnapshot bool
@@ -191,6 +193,7 @@ func update(ctx context.Context, args []string, env Env, log *slog.Logger) (err 
 		return err
 	}
 	o.catalog = newCatalogSource(pkg, dir, signers.vereinos, signers.publishers)
+	o.ownCatalog = ownCatalog(*catalogFlag, signers)
 	exists, unlock, err := lockModule(dir, id)
 	if err != nil {
 		return err
@@ -400,6 +403,7 @@ func updateModule(ctx context.Context, env Env, log *slog.Logger, dir string, ca
 	}
 	next := *st
 	next.Version, next.Image, next.Digest, next.UpdatedAt = nm.Version, ref, digest, env.Now().UTC().Truncate(time.Second)
+	next.Origin = catalogOrigin(entry.pin, o.noPull, o.ownCatalog)
 	if err := writeState(moduleDir(dir, id), next); err != nil {
 		return err
 	}

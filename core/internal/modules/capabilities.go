@@ -372,7 +372,6 @@ func (h *Handler) addCapabilities(ctx context.Context, out *listJSON, installed 
 	if err != nil {
 		return err
 	}
-	published := h.opts.Published
 	now := h.opts.Now()
 	out.Grandfathered = nonNil(grace.Modules)
 	if grace.Active(now) || grace.Lapsed(now) {
@@ -382,9 +381,9 @@ func (h *Handler) addCapabilities(ctx context.Context, out *listJSON, installed 
 	for _, r := range registered {
 		reg[r.ID] = r
 	}
-	digests := make(map[string]string, len(installed))
+	status := make(map[string]Status, len(installed))
 	for _, s := range installed {
-		digests[s.ID] = s.Digest
+		status[s.ID] = s
 	}
 	for i := range out.Modules {
 		m := &out.Modules[i]
@@ -396,8 +395,7 @@ func (h *Handler) addCapabilities(ctx context.Context, out *listJSON, installed 
 			// A module the supervisor does not run: its grants count as they are.
 			m.Capabilities.Granted = grantsFor(grants[m.ID], capability.PublisherProject)
 		}
-		m.FromProjectCatalog = m.Publisher == capability.PublisherProject &&
-			(!capability.LegacyID(m.ID) || published[m.ID][digests[m.ID]])
+		m.Origin = shownOrigin(status[m.ID], h.opts.Published)
 		asked := slices.Contains(m.Capabilities.Requested, manifest.CapabilityOffline)
 		works := slices.Contains(m.Capabilities.Effective, manifest.CapabilityOffline)
 		switch {
@@ -408,7 +406,7 @@ func (h *Handler) addCapabilities(ctx context.Context, out *listJSON, installed 
 		case grace.Lapsed(now):
 			m.OfflineHint = "lapsed"
 			out.CapabilityGrace.Modules = append(out.CapabilityGrace.Modules, m.ID)
-		case !grace.Done.IsZero() && !works && !slices.Contains(grace.Modules, m.ID):
+		case !grace.Done.IsZero() && !works && !slices.Contains(grace.Modules, m.ID) && m.Origin != ShownProject:
 			m.OfflineHint = "not_from_catalog"
 		}
 	}

@@ -57,8 +57,8 @@ export interface ModuleInfo {
   setup?: ModuleSetup;
   /** The publisher the supervisor binds the module to; '' for one it does not run. */
   publisher: string;
-  /** The capability dialogs may say the module comes from the catalog of the project. */
-  fromProjectCatalog: boolean;
+  /** What the pages may say about where the installed version comes from. */
+  origin: ModuleOrigin;
   /** The stored manifest needs a newer VereinOS. */
   tooNew: boolean;
   /** What the module asks for, has allowed and uses now. */
@@ -66,6 +66,14 @@ export interface ModuleInfo {
   /** Why offline is not effective although asked for, or runs on the grace period. */
   offlineHint: OfflineHint;
 }
+
+/**
+ * Where a module comes from: "project" from the catalog of the project,
+ * "publisher" from the catalog of another publisher, "manual" installed by
+ * hand on the server, "unknown" when VereinOS cannot check it.
+ */
+export const MODULE_ORIGINS = ['project', 'publisher', 'manual', 'unknown'] as const;
+export type ModuleOrigin = (typeof MODULE_ORIGINS)[number];
 
 /** The capabilities a module may ask for in its manifest (contract 2). */
 export const CAPABILITIES = ['offline', 'wasm'] as const;
@@ -80,8 +88,8 @@ export interface ModuleCapabilities {
 /**
  * "grace": the takeover after the core update still checks where the
  * module comes from, offline runs meanwhile; "lapsed": it could not
- * check in time, offline is off; "not_from_catalog": the module was not
- * installed from the catalog of the project.
+ * check in time, offline is off; "not_from_catalog": the module is not
+ * known to come from the catalog of the project (origin tells more).
  */
 export type OfflineHint = '' | 'grace' | 'lapsed' | 'not_from_catalog';
 
@@ -273,7 +281,7 @@ export function toModule(v: unknown): ModuleInfo {
     setup: toSetup(m.setup),
     // An older core sends none of these.
     publisher: isString(m.publisher) ? m.publisher : '',
-    fromProjectCatalog: m.from_project_catalog === true,
+    origin: (MODULE_ORIGINS as readonly unknown[]).includes(m.origin) ? (m.origin as ModuleOrigin) : 'unknown',
     tooNew: m.too_new === true,
     capabilities: toModuleCapabilities(m.capabilities),
     offlineHint: isString(m.offline_hint) && OFFLINE_HINTS.includes(m.offline_hint) ? (m.offline_hint as OfflineHint) : '',

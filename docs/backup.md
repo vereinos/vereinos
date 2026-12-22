@@ -407,7 +407,7 @@ Nach einem Totalausfall in dieser Reihenfolge:
 2. **Kern anhalten:** `sudo systemctl stop vereinos`.
 3. **Kern wiederherstellen:** `sudo -u vereinos vos-core backup restore <kern-backup> --identity - --replace` (die Identität aus dem Passwortmanager einfügen, dann Strg+D). `--replace` ist nötig, wenn der Kern schon einmal gestartet war.
 4. **Kern starten:** `sudo systemctl start vereinos`, anmelden, prüfen.
-5. **Module installieren**, jedes in der Version aus dem Backup (`vos-supervisor backup verify <datei> --identity …` nennt sie): `vos-supervisor install --manifest <module.json dieser Version>`.
+5. **Module installieren**, jedes in der Version aus dem Backup (`vos-supervisor backup verify <datei> --identity …` nennt sie): `vos-supervisor install --manifest <module.json dieser Version>`. Ist sie die Version aus dem Katalog, besser `vos-supervisor install --catalog-id <id>`: Mit `--manifest` gilt das Modul bis zum nächsten Update als von Hand installiert ([Herkunft](supervisor.md#herkunft)).
 6. **Module wiederherstellen:** `vos-supervisor backup restore <modul-backup> --identity …` je Modul.
 7. Gelöschtes erneut löschen (siehe oben) und die Kopie außer Haus wieder einrichten.
 

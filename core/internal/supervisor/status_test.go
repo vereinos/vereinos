@@ -66,7 +66,7 @@ func TestModuleStatusUpdate(t *testing.T) {
 
 // The status names the publisher the module is bound to: vereinos for
 // the project catalog and for a module installed by hand, the other
-// publisher otherwise. The core tells catalog and hand by the digest.
+// publisher otherwise. Origin tells catalog and hand apart.
 func TestModuleStatusPublisher(t *testing.T) {
 	for _, tc := range []struct{ stored, want string }{
 		{"", "vereinos"},

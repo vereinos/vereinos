@@ -33,6 +33,10 @@ type State struct {
 	// from, only for one other than vereinos; "" counts as vereinos. Only
 	// its catalog may update the module.
 	Publisher string `json:"publisher,omitempty"`
+	// Origin is where the installed version comes from (origin.go). A
+	// supervisor that does not know the field drops it when it writes the
+	// file, so it never stays behind for another version.
+	Origin string `json:"origin,omitempty"`
 }
 
 // publisherName is the publisher the module is bound to.

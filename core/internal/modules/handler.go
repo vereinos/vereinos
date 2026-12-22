@@ -187,8 +187,9 @@ type Options struct {
 	// switched off; nil means it changes with the next reload.
 	Reload func(ctx context.Context)
 	// Published are the digests of the four modules of the old list of
-	// names the project published (capability.ParsePublished); only they
-	// count as from the project catalog. nil: none does.
+	// names the project published (capability.ParsePublished). They settle
+	// the origin of a module for which the supervisor stored none
+	// (shownOrigin). nil: such a module is ShownUnknown.
 	Published map[string]map[string]bool
 	// Store keeps the updates the core started until they are settled
 	// (updates.go); required.
@@ -336,11 +337,9 @@ type moduleJSON struct {
 	// Publisher is the publisher the supervisor binds the module to; ""
 	// for a module it does not run.
 	Publisher string `json:"publisher"`
-	// FromProjectCatalog: the dialogs about capabilities may say the
-	// module comes from the catalog of the project: publisher vereinos,
-	// and for the four modules of the old list of names a digest the
-	// project published (an imkerei installed by hand is not).
-	FromProjectCatalog bool `json:"from_project_catalog"`
+	// Origin is ShownProject, ShownPublisher, ShownManual or ShownUnknown:
+	// what the pages may say about where the module comes from.
+	Origin string `json:"origin"`
 	// TooNew: the stored manifest needs a newer VereinOS.
 	TooNew bool `json:"too_new"`
 	// Capabilities are what the module asks for, has allowed and has
@@ -349,7 +348,8 @@ type moduleJSON struct {
 	// OfflineHint says why offline is not effective although asked for:
 	// "grace" while the grace period of the takeover runs (it still is),
 	// "lapsed" after it without the takeover, "not_from_catalog" for one
-	// of the four modules the takeover left out; "" otherwise.
+	// of the four modules the takeover left out whose origin is not
+	// ShownProject; "" otherwise.
 	OfflineHint string `json:"offline_hint"`
 }
 

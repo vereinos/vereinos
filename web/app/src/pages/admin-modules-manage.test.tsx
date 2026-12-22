@@ -625,6 +625,23 @@ describe('publisher of a module', () => {
     expect(norm(main().querySelector('[data-tech="publisher"] dd')?.textContent)).toBe('Steht nicht im Katalog');
   });
 
+  it.each([
+    ['manual', 'Unbekannt (von Hand am Server installiert)'],
+    ['unknown', 'VereinOS (Herkunft dieser Version nicht geprüft)'],
+    ['project', 'VereinOS'],
+  ])('does not call an installed module of origin %s one of VereinOS without proof', async (origin, want) => {
+    setup({
+      [OVERVIEW]: [() => jsonResponse({ supervisor: 'ok', modules: [{ ...IMKEREI, publisher: 'vereinos', origin }] })],
+      [JOBS]: [() => jsonResponse({ jobs: [] })],
+      [CATALOG]: [() => jsonResponse(CATALOG_BODY)],
+    });
+    await open();
+    await click(card('imkerei')!.querySelector('[data-menu]'));
+    await click(card('imkerei')!.querySelector('[data-menu-item="details"]'));
+    await flush();
+    expect(norm(main().querySelector('[data-tech="publisher"] dd')?.textContent)).toBe(want);
+  });
+
   it('explains publisher_differs in both languages, with the help', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
     const failed = job({ state: 'failed', code: 'publisher_differs', finished_at: '2026-10-26T09:01:00Z' });

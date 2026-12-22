@@ -27,8 +27,11 @@ type ModuleStatus struct {
 	Digest  string            `json:"digest"`
 	// Publisher is the publisher the module is bound to, "vereinos" for
 	// the project catalog and for a module installed by hand (install
-	// --manifest); only the digest tells those two apart.
-	Publisher   string    `json:"publisher"`
+	// --manifest); Origin tells those two apart.
+	Publisher string `json:"publisher"`
+	// Origin is OriginCatalog, OriginManual, OriginUnverified or
+	// OriginUnknown ("").
+	Origin      string    `json:"origin"`
 	InstalledAt time.Time `json:"installed_at"`
 	// Database is "postgres" for a module with its own db service, else "".
 	Database string `json:"database"`
@@ -111,7 +114,7 @@ func collect(ctx context.Context, d Docker, dir string, withStats bool, now time
 		if s == nil {
 			continue
 		}
-		m := ModuleStatus{ID: s.ID, Version: s.Version, Digest: s.Digest, Publisher: s.publisherName(), InstalledAt: s.InstalledAt, Database: s.Database,
+		m := ModuleStatus{ID: s.ID, Version: s.Version, Digest: s.Digest, Publisher: s.publisherName(), Origin: s.originName(), InstalledAt: s.InstalledAt, Database: s.Database,
 			Name: storedName(dir, s.ID, log), Resources: limits(dir, s.ID, log), Update: updatePhase(dir, s.ID, log),
 			Rollback: rollbackStatus(dir, s.ID, now)}
 		cs, err := d.ComposePS(ctx, Project(s.ID), composePath(dir, s.ID))

@@ -23,8 +23,8 @@ const wrap = (node: React.ReactNode, lang: 'de' | 'en' = 'de') => (
 const click = (el: Element | null) => act(() => (el as HTMLElement).click());
 
 describe('CapabilityConsentDialog', () => {
-  const project: CapabilityQuestion = { module: 'Imkerei', publisher: 'vereinos', fromProject: true, capability: 'offline' };
-  const foreign: CapabilityQuestion = { module: 'Kegelbahn', publisher: 'acme', fromProject: false, capability: 'wasm' };
+  const project: CapabilityQuestion = { module: 'Imkerei', publisher: 'vereinos', origin: 'project', capability: 'offline' };
+  const foreign: CapabilityQuestion = { module: 'Kegelbahn', publisher: 'acme', origin: 'publisher', capability: 'wasm' };
 
   it('asks a module of the project without a tick, in the words of the spec', async () => {
     const onAllow = vi.fn();
@@ -64,13 +64,46 @@ describe('CapabilityConsentDialog', () => {
   });
 });
 
+describe('CapabilityConsentDialog for a module nobody can vouch for', () => {
+  // The words the maintainer decided on: first sentence, advice, tick.
+  const cases = [
+    ['de', 'manual', 'offline', 'Kegelbahn wurde von Hand am Server installiert. VereinOS kann deshalb nicht prüfen, wer es gebaut hat.',
+      'Erlaube das nur, wenn du weißt, woher das Modul kommt.', 'Ich weiß, woher Kegelbahn kommt, und weiß, dass VereinOS diese Seiten nicht prüfen kann.'],
+    ['de', 'unknown', 'wasm', 'VereinOS kann nicht prüfen, woher diese Version von Kegelbahn stammt.',
+      'Erlaube das nur, wenn du weißt, woher das Modul kommt.', 'Ich weiß, woher Kegelbahn kommt, und weiß, dass VereinOS diese Programmteile nicht prüfen kann.'],
+    ['en', 'manual', 'wasm', 'Kegelbahn was installed by hand on the server. So VereinOS cannot check who built it.',
+      'Only allow this if you know where the module comes from.', 'I know where Kegelbahn comes from and that VereinOS cannot check these program parts.'],
+    ['en', 'unknown', 'offline', 'VereinOS cannot check where this version of Kegelbahn comes from.',
+      'Only allow this if you know where the module comes from.', 'I know where Kegelbahn comes from and that VereinOS cannot check these pages.'],
+  ] as const;
+
+  it.each(cases)('%s, %s, %s', async (lang, origin, capability, first, advice, tick) => {
+    const onAllow = vi.fn();
+    const question: CapabilityQuestion = { module: 'Kegelbahn', publisher: 'vereinos', origin, capability };
+    const r = await render(wrap(<CapabilityConsentDialog question={question} onAllow={onAllow} onDeny={() => {}} onCancel={() => {}} />, lang));
+    const text = (r.container.querySelector('[data-capability-consent] p')?.textContent ?? '').trim();
+    expect(text.startsWith(first)).toBe(true);
+    expect(text).toContain(advice);
+    expect(r.container.querySelector('[data-capability-consent] label')?.textContent).toBe(tick);
+    // "vereinos" is only what the module calls itself: named nowhere.
+    expect(r.text()).not.toContain('vereinos');
+    expect(r.text()).not.toMatch(/Herausgeber vertrau|trust the publisher/);
+    const allow = r.container.querySelector('[data-capability-allow]')!;
+    click(allow);
+    expect(onAllow).not.toHaveBeenCalled();
+    click(r.container.querySelector('[data-capability-check]'));
+    click(allow);
+    expect(onAllow).toHaveBeenCalledOnce();
+  });
+});
+
 describe('useCapabilityConsent', () => {
   function Asker({ caps, onDone }: { caps: Capability[]; onDone: (v: Capability[] | null) => void }) {
     const [ask, dialog] = useCapabilityConsent();
     const [, setN] = useState(0);
     return (
       <>
-        <button type="button" data-ask="" onClick={() => void ask('Imkerei', 'vereinos', true, caps).then(onDone).finally(() => setN((n) => n + 1))}>
+        <button type="button" data-ask="" onClick={() => void ask('Imkerei', 'vereinos', 'project', caps).then(onDone).finally(() => setN((n) => n + 1))}>
           ask
         </button>
         {dialog}
@@ -137,12 +170,14 @@ describe('capability helpers', () => {
       id: 'imkerei',
       name: {},
       publisher: 'vereinos',
-      from_project_catalog: true,
+      origin: 'manual',
       capabilities: { requested: ['offline', 'teleport'], granted: ['offline'], effective: [] },
       offline_hint: 'lapsed',
     });
     expect(m.capabilities).toEqual({ requested: ['offline'], granted: ['offline'], effective: [] });
     expect(m.offlineHint).toBe('lapsed');
+    expect(m.origin).toBe('manual');
+    for (const origin of [undefined, 'other', true]) expect(toModule({ ...BASE, id: 'x', name: {}, origin }).origin).toBe('unknown');
     expect(toModule({ ...BASE, id: 'x', name: {}, offline_hint: 'other' }).offlineHint).toBe('');
   });
 });

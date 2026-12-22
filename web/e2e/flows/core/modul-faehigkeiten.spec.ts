@@ -6,6 +6,7 @@ import { desktopView } from '../../src/desktop.ts';
 // Capabilities of a module (contract 2): the consent dialogs in the update
 // (module of the project, foreign module with the tick), the hints of the
 // takeover of the offline mode (running, lapsed, not from the catalog),
+// the warning for a module installed by hand or of unknown origin,
 // allowing and switching off in the module view, the warning of the
 // update dialog for contract 2 and the emergency exit of the way back.
 // The core of --core runs without vos-supervisor, so the test plays the
@@ -32,7 +33,7 @@ const installed = (id: string, name: Record<string, string>, over: Record<string
   resources,
   update: '',
   publisher: 'vereinos',
-  from_project_catalog: true,
+  origin: 'project',
   too_new: false,
   capabilities: none,
   offline_hint: '',
@@ -40,7 +41,7 @@ const installed = (id: string, name: Record<string, string>, over: Record<string
 });
 const imkerei = (over: Record<string, unknown> = {}) => installed('imkerei', { de: 'Imkerei', en: 'Beekeeping' }, over);
 const kegelbahn = (over: Record<string, unknown> = {}) =>
-  installed('kegelbahn', { de: 'Kegelbahn', en: 'Bowling alley' }, { publisher: 'acme', from_project_catalog: false, ...over });
+  installed('kegelbahn', { de: 'Kegelbahn', en: 'Bowling alley' }, { publisher: 'acme', origin: 'publisher', ...over });
 
 /** An update to contract 2 of module id that asks for caps. */
 const offer = (id: string, name: Record<string, string>, publisher: string, caps: string[]) => ({
@@ -211,7 +212,7 @@ test('Modulansicht: ausschalten, erlauben, von Hand installiert', async ({ page,
     supervisor: 'ok',
     modules: [
       imkerei({ capabilities: { requested: ['offline'], granted: on ? ['offline'] : [], effective: on ? ['offline'] : [] } }),
-      installed('finanzen', { de: 'Finanzen', en: 'Finances' }, { from_project_catalog: false, capabilities: { requested: ['offline'], granted: [], effective: [] }, offline_hint: 'not_from_catalog' }),
+      installed('finanzen', { de: 'Finanzen', en: 'Finances' }, { origin: 'manual', capabilities: { requested: ['offline'], granted: [], effective: [] }, offline_hint: 'not_from_catalog' }),
       installed('karte', { de: 'Karte', en: 'Map' }, { capabilities: { requested: ['wasm'], granted: [], effective: [] } }),
     ],
   }));
@@ -235,11 +236,12 @@ test('Modulansicht: ausschalten, erlauben, von Hand installiert', async ({ page,
   // By hand: "Allow" opens the dialog for a foreign module.
   await page.goto('/verwaltung/module/finanzen');
   const hand = page.locator('[data-section="capabilities"]');
-  await expect(hand.locator('[data-offline-hint="not_from_catalog"]')).toHaveText(t('modules.capabilities.notFromCatalog'));
+  await expect(hand.locator('[data-offline-hint="not_from_catalog"]')).toHaveText(t('modules.capabilities.installedByHand'));
   await hand.scrollIntoViewIfNeeded();
   await vos.check('Von Hand installiert');
   await hand.getByRole('button', { name: t('modules.capabilities.allow') }).click();
   const foreign = consent(page, t('modules.capabilities.offline.foreignTitle', { module: 'Finanzen' }));
+  await expect(foreign.getByText(t('modules.capabilities.offline.manualText', { module: 'Finanzen' }))).toBeVisible();
   await expect(foreign.locator('[data-capability-check]')).toBeVisible();
   await vos.check('Zustimmung Offline Fremd-Dialog');
   await foreign.locator('[data-capability-check]').check();
@@ -255,6 +257,42 @@ test('Modulansicht: ausschalten, erlauben, von Hand installiert', async ({ page,
   await vos.check('Zustimmung WebAssembly Projektmodul');
   await wasm.getByRole('button', { name: t('modules.capabilities.deny') }).click();
   await expect(wasm).toBeHidden();
+});
+
+test('Herkunft: von Hand mit fremder Kennung und unbekannt', async ({ page, vos }) => {
+  const asks = { capabilities: { requested: ['offline', 'wasm'], granted: [], effective: [] } };
+  const core = await playCore(page, () => ({
+    supervisor: 'ok',
+    modules: [
+      kegelbahn({ publisher: 'vereinos', origin: 'manual', ...asks }),
+      installed('spenden', { de: 'Spenden', en: 'Donations' }, { origin: 'unknown', ...asks, offline_hint: 'not_from_catalog' }),
+    ],
+  }));
+  for (const [id, name, text] of [
+    ['kegelbahn', 'Kegelbahn', 'manualText'],
+    ['spenden', 'Spenden', 'unknownText'],
+  ] as const) {
+    await page.goto(`/verwaltung/module/${id}`);
+    // The note for phones comes once per session.
+    if (id === 'kegelbahn') await desktopView(page, 'modules', { played: true });
+    const section = page.locator('[data-section="capabilities"]');
+    if (id === 'spenden') await expect(section.locator('[data-offline-hint]')).toHaveText(t('modules.capabilities.originUnknown'));
+    for (const c of ['offline', 'wasm'] as const) {
+      await section.locator(`[data-capability="${c}"]`).getByRole('button', { name: t('modules.capabilities.allow') }).click();
+      const ask = consent(page, t(`modules.capabilities.${c}.foreignTitle`, { module: name }));
+      await expect(ask.getByText(t(`modules.capabilities.${c}.${text}`, { module: name }))).toBeVisible();
+      await expect(ask).not.toContainText('vereinos');
+      const allow = ask.locator('button[data-capability-allow]');
+      await expect(allow).toHaveAttribute('aria-disabled', 'true');
+      await expect(ask.locator('[data-capability-waiting]')).toHaveText(t('modules.capabilities.checkNeededOrigin'));
+      await vos.check(`Zustimmung ${c} ${id === 'kegelbahn' ? 'von Hand, fremde Kennung' : 'Herkunft unbekannt'}`);
+      await ask.getByLabel(t(`modules.capabilities.${c}.originCheck`, { module: name })).check();
+      await allow.click();
+      await expect(ask).toBeHidden();
+      expect(core.bodies.at(-1)).toMatchObject({ method: 'PUT', body: { publisher: 'vereinos' } });
+      expect(core.bodies.at(-1)?.url).toContain(`/${id}/capabilities/${c}`);
+    }
+  }
 });
 
 test('Zur Vorversion zurück: Notausgang', async ({ page, vos }) => {

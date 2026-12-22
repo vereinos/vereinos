@@ -14,11 +14,12 @@ Was sich an Kern (`core/`, `web/`), Paket (`packaging/`) und SDK (`sdk/`) für V
 
 #### Neu
 
-- Fähigkeiten im Manifest (Modul-Vertrag 2): Ein Modul fordert `offline` (Service Worker) oder `wasm` (WebAssembly) unter `capabilities` an; die Verwaltung stimmt beim Installieren und Aktualisieren zu, bei Modulen anderer Herausgeber mit Warnung und Häkchen, und schaltet jede Fähigkeit in der Modulansicht aus oder erlaubt sie nachträglich. Prüfprotokoll `module.capability_granted`, `module.capability_revoked`, `module.capability_grandfathered` ([Was ein Modul darf](docs/modul-faehigkeiten.md)).
+- Fähigkeiten im Manifest (Modul-Vertrag 2): Ein Modul fordert `offline` (Service Worker) oder `wasm` (WebAssembly) unter `capabilities` an; die Verwaltung stimmt beim Installieren und Aktualisieren zu, bei Modulen, die nicht aus dem Katalog von VereinOS stammen, mit Warnung und Häkchen, und schaltet jede Fähigkeit in der Modulansicht aus oder erlaubt sie nachträglich. Prüfprotokoll `module.capability_granted`, `module.capability_revoked`, `module.capability_grandfathered` ([Was ein Modul darf](docs/modul-faehigkeiten.md)).
 - Die Modulliste nennt ein installiertes Modul, das eine neuere Version von VereinOS braucht, auf Deutsch mit Link zur Anleitung.
 
 #### Geändert
 
+- Der Supervisor speichert, woher eine Modul-Version stammt (Katalog, von Hand, nicht geprüft). Ein von Hand installiertes Modul gilt damit bei keiner Kennung mehr als Modul des Projekts ([Herkunft](docs/supervisor.md#herkunft)).
 - Module dürfen Web Worker ihrer eigenen Adresse nutzen. Service Worker und WebAssembly gibt es nur noch als erlaubte Fähigkeit; die feste Liste von vier Modulen entfällt. Ein von Hand installiertes Modul mit einer dieser Kennungen bekommt den Offline-Betrieb nicht mehr ohne Zustimmung.
 - Das Zurücksetzen eines Moduls auf die Vorversion heißt jetzt Notausgang und sagt deutlicher, dass alle Einträge seit dem Update verloren gehen.
 

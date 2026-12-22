@@ -9,7 +9,11 @@ Some modules need more than VereinOS allows them by itself. There are two such p
 
 Both carry the same risk: your browser then runs parts of the module. VereinOS cannot check these parts when they load. That is why VereinOS asks you first when you add or update a module.
 
-If the module is not from the VereinOS project, the dialog warns clearly. **Allow** then only works once you tick the box.
+If the module is not from the VereinOS catalogue, the dialog warns clearly. **Allow** then only works once you tick the box. The dialog says why:
+
+- **Another publisher:** it is named. Only allow it if you trust that publisher.
+- **Installed by hand on the server:** VereinOS cannot check who built the module. Ask the person who runs the server where it comes from.
+- **Origin cannot be checked:** VereinOS does not know where this version comes from. This happens with modules that were installed some time ago. After the next update of the module from the catalogue VereinOS knows.
 
 With **Do not allow** the module still runs. It just may not do more than other modules.
 
@@ -27,6 +31,6 @@ You confirm with your passkey. Every change is in the audit log.
 
 **If the check does not work:** after the update VereinOS checks where these modules come from. If that does not work right away, offline mode keeps working for up to 24 hours. The top of the module list says until when. If the check still does not work by then, VereinOS switches offline mode off and tells you. You can then allow it in the module view if you trust the module.
 
-**Installed by hand:** if one of these modules was not installed from the project catalogue but by hand on the server, offline mode is off. It stays off until you allow it. Only allow it if you trust the publisher.
+**Installed by hand:** if one of these modules was not installed from the project catalogue but by hand on the server, offline mode is off. It stays off until you allow it. The same applies if VereinOS cannot check where the module comes from. Only allow it if you know where the module comes from.
 
 **Version too new:** if a module needs a newer version of VereinOS, its card says so. The link there leads to the guide for the [core update](/hilfe/kern-update).

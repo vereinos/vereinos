@@ -30,7 +30,8 @@ Erreichbar ist der Supervisor so nur für Prozesse mit Zugriff auf die Socket-Da
 ```json
 {"modules": [{
   "id": "imkerei", "name": {"de": "Imkerei", "en": "Beekeeping"}, "version": "2026.10.0",
-  "digest": "sha256:…", "installed_at": "2026-10-23T10:00:00Z", "database": "postgres",
+  "digest": "sha256:…", "publisher": "vereinos", "origin": "catalog",
+  "installed_at": "2026-10-23T10:00:00Z", "database": "postgres",
   "state": "running", "health": "", "db_state": "running", "db_health": "healthy",
   "resources": {"memory_limit_mb": 640, "cpu_limit": 1.5, "memory_used_bytes": 125829120, "cpu_percent": 3.25},
   "update": ""
@@ -40,7 +41,8 @@ Erreichbar ist der Supervisor so nur für Prozesse mit Zugriff auf die Socket-Da
 | Feld | Herkunft |
 | --- | --- |
 | `id`, `version`, `digest`, `installed_at`, `database` | `state.json` (`database` ist `""` ohne `postgres`) |
-| `publisher` | `state.json`: der Herausgeber, an den der Supervisor das Modul bindet; `vereinos` für Module des Projekts und für von Hand installierte ohne `--publisher` (gespeichert als `""`). Der Kern liest daraus mit `digest`, ob ein Modul aus dem Katalog des Projekts stammt ([Fähigkeiten, Übernahme](modul-faehigkeiten.md#übernahme)) |
+| `publisher` | `state.json`: der Herausgeber, an den der Supervisor das Modul bindet; `vereinos` für Module des Projekts und für von Hand installierte ohne `--publisher` (gespeichert als `""`). Woher das Modul stammt, sagt `origin` |
+| `origin` | `state.json`: `catalog`, `manual`, `unverified` oder `""` ohne gespeicherte [Herkunft](supervisor.md#herkunft). Der Kern leitet daraus ab, was die Oberfläche über die Herkunft sagt ([Was ein Modul darf](modul-faehigkeiten.md#herkunft)); ein älterer Supervisor sendet das Feld nicht, das zählt wie `""` |
 | `name` | gespeicherte `module.json`; `null`, wenn sie nicht mehr gültig ist |
 | `state`, `health` | `docker compose ps` wie bei `list`: Containerzustand (`running`, `exited`, `restarting`, …, `not created`, `unknown`, wenn Docker nicht antwortet) und Health (`healthy`, `unhealthy`, `starting` oder `""`) |
 | `db_state`, `db_health` | dasselbe für den Dienst `db`, sonst `""` |

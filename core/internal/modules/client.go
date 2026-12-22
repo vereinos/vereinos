@@ -69,7 +69,11 @@ type Status struct {
 	// Publisher is the publisher the supervisor binds the module to,
 	// "vereinos" also for a module installed by hand; "" from an older
 	// supervisor, which counts as vereinos.
-	Publisher   string
+	Publisher string
+	// Origin is OriginCatalog, OriginManual, OriginUnverified or "" for a
+	// module whose origin the supervisor did not store, also from an older
+	// supervisor. An unknown one counts as OriginUnverified.
+	Origin      string
 	InstalledAt time.Time
 	// Database is "postgres" for a module with its own db service.
 	Database string
@@ -204,6 +208,7 @@ type wireModule struct {
 	Version     string            `json:"version"`
 	Digest      string            `json:"digest"`
 	Publisher   string            `json:"publisher"`
+	Origin      string            `json:"origin"`
 	InstalledAt time.Time         `json:"installed_at"`
 	Database    string            `json:"database"`
 	State       string            `json:"state"`
@@ -288,7 +293,7 @@ func (c *Client) parse(body []byte) ([]Status, error) {
 		}
 		r := w.Resources
 		out = append(out, Status{
-			ID: w.ID, Name: w.Name, Version: w.Version, Digest: w.Digest, Publisher: cmp.Or(w.Publisher, PublisherVereinOS), InstalledAt: w.InstalledAt, Database: w.Database,
+			ID: w.ID, Name: w.Name, Version: w.Version, Digest: w.Digest, Publisher: cmp.Or(w.Publisher, PublisherVereinOS), Origin: storedOrigin(w.Origin), InstalledAt: w.InstalledAt, Database: w.Database,
 			State: w.State, Health: w.Health, DBState: w.DBState, DBHealth: w.DBHealth,
 			MemoryLimitMB: r.MemoryLimitMB, CPULimit: r.CPULimit, MemoryUsedBytes: r.MemoryUsedBytes, CPUPercent: r.CPUPercent,
 			Update: updatePhase(w.Update), Rollback: rb,

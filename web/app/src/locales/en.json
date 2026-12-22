@@ -2367,6 +2367,8 @@
       "warningUpdate": "This module does not come from VereinOS but from {{name}}. VereinOS has not checked this version either.",
       "help": "What does “not from VereinOS” mean?",
       "switchHelp": "Changing the publisher",
+      "manual": "Unknown (installed by hand on the server)",
+      "unchecked": "VereinOS (origin of this version not checked)",
       "unknown": "Not in the catalog"
     },
     "origin": {
@@ -2926,13 +2928,17 @@
       "deny": "Do not allow",
       "switchOff": "Switch off",
       "checkNeeded": "Tick the box first if you trust the publisher.",
+      "checkNeededOrigin": "Tick the box first if you know where the module comes from.",
       "help": "What a module may do in addition",
       "offline": {
         "projectTitle": "Allow offline mode for {{module}}?",
         "projectText": "{{module}} should keep working without internet. To do that it builds part of its pages itself. Your browser shows these pages without VereinOS being able to check them when they load. The module itself comes from the VereinOS catalogue and is signed by the project. You can switch offline mode off in the module view at any time.",
         "foreignTitle": "Warning: {{module}} wants to work offline without VereinOS being able to check it",
         "foreignText": "{{module}} is not from the VereinOS project but from {{publisher}}. It wants to build pages that VereinOS can no longer check. A harmful module could use this to pass your club's data on to others unnoticed. Only allow this if you trust the publisher. When in doubt: do not allow. The module keeps running, just not without internet.",
+        "manualText": "{{module}} was installed by hand on the server. So VereinOS cannot check who built it. It wants to build pages that VereinOS can no longer check. A harmful module could use this to pass your club's data on to others unnoticed. Only allow this if you know where the module comes from. When in doubt: do not allow. The module keeps running, just not without internet.",
+        "unknownText": "VereinOS cannot check where this version of {{module}} comes from. It wants to build pages that VereinOS can no longer check. A harmful module could use this to pass your club's data on to others unnoticed. Only allow this if you know where the module comes from. When in doubt: do not allow. The module keeps running, just not without internet.",
         "foreignCheck": "I trust {{publisher}} and I know VereinOS cannot check these pages.",
+        "originCheck": "I know where {{module}} comes from and that VereinOS cannot check these pages.",
         "offTitle": "Switch off offline mode for {{module}}?",
         "offText": "After that {{module}} only starts with internet. Entries made on a device without internet stay there. They are sent as soon as the module is opened there with internet again. How long they are kept is up to the module."
       },
@@ -2941,13 +2947,18 @@
         "projectText": "{{module}} wants to run program parts written in a fast intermediate language (WebAssembly), for example to show PDF files or maps. Your browser runs these parts without VereinOS being able to check them when they load. The module itself comes from the VereinOS catalogue and is signed by the project. You can switch this off in the module view at any time.",
         "foreignTitle": "Warning: {{module}} wants to run program parts that VereinOS cannot check",
         "foreignText": "{{module}} is not from the VereinOS project but from {{publisher}}. The program parts are written in WebAssembly, for example for PDF files or maps. A harmful module could use this to pass your club's data on to others unnoticed. Only allow this if you trust the publisher. When in doubt: do not allow. The module keeps running, just without these program parts.",
+        "manualText": "{{module}} was installed by hand on the server. So VereinOS cannot check who built it. The program parts are written in WebAssembly, for example for PDF files or maps. A harmful module could use this to pass your club's data on to others unnoticed. Only allow this if you know where the module comes from. When in doubt: do not allow. The module keeps running, just without these program parts.",
+        "unknownText": "VereinOS cannot check where this version of {{module}} comes from. The program parts are written in WebAssembly, for example for PDF files or maps. A harmful module could use this to pass your club's data on to others unnoticed. Only allow this if you know where the module comes from. When in doubt: do not allow. The module keeps running, just without these program parts.",
         "foreignCheck": "I trust {{publisher}} and I know VereinOS cannot check these program parts.",
+        "originCheck": "I know where {{module}} comes from and that VereinOS cannot check these program parts.",
         "offTitle": "Switch off WebAssembly for {{module}}?",
         "offText": "After that {{module}} no longer runs program parts in WebAssembly. What depends on them, such as showing PDF files or maps, no longer works in the module."
       },
       "grace": "VereinOS is checking where {{modules}} come from. Offline mode keeps working as before until {{date}}.",
       "lapsed": "Offline mode of {{module}} is switched off because VereinOS could not check where the module comes from. You can allow it in the module view if you trust the module.",
       "notFromCatalog": "Offline mode switched off because the module does not come from the project catalogue. Only allow it if you trust the publisher.",
+      "installedByHand": "Offline mode switched off because the module was installed by hand on the server. Only allow it if you know where the module comes from.",
+      "originUnknown": "Offline mode switched off because VereinOS cannot check where the module comes from. Only allow it if you know where the module comes from.",
       "cancel": "Cancel"
     },
     "tooNew": {

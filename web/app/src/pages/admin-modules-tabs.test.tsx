@@ -21,6 +21,8 @@ const IMKEREI = {
   installed_at: '2026-10-23T10:00:00Z',
   state: 'running',
   sign_in: true,
+  publisher: 'vereinos',
+  origin: 'project',
   url: 'https://imkerei-k7m2qx9a.verein.example/',
   disturbed: false,
   resources: { memory_limit_mb: 384, cpu_limit: 1, memory_used_bytes: 120 * 1024 * 1024, cpu_percent: 3.2 },

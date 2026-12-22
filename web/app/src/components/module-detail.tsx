@@ -10,6 +10,7 @@ import {
   hintName,
   moduleName,
   MODULES_PATH,
+  PUBLISHER_VEREINOS,
   type CatalogModule,
   type ModuleInfo,
   type ModuleJob,
@@ -75,7 +76,7 @@ export function ModuleDetail({
   module: ModuleInfo;
   /** Its catalog entry; undefined without the catalog or without an entry. */
   entry: CatalogModule | undefined;
-  /** Who publishes it; null when the catalog has no entry, undefined without the catalog. */
+  /** Who publishes it; null when the catalog has no entry or it was installed by hand, undefined without the catalog. */
   publisher: string | null | undefined;
   job: ModuleJob | null;
   /** The section "Care"; null when the account may not change modules. */
@@ -225,7 +226,10 @@ function Technical({
     ]);
   }
   if (publisher !== undefined) {
-    rows.push([t('modules.detail.publisher'), publisher === null ? t('modules.publisher.unknown') : publisherName(publisher), 'publisher']);
+    let name = publisher === null ? t('modules.publisher.unknown') : publisherName(publisher);
+    if (m.origin === 'manual') name = t('modules.publisher.manual');
+    else if (publisher === PUBLISHER_VEREINOS && m.origin === 'unknown') name = t('modules.publisher.unchecked');
+    rows.push([t('modules.detail.publisher'), name, 'publisher']);
   }
   if (entry) {
     rows.push([t('modules.detail.database'), t(`modules.database.${entry.database || 'none'}`), 'database']);

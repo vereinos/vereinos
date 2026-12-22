@@ -541,7 +541,7 @@ func TestInstallSuccess(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := State{ID: "imkerei", Version: "2026.10.0", Image: "ghcr.io/vereinos/vereinos-imkerei@" + testDigest,
-		Digest: testDigest, InstalledAt: time.Date(2026, 10, 23, 10, 0, 0, 0, time.UTC)}
+		Digest: testDigest, InstalledAt: time.Date(2026, 10, 23, 10, 0, 0, 0, time.UTC), Origin: OriginManual}
 	if st != want {
 		t.Fatalf("state: %+v", st)
 	}

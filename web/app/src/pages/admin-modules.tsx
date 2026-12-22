@@ -430,7 +430,7 @@ export function AdminModulesPage() {
   const [askCapabilities, capabilityDialog] = useCapabilityConsent();
   const capabilitiesFor = useCallback(
     async (entry: CatalogModule) => {
-      const allowed = await askCapabilities(moduleName(entry, i18n.language), entry.publisher, entry.publisher === PUBLISHER_VEREINOS, capabilitiesToAsk(entry));
+      const allowed = await askCapabilities(moduleName(entry, i18n.language), entry.publisher, entry.publisher === PUBLISHER_VEREINOS ? 'project' : 'publisher', capabilitiesToAsk(entry));
       if (allowed === null) throw new ReauthCancelled();
       return allowed;
     },
@@ -786,8 +786,11 @@ export function AdminModulesPage() {
       phoneNote: phone && m.managed ? t('modules.phone.change') : undefined,
     };
   };
-  // Who publishes m: null when the catalog has no entry, undefined without the catalog.
+  // Who publishes m: null when the catalog has no entry or m was installed
+  // by hand (the entry with its ID is then not where it comes from),
+  // undefined without the catalog.
   const publisherOf = (m: ModuleInfo) => {
+    if (m.origin === 'manual') return null;
     const entry = entryOf(m.id);
     return entry ? entry.publisher : catalog && m.managed ? null : undefined;
   };

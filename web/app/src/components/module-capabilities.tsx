@@ -4,7 +4,7 @@ import { Info, TriangleAlert } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
 import { helpHref } from '@/lib/help';
-import { moduleName, type Capability, type CapabilityGrace, type ModuleInfo } from '@/lib/modules';
+import { moduleName, type Capability, type CapabilityGrace, type ModuleInfo, type ModuleOrigin } from '@/lib/modules';
 import { Checking } from './checking';
 import { Dialog } from './dialog';
 import { HelpLink } from './help-link';
@@ -15,12 +15,18 @@ import { wrapButtonClass } from './wrap-button';
 /** The section of the help about capabilities. */
 export const CAPABILITIES_HELP = helpHref('module-faehigkeiten');
 
+/** The text of the dialog by origin, under modules.capabilities.<capability>. */
+const ORIGIN_TEXT = { project: 'projectText', publisher: 'foreignText', manual: 'manualText', unknown: 'unknownText' } as const;
+
+/** The hint "not_from_catalog" by origin, under modules.capabilities. */
+const OFFLINE_OFF_TEXT = { project: 'notFromCatalog', publisher: 'notFromCatalog', manual: 'installedByHand', unknown: 'originUnknown' } as const;
+
 /** One question: may module (by its name) from publisher use capability? */
 export interface CapabilityQuestion {
   module: string;
   publisher: string;
-  /** The module comes from the catalog of the project: no tick needed. */
-  fromProject: boolean;
+  /** Only a module of the project needs no tick. */
+  origin: ModuleOrigin;
   capability: Capability;
 }
 
@@ -52,7 +58,12 @@ export function CapabilityConsentDialog({
   const key = q ? `${q.module}/${q.capability}` : '';
   useEffect(() => setChecked(false), [key]);
 
-  const foreign = q !== null && !q.fromProject;
+  const origin = q?.origin ?? 'project';
+  const foreign = origin !== 'project';
+  // Installed by hand or of unknown origin: "vereinos" is then only a name
+  // nobody checked, so the texts do not ask to trust it.
+  const unproven = origin === 'manual' || origin === 'unknown';
+  const checkNeeded = t(`modules.capabilities.${unproven ? 'checkNeededOrigin' : 'checkNeeded'}`);
   const values = { module: q?.module ?? '', publisher: q?.publisher ?? '' };
   const base = `modules.capabilities.${q?.capability ?? 'offline'}`;
   const waiting = foreign && !checked;
@@ -61,11 +72,11 @@ export function CapabilityConsentDialog({
       <div
         className={cn('flex flex-col gap-3', foreign && 'rounded-medium bg-error-container p-4 text-on-error-container')}
         data-capability-consent={q?.capability}
-        data-capability-origin={foreign ? 'foreign' : 'project'}
+        data-capability-origin={origin}
       >
         <p className="flex items-start gap-2 text-body-medium wrap-anywhere">
           {foreign && <TriangleAlert aria-hidden="true" className="mt-0.5 size-5 shrink-0" />}
-          <span>{t(`${base}.${foreign ? 'foreignText' : 'projectText'}`, values)}</span>
+          <span>{t(`${base}.${ORIGIN_TEXT[origin]}`, values)}</span>
         </p>
         {foreign && (
           <label
@@ -81,7 +92,7 @@ export function CapabilityConsentDialog({
               className="mt-1 size-5 shrink-0 accent-primary"
               data-capability-check=""
             />
-            <span className="min-w-0 wrap-anywhere">{t(`${base}.foreignCheck`, values)}</span>
+            <span className="min-w-0 wrap-anywhere">{t(`${base}.${unproven ? 'originCheck' : 'foreignCheck'}`, values)}</span>
           </label>
         )}
       </div>
@@ -90,7 +101,7 @@ export function CapabilityConsentDialog({
         <Button variant="ghost" className={wrapButtonClass} onClick={onDeny} aria-disabled={busy || undefined} data-capability-deny="">
           {t('modules.capabilities.deny')}
         </Button>
-        <BlockedHint reason={waiting && t('modules.capabilities.checkNeeded')}>
+        <BlockedHint reason={waiting && checkNeeded}>
           <Button
             variant={foreign ? 'destructive' : 'default'}
             className={cn(wrapButtonClass, waiting && 'opacity-38')}
@@ -107,7 +118,7 @@ export function CapabilityConsentDialog({
       </div>
       {waiting && (
         <p id={reasonId} className="text-body-medium text-on-surface-variant" data-capability-waiting="">
-          {t('modules.capabilities.checkNeeded')}
+          {checkNeeded}
         </p>
       )}
       <div id={errorId} aria-live="assertive" className="text-body-medium text-error empty:hidden" data-capability-error="">
@@ -123,17 +134,17 @@ export function CapabilityConsentDialog({
  * with null when the person cancelled (Escape): then nothing starts.
  */
 export function useCapabilityConsent(): [
-  ask: (module: string, publisher: string, fromProject: boolean, capabilities: readonly Capability[]) => Promise<Capability[] | null>,
+  ask: (module: string, publisher: string, origin: ModuleOrigin, capabilities: readonly Capability[]) => Promise<Capability[] | null>,
   dialog: ReactNode,
 ] {
   const [state, setState] = useState<{ questions: CapabilityQuestion[]; allowed: Capability[] } | null>(null);
   const resolve = useRef<((v: Capability[] | null) => void) | null>(null);
 
-  const ask = useCallback((module: string, publisher: string, fromProject: boolean, capabilities: readonly Capability[]) => {
+  const ask = useCallback((module: string, publisher: string, origin: ModuleOrigin, capabilities: readonly Capability[]) => {
     if (capabilities.length === 0) return Promise.resolve<Capability[] | null>([]);
     return new Promise<Capability[] | null>((res) => {
       resolve.current = res;
-      setState({ questions: capabilities.map((capability) => ({ module, publisher, fromProject, capability })), allowed: [] });
+      setState({ questions: capabilities.map((capability) => ({ module, publisher, origin, capability })), allowed: [] });
     });
   }, []);
 
@@ -273,7 +284,7 @@ export function ModuleCapabilities({
       )}
       {m.offlineHint === 'not_from_catalog' && (
         <p className="text-body-medium" data-offline-hint="not_from_catalog">
-          {t('modules.capabilities.notFromCatalog')}
+          {t(`modules.capabilities.${OFFLINE_OFF_TEXT[m.origin]}`)}
         </p>
       )}
       {caps.requested.length === 0 ? (
@@ -309,7 +320,7 @@ export function ModuleCapabilities({
       <HelpLink href={CAPABILITIES_HELP}>{t('modules.capabilities.help')}</HelpLink>
 
       <CapabilityConsentDialog
-        question={allowing ? { module: name, publisher: m.publisher, fromProject: m.fromProjectCatalog, capability: allowing } : null}
+        question={allowing ? { module: name, publisher: m.publisher, origin: m.origin, capability: allowing } : null}
         busy={busy}
         error={error}
         onAllow={() => allowing && void run(() => onAllow(allowing), () => setAllowing(null))}

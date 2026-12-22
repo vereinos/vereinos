@@ -362,20 +362,20 @@ func TestListCapabilities(t *testing.T) {
 	const foreign = "sha256:9999999999999999999999999999999999999999999999999999999999999999"
 	first := time.Date(2027, 1, 10, 8, 0, 0, 0, time.UTC)
 	for _, tc := range []struct {
-		name        string
-		grace       string // "", "running", "lapsed", "done"
-		digest      string
-		grant       bool
-		at          time.Time
-		hint        string
-		graceJSON   bool
-		expired     bool
-		fromCatalog bool
+		name      string
+		grace     string // "", "running", "lapsed", "done"
+		digest    string
+		grant     bool
+		at        time.Time
+		hint      string
+		graceJSON bool
+		expired   bool
+		origin    string
 	}{
-		{"within the grace period", "running", published, false, first.Add(time.Hour), "grace", true, false, true},
-		{"after the grace period", "lapsed", published, false, first.Add(25 * time.Hour), "lapsed", true, true, true},
-		{"taken over", "done", published, true, first.Add(time.Hour), "", false, false, true},
-		{"installed by hand", "done", foreign, false, first.Add(time.Hour), "not_from_catalog", false, false, false},
+		{"within the grace period", "running", published, false, first.Add(time.Hour), "grace", true, false, ShownProject},
+		{"after the grace period", "lapsed", published, false, first.Add(25 * time.Hour), "lapsed", true, true, ShownProject},
+		{"taken over", "done", published, true, first.Add(time.Hour), "", false, false, ShownProject},
+		{"not on the list", "done", foreign, false, first.Add(time.Hour), "not_from_catalog", false, false, ShownUnknown},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			e := newUpdateEnv(t)
@@ -411,12 +411,12 @@ func TestListCapabilities(t *testing.T) {
 				} `json:"capability_grace"`
 				Grandfathered []string
 				Modules       []struct {
-					ID                 string
-					Publisher          string
-					FromProjectCatalog bool `json:"from_project_catalog"`
-					TooNew             bool `json:"too_new"`
-					Capabilities       struct{ Requested, Granted, Effective []string }
-					OfflineHint        string `json:"offline_hint"`
+					ID           string
+					Publisher    string
+					Origin       string
+					TooNew       bool `json:"too_new"`
+					Capabilities struct{ Requested, Granted, Effective []string }
+					OfflineHint  string `json:"offline_hint"`
 				}
 			}
 			if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil || rec.Code != http.StatusOK {
@@ -431,7 +431,7 @@ func TestListCapabilities(t *testing.T) {
 				byID[m.ID] = i
 			}
 			imk := out.Modules[byID["imkerei"]]
-			if imk.OfflineHint != tc.hint || imk.FromProjectCatalog != tc.fromCatalog || imk.Publisher != "vereinos" ||
+			if imk.OfflineHint != tc.hint || imk.Origin != tc.origin || imk.Publisher != "vereinos" ||
 				!slices.Equal(imk.Capabilities.Requested, []string{"offline"}) {
 				t.Fatalf("imkerei %+v", imk)
 			}
@@ -440,7 +440,7 @@ func TestListCapabilities(t *testing.T) {
 				t.Fatalf("imkerei effective %v", imk.Capabilities.Effective)
 			}
 			lager := out.Modules[byID["acme-lager"]]
-			if lager.FromProjectCatalog || lager.OfflineHint != "" || !slices.Equal(lager.Capabilities.Requested, []string{"offline", "wasm"}) ||
+			if lager.Origin != ShownPublisher || lager.OfflineHint != "" || !slices.Equal(lager.Capabilities.Requested, []string{"offline", "wasm"}) ||
 				len(lager.Capabilities.Effective) != 0 || lager.Capabilities.Granted == nil {
 				t.Fatalf("acme-lager %+v", lager)
 			}
@@ -448,6 +448,74 @@ func TestListCapabilities(t *testing.T) {
 				t.Fatalf("zukunft %+v", z)
 			}
 		})
+	}
+}
+
+// Every module has an origin, whatever its ID: a stored one always wins,
+// and only a missing one is settled by the digest.
+func TestListOrigin(t *testing.T) {
+	const published = "sha256:6a02e6330dec197f4feedffcf0cc4956fdf111fa7a573693dcc3ebcf2d0bf83c"
+	const other = "sha256:9999999999999999999999999999999999999999999999999999999999999999"
+	contract1 := func(id string) string { return strings.Replace(testManifest, `"id":"imkerei"`, `"id":"`+id+`"`, 1) }
+	contract2 := func(id string) string {
+		return strings.Replace(capManifest("2026.10.0", "offline"), `"id":"imkerei"`, `"id":"`+id+`"`, 1)
+	}
+	for _, tc := range []struct {
+		name, id, manifest, publisher, stored, digest string
+		want, hint                                    string
+	}{
+		{"by hand, another ID", "kegelbahn", contract2("kegelbahn"), "vereinos", OriginManual, other, ShownManual, ""},
+		{"by hand, one of the four", "imkerei", contract1("imkerei"), "vereinos", OriginManual, other, ShownManual, "not_from_catalog"},
+		{"by hand with a published image", "imkerei", contract1("imkerei"), "vereinos", OriginManual, published, ShownManual, "not_from_catalog"},
+		{"catalog, another ID", "kegelbahn", contract2("kegelbahn"), "vereinos", OriginCatalog, other, ShownProject, ""},
+		{"catalog, newer than the list", "imkerei", contract1("imkerei"), "vereinos", OriginCatalog, other, ShownProject, ""},
+		{"catalog, image not checked", "imkerei", contract1("imkerei"), "vereinos", OriginUnverified, published, ShownUnknown, "not_from_catalog"},
+		{"stored none, on the list", "imkerei", contract1("imkerei"), "vereinos", "", published, ShownProject, ""},
+		{"stored none, not on the list", "imkerei", contract1("imkerei"), "vereinos", "", other, ShownUnknown, "not_from_catalog"},
+		{"stored none, another ID", "kegelbahn", contract2("kegelbahn"), "vereinos", "", published, ShownUnknown, ""},
+		{"another publisher", "kegelbahn", contract2("kegelbahn"), "acme", OriginCatalog, other, ShownPublisher, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m, err := manifest.Parse([]byte(tc.manifest))
+			if err != nil {
+				t.Fatal(err)
+			}
+			e := newUpdateEnv(t)
+			if _, err := e.st.DB().Exec(`INSERT INTO capability_grandfathering (id, first_seen_at, grace_until, core_version, done_at, modules)
+				VALUES (1, '2026-01-10T08:00:00Z', '2026-01-11T08:00:00Z', 'test', '2026-01-10T08:30:00Z', '[]')`); err != nil {
+				t.Fatal(err)
+			}
+			e.sup.mods = []Status{{ID: tc.id, Version: "2026.10.0", State: StateRunning, Publisher: tc.publisher, Origin: tc.stored, Digest: tc.digest}}
+			h := newTestHandler(t, Options{Supervisor: e.sup, Audit: e.aud, Store: e.st, Now: e.clock.now, Published: publishedDigests(t),
+				Registered: func(context.Context) ([]Registered, error) { return []Registered{{ID: tc.id, Manifest: m}}, nil },
+				URLs:       func() map[string]string { return nil }})
+			rec := do(t, h, "admin", http.MethodGet, Prefix, "")
+			var out struct {
+				Modules []struct {
+					Origin      string
+					OfflineHint string `json:"offline_hint"`
+				}
+			}
+			if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil || rec.Code != http.StatusOK || len(out.Modules) != 1 {
+				t.Fatalf("%d %s", rec.Code, rec.Body)
+			}
+			if got := out.Modules[0]; got.Origin != tc.want || got.OfflineHint != tc.hint {
+				t.Fatalf("origin %q, hint %q; want %q, %q", got.Origin, got.OfflineHint, tc.want, tc.hint)
+			}
+		})
+	}
+}
+
+// A module the supervisor does not run has no origin to show; an origin of
+// a newer supervisor is not settled by the digest.
+func TestOriginEdges(t *testing.T) {
+	if got := shownOrigin(Status{}, publishedDigests(t)); got != ShownUnknown {
+		t.Errorf("not run by the supervisor: %q", got)
+	}
+	for _, tc := range []struct{ in, want string }{{"", ""}, {"catalog", OriginCatalog}, {"manual", OriginManual}, {"unverified", OriginUnverified}, {"notarised", OriginUnverified}} {
+		if got := storedOrigin(tc.in); got != tc.want {
+			t.Errorf("storedOrigin(%q) = %q", tc.in, got)
+		}
 	}
 }
 
