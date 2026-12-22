@@ -473,7 +473,7 @@ const ciRecord = `record() { echo "$1" >>"$CALLS"; [ "$(wc -l <"$CALLS")" -ne "$
 
 // TestPartCalls runs scripts/ci with stubs: each part starts exactly its own
 // checks, all parts together the same, and every failing check makes it red.
-func probeOffPartCalls(t *testing.T) {
+func TestPartCalls(t *testing.T) {
 	needSh(t)
 	dir := t.TempDir()
 	files := maps.Clone(ciStubs)
