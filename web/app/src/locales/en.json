@@ -2368,7 +2368,7 @@
       "help": "What does “not from VereinOS” mean?",
       "switchHelp": "Changing the publisher",
       "manual": "Unknown (installed by hand on the server)",
-      "unchecked": "Not known (will be checked with the next update from the catalog)",
+      "unchecked": "Not known (will be checked with the next update from the catalogue)",
       "unknown": "Not in the catalog"
     },
     "origin": {

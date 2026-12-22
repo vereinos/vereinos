@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, useState } from 'react';
+import { act, useLayoutEffect, useState } from 'react';
 import { I18nextProvider } from 'react-i18next';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
@@ -141,6 +141,33 @@ describe('useCapabilityConsent', () => {
     expect(onDone).toHaveBeenCalledWith(['wasm']);
   });
 
+  it('never shows the second warning with the tick of the first', async () => {
+    // What each commit puts on the screen, before any effect of the dialog.
+    const shown: string[] = [];
+    function Watched() {
+      const [ask, dialog] = useCapabilityConsent();
+      useLayoutEffect(() => {
+        const consent = document.querySelector('[data-capability-consent]');
+        if (!consent) return;
+        const checked = consent.querySelector<HTMLInputElement>('[data-capability-check]')?.checked;
+        const allow = document.querySelector('[data-capability-allow]')?.getAttribute('aria-disabled') !== 'true';
+        shown.push(`${consent.getAttribute('data-capability-consent')} checked=${checked} allow=${allow}`);
+      });
+      return (
+        <>
+          <button type="button" data-ask="" onClick={() => void ask('Kegelbahn', 'acme', 'publisher', ['offline', 'wasm'])} />
+          {dialog}
+        </>
+      );
+    }
+    const r = await render(wrap(<Watched />));
+    click(r.container.querySelector('[data-ask]'));
+    click(r.container.querySelector('[data-capability-check]'));
+    expect(r.container.querySelector<HTMLInputElement>('[data-capability-check]')?.checked).toBe(true);
+    click(r.container.querySelector('[data-capability-allow]'));
+    expect(shown).toEqual(['offline checked=false allow=false', 'wasm checked=false allow=false']);
+  });
+
   it('asks nothing without capabilities', async () => {
     const onDone = vi.fn();
     const r = await render(wrap(<Asker caps={[]} onDone={onDone} />));
@@ -216,6 +243,10 @@ describe('texts of the emergency exit', () => {
 });
 
 describe('texts decided by the maintainer', () => {
+  it('writes "catalogue" where the origin is not known', () => {
+    expect(en.modules.publisher.unchecked).toBe('Not known (will be checked with the next update from the catalogue)');
+  });
+
   it('says the WebAssembly warning once and names the next step by hand', () => {
     for (const text of [de.modules.capabilities.wasm.foreignText, en.modules.capabilities.wasm.foreignText]) {
       expect(text.split('{{module}}')).toHaveLength(2);

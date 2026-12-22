@@ -46,7 +46,8 @@ func startTakeover(ctx context.Context, st *store.Store, log *audit.Log) error {
 
 // newTakeover asks the supervisor of supervisorSocket for the installed
 // modules. Without a supervisor nothing is installed from the catalog:
-// the takeover ends at once and grants nothing.
+// the takeover ends at once and grants nothing. It runs in the background
+// (runTakeover), so it gives a slow server the longer limit.
 func newTakeover(st *store.Store, log *audit.Log, supervisorSocket string) (*capability.Takeover, error) {
 	pub, err := capability.ParsePublished(packaging.PublishedModuleDigests)
 	if err != nil {
@@ -61,7 +62,7 @@ func newTakeover(st *store.Store, log *audit.Log, supervisorSocket string) (*cap
 			if client == nil {
 				return nil, nil
 			}
-			list, err := client.Modules(ctx)
+			list, err := client.ModulesSlow(ctx)
 			if err != nil {
 				return nil, err
 			}

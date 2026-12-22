@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useId, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Info, TriangleAlert } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
@@ -52,12 +52,14 @@ export function CapabilityConsentDialog({
   error?: string;
 }) {
   const { t } = useTranslation();
-  const [checked, setChecked] = useState(false);
   const reasonId = useId();
   const errorId = useId();
-  // A tick counts only for the text it was set under.
+  // A tick counts only for the text it was set under. Reset while
+  // rendering, not in an effect: the next question never shows the old tick.
   const key = q ? `${q.module}/${q.capability}/${q.origin}/${q.publisher}` : '';
-  useEffect(() => setChecked(false), [key]);
+  const [tick, setTick] = useState({ key, checked: false });
+  if (tick.key !== key) setTick({ key, checked: false });
+  const checked = tick.key === key && tick.checked;
 
   const origin = q?.origin ?? 'project';
   const foreign = origin !== 'project';
@@ -95,7 +97,7 @@ export function CapabilityConsentDialog({
             <input
               type="checkbox"
               checked={checked}
-              onChange={(e) => setChecked(e.target.checked)}
+              onChange={(e) => setTick({ key, checked: e.target.checked })}
               className="mt-1 size-5 shrink-0 accent-primary"
               data-capability-check=""
             />
