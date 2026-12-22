@@ -191,7 +191,8 @@ var (
 	wfGateRun  = regexp.MustCompile(`(?m)^        run: \|\n((?:          .*\n?)+)`)
 	wfGateEnv  = regexp.MustCompile(`(?m)^          RESULTS: \$\{\{ join\(needs\.\*\.result, ' '\) \}\}$`)
 	wfHistory  = regexp.MustCompile(`(?m)^        run: git fetch -q --filter=blob:none --unshallow origin$`)
-	wfRequire  = regexp.MustCompile(`(?m)^          VOS_REQUIRE_GIT_HISTORY: "1"$`)
+	wfRequire  = regexp.MustCompile(`(?m)^        env:\n          VOS_REQUIRE_GIT_HISTORY: "1"\n        run: \./scripts/ci extras$`)
+	wfJobName  = regexp.MustCompile(`(?m)^    ["']?name["']?\s*:`)
 	wfFloorTag = regexp.MustCompile(`(?m)^          git fetch -q --depth 1 origin "refs/tags/v\$floor:refs/tags/v\$floor"$`)
 )
 
@@ -245,6 +246,11 @@ func checkWorkflowProblems(content string, parts []string) []string {
 		if m := wfSkips.FindStringSubmatch(job); m != nil {
 			bad = append(bad, part+" has "+m[1])
 		}
+		// The rules of main and merge-job look for the check by its name. A
+		// part called check would be green before the job check exists.
+		if wfJobName.MatchString(job) {
+			bad = append(bad, part+" has a name of its own")
+		}
 		run := strings.Index(job, "\n        run: ./scripts/ci "+part+"\n")
 		if run < 0 {
 			bad = append(bad, part+" does not run its part")
@@ -264,7 +270,8 @@ func checkWorkflowProblems(content string, parts []string) []string {
 			if !before(wfHistory) {
 				bad = append(bad, "extras does not load the history before scripts/ci")
 			}
-			if !before(wfRequire) {
+			// On the step that runs scripts/ci: elsewhere it does not reach it.
+			if !wfRequire.MatchString(job) {
 				bad = append(bad, "extras does not require the history")
 			}
 		}
@@ -343,6 +350,8 @@ func TestCheckWorkflowParts(t *testing.T) {
 		{"history after scripts/ci", history, runEx + history, "extras does not load the history before scripts/ci"},
 		{"history as a comment", history, "        # " + strings.TrimSpace(history) + "\n", "extras does not load the history before scripts/ci"},
 		{"history not required", require, "", "extras does not require the history"},
+		{"history required on another step", history + "      - name: ci\n        env:\n" + require, "        env:\n" + require + history + "      - name: ci\n", "extras does not require the history"},
+		{"part named check", "\n  windows:\n", "\n  windows:\n    name: check\n", "windows has a name of its own"},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -437,6 +446,107 @@ func TestUnknownPart(t *testing.T) {
 		out, err := exec.Command(sh, append([]string{filepath.Join("..", "scripts", args[0])}, args[1:]...)...).CombinedOutput()
 		if !errors.As(err, &exit) || exit.ExitCode() != 2 {
 			t.Errorf("scripts/%q: %v, want exit 2\n%s", args, err, out)
+		}
+	}
+}
+
+// ciStubs stand in for what scripts/ci starts. Each call becomes a line of
+// $CALLS; the call number $FAIL_AT fails. The stub of docker runs the script
+// meant for the Node container, with functions for the commands in it.
+var ciStubs = map[string]string{
+	"scripts/check":  "#!/bin/sh\n" + ciRecord + `record "check $*"` + "\n",
+	"scripts/go-run": "#!/bin/sh\n" + ciRecord + `record "GOOS=${GOOS:-} $*"` + "\n",
+	"bin/docker": `#!/bin/sh
+while [ "$1" != sh ]; do shift; done
+flags=$2 script=$3
+shift 3
+exec sh "$flags" '` + ciRecord + `
+mkdir() { :; }
+corepack() { :; }
+pnpm() { record "pnpm $*"; }
+'"$script" "$@"
+`,
+}
+
+const ciRecord = `record() { echo "$1" >>"$CALLS"; [ "$(wc -l <"$CALLS")" -ne "$FAIL_AT" ]; }
+`
+
+// TestPartCalls runs scripts/ci with stubs: each part starts exactly its own
+// checks, all parts together the same, and every failing check makes it red.
+func TestPartCalls(t *testing.T) {
+	sh, err := exec.LookPath("sh")
+	if err != nil {
+		t.Skip("no sh")
+	}
+	dir := t.TempDir()
+	files := maps.Clone(ciStubs)
+	files["scripts/ci"] = read(t, filepath.Join("..", "scripts", "ci"))
+	for name, content := range files {
+		p := filepath.Join(dir, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(content), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	calls := filepath.Join(dir, "calls")
+	run := func(failAt int, args ...string) ([]string, error) {
+		t.Helper()
+		if err := os.WriteFile(calls, nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		cmd := exec.Command(sh, append([]string{filepath.Join(dir, "scripts", "ci")}, args...)...)
+		cmd.Env = append(os.Environ(), "GOOS=", "CALLS="+calls, fmt.Sprintf("FAIL_AT=%d", failAt),
+			"PATH="+filepath.Join(dir, "bin")+string(os.PathListSeparator)+os.Getenv("PATH"))
+		out, err := cmd.CombinedOutput()
+		var exit *exec.ExitError
+		if err != nil && !errors.As(err, &exit) {
+			t.Fatalf("%v\n%s", err, out)
+		}
+		return strings.Split(strings.TrimSpace(read(t, calls)), "\n"), err
+	}
+
+	// TestWebParts holds the package lists to the workspace.
+	web := func(packages, unit, build []string) []string {
+		filters := "pnpm --filter " + strings.Join(packages, " --filter ")
+		want := []string{"pnpm install --frozen-lockfile --store-dir /src/.cache/pnpm-store", filters + " typecheck", filters + " test"}
+		for _, p := range unit {
+			want = append(want, "pnpm --filter "+p+" --fail-if-no-match unit")
+		}
+		for _, p := range build {
+			want = append(want, "pnpm --filter "+p+" --fail-if-no-match build")
+		}
+		return want
+	}
+	module := ciVar(t, "web_module")
+	var all []string
+	for _, tc := range []struct {
+		part string
+		want []string
+	}{
+		{"go", []string{"check go"}},
+		{"extras", []string{"check extras"}},
+		{"windows", []string{
+			"GOOS=windows go vet ./...",
+			"GOOS=windows go -C sdk vet ./...",
+			"GOOS=windows go -C templates/module vet ./...",
+			"GOOS=windows go build -o /dev/null ./core/cmd/...",
+		}},
+		{"web-app", web(ciVar(t, "web_app"), []string{"@vereinos/e2e"}, ciVar(t, "web_app_build"))},
+		{"web-module", web(module, nil, module)},
+	} {
+		all = append(all, tc.want...)
+		if got, err := run(0, tc.part); err != nil || !slices.Equal(got, tc.want) {
+			t.Errorf("scripts/ci %s: %v, calls\n%s\nwant\n%s", tc.part, err, strings.Join(got, "\n"), strings.Join(tc.want, "\n"))
+		}
+	}
+	if got, err := run(0); err != nil || !slices.Equal(got, all) {
+		t.Errorf("scripts/ci: %v, calls\n%s\nwant\n%s", err, strings.Join(got, "\n"), strings.Join(all, "\n"))
+	}
+	for i, call := range all {
+		if _, err := run(i + 1); err == nil {
+			t.Errorf("scripts/ci is green although this failed: %s", call)
 		}
 	}
 }
