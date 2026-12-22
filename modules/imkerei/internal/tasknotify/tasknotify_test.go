@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"vereinos.org/vereinos/modules/imkerei/internal/store"
+	"vereinos.org/vereinos/modules/imkerei/internal/store/storetest"
 )
 
 // fakeCore records the calls of the notification endpoint and answers
@@ -62,7 +63,7 @@ func newFixture(t *testing.T) *fixture {
 	ctx := context.Background()
 	f := &fixture{core: &fakeCore{}, now: time.Date(2026, 10, 26, 8, 0, 0, 0, time.UTC), logs: &bytes.Buffer{}}
 	var err error
-	f.st, err = store.Open(ctx, filepath.Join(t.TempDir(), "imkerei.db"), store.Options{Now: func() time.Time { return f.now }})
+	f.st, err = store.Open(ctx, storetest.Migrated(t, filepath.Join(t.TempDir(), "imkerei.db")), store.Options{Now: func() time.Time { return f.now }})
 	if err != nil {
 		t.Fatal(err)
 	}

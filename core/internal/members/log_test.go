@@ -12,6 +12,7 @@ import (
 
 	"vereinos.org/vereinos/core/internal/access"
 	"vereinos.org/vereinos/core/internal/store"
+	"vereinos.org/vereinos/core/internal/store/storetest"
 )
 
 // syncBuffer is a bytes.Buffer safe for the concurrent writes of a logger.
@@ -53,7 +54,7 @@ func captureLogs(t *testing.T) *syncBuffer {
 func TestLogsHoldNoPersonalData(t *testing.T) {
 	logs := captureLogs(t)
 	ctx := context.Background()
-	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "core.db"))
+	st, err := store.Open(ctx, storetest.Migrated(t, filepath.Join(t.TempDir(), "core.db")))
 	if err != nil {
 		t.Fatal(err)
 	}

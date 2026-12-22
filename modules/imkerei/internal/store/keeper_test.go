@@ -7,6 +7,8 @@ import (
 	"testing"
 	"testing/fstest"
 	"time"
+
+	"vereinos.org/vereinos/modules/imkerei/internal/store/storetest"
 )
 
 // TestMigration0010 runs migration 0010 on a database of stage 1d-i/1c-ii-e
@@ -79,7 +81,7 @@ func TestMigration0010(t *testing.T) {
 func TestKeeperProfile(t *testing.T) {
 	ctx := context.Background()
 	now := time.Date(2026, 10, 26, 12, 0, 0, 0, time.UTC)
-	s, err := Open(ctx, filepath.Join(t.TempDir(), "imkerei.db"), Options{Now: func() time.Time { return now }})
+	s, err := Open(ctx, storetest.Migrated(t, filepath.Join(t.TempDir(), "imkerei.db")), Options{Now: func() time.Time { return now }})
 	if err != nil {
 		t.Fatal(err)
 	}

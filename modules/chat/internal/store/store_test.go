@@ -10,6 +10,8 @@ import (
 	"testing"
 	"testing/fstest"
 	"time"
+
+	"vereinos.org/vereinos/modules/chat/internal/store/storetest"
 )
 
 var t0 = time.Date(2026, 10, 26, 12, 0, 0, 0, time.UTC)
@@ -17,7 +19,7 @@ var t0 = time.Date(2026, 10, 26, 12, 0, 0, 0, time.UTC)
 func openTest(t *testing.T) (*Store, string) {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), FileName)
-	s, err := Open(context.Background(), path)
+	s, err := Open(context.Background(), storetest.Migrated(t, path))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -23,6 +23,7 @@ import (
 	"vereinos.org/vereinos/modules/imkerei/internal/files"
 	"vereinos.org/vereinos/modules/imkerei/internal/session"
 	"vereinos.org/vereinos/modules/imkerei/internal/store"
+	"vereinos.org/vereinos/modules/imkerei/internal/store/storetest"
 	"vereinos.org/vereinos/sdk/vosauth"
 	"vereinos.org/vereinos/sdk/vosauth/vosauthtest"
 	"vereinos.org/vereinos/sdk/vosconform"
@@ -124,7 +125,7 @@ func newEnv(t *testing.T, opts ...func(*api.Config)) *env {
 	clock := func() time.Time { return e.now }
 	e.dataDir = t.TempDir()
 	e.dbPath = filepath.Join(e.dataDir, "imkerei.db")
-	st, err := store.Open(t.Context(), e.dbPath, store.Options{
+	st, err := store.Open(t.Context(), storetest.Migrated(t, e.dbPath), store.Options{
 		Now: clock,
 		NewID: func() string {
 			e.mu.Lock()

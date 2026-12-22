@@ -26,6 +26,7 @@ import (
 
 	"vereinos.org/vereinos/modules/imkerei/internal/files"
 	"vereinos.org/vereinos/modules/imkerei/internal/store"
+	"vereinos.org/vereinos/modules/imkerei/internal/store/storetest"
 )
 
 var day = time.Date(2026, 9, 1, 10, 0, 0, 0, time.UTC)
@@ -45,7 +46,7 @@ func newEnv(t *testing.T) *env {
 	t.Helper()
 	ctx := context.Background()
 	data := t.TempDir()
-	st, err := store.Open(ctx, filepath.Join(data, "imkerei.db"), store.Options{})
+	st, err := store.Open(ctx, storetest.Migrated(t, filepath.Join(data, "imkerei.db")), store.Options{})
 	if err != nil {
 		t.Fatal(err)
 	}

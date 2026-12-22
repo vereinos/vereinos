@@ -14,6 +14,7 @@ import (
 	"vereinos.org/vereinos/modules/finanzen/internal/fakecore"
 	"vereinos.org/vereinos/modules/finanzen/internal/notify"
 	"vereinos.org/vereinos/modules/finanzen/internal/store"
+	"vereinos.org/vereinos/modules/finanzen/internal/store/storetest"
 )
 
 type env struct {
@@ -32,7 +33,7 @@ func newEnv(t *testing.T, day string) *env {
 	t.Helper()
 	e := &env{t: t, core: fakecore.New(t, "https://verein.example", "finanzen", "secret"), path: filepath.Join(t.TempDir(), "finanzen.db")}
 	e.setDay(day)
-	st, err := store.Open(context.Background(), e.path, store.Options{Now: func() time.Time { return e.now }})
+	st, err := store.Open(context.Background(), storetest.Migrated(t, e.path), store.Options{Now: func() time.Time { return e.now }})
 	if err != nil {
 		t.Fatal(err)
 	}

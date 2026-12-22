@@ -21,6 +21,7 @@ import (
 	"vereinos.org/vereinos/modules/spenden/internal/fakecore"
 	"vereinos.org/vereinos/modules/spenden/internal/session"
 	"vereinos.org/vereinos/modules/spenden/internal/store"
+	"vereinos.org/vereinos/modules/spenden/internal/store/storetest"
 	"vereinos.org/vereinos/modules/spenden/internal/webui"
 	"vereinos.org/vereinos/sdk/vosauth"
 	"vereinos.org/vereinos/sdk/vosdatakey"
@@ -90,7 +91,7 @@ func newEnvAt(t *testing.T, path, today string, o store.Options) *env {
 	e := &env{t: t, core: fakecore.New(t, issuer, moduleID, secret), path: path}
 	e.setToday(today)
 	o.Now = func() time.Time { return e.now }
-	st, err := store.Open(context.Background(), e.path, o)
+	st, err := store.Open(context.Background(), storetest.Migrated(t, e.path), o)
 	if err != nil {
 		t.Fatal(err)
 	}
