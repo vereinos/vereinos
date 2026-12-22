@@ -873,6 +873,34 @@ func TestPRFlow(t *testing.T) {
 		})
 	}
 
+	// The second call names only a note, the pushed branch holds more.
+	t.Run("land notes on a pushed branch that holds more is checked", func(t *testing.T) {
+		f := newPRFixture(t)
+		write(t, filepath.Join(f.root, "scripts/check"), "#!/bin/sh\n[ ! -f \"$FAKE_GH/check-red\" ]\n")
+		f.git(f.root, "add", "scripts/check")
+		f.git(f.root, "commit", "-q", "-m", "Let the test turn the check red")
+		f.git(f.root, "push", "-q", "github", "main")
+		f.state("checkruns.json", runsRunning)
+		write(t, filepath.Join(f.root, "factory/stand.md"), "# Stand\n\nEins.\n")
+		write(t, filepath.Join(f.root, "docs/a.md"), "neu\n")
+		if code, out := f.run(f.root, "land", "--files", "factory/stand.md", "docs/a.md", "-m", "Stand"); code != 3 {
+			t.Fatalf("exit %d, want 3\n%s", code, out)
+		}
+		pushed := f.git(f.remote, "for-each-ref", "refs/heads/land")
+		if pushed == "" {
+			t.Fatal("first run pushed no branch")
+		}
+		f.state("check-red", "")
+		f.state("checkruns.json", runsGreen)
+		write(t, filepath.Join(f.root, "factory/stand.md"), "# Stand\n\nZwei.\n")
+		if code, out := f.run(f.root, "land", "--files", "factory/stand.md", "-m", "Stand"); code != 1 || !strings.Contains(out, "Prüfungen rot") {
+			t.Fatalf("exit %d, want 1 from the check\n%s", code, out)
+		}
+		if refs := f.git(f.remote, "for-each-ref", "refs/heads/land"); refs != pushed || strings.Contains(f.ghLog(), "pr merge ") {
+			t.Errorf("pushed or merged: %s, want %s\n%s", refs, pushed, f.ghLog())
+		}
+	})
+
 	t.Run("land a branch with notes only is checked", func(t *testing.T) {
 		f := newPRFixture(t)
 		f.git(f.root, "switch", "-q", "-c", "notes")
