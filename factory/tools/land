@@ -7,7 +7,10 @@
 #                                          is merged into it before the checks
 #   land --files <Pfad>… -m "<Nachricht>"  files of ROOT as a commit on the
 #                                          branch land/<Datum>-<kurz>: rebuilt
-#                                          until pushed, later a new commit
+#                                          until pushed, later a new commit;
+#                                          only *.md under factory/: no local
+#                                          scripts/check, the required check
+#                                          on GitHub runs it before the merge
 # Exit: 0 done, 1 error, 2 usage or precondition, 3 waiting (check running
 # or merge in the browser open). Calling it again goes on.
 set -eu
@@ -89,6 +92,16 @@ take_files() {
   done
 }
 
+# only_factory_notes: a --files branch that changes nothing but *.md under
+# factory/. Looks at the commits, not at the arguments: a pushed branch may
+# hold more. --no-renames: a file moved to factory/ counts with its old path.
+only_factory_notes() {
+  [ -n "$files" ] || return 1
+  changed=$(qgit diff --name-only --no-renames "$PR_BASE...$b") || return 1
+  [ -n "$changed" ] || return 1
+  ! printf '%s\n' "$changed" | grep -qv '^factory/.*\.md$'
+}
+
 remote_head=$(pr_git ls-remote --heads "$PR_REMOTE" "refs/heads/$b" | cut -f1) || fail "Branch auf $PR_REMOTE nicht lesbar"
 if [ -n "$files" ] && ! { [ -n "$remote_head" ] && pr_contains "$remote_head"; }; then
   if [ -z "$remote_head" ]; then
@@ -137,7 +150,11 @@ if ! pr_contains "$head"; then
     fi
     head=$(git rev-parse "refs/heads/$b")
   fi
-  (cd "$WT" && ./scripts/check) || fail "Prüfungen rot"
+  if only_factory_notes; then
+    echo "$prog: nur *.md unter factory/ geändert, ./scripts/check entfällt lokal; den vollen Check macht GitHub vor dem Merge" >&2
+  else
+    (cd "$WT" && ./scripts/check) || fail "Prüfungen rot"
+  fi
   pr_scan_files "$b" "$PR_BASE" || fail "Treffer der Prüfung auf Privates in den Dateien (fab scan)"
   if ! scan_history "$PR_BASE..$b"; then
     history_hint "$PR_BASE..$b"
