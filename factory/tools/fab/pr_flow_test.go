@@ -99,6 +99,8 @@ const (
 	runsRunning = `{"total_count":1,"check_runs":[{"id":1,"name":"check","status":"in_progress","conclusion":null}]}`
 	rulesCheck  = `[{"type":"required_status_checks","parameters":{"required_status_checks":[{"context":"check"}]}}]`
 	testRepo    = "vereinos-test/vereinos"
+	// Long enough for git to see a rename when the file moves.
+	toolContent = "#!/bin/sh\necho one\necho two\necho three\necho four\n"
 )
 
 // newPRFixture adds the bare repository <tmp>/vereinos-test/vereinos.git as
@@ -819,6 +821,74 @@ func TestPRFlow(t *testing.T) {
 		}
 		if refs := f.git(f.remote, "for-each-ref", "refs/heads/land"); refs != "" {
 			t.Errorf("pushed: %s", refs)
+		}
+	})
+
+	// Notes under factory/ skip the local scripts/check, everything else
+	// is checked before the push.
+	for _, tc := range []struct {
+		name   string
+		files  map[string]string // "" deletes the file
+		code   int
+		output string
+	}{
+		{"land notes: no local check", map[string]string{"factory/stand.md": "# Stand\n\nNeu.\n"}, 0, "entfällt lokal"},
+		{"land notes in subfolders: no local check", map[string]string{"factory/stand.md": "# Stand\n\nNeu.\n", "factory/entwurf/plan.md": "# Plan\n"}, 0, "entfällt lokal"},
+		{"land notes with a private term", map[string]string{"factory/stand.md": "# Stand\n\nMit Erika Beispiel gesprochen.\n"}, 1, "Privates"},
+		{"land notes and a file outside factory", map[string]string{"factory/stand.md": "# Stand\n\nNeu.\n", "docs/a.md": "neu\n"}, 1, "Prüfungen rot"},
+		{"land another file type under factory", map[string]string{"factory/scan-allow.txt": "# leer\n"}, 1, "Prüfungen rot"},
+		{"land a script moved to a note", map[string]string{"scripts/tool": "", "factory/tool.md": toolContent}, 1, "Prüfungen rot"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newPRFixture(t)
+			write(t, filepath.Join(f.root, "scripts/check"), "#!/bin/sh\nexit 1\n")
+			write(t, filepath.Join(f.root, "scripts/tool"), toolContent)
+			f.git(f.root, "add", ".")
+			f.git(f.root, "commit", "-q", "-m", "Break the check")
+			f.git(f.root, "push", "-q", "github", "main")
+			args := []string{"--files"}
+			for p, content := range tc.files {
+				if content == "" {
+					if err := os.Remove(filepath.Join(f.root, p)); err != nil {
+						t.Fatal(err)
+					}
+				} else {
+					write(t, filepath.Join(f.root, p), content)
+				}
+				args = append(args, p)
+			}
+			code, out := f.run(f.root, "land", append(args, "-m", "Stand")...)
+			if code != tc.code || !strings.Contains(out, tc.output) {
+				t.Fatalf("exit %d, want %d with %q\n%s", code, tc.code, tc.output, out)
+			}
+			if tc.code == 0 {
+				if f.git(f.root, "rev-parse", "HEAD") != f.git(f.remote, "rev-parse", "main") || !strings.Contains(f.ghLog(), "pr merge ") {
+					t.Error("not merged")
+				}
+				return
+			}
+			if refs := f.git(f.remote, "for-each-ref", "refs/heads/land"); refs != "" || strings.Contains(f.ghLog(), "pr create") {
+				t.Errorf("pushed: %s\n%s", refs, f.ghLog())
+			}
+		})
+	}
+
+	t.Run("land a branch with notes only is checked", func(t *testing.T) {
+		f := newPRFixture(t)
+		f.git(f.root, "switch", "-q", "-c", "notes")
+		write(t, filepath.Join(f.root, "factory/stand.md"), "# Stand\n\nNeu.\n")
+		write(t, filepath.Join(f.root, "scripts/check"), "#!/bin/sh\nexit 1\n")
+		f.git(f.root, "add", "scripts/check")
+		f.git(f.root, "commit", "-q", "-m", "Break the check")
+		f.git(f.root, "push", "-q", "github", "notes:main")
+		f.git(f.root, "add", ".")
+		f.git(f.root, "commit", "-q", "-m", "Update notes")
+		f.git(f.root, "switch", "-q", "main")
+		if code, out := f.run(f.root, "land", "notes"); code != 1 || !strings.Contains(out, "Prüfungen rot") {
+			t.Fatalf("exit %d, want 1 from the check\n%s", code, out)
+		}
+		if f.remoteHas("notes") {
+			t.Error("pushed")
 		}
 	})
 
