@@ -19,13 +19,13 @@ Was sich an Kern (`core/`, `web/`), Paket (`packaging/`) und SDK (`sdk/`) für V
 
 #### Geändert
 
-- Der Supervisor speichert, woher eine Modul-Version stammt (Katalog, von Hand, nicht geprüft). Ein von Hand installiertes Modul gilt damit bei keiner Kennung mehr als Modul des Projekts ([Herkunft](docs/supervisor.md#herkunft)).
+- Der Supervisor speichert, woher eine Modul-Version stammt (Katalog, von Hand, nicht geprüft). Ein von Hand installiertes Modul gilt damit bei keiner Kennung mehr als Modul des Projekts ([Herkunft](docs/supervisor.md#herkunft)). Was für ein Modul aus dem Katalog erlaubt war, nimmt der Kern zurück, wenn es von Hand ersetzt wird ([Wechsel der Herkunft](docs/modul-faehigkeiten.md#wechsel-der-herkunft)).
 - Module dürfen Web Worker ihrer eigenen Adresse nutzen. Service Worker und WebAssembly gibt es nur noch als erlaubte Fähigkeit; die feste Liste von vier Modulen entfällt. Ein von Hand installiertes Modul mit einer dieser Kennungen bekommt den Offline-Betrieb nicht mehr ohne Zustimmung.
 - Das Zurücksetzen eines Moduls auf die Vorversion heißt jetzt Notausgang und sagt deutlicher, dass alle Einträge seit dem Update verloren gehen.
 
 #### Sicherheit
 
-- Ein ausgeschalteter Service Worker meldet sich zuverlässig ab, auch wenn der Browser sein Skript zwischengespeichert hat.
+- Ein ausgeschalteter Service Worker meldet sich auch dann ab, wenn der Browser sein Skript zwischengespeichert hat. Stammt die Kopie noch von einem älteren Kern, kann das bis zu 24 Stunden dauern ([Grenze beim Update](docs/ingress.md#service-worker)).
 
 ### SDK
 
@@ -66,7 +66,7 @@ Einmalige Ausnahme vom Halbjahres-Zyklus: Umbau vor der Verbreitung ([Versionen]
 
 - Der Kern setzt auf jede Antwort eines Moduls eine Obergrenze der Content-Security-Policy. Ein Modul kann sie nur enger machen; stilles Laden und Senden im Hintergrund an nicht erlaubte Adressen sperrt der Browser. Eine absichtlich böse Seite hält das nicht vollständig auf ([Ingress, CSP der Modul-Seiten](docs/ingress.md#csp-der-modul-seiten)).
 - Wer die Imkerei nutzt: Nach dem Update von VereinOS bleiben Karte und Adresssuche leer, bis auch die Imkerei aktualisiert ist. Ihr Update kommt nicht von selbst, die Verwaltung muss den neuen Browser-Zielen zustimmen.
-- Service Worker sind nur noch für Beiträge, Finanzen, Imkerei und Spenden erlaubt; bei allen anderen Modulen meldet der Kern einen vorhandenen Worker ab. Zwischenantworten von Modulen (1xx) erreichen den Browser nicht mehr.
+- Service Worker sind nur noch für Beiträge, Finanzen, Imkerei und Spenden erlaubt; bei allen anderen Modulen meldet der Kern einen vorhandenen Worker ab, sobald der Browser dessen Skript wieder beim Kern abholt; das kann bis zu 24 Stunden dauern ([Grenze beim Update](docs/ingress.md#service-worker)). Zwischenantworten von Modulen (1xx) erreichen den Browser nicht mehr.
 - Aktualisiert: react-router 7.18.7 in allen Oberflächen.
 
 ### SDK

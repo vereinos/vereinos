@@ -186,6 +186,8 @@ type fakeJobSupervisor struct {
 	version  string
 	rollback map[string]any
 	previous []byte
+	// origin is where the installed modules come from ("": not stored).
+	origin string
 }
 
 func (f *fakeJobSupervisor) done(code string) {
@@ -263,7 +265,7 @@ func (f *fakeJobSupervisor) serve(t *testing.T) string {
 				mods = append(mods, map[string]any{"id": id, "name": map[string]string{"en": "Beekeeping"}, "version": version,
 					"installed_at": "2026-10-26T09:00:00Z", "database": "", "state": "running", "health": "", "db_state": "", "db_health": "",
 					"resources": map[string]any{"memory_limit_mb": 416, "cpu_limit": 1.25, "memory_used_bytes": nil, "cpu_percent": nil},
-					"rollback":  f.rollback})
+					"rollback":  f.rollback, "publisher": modules.PublisherVereinOS, "origin": f.origin})
 			}
 			_ = json.NewEncoder(w).Encode(map[string]any{"modules": mods})
 		case "GET /v1/modules/imkerei/previous":

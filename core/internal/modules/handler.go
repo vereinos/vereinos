@@ -229,6 +229,9 @@ type Handler struct {
 	// error: settling every poll of the jobs logs it only once. Guarded
 	// by updates.
 	applyFailed map[string]string
+	// originsFailed: ReconcileOrigins logged that the supervisor does not
+	// answer. Guarded by updates.
+	originsFailed bool
 	// replaying runs the queued erasures one at a time, outside updates
 	// (replayErasures); replays waits for them in tests.
 	replaying sync.Mutex
@@ -348,8 +351,9 @@ type moduleJSON struct {
 	// OfflineHint says why offline is not effective although asked for:
 	// "grace" while the grace period of the takeover runs (it still is),
 	// "lapsed" after it without the takeover, "not_from_catalog" for one
-	// of the four modules the takeover left out whose origin is not
-	// ShownProject; "" otherwise.
+	// of the four modules whose origin is not ShownProject and that the
+	// takeover left out or that lost it since (ReconcileOrigins); ""
+	// otherwise.
 	OfflineHint string `json:"offline_hint"`
 }
 
@@ -490,6 +494,9 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 			out.Supervisor, installed = SupervisorUnavailable, nil
 		} else {
 			out.Supervisor = SupervisorOK
+			if h.originsDiffer(r.Context(), installed) {
+				h.ReconcileOrigins(r.Context())
+			}
 		}
 	}
 	urls := h.opts.URLs()

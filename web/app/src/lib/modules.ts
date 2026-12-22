@@ -908,12 +908,12 @@ export function raisesContract(e: Pick<CatalogModule, 'contract' | 'previous'>):
 }
 
 /**
- * Allows capability c of module id from the module view; publisher is the
- * one the page showed. 409 not_requested, publisher_differs; 403
- * reauth_required.
+ * Allows capability c of module id from the module view; publisher and
+ * origin are what the page showed. 409 not_requested, publisher_differs,
+ * origin_differs; 403 reauth_required.
  */
-export async function setCapability(id: string, c: Capability, publisher: string): Promise<void> {
-  await apiCall('PUT', `${BASE}/${encodeURIComponent(id)}/capabilities/${c}`, { publisher });
+export async function setCapability(id: string, c: Capability, publisher: string, origin: ModuleOrigin): Promise<void> {
+  await apiCall('PUT', `${BASE}/${encodeURIComponent(id)}/capabilities/${c}`, { publisher, origin });
 }
 
 /** Switches capability c of module id off; 403 reauth_required. */

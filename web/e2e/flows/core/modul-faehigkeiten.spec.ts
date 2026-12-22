@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { expect, test } from '../../src/check.ts';
 import { texts } from '../../src/i18n.ts';
 import { desktopView } from '../../src/desktop.ts';
@@ -114,6 +114,8 @@ async function playCore(page: Page, overview: () => Record<string, unknown>, cat
 
 const card = (page: Page, name: string) => page.getByRole('article', { name });
 const consent = (page: Page, title: string) => page.getByRole('alertdialog', { name: title });
+/** The text of the consent dialog, paragraph by paragraph. */
+const expectText = (ask: Locator, text: string) => expect(ask.locator('[data-capability-text] p')).toHaveText(text.split('\n\n'));
 
 test('Aktualisieren auf Vertrag 2 mit Offline-Betrieb (Projektmodul)', async ({ page, vos }) => {
   const core = await playCore(page, () => ({ supervisor: 'ok', modules: [imkerei()] }), [offer('imkerei', { de: 'Imkerei', en: 'Beekeeping' }, 'vereinos', ['offline'])]);
@@ -140,7 +142,7 @@ test('Aktualisieren auf Vertrag 2 mit Offline-Betrieb (Projektmodul)', async ({ 
   await dialog.locator('button[data-update-submit]').click();
   const ask = consent(page, t('modules.capabilities.offline.projectTitle', { module: 'Imkerei' }));
   await expect(ask).toBeVisible();
-  await expect(ask.getByText(t('modules.capabilities.offline.projectText', { module: 'Imkerei' }))).toBeVisible();
+  await expectText(ask, t('modules.capabilities.offline.projectText', { module: 'Imkerei' }));
   await expect(ask.locator('[data-capability-check]')).toHaveCount(0);
   await vos.check('Zustimmung Offline Projektmodul');
 
@@ -159,7 +161,7 @@ test('Fremdmodul will WebAssembly: Erlauben erst mit Häkchen', async ({ page, v
   await dialog.locator('button[data-update-submit]').click();
   const ask = consent(page, t('modules.capabilities.wasm.foreignTitle', { module: 'Kegelbahn' }));
   await expect(ask).toBeVisible();
-  await expect(ask.getByText(t('modules.capabilities.wasm.foreignText', { module: 'Kegelbahn', publisher: 'acme' }))).toBeVisible();
+  await expectText(ask, t('modules.capabilities.wasm.foreignText', { module: 'Kegelbahn', publisher: 'acme' }));
   const allow = ask.locator('button[data-capability-allow]');
   await expect(allow).toHaveAttribute('aria-disabled', 'true');
   await vos.check('Zustimmung WebAssembly Fremdmodul ohne Häkchen');
@@ -241,19 +243,19 @@ test('Modulansicht: ausschalten, erlauben, von Hand installiert', async ({ page,
   await vos.check('Von Hand installiert');
   await hand.getByRole('button', { name: t('modules.capabilities.allow') }).click();
   const foreign = consent(page, t('modules.capabilities.offline.foreignTitle', { module: 'Finanzen' }));
-  await expect(foreign.getByText(t('modules.capabilities.offline.manualText', { module: 'Finanzen' }))).toBeVisible();
+  await expectText(foreign, t('modules.capabilities.offline.manualText', { module: 'Finanzen' }));
   await expect(foreign.locator('[data-capability-check]')).toBeVisible();
   await vos.check('Zustimmung Offline Fremd-Dialog');
   await foreign.locator('[data-capability-check]').check();
   await foreign.locator('button[data-capability-allow]').click();
   await expect(foreign).toBeHidden();
-  expect(core.bodies.at(-1)).toMatchObject({ method: 'PUT', body: { publisher: 'vereinos' } });
+  expect(core.bodies.at(-1)).toMatchObject({ method: 'PUT', body: { publisher: 'vereinos', origin: 'manual' } });
 
   // WebAssembly of a module of the project.
   await page.goto('/verwaltung/module/karte');
   await page.locator('[data-section="capabilities"]').getByRole('button', { name: t('modules.capabilities.allow') }).click();
   const wasm = consent(page, t('modules.capabilities.wasm.projectTitle', { module: 'Karte' }));
-  await expect(wasm.getByText(t('modules.capabilities.wasm.projectText', { module: 'Karte' }))).toBeVisible();
+  await expectText(wasm, t('modules.capabilities.wasm.projectText', { module: 'Karte' }));
   await vos.check('Zustimmung WebAssembly Projektmodul');
   await wasm.getByRole('button', { name: t('modules.capabilities.deny') }).click();
   await expect(wasm).toBeHidden();
@@ -280,7 +282,7 @@ test('Herkunft: von Hand mit fremder Kennung und unbekannt', async ({ page, vos 
     for (const c of ['offline', 'wasm'] as const) {
       await section.locator(`[data-capability="${c}"]`).getByRole('button', { name: t('modules.capabilities.allow') }).click();
       const ask = consent(page, t(`modules.capabilities.${c}.foreignTitle`, { module: name }));
-      await expect(ask.getByText(t(`modules.capabilities.${c}.${text}`, { module: name }))).toBeVisible();
+      await expectText(ask, t(`modules.capabilities.${c}.${text}`, { module: name }));
       await expect(ask).not.toContainText('vereinos');
       const allow = ask.locator('button[data-capability-allow]');
       await expect(allow).toHaveAttribute('aria-disabled', 'true');
@@ -289,7 +291,7 @@ test('Herkunft: von Hand mit fremder Kennung und unbekannt', async ({ page, vos 
       await ask.getByLabel(t(`modules.capabilities.${c}.originCheck`, { module: name })).check();
       await allow.click();
       await expect(ask).toBeHidden();
-      expect(core.bodies.at(-1)).toMatchObject({ method: 'PUT', body: { publisher: 'vereinos' } });
+      expect(core.bodies.at(-1)).toMatchObject({ method: 'PUT', body: { publisher: 'vereinos', origin: id === 'kegelbahn' ? 'manual' : 'unknown' } });
       expect(core.bodies.at(-1)?.url).toContain(`/${id}/capabilities/${c}`);
     }
   }

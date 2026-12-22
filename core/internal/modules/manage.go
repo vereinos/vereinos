@@ -325,27 +325,33 @@ func (h *Handler) jobs(w http.ResponseWriter, r *http.Request, _ access.Principa
 		return
 	}
 	out := make([]jobJSON, 0, len(jobs))
+	ended := false
 	for _, j := range jobs {
-		if j.State != JobRunning {
-			h.recordEnd(r, j)
+		if j.State != JobRunning && h.recordEnd(r, j) {
+			ended = true
 		}
 		out = append(out, toJobJSON(j))
 	}
 	// After recordEnd: an update that ended, or one whose end the core
 	// missed (a restart), gives its module the rights agreed to now.
 	h.settleUpdates(r.Context(), jobs)
+	if ended {
+		h.ReconcileOrigins(r.Context())
+	}
 	writeJSON(w, http.StatusOK, struct {
 		Jobs []jobJSON `json:"jobs"`
 	}{out})
 }
 
-func (h *Handler) recordEnd(r *http.Request, j Job) {
+// recordEnd records the end of job j once if this core started it, and
+// settles what came with it; it reports whether it did.
+func (h *Handler) recordEnd(r *http.Request, j Job) bool {
 	p, ok := h.pending.take(j.ID)
 	if !ok || p.module != j.Module || p.all != j.All || p.action != j.Action {
 		if ok {
 			h.log.WarnContext(r.Context(), "modules api: the supervisor reports another job under a known ID", "job", j.ID)
 		}
-		return
+		return false
 	}
 	details := map[string]string{"job": j.ID, "action": j.Action, "result": j.State, "code": j.Code, "reported_by": audit.ActorSystem}
 	switch j.Action {
@@ -358,7 +364,7 @@ func (h *Handler) recordEnd(r *http.Request, j Job) {
 		Target: jobTarget(j.Module, j.All), Details: details}); err != nil {
 		h.log.ErrorContext(r.Context(), "modules api: recording the end of a job failed; trying again on the next request", "job", j.ID, "err", err)
 		h.pending.add(p)
-		return
+		return false
 	}
 	if (j.Action == ActionInstall || j.Action == ActionUpdate || j.Action == ActionRollback) && j.State == JobSucceeded && h.opts.Succeeded != nil {
 		h.opts.Succeeded(j.Action, j.Module)
@@ -385,6 +391,7 @@ func (h *Handler) recordEnd(r *http.Request, j Job) {
 			h.log.ErrorContext(r.Context(), "modules api: closing the erasures of a purged module failed; they wait until the module is installed again", "module", j.Module, "err", err)
 		}
 	}
+	return true
 }
 
 // cleanUpFailedInstall removes client and address of a module whose

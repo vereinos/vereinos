@@ -50,8 +50,8 @@ func (e *updateEnv) addGrant(t *testing.T, c, publisher, source string) {
 	if source == capability.SourceGrandfathered {
 		by = nil
 	}
-	if _, err := e.st.DB().Exec(`INSERT INTO module_capability_grants (module_id, capability, publisher, source, granted_at, granted_by)
-		VALUES ('imkerei', ?, ?, ?, '2026-11-01T08:00:00Z', ?)`, c, publisher, source, by); err != nil {
+	if _, err := e.st.DB().Exec(`INSERT INTO module_capability_grants (module_id, capability, publisher, source, origin, granted_at, granted_by)
+		VALUES ('imkerei', ?, ?, ?, ?, '2026-11-01T08:00:00Z', ?)`, c, publisher, source, catalogOrigin(publisher), by); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -300,14 +300,17 @@ func TestCapabilityEndpoints(t *testing.T) {
 		status                        int
 		code                          string
 	}{
-		{"viewer", "viewer", http.MethodPut, path + "offline", `{"publisher":"acme"}`, http.StatusForbidden, "forbidden"},
-		{"stale", "stale", http.MethodPut, path + "offline", `{"publisher":"acme"}`, http.StatusForbidden, "reauth_required"},
+		{"viewer", "viewer", http.MethodPut, path + "offline", `{"publisher":"acme","origin":"publisher"}`, http.StatusForbidden, "forbidden"},
+		{"stale", "stale", http.MethodPut, path + "offline", `{"publisher":"acme","origin":"publisher"}`, http.StatusForbidden, "reauth_required"},
 		{"stale switch off", "stale", http.MethodDelete, path + "offline", "", http.StatusForbidden, "reauth_required"},
-		{"unknown capability", "admin", http.MethodPut, path + "camera", `{"publisher":"acme"}`, http.StatusBadRequest, "invalid_request"},
-		{"not asked for", "admin", http.MethodPut, path + "wasm", `{"publisher":"acme"}`, http.StatusConflict, "not_requested"},
-		{"other publisher", "admin", http.MethodPut, path + "offline", `{"publisher":"vereinos"}`, http.StatusConflict, "publisher_differs"},
+		{"unknown capability", "admin", http.MethodPut, path + "camera", `{"publisher":"acme","origin":"publisher"}`, http.StatusBadRequest, "invalid_request"},
+		{"not asked for", "admin", http.MethodPut, path + "wasm", `{"publisher":"acme","origin":"publisher"}`, http.StatusConflict, "not_requested"},
+		{"other publisher", "admin", http.MethodPut, path + "offline", `{"publisher":"vereinos","origin":"project"}`, http.StatusConflict, "publisher_differs"},
+		{"other origin", "admin", http.MethodPut, path + "offline", `{"publisher":"acme","origin":"project"}`, http.StatusConflict, "origin_differs"},
+		{"no origin", "admin", http.MethodPut, path + "offline", `{"publisher":"acme"}`, http.StatusBadRequest, "invalid_request"},
+		{"unknown origin", "admin", http.MethodPut, path + "offline", `{"publisher":"acme","origin":"catalog"}`, http.StatusBadRequest, "invalid_request"},
 		{"no publisher", "admin", http.MethodPut, path + "offline", `{}`, http.StatusBadRequest, "invalid_request"},
-		{"not installed", "admin", http.MethodPut, Prefix + "/chat/capabilities/offline", `{"publisher":"acme"}`, http.StatusNotFound, "not_installed"},
+		{"not installed", "admin", http.MethodPut, Prefix + "/chat/capabilities/offline", `{"publisher":"acme","origin":"publisher"}`, http.StatusNotFound, "not_installed"},
 	} {
 		rec := do(t, e.h, tc.who, tc.method, tc.path, tc.body)
 		if rec.Code != tc.status || errorCode(t, rec) != tc.code {
@@ -317,7 +320,7 @@ func TestCapabilityEndpoints(t *testing.T) {
 	if len(e.capRows(t)) != 0 || reloads != 0 {
 		t.Fatalf("refused calls changed something: %+v, %d reloads", e.capRows(t), reloads)
 	}
-	if rec := do(t, e.h, "manager", http.MethodPut, path+"offline", `{"publisher":"acme"}`); rec.Code != http.StatusNoContent {
+	if rec := do(t, e.h, "manager", http.MethodPut, path+"offline", `{"publisher":"acme","origin":"publisher"}`); rec.Code != http.StatusNoContent {
 		t.Fatalf("allow: %d %s", rec.Code, rec.Body)
 	}
 	if g := e.capRows(t)["offline"]; g.Publisher != "acme" || g.GrantedBy != "m" || g.JobID != "" || reloads != 1 {
@@ -327,7 +330,7 @@ func TestCapabilityEndpoints(t *testing.T) {
 		t.Fatalf("granted %+v", en)
 	}
 	// Allowing again records nothing new.
-	do(t, e.h, "manager", http.MethodPut, path+"offline", `{"publisher":"acme"}`)
+	do(t, e.h, "manager", http.MethodPut, path+"offline", `{"publisher":"acme","origin":"publisher"}`)
 	if en := e.capEntries(capability.ActionGranted); len(en) != 1 {
 		t.Fatalf("granted twice: %+v", en)
 	}

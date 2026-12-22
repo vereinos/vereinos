@@ -318,8 +318,8 @@ func TestLoadCapabilities(t *testing.T) {
 				t.Fatal(err)
 			}
 			for _, c := range tc.grants {
-				if _, err := st.DB().Exec(`INSERT INTO module_capability_grants (module_id, capability, publisher, source, granted_at, granted_by)
-					VALUES (?, ?, 'vereinos', 'consent', '2027-01-10T08:00:00Z', 'u1')`, tc.m.ID, c); err != nil {
+				if _, err := st.DB().Exec(`INSERT INTO module_capability_grants (module_id, capability, publisher, source, origin, granted_at, granted_by)
+					VALUES (?, ?, 'vereinos', 'consent', 'project', '2027-01-10T08:00:00Z', 'u1')`, tc.m.ID, c); err != nil {
 					t.Fatal(err)
 				}
 			}

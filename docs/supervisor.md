@@ -455,16 +455,16 @@ Der Zustand liegt bewusst beim Supervisor und nicht in der Kerndatenbank: Superv
 | --- | --- |
 | `catalog` | Manifest aus dem Katalog, Image über den Digest des Katalogs gezogen und geprüft: Aufträge `install`, `update` und `transport` von `serve`, `install --catalog-id` und `update` mit Katalog und Vertrauensankern des Pakets |
 | `manual` | `install --manifest`, auch mit `--digest` und auch dann, wenn das Image eines des Projekts ist |
-| `unverified` | aus einem Katalog, aber ohne Prüfung des Images: mit `--no-pull` (auch bei `serve`) oder auf der Kommandozeile mit eigenem `--catalog`, `--signers` oder `--publisher-signers` |
+| `unverified` | aus einem Katalog, aber ohne Prüfung des Images: mit `--no-pull` (auch bei `serve`) oder auf der Kommandozeile mit eigenem `--catalog`, `--signers` oder `--publisher-signers` (Test `TestUpdateOwnCatalogOrigin`) |
 | fehlt | installiert oder zuletzt aktualisiert von einem Supervisor, der das Feld noch nicht kannte |
 
 - Jedes gelungene Update schreibt die Herkunft der neuen Version, auch bei einem Modul, das vorher von Hand installiert war oder keine gespeicherte Herkunft hatte. Ein Lauf, der nichts Neues findet, ändert sie nicht.
 - Eine erneute Installation derselben Version setzt sie neu. Eine schlechtere Herkunft schreibt `install` schon vor dem neuen Manifest: Scheitert der Start danach, bleibt nicht die bessere von vorher stehen (Test `TestReinstallOrigin`).
-- Rückweg und [Rückbau](#rückbau) bringen mit `previous/state.json` auch die Herkunft der alten Version zurück (Test `TestUpdateAndRollbackOrigin`). Backup und Wiederherstellung eines Moduls ändern `state.json` nicht.
+- Rückweg und [Rückbau](#rückbau) bringen mit `previous/state.json` auch die Herkunft der alten Version zurück (Test `TestUpdateAndRollbackOrigin`). Backup und Wiederherstellung eines Moduls ändern `state.json` nicht (Test `TestRestoreKeepsOrigin`).
 - Ein älterer Supervisor nach einem Rückweg des Kern-Updates liest `state.json` weiter; er übergeht das Feld und lässt es weg, sobald er die Datei neu schreibt. Es bleibt also nie für eine andere Version stehen (Test `TestOlderSupervisorDropsOrigin`).
 - Einen Wert, den er nicht kennt (von einem neueren Supervisor), meldet er als `unverified`.
 
-Was die Oberfläche daraus macht, steht unter [Was ein Modul darf](modul-faehigkeiten.md#herkunft).
+Was die Oberfläche daraus macht, steht unter [Was ein Modul darf](modul-faehigkeiten.md#herkunft). Wechselt die Herkunft von `catalog` zu `manual` oder `unverified`, entzieht der Kern dem Modul die Fähigkeiten, die für ein Modul aus dem Katalog erlaubt waren ([Wechsel der Herkunft](modul-faehigkeiten.md#wechsel-der-herkunft)).
 
 **Sperrdatei:** `install`, `update`, `stop`, `start` und `remove` (auch als Auftrag von `serve`) sowie `backup create` und `backup restore` legen `<dir>/lock` exklusiv an und löschen sie am Ende. Gibt es sie schon, enden sie mit Exit-Code 1 und nennen den Pfad. Läuft kein anderer `vos-supervisor` mehr (etwa nach einem Absturz), die Datei von Hand löschen; der Supervisor übernimmt sie nie still.
 

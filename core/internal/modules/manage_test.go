@@ -130,8 +130,8 @@ func TestManageCatalog(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Granted counts only for the publisher of the entry.
-	if _, err := st.DB().Exec(`INSERT INTO module_capability_grants (module_id, capability, publisher, source, granted_at, granted_by) VALUES
-		('imkerei', 'wasm', 'acme', 'consent', '2026-11-24T08:00:00Z', 'admin'), ('imkerei', 'offline', 'vereinos', 'consent', '2026-11-24T08:00:00Z', 'admin')`); err != nil {
+	if _, err := st.DB().Exec(`INSERT INTO module_capability_grants (module_id, capability, publisher, source, origin, granted_at, granted_by) VALUES
+		('imkerei', 'wasm', 'acme', 'consent', 'publisher', '2026-11-24T08:00:00Z', 'admin'), ('imkerei', 'offline', 'vereinos', 'consent', 'project', '2026-11-24T08:00:00Z', 'admin')`); err != nil {
 		t.Fatal(err)
 	}
 	h := newTestHandler(t, Options{Supervisor: sup, Store: st})

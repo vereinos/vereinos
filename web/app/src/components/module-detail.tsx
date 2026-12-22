@@ -228,7 +228,7 @@ function Technical({
   if (publisher !== undefined) {
     let name = publisher === null ? t('modules.publisher.unknown') : publisherName(publisher);
     if (m.origin === 'manual') name = t('modules.publisher.manual');
-    else if (publisher === PUBLISHER_VEREINOS && m.origin === 'unknown') name = t('modules.publisher.unchecked');
+    else if (entry?.publisher === PUBLISHER_VEREINOS && m.origin === 'unknown') name = t('modules.publisher.unchecked');
     rows.push([t('modules.detail.publisher'), name, 'publisher']);
   }
   if (entry) {

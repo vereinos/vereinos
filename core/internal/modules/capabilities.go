@@ -46,22 +46,26 @@ func grantsFor(grants map[string]capability.Grant, publisher string) []string {
 	return out
 }
 
-// storeCapabilityGrant allows capability c of module for publisher, tied
+// storeCapabilityGrant allows capability c of module for publisher and
+// origin (what the person was told about where it comes from), tied
 // to job until it ends ("" for none), and records
 // module.capability_granted. Without the entry the row goes again: no
 // capability the audit log does not show. A grant for another publisher
-// is replaced.
-func (h *Handler) storeCapabilityGrant(ctx context.Context, by audit.Actor, module, c, publisher, job, via string) error {
+// is replaced, and one for another origin unless the new one is
+// ShownProject: a consent given with the warning stays as it is when the
+// module comes from the catalog later.
+func (h *Handler) storeCapabilityGrant(ctx context.Context, by audit.Actor, module, c, publisher, origin, job, via string) error {
 	var jobID any
 	if job != "" {
 		jobID = job
 	}
-	res, err := h.opts.Store.DB().ExecContext(ctx, `INSERT INTO module_capability_grants (module_id, capability, publisher, source, granted_at, granted_by, job_id)
-		VALUES (?, ?, ?, 'consent', ?, ?, ?)
+	res, err := h.opts.Store.DB().ExecContext(ctx, `INSERT INTO module_capability_grants (module_id, capability, publisher, source, origin, granted_at, granted_by, job_id)
+		VALUES (?, ?, ?, 'consent', ?, ?, ?, ?)
 		ON CONFLICT (module_id, capability) DO UPDATE SET publisher = excluded.publisher, source = excluded.source,
-			granted_at = excluded.granted_at, granted_by = excluded.granted_by, job_id = excluded.job_id
-		WHERE module_capability_grants.publisher <> excluded.publisher`,
-		module, c, publisher, h.opts.Now().UTC().Format(time.RFC3339), by.ID, jobID)
+			origin = excluded.origin, granted_at = excluded.granted_at, granted_by = excluded.granted_by, job_id = excluded.job_id
+		WHERE module_capability_grants.publisher <> excluded.publisher
+			OR (excluded.origin <> 'project' AND module_capability_grants.origin <> excluded.origin)`,
+		module, c, publisher, origin, h.opts.Now().UTC().Format(time.RFC3339), by.ID, jobID)
 	if err != nil {
 		return fmt.Errorf("modules: store capability: %w", err)
 	}
@@ -162,11 +166,15 @@ func (h *Handler) grantCapabilities(ctx context.Context, by audit.Actor, in JobR
 	if in.Action != ActionInstall {
 		return
 	}
+	// Under h.updates, so that ReconcileOrigins does not take back what
+	// this install brings.
+	h.updates.Lock()
+	defer h.updates.Unlock()
 	if err := h.revokeGrants(ctx, by, in.Module, capability.ReasonPublisherChanged, "publisher <> ?", in.Publisher); err != nil {
 		h.log.ErrorContext(ctx, "modules api: removing the capabilities of another publisher failed", "module", in.Module, "err", err)
 	}
 	for _, c := range in.CapabilityConsent {
-		if err := h.storeCapabilityGrant(ctx, by, in.Module, c, in.Publisher, job, capability.ViaInstall); err != nil {
+		if err := h.storeCapabilityGrant(ctx, by, in.Module, c, in.Publisher, catalogOrigin(in.Publisher), job, capability.ViaInstall); err != nil {
 			h.log.ErrorContext(ctx, "modules api: storing a capability failed; the module runs without it", "module", in.Module, "capability", c, "err", err)
 		}
 	}
@@ -192,7 +200,7 @@ func (h *Handler) grantUpdateCapabilities(ctx context.Context, u pendingUpdate) 
 	}
 	by := audit.Actor{Type: audit.ActorUser, ID: u.accountID}
 	for _, c := range u.capabilities {
-		if err := h.storeCapabilityGrant(ctx, by, u.module, c, u.publisher, u.jobID, capability.ViaUpdate); err != nil {
+		if err := h.storeCapabilityGrant(ctx, by, u.module, c, u.publisher, catalogOrigin(u.publisher), u.jobID, capability.ViaUpdate); err != nil {
 			h.log.ErrorContext(ctx, "modules api: storing a capability failed; the module runs without it", "module", u.module, "capability", c, "err", err)
 		}
 	}
@@ -212,9 +220,11 @@ func capabilityOrder(caps []string) []string {
 }
 
 // setCapability answers PUT Prefix/{id}/capabilities/{capability} with
-// {"publisher"}: the module view allows a capability that the stored
-// manifest asks for. The publisher is the one the person saw; it must be
-// the one the supervisor binds the module to (409 publisher_differs).
+// {"publisher", "origin"}: the module view allows a capability that the
+// stored manifest asks for. Both are what the person saw: the publisher
+// must be the one the supervisor binds the module to (409
+// publisher_differs), the origin the one that follows from its answer
+// (shownOrigin, 409 origin_differs).
 func (h *Handler) setCapability(w http.ResponseWriter, r *http.Request, p access.Principal) {
 	id, c, ok := capabilityPath(w, r)
 	if !ok {
@@ -226,8 +236,9 @@ func (h *Handler) setCapability(w http.ResponseWriter, r *http.Request, p access
 	}
 	var in struct {
 		Publisher string `json:"publisher"`
+		Origin    string `json:"origin"`
 	}
-	if err := decodeStrict(body, &in); err != nil || !validPublisher(in.Publisher) {
+	if err := decodeStrict(body, &in); err != nil || !validPublisher(in.Publisher) || !validShownOrigin(in.Origin) {
 		writeError(w, http.StatusBadRequest, "invalid_request")
 		return
 	}
@@ -244,6 +255,10 @@ func (h *Handler) setCapability(w http.ResponseWriter, r *http.Request, p access
 	if sup == nil {
 		return
 	}
+	// Under h.updates, so that ReconcileOrigins compares the grant with an
+	// answer of the supervisor that is not older.
+	h.updates.Lock()
+	defer h.updates.Unlock()
 	mods, err := sup.Modules(r.Context())
 	if err != nil {
 		h.unavailable(w, r, "reading the installed modules", err)
@@ -258,13 +273,17 @@ func (h *Handler) setCapability(w http.ResponseWriter, r *http.Request, p access
 		writeError(w, http.StatusConflict, "publisher_differs")
 		return
 	}
+	if shownOrigin(mods[i], h.opts.Published) != in.Origin {
+		writeError(w, http.StatusConflict, "origin_differs")
+		return
+	}
 	actor := audit.Actor{Type: audit.ActorUser, ID: p.ID}
 	if err := h.revokeGrants(r.Context(), actor, id, capability.ReasonPublisherChanged, "capability = ? AND publisher <> ?", c, in.Publisher); err != nil {
 		h.log.ErrorContext(r.Context(), "modules api: removing a capability of another publisher failed", "module", id, "err", err)
 		writeError(w, http.StatusInternalServerError, "internal")
 		return
 	}
-	if err := h.storeCapabilityGrant(r.Context(), actor, id, c, in.Publisher, "", capability.ViaModuleView); err != nil {
+	if err := h.storeCapabilityGrant(r.Context(), actor, id, c, in.Publisher, in.Origin, "", capability.ViaModuleView); err != nil {
 		h.log.ErrorContext(r.Context(), "modules api: storing a capability failed", "module", id, "err", err)
 		writeError(w, http.StatusInternalServerError, "internal")
 		return
@@ -406,7 +425,8 @@ func (h *Handler) addCapabilities(ctx context.Context, out *listJSON, installed 
 		case grace.Lapsed(now):
 			m.OfflineHint = "lapsed"
 			out.CapabilityGrace.Modules = append(out.CapabilityGrace.Modules, m.ID)
-		case !grace.Done.IsZero() && !works && !slices.Contains(grace.Modules, m.ID) && m.Origin != ShownProject:
+		case !grace.Done.IsZero() && !works && m.Origin != ShownProject &&
+			(!slices.Contains(grace.Modules, m.ID) || originLost(status[m.ID])):
 			m.OfflineHint = "not_from_catalog"
 		}
 	}

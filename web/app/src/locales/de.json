@@ -2368,7 +2368,7 @@
       "help": "Was heißt „nicht von VereinOS“?",
       "switchHelp": "Herausgeber wechseln",
       "manual": "Unbekannt (von Hand am Server installiert)",
-      "unchecked": "VereinOS (Herkunft dieser Version nicht geprüft)",
+      "unchecked": "Nicht bekannt (wird beim nächsten Update aus dem Katalog geprüft)",
       "unknown": "Steht nicht im Katalog"
     },
     "origin": {
@@ -2480,7 +2480,9 @@
       "update_unsupported": "Die neue Version braucht eine andere Datenbank. Das kann ein Update nicht; die installierte Version bleibt, wie sie ist.",
       "consent_required": "Dieses Modul möchte Anschriften von Mitgliedern lesen. Ohne deine Zustimmung läuft es weiter, nur ohne Anschriften. Zustimmen kannst du mit dem Häkchen bei „Einrichten“ oder beim nächsten Update.",
       "no_rollback": "Für dieses Modul gibt es keinen Weg zurück mehr, zum Beispiel weil die Woche nach dem Update vorbei ist. Die Anzeige ist jetzt aktuell.",
-      "rollback_differs": "Der Weg zurück führt inzwischen zu einer anderen Version. Die Anzeige ist jetzt aktuell; prüfe sie und versuche es noch einmal."
+      "rollback_differs": "Der Weg zurück führt inzwischen zu einer anderen Version. Die Anzeige ist jetzt aktuell; prüfe sie und versuche es noch einmal.",
+      "origin_differs": "Die Herkunft des Moduls hat sich inzwischen geändert. Der Text oben ist jetzt aktuell. Lies ihn noch einmal und entscheide dann.",
+      "publisher_differs": "Der Herausgeber des Moduls hat sich inzwischen geändert. Der Text oben ist jetzt aktuell. Lies ihn noch einmal und entscheide dann."
     },
     "actions": {
       "label": "Aktionen für {{name}}",
@@ -2934,9 +2936,9 @@
         "projectTitle": "Offline-Betrieb für {{module}} erlauben?",
         "projectText": "{{module}} soll auch ohne Internet arbeiten. Dafür baut es einen Teil seiner Seiten selbst zusammen. Dein Browser zeigt diese Seiten an, ohne dass VereinOS sie beim Laden prüfen kann. Das Modul selbst stammt aus dem Katalog von VereinOS und ist vom Projekt signiert. Du kannst den Offline-Betrieb jederzeit in der Modulansicht ausschalten.",
         "foreignTitle": "Achtung: {{module}} will offline arbeiten, ohne dass VereinOS es prüfen kann",
-        "foreignText": "{{module}} stammt nicht vom VereinOS-Projekt, sondern von {{publisher}}. Es will Seiten selbst zusammenbauen, die VereinOS nicht mehr prüfen kann. Ein schädliches Modul könnte damit Daten deines Vereins unbemerkt an Dritte weitergeben. Erlaube das nur, wenn du dem Herausgeber vertraust. Im Zweifel: nicht erlauben. Das Modul läuft dann weiter, nur nicht ohne Internet.",
-        "manualText": "{{module}} wurde von Hand am Server installiert. VereinOS kann deshalb nicht prüfen, wer es gebaut hat. Es will Seiten selbst zusammenbauen, die VereinOS nicht mehr prüfen kann. Ein schädliches Modul könnte damit Daten deines Vereins unbemerkt an Dritte weitergeben. Erlaube das nur, wenn du weißt, woher das Modul kommt. Im Zweifel: nicht erlauben. Das Modul läuft dann weiter, nur nicht ohne Internet.",
-        "unknownText": "VereinOS kann nicht prüfen, woher diese Version von {{module}} stammt. Es will Seiten selbst zusammenbauen, die VereinOS nicht mehr prüfen kann. Ein schädliches Modul könnte damit Daten deines Vereins unbemerkt an Dritte weitergeben. Erlaube das nur, wenn du weißt, woher das Modul kommt. Im Zweifel: nicht erlauben. Das Modul läuft dann weiter, nur nicht ohne Internet.",
+        "foreignText": "{{module}} stammt nicht vom VereinOS-Projekt, sondern von {{publisher}}.\n\nEs will Seiten selbst zusammenbauen, die VereinOS nicht mehr prüfen kann. Ein schädliches Modul könnte damit Daten deines Vereins unbemerkt an Dritte weitergeben.\n\nErlaube das nur, wenn du dem Herausgeber vertraust. Im Zweifel: nicht erlauben. Das Modul läuft dann weiter, nur nicht ohne Internet.",
+        "manualText": "{{module}} wurde von Hand am Server installiert. VereinOS kann deshalb nicht prüfen, wer es gebaut hat.\n\nEs will Seiten selbst zusammenbauen, die VereinOS nicht mehr prüfen kann. Ein schädliches Modul könnte damit Daten deines Vereins unbemerkt an Dritte weitergeben.\n\nErlaube das nur, wenn du weißt, woher das Modul kommt. Im Zweifel: nicht erlauben. Das Modul läuft dann weiter, nur nicht ohne Internet.",
+        "unknownText": "VereinOS kann nicht prüfen, woher diese Version von {{module}} stammt.\n\nDas Modul will Seiten selbst zusammenbauen, die VereinOS nicht mehr prüfen kann. Ein schädliches Modul könnte damit Daten deines Vereins unbemerkt an Dritte weitergeben.\n\nErlaube das nur, wenn du weißt, woher das Modul kommt. Im Zweifel: nicht erlauben. Das Modul läuft dann weiter, nur nicht ohne Internet.",
         "foreignCheck": "Ich vertraue {{publisher}} und weiß, dass VereinOS diese Seiten nicht prüfen kann.",
         "originCheck": "Ich weiß, woher {{module}} kommt, und weiß, dass VereinOS diese Seiten nicht prüfen kann.",
         "offTitle": "Offline-Betrieb für {{module}} ausschalten?",
@@ -2946,9 +2948,9 @@
         "projectTitle": "WebAssembly für {{module}} erlauben?",
         "projectText": "{{module}} will Programmteile ausführen, die in einer schnellen Zwischensprache (WebAssembly) geschrieben sind, zum Beispiel zum Anzeigen von PDF-Dateien oder Karten. Dein Browser führt diese Teile aus, ohne dass VereinOS sie beim Laden prüfen kann. Das Modul selbst stammt aus dem Katalog von VereinOS und ist vom Projekt signiert. Du kannst das jederzeit in der Modulansicht ausschalten.",
         "foreignTitle": "Achtung: {{module}} will Programmteile ausführen, die VereinOS nicht prüfen kann",
-        "foreignText": "{{module}} stammt nicht vom VereinOS-Projekt, sondern von {{publisher}}. Die Programmteile sind in WebAssembly geschrieben, zum Beispiel für PDF-Dateien oder Karten. Ein schädliches Modul könnte damit Daten deines Vereins unbemerkt an Dritte weitergeben. Erlaube das nur, wenn du dem Herausgeber vertraust. Im Zweifel: nicht erlauben. Das Modul läuft dann weiter, nur ohne diese Programmteile.",
-        "manualText": "{{module}} wurde von Hand am Server installiert. VereinOS kann deshalb nicht prüfen, wer es gebaut hat. Die Programmteile sind in WebAssembly geschrieben, zum Beispiel für PDF-Dateien oder Karten. Ein schädliches Modul könnte damit Daten deines Vereins unbemerkt an Dritte weitergeben. Erlaube das nur, wenn du weißt, woher das Modul kommt. Im Zweifel: nicht erlauben. Das Modul läuft dann weiter, nur ohne diese Programmteile.",
-        "unknownText": "VereinOS kann nicht prüfen, woher diese Version von {{module}} stammt. Die Programmteile sind in WebAssembly geschrieben, zum Beispiel für PDF-Dateien oder Karten. Ein schädliches Modul könnte damit Daten deines Vereins unbemerkt an Dritte weitergeben. Erlaube das nur, wenn du weißt, woher das Modul kommt. Im Zweifel: nicht erlauben. Das Modul läuft dann weiter, nur ohne diese Programmteile.",
+        "foreignText": "{{module}} stammt nicht vom VereinOS-Projekt, sondern von {{publisher}}.\n\nDie Programmteile sind in WebAssembly geschrieben, zum Beispiel für PDF-Dateien oder Karten. Ein schädliches Modul könnte damit Daten deines Vereins unbemerkt an Dritte weitergeben.\n\nErlaube das nur, wenn du dem Herausgeber vertraust. Im Zweifel: nicht erlauben. Das Modul läuft dann weiter, nur ohne diese Programmteile.",
+        "manualText": "{{module}} wurde von Hand am Server installiert. VereinOS kann deshalb nicht prüfen, wer es gebaut hat.\n\nDie Programmteile sind in WebAssembly geschrieben, zum Beispiel für PDF-Dateien oder Karten. Ein schädliches Modul könnte damit Daten deines Vereins unbemerkt an Dritte weitergeben.\n\nErlaube das nur, wenn du weißt, woher das Modul kommt. Im Zweifel: nicht erlauben. Das Modul läuft dann weiter, nur ohne diese Programmteile.",
+        "unknownText": "VereinOS kann nicht prüfen, woher diese Version von {{module}} stammt.\n\nDie Programmteile sind in WebAssembly geschrieben, zum Beispiel für PDF-Dateien oder Karten. Ein schädliches Modul könnte damit Daten deines Vereins unbemerkt an Dritte weitergeben.\n\nErlaube das nur, wenn du weißt, woher das Modul kommt. Im Zweifel: nicht erlauben. Das Modul läuft dann weiter, nur ohne diese Programmteile.",
         "foreignCheck": "Ich vertraue {{publisher}} und weiß, dass VereinOS diese Programmteile nicht prüfen kann.",
         "originCheck": "Ich weiß, woher {{module}} kommt, und weiß, dass VereinOS diese Programmteile nicht prüfen kann.",
         "offTitle": "WebAssembly für {{module}} ausschalten?",
@@ -2956,7 +2958,7 @@
       },
       "grace": "VereinOS prüft gerade, woher {{modules}} stammen. Der Offline-Betrieb läuft bis {{date}} unverändert weiter.",
       "lapsed": "Der Offline-Betrieb von {{module}} ist ausgeschaltet, weil VereinOS nicht prüfen konnte, woher das Modul stammt. Du kannst ihn in der Modulansicht erlauben, wenn du dem Modul vertraust.",
-      "notFromCatalog": "Offline-Betrieb ausgeschaltet, weil das Modul nicht aus dem Projektkatalog stammt. Erlaube ihn nur, wenn du dem Herausgeber vertraust.",
+      "notFromCatalog": "Offline-Betrieb ausgeschaltet, weil das Modul nicht aus dem Katalog von VereinOS stammt. Erlaube ihn nur, wenn du dem Herausgeber vertraust.",
       "installedByHand": "Offline-Betrieb ausgeschaltet, weil das Modul von Hand am Server installiert wurde. Erlaube ihn nur, wenn du weißt, woher das Modul kommt.",
       "originUnknown": "Offline-Betrieb ausgeschaltet, weil VereinOS nicht prüfen kann, woher das Modul stammt. Erlaube ihn nur, wenn du weißt, woher das Modul kommt.",
       "cancel": "Abbrechen"

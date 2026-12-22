@@ -17,6 +17,26 @@ import (
 // offline mode again while the supervisor does not answer.
 const takeoverInterval = time.Minute
 
+// originInterval is how often the core compares the capabilities allowed
+// for modules of the project catalog with where they come from now: how
+// long one stays after a module was replaced by hand on the server.
+const originInterval = time.Minute
+
+// runOrigins calls ReconcileOrigins every interval until ctx ends; serve
+// has called it once before it listens.
+func (c *core) runOrigins(ctx context.Context, interval time.Duration) {
+	tick := time.NewTicker(interval)
+	defer tick.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+			c.modulesAPI.ReconcileOrigins(ctx)
+		}
+	}
+}
+
 // startTakeover writes the mark of the takeover at the first start of a
 // core with it (package capability), before the ingress is built, so the
 // grace period applies from the first request on.

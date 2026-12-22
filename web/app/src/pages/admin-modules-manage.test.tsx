@@ -627,7 +627,7 @@ describe('publisher of a module', () => {
 
   it.each([
     ['manual', 'Unbekannt (von Hand am Server installiert)'],
-    ['unknown', 'VereinOS (Herkunft dieser Version nicht geprüft)'],
+    ['unknown', 'Nicht bekannt (wird beim nächsten Update aus dem Katalog geprüft)'],
     ['project', 'VereinOS'],
   ])('does not call an installed module of origin %s one of VereinOS without proof', async (origin, want) => {
     setup({
@@ -640,6 +640,38 @@ describe('publisher of a module', () => {
     await click(card('imkerei')!.querySelector('[data-menu-item="details"]'));
     await flush();
     expect(norm(main().querySelector('[data-tech="publisher"] dd')?.textContent)).toBe(want);
+  });
+
+  it('sends the origin it showed and shows the text for the new one when it changed', async () => {
+    const asks = { publisher: 'vereinos', capabilities: { requested: ['offline'], granted: [], effective: [] } };
+    const bodies: unknown[] = [];
+    let origin = 'project';
+    setup({
+      [OVERVIEW]: [() => jsonResponse({ supervisor: 'ok', modules: [{ ...IMKEREI, ...asks, origin }] })],
+      [JOBS]: [() => jsonResponse({ jobs: [] })],
+      [CATALOG]: [() => jsonResponse(CATALOG_BODY)],
+      'PUT /api/v1/modules/imkerei/capabilities/offline': [
+        (init) => {
+          bodies.push(JSON.parse(String(init?.body)));
+          origin = 'manual';
+          return jsonResponse({ error: 'origin_differs' }, 409);
+        },
+      ],
+    });
+    await open();
+    await click(card('imkerei')!.querySelector('[data-menu]'));
+    await click(card('imkerei')!.querySelector('[data-menu-item="details"]'));
+    await flush();
+    await click(main().querySelector('[data-capability-action="allow"]'));
+    expect(openDialog()?.querySelector('[data-capability-check]')).toBeNull();
+    await click(openDialog()!.querySelector('[data-capability-allow]'));
+    await flush();
+    await flush();
+    expect(bodies).toEqual([{ publisher: 'vereinos', origin: 'project' }]);
+    const dialog = openDialog()!;
+    expect(norm(dialog.querySelector('[data-capability-text]')?.textContent)).toContain('Imkerei wurde von Hand am Server installiert.');
+    expect(norm(dialog.querySelector('[data-capability-error]')?.textContent)).toContain('Die Herkunft des Moduls hat sich inzwischen geändert.');
+    expect(dialog.querySelector('[data-capability-allow]')?.getAttribute('aria-disabled')).toBe('true');
   });
 
   it('explains publisher_differs in both languages, with the help', async () => {

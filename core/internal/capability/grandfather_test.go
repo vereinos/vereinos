@@ -421,14 +421,16 @@ func TestTakeoverAfterMigration(t *testing.T) {
 func TestMigrationEmptyAndTrigger(t *testing.T) {
 	st := openStore(t, filepath.Join(t.TempDir(), "core.db"), store.Migrations())
 	addClient(t, st, "acme-lager", 2)
-	if _, err := st.DB().Exec(`INSERT INTO module_capability_grants (module_id, capability, publisher, source, granted_at, granted_by)
-		VALUES ('acme-lager', 'wasm', 'acme', 'consent', '2027-01-10T08:00:00Z', 'u1')`); err != nil {
+	if _, err := st.DB().Exec(`INSERT INTO module_capability_grants (module_id, capability, publisher, source, origin, granted_at, granted_by)
+		VALUES ('acme-lager', 'wasm', 'acme', 'consent', 'publisher', '2027-01-10T08:00:00Z', 'u1')`); err != nil {
 		t.Fatal(err)
 	}
 	for _, bad := range []string{
-		`INSERT INTO module_capability_grants (module_id, capability, publisher, source, granted_at, granted_by) VALUES ('x', 'camera', 'acme', 'consent', '2027-01-10T08:00:00Z', 'u1')`,
-		`INSERT INTO module_capability_grants (module_id, capability, publisher, source, granted_at) VALUES ('x', 'offline', 'acme', 'consent', '2027-01-10T08:00:00Z')`,
-		`INSERT INTO module_capability_grants (module_id, capability, publisher, source, granted_at, granted_by) VALUES ('x', 'offline', 'acme', 'grandfathered', '2027-01-10T08:00:00Z', 'u1')`,
+		`INSERT INTO module_capability_grants (module_id, capability, publisher, source, origin, granted_at, granted_by) VALUES ('x', 'camera', 'acme', 'consent', 'publisher', '2027-01-10T08:00:00Z', 'u1')`,
+		`INSERT INTO module_capability_grants (module_id, capability, publisher, source, origin, granted_at) VALUES ('x', 'offline', 'acme', 'consent', 'publisher', '2027-01-10T08:00:00Z')`,
+		`INSERT INTO module_capability_grants (module_id, capability, publisher, source, origin, granted_at, granted_by) VALUES ('x', 'offline', 'acme', 'grandfathered', 'project', '2027-01-10T08:00:00Z', 'u1')`,
+		`INSERT INTO module_capability_grants (module_id, capability, publisher, source, origin, granted_at) VALUES ('x', 'offline', 'vereinos', 'grandfathered', 'manual', '2027-01-10T08:00:00Z')`,
+		`INSERT INTO module_capability_grants (module_id, capability, publisher, source, origin, granted_at, granted_by) VALUES ('x', 'offline', 'acme', 'consent', 'catalog', '2027-01-10T08:00:00Z', 'u1')`,
 		`INSERT INTO capability_grandfathering (id, first_seen_at, grace_until, core_version) VALUES (2, '2027-01-10T08:00:00Z', '2027-01-11T08:00:00Z', 'x')`,
 	} {
 		if _, err := st.DB().Exec(bad); err == nil {

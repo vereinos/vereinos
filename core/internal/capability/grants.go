@@ -18,6 +18,10 @@ const (
 	SourceGrandfathered = "grandfathered"
 )
 
+// OriginProject is module_capability_grants.origin of a grant for a module
+// from the catalog of the project; package modules holds the others.
+const OriginProject = "project"
+
 // PublisherProject is the publisher of the modules of the project, as the
 // supervisor names it.
 const PublisherProject = "vereinos"
@@ -31,7 +35,8 @@ const (
 	// update.
 	ActionGranted = "module.capability_granted"
 	// ActionRevoked: the capability went; details capability, publisher
-	// and reason (switched_off, job_failed, publisher_changed).
+	// and reason (switched_off, job_failed, publisher_changed,
+	// origin_changed).
 	ActionRevoked = "module.capability_revoked"
 	// ActionGrandfathered: the takeover of the offline mode of a module of
 	// the project catalog; details capability, publisher, core_version.
@@ -56,6 +61,9 @@ const (
 	ReasonSwitchedOff      = "switched_off"
 	ReasonJobFailed        = "job_failed"
 	ReasonPublisherChanged = "publisher_changed"
+	// ReasonOriginChanged: it was allowed for a module of the project
+	// catalog, and the installed one no longer comes from there.
+	ReasonOriginChanged = "origin_changed"
 )
 
 // GraceTarget is the audit target of the grace period.
@@ -66,7 +74,10 @@ type Grant struct {
 	Capability string
 	Publisher  string
 	Source     string
-	GrantedAt  time.Time
+	// Origin is where the module came from when it was allowed
+	// (OriginProject or another origin of package modules).
+	Origin    string
+	GrantedAt time.Time
 	// GrantedBy is the account that allowed it, "" for the takeover.
 	GrantedBy string
 	// JobID is the install or update job it waits for, "" without one.
@@ -81,7 +92,7 @@ type Querier interface {
 
 // Grants returns the grants by module and capability.
 func Grants(ctx context.Context, q Querier) (map[string]map[string]Grant, error) {
-	rows, err := q.QueryContext(ctx, `SELECT module_id, capability, publisher, source, granted_at, coalesce(granted_by, ''), coalesce(job_id, '')
+	rows, err := q.QueryContext(ctx, `SELECT module_id, capability, publisher, source, origin, granted_at, coalesce(granted_by, ''), coalesce(job_id, '')
 		FROM module_capability_grants ORDER BY module_id, capability`)
 	if err != nil {
 		return nil, fmt.Errorf("capability: read grants: %w", err)
@@ -91,7 +102,7 @@ func Grants(ctx context.Context, q Querier) (map[string]map[string]Grant, error)
 	for rows.Next() {
 		var id, at string
 		var g Grant
-		if err := rows.Scan(&id, &g.Capability, &g.Publisher, &g.Source, &at, &g.GrantedBy, &g.JobID); err != nil {
+		if err := rows.Scan(&id, &g.Capability, &g.Publisher, &g.Source, &g.Origin, &at, &g.GrantedBy, &g.JobID); err != nil {
 			return nil, fmt.Errorf("capability: read grants: %w", err)
 		}
 		if g.GrantedAt, err = time.Parse(time.RFC3339, at); err != nil {

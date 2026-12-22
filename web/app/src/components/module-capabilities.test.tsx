@@ -81,9 +81,11 @@ describe('CapabilityConsentDialog for a module nobody can vouch for', () => {
     const onAllow = vi.fn();
     const question: CapabilityQuestion = { module: 'Kegelbahn', publisher: 'vereinos', origin, capability };
     const r = await render(wrap(<CapabilityConsentDialog question={question} onAllow={onAllow} onDeny={() => {}} onCancel={() => {}} />, lang));
-    const text = (r.container.querySelector('[data-capability-consent] p')?.textContent ?? '').trim();
-    expect(text.startsWith(first)).toBe(true);
-    expect(text).toContain(advice);
+    // Three paragraphs: where from, what it could do, the advice.
+    const paragraphs = [...r.container.querySelectorAll('[data-capability-text] p')].map((p) => p.textContent ?? '');
+    expect(paragraphs).toHaveLength(3);
+    expect(paragraphs[0]).toBe(first);
+    expect(paragraphs[2]?.startsWith(advice)).toBe(true);
     expect(r.container.querySelector('[data-capability-consent] label')?.textContent).toBe(tick);
     // "vereinos" is only what the module calls itself: named nowhere.
     expect(r.text()).not.toContain('vereinos');
@@ -94,6 +96,23 @@ describe('CapabilityConsentDialog for a module nobody can vouch for', () => {
     click(r.container.querySelector('[data-capability-check]'));
     click(allow);
     expect(onAllow).toHaveBeenCalledOnce();
+  });
+});
+
+describe('CapabilityConsentDialog when the module changes under it', () => {
+  it('takes the tick back when the origin is another one', async () => {
+    let change: (q: CapabilityQuestion) => void = () => {};
+    function Changing() {
+      const [q, setQ] = useState<CapabilityQuestion>({ module: 'Kegelbahn', publisher: 'vereinos', origin: 'unknown', capability: 'offline' });
+      change = setQ;
+      return <CapabilityConsentDialog question={q} onAllow={() => {}} onDeny={() => {}} onCancel={() => {}} />;
+    }
+    const r = await render(wrap(<Changing />));
+    const check = () => r.container.querySelector<HTMLInputElement>('[data-capability-check]');
+    click(check());
+    expect(check()?.checked).toBe(true);
+    act(() => change({ module: 'Kegelbahn', publisher: 'vereinos', origin: 'manual', capability: 'offline' }));
+    expect(check()?.checked).toBe(false);
   });
 });
 
@@ -203,10 +222,10 @@ describe('texts decided by the maintainer', () => {
       expect(text).toContain('WebAssembly');
     }
     expect(de.modules.capabilities.notFromCatalog).toBe(
-      'Offline-Betrieb ausgeschaltet, weil das Modul nicht aus dem Projektkatalog stammt. Erlaube ihn nur, wenn du dem Herausgeber vertraust.',
+      'Offline-Betrieb ausgeschaltet, weil das Modul nicht aus dem Katalog von VereinOS stammt. Erlaube ihn nur, wenn du dem Herausgeber vertraust.',
     );
     expect(en.modules.capabilities.notFromCatalog).toBe(
-      'Offline mode switched off because the module does not come from the project catalogue. Only allow it if you trust the publisher.',
+      'Offline mode switched off because the module does not come from the VereinOS catalogue. Only allow it if you trust the publisher.',
     );
   });
 });

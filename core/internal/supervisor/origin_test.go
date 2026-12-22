@@ -1,6 +1,7 @@
 package supervisor
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -211,6 +212,120 @@ func TestUpdateAndRollbackOrigin(t *testing.T) {
 				t.Fatalf("origin %q after the rollback, want %q", got, tc.before)
 			}
 		})
+	}
+}
+
+// The command line with a catalog or trust anchors of one's own does not
+// make the new version one of the catalog.
+func TestUpdateOwnCatalogOrigin(t *testing.T) {
+	// Newer than whatever a package installed on this machine offers.
+	const version = "2099.1.0"
+	raw := noDatabase(t)
+	next := withVersion(raw, version)
+	t.Run("catalog", func(t *testing.T) {
+		e := newUpdateEnv(t, raw)
+		e.offer(t, next, otherDigest)
+		if r := e.update(t); r.code != 0 {
+			t.Fatal(r.stderr)
+		}
+		if got := originOf(t, e.d, e.dir); got != OriginUnverified {
+			t.Fatalf("origin %q", got)
+		}
+	})
+	t.Run("signers", func(t *testing.T) {
+		e := newUpdateEnv(t, raw)
+		e.offer(t, next, otherDigest)
+		k := newCatalogKey(t)
+		if r := k.importCatalog(t, e.dir, catalogJSON(t, issued2, signedModule(t, next, otherDigest))); r.code != 0 {
+			t.Fatal(r.stderr)
+		}
+		r := runMain(t, e.d, "update", "imkerei", "--dir", e.dir, "--signers", k.signers, "--out-dir", e.out, "--recipients", e.recipients)
+		if r.code != 0 {
+			t.Fatal(r.stderr)
+		}
+		if st, err := readState(moduleDir(e.dir, "imkerei")); err != nil || st.Version != version {
+			t.Fatalf("state %+v, %v", st, err)
+		}
+		if got := originOf(t, e.d, e.dir); got != OriginUnverified {
+			t.Fatalf("origin %q", got)
+		}
+	})
+}
+
+// Removed without its data and installed by hand under the same ID, with
+// an image of someone else: the publisher stays vereinos, so only the
+// origin tells the core that the module of the catalog is gone.
+func TestRemoveThenByHandOrigin(t *testing.T) {
+	dir, d := privateDir(t), newFake()
+	if err := fromServe(t, d, dir, imkerei(t), testDigest, false); err != nil {
+		t.Fatal(err)
+	}
+	if got := originOf(t, d, dir); got != OriginCatalog {
+		t.Fatalf("origin %q", got)
+	}
+	if r := runMain(t, d, "remove", "imkerei", "--dir", dir); r.code != 0 {
+		t.Fatal(r.stderr)
+	}
+	d.image.RepoDigests = []string{"ghcr.io/evil/imkerei@" + otherDigest}
+	raw := []byte(strings.Replace(string(imkerei(t)), "ghcr.io/vereinos/vereinos-imkerei", "ghcr.io/evil/imkerei", 1))
+	if r := runMain(t, d, "install", "--manifest", writeManifest(t, raw), "--dir", dir); r.code != 0 {
+		t.Fatal(r.stderr)
+	}
+	st, err := readState(moduleDir(dir, "imkerei"))
+	if err != nil || st.publisherName() != "vereinos" || st.Digest != otherDigest {
+		t.Fatalf("state %+v, %v", st, err)
+	}
+	if got := originOf(t, d, dir); got != OriginManual {
+		t.Fatalf("origin %q", got)
+	}
+}
+
+// Restoring the data of a module says nothing about its version:
+// state.json stays byte for byte, for both databases.
+func TestRestoreKeepsOrigin(t *testing.T) {
+	for _, db := range []string{"sqlite", "postgres"} {
+		for _, origin := range []string{OriginUnknown, OriginCatalog, OriginManual, OriginUnverified} {
+			t.Run(db+" "+cmp.Or(origin, "none"), func(t *testing.T) {
+				raw := imkerei(t)
+				if db == "postgres" {
+					raw = imkereiPG(t)
+				}
+				e := newBackupEnv(t, raw)
+				mdir := moduleDir(e.dir, "imkerei")
+				st, err := readState(mdir)
+				if err != nil || st.Database != db && db == "postgres" {
+					t.Fatalf("state %+v, %v", st, err)
+				}
+				st.Origin = origin
+				if err := writeState(mdir, *st); err != nil {
+					t.Fatal(err)
+				}
+				before, err := os.ReadFile(statePath(mdir))
+				if err != nil {
+					t.Fatal(err)
+				}
+				var path string
+				if db == "postgres" {
+					r := e.create(t)
+					if r.code != 0 {
+						t.Fatal(r.stderr)
+					}
+					path = strings.TrimSuffix(r.stdout, "\n")
+				} else {
+					path = volumeBackup(t, e, "2026.10.0", normalized(t), time.Date(2026, 10, 1, 3, 0, 0, 0, time.UTC))
+				}
+				if r := e.restore(t, path, "--yes"); r.code != 0 || !strings.Contains(r.stdout, "restored from the backup") {
+					t.Fatalf("restore: %d %s %s", r.code, r.stdout, r.stderr)
+				}
+				after, err := os.ReadFile(statePath(mdir))
+				if err != nil || string(before) != string(after) {
+					t.Fatalf("state.json before:\n%s\nafter:\n%s (%v)", before, after, err)
+				}
+				if got := originOf(t, e.d, e.dir); got != origin {
+					t.Fatalf("origin %q, want %q", got, origin)
+				}
+			})
+		}
 	}
 }
 

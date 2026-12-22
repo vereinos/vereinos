@@ -9,7 +9,9 @@
 -- (source grandfathered, module.capability_grandfathered); never on a
 -- move or through the CLI. A row goes when the person switches the
 -- capability off (module.capability_revoked), when the install job it
--- came with fails, and with the OIDC client of the module.
+-- came with fails, when it was given for a module of the project catalog
+-- and the supervisor says that the module no longer comes from there, and
+-- with the OIDC client of the module.
 
 CREATE TABLE module_capability_grants (
 	module_id  TEXT NOT NULL CHECK (length(module_id) BETWEEN 1 AND 64),
@@ -18,6 +20,11 @@ CREATE TABLE module_capability_grants (
 	-- from another publisher asks again.
 	publisher  TEXT NOT NULL CHECK (length(publisher) BETWEEN 1 AND 64),
 	source     TEXT NOT NULL CHECK (source IN ('consent', 'grandfathered')),
+	-- Where the module came from when it was allowed, as the person was
+	-- told: from the catalog of the project, of another publisher, by hand,
+	-- or not known. A row for 'project' goes once the supervisor reports
+	-- another origin; the takeover counts as 'project'.
+	origin     TEXT NOT NULL CHECK (origin IN ('project', 'publisher', 'manual', 'unknown')),
 	-- When it was allowed (RFC 3339, UTC).
 	granted_at TEXT NOT NULL CHECK (length(granted_at) BETWEEN 20 AND 40),
 	-- The account of the person who allowed it, NULL for the takeover.
@@ -28,7 +35,8 @@ CREATE TABLE module_capability_grants (
 	-- its grants only while the core stores them after its success.
 	job_id     TEXT CHECK (job_id IS NULL OR length(job_id) BETWEEN 1 AND 64),
 	PRIMARY KEY (module_id, capability),
-	CHECK ((source = 'grandfathered') = (granted_by IS NULL))
+	CHECK ((source = 'grandfathered') = (granted_by IS NULL)),
+	CHECK (source <> 'grandfathered' OR origin = 'project')
 ) STRICT;
 
 -- Every way the client of a module goes (removal, a failed install, the

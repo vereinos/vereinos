@@ -787,11 +787,13 @@ export function AdminModulesPage() {
     };
   };
   // Who publishes m: null when the catalog has no entry or m was installed
-  // by hand (the entry with its ID is then not where it comes from),
+  // by hand (the entry with its ID is then not where it comes from), and
+  // when nothing shows that m is the VereinOS module of its entry;
   // undefined without the catalog.
   const publisherOf = (m: ModuleInfo) => {
     if (m.origin === 'manual') return null;
     const entry = entryOf(m.id);
+    if (entry?.publisher === PUBLISHER_VEREINOS && m.origin === 'unknown') return null;
     return entry ? entry.publisher : catalog && m.managed ? null : undefined;
   };
   const askBackUp = (m: ModuleInfo) =>
@@ -1026,7 +1028,13 @@ export function AdminModulesPage() {
                     grace={load.data.capabilityGrace}
                     canAct={canAct && m.managed && m.publisher !== ''}
                     onAllow={async (c) => {
-                      await withReauth(() => setCapability(m.id, c, m.publisher));
+                      try {
+                        await withReauth(() => setCapability(m.id, c, m.publisher, m.origin));
+                      } catch (err) {
+                        // The dialog stays open and shows the text for what is true now.
+                        if (err instanceof ApiError && (err.code === 'origin_differs' || err.code === 'publisher_differs')) refresh();
+                        throw err;
+                      }
                       refresh();
                     }}
                     onSwitchOff={async (c) => {

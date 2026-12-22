@@ -482,12 +482,12 @@ func TestCapabilityGrantsRecord(t *testing.T) {
 			t.Errorf("purpose de: %q missing", w)
 		}
 	}
-	for _, w := range []string{"Ausschalten", "Entfernen", "Herausgebers", "scheitert"} {
+	for _, w := range []string{"Ausschalten", "Entfernen", "Herausgebers", "nicht mehr aus dem Katalog", "scheitert"} {
 		if !strings.Contains(r.Retention.De, w) {
 			t.Errorf("retention de: %q missing", w)
 		}
 	}
-	for _, w := range []string{"switched off", "removed", "publisher changes", "fails"} {
+	for _, w := range []string{"switched off", "removed", "publisher changes", "no longer comes from", "fails"} {
 		if !strings.Contains(r.Retention.En, w) {
 			t.Errorf("retention en: %q missing", w)
 		}

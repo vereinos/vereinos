@@ -29,6 +29,8 @@ const MANAGE_ERRORS = [
   'consent_required',
   'no_rollback',
   'rollback_differs',
+  'origin_differs',
+  'publisher_differs',
 ];
 
 /**

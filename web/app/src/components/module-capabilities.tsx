@@ -55,7 +55,8 @@ export function CapabilityConsentDialog({
   const [checked, setChecked] = useState(false);
   const reasonId = useId();
   const errorId = useId();
-  const key = q ? `${q.module}/${q.capability}` : '';
+  // A tick counts only for the text it was set under.
+  const key = q ? `${q.module}/${q.capability}/${q.origin}/${q.publisher}` : '';
   useEffect(() => setChecked(false), [key]);
 
   const origin = q?.origin ?? 'project';
@@ -74,10 +75,16 @@ export function CapabilityConsentDialog({
         data-capability-consent={q?.capability}
         data-capability-origin={origin}
       >
-        <p className="flex items-start gap-2 text-body-medium wrap-anywhere">
+        <div className="flex items-start gap-2 text-body-medium wrap-anywhere">
           {foreign && <TriangleAlert aria-hidden="true" className="mt-0.5 size-5 shrink-0" />}
-          <span>{t(`${base}.${ORIGIN_TEXT[origin]}`, values)}</span>
-        </p>
+          <div className="flex min-w-0 flex-col gap-2" data-capability-text="">
+            {t(`${base}.${ORIGIN_TEXT[origin]}`, values)
+              .split('\n\n')
+              .map((paragraph, i) => (
+                <p key={i}>{paragraph}</p>
+              ))}
+          </div>
+        </div>
         {foreign && (
           <label
             className={cn(

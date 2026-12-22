@@ -151,9 +151,9 @@ func (t *Takeover) take(ctx context.Context, mods []Installed, now time.Time) er
 			}
 			// Only for a module the core knows (its OIDC client), and never
 			// over a grant that is there already.
-			res, err := tx.ExecContext(ctx, `INSERT INTO module_capability_grants (module_id, capability, publisher, source, granted_at)
-				SELECT ?, 'offline', ?, 'grandfathered', ? WHERE EXISTS (SELECT 1 FROM oidc_clients WHERE id = ?)
-				ON CONFLICT (module_id, capability) DO NOTHING`, m.ID, PublisherProject, now.Format(time.RFC3339), m.ID)
+			res, err := tx.ExecContext(ctx, `INSERT INTO module_capability_grants (module_id, capability, publisher, source, origin, granted_at)
+				SELECT ?, 'offline', ?, 'grandfathered', ?, ? WHERE EXISTS (SELECT 1 FROM oidc_clients WHERE id = ?)
+				ON CONFLICT (module_id, capability) DO NOTHING`, m.ID, PublisherProject, OriginProject, now.Format(time.RFC3339), m.ID)
 			if err != nil {
 				return fmt.Errorf("capability: take over %s: %w", m.ID, err)
 			}
