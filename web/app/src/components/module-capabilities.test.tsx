@@ -59,7 +59,7 @@ describe('CapabilityConsentDialog', () => {
 
   it('says it in English', async () => {
     const r = await render(wrap(<CapabilityConsentDialog question={{ ...foreign, capability: 'offline' }} onAllow={() => {}} onDeny={() => {}} onCancel={() => {}} />, 'en'));
-    expect(r.text()).toContain('Warning: Kegelbahn wants to build pages itself');
+    expect(r.text()).toContain('Warning: Kegelbahn wants to work offline without VereinOS being able to check it');
     expect(r.text()).toContain('I trust acme and I know VereinOS cannot check these pages.');
   });
 });

@@ -2930,11 +2930,11 @@
       "offline": {
         "projectTitle": "Offline-Betrieb für {{module}} erlauben?",
         "projectText": "{{module}} soll auch ohne Internet arbeiten. Dafür baut es einen Teil seiner Seiten selbst zusammen. Dein Browser zeigt diese Seiten an, ohne dass VereinOS sie beim Laden prüfen kann. Das Modul selbst stammt aus dem Katalog von VereinOS und ist vom Projekt signiert. Du kannst den Offline-Betrieb jederzeit in der Modulansicht ausschalten.",
-        "foreignTitle": "Achtung: {{module}} will Seiten selbst bauen",
+        "foreignTitle": "Achtung: {{module}} will offline arbeiten, ohne dass VereinOS es prüfen kann",
         "foreignText": "{{module}} stammt nicht vom VereinOS-Projekt, sondern von {{publisher}}. Es will Seiten selbst zusammenbauen, die VereinOS nicht mehr prüfen kann. Ein schädliches Modul könnte damit Daten deines Vereins unbemerkt an Dritte weitergeben. Erlaube das nur, wenn du dem Herausgeber vertraust. Im Zweifel: nicht erlauben. Das Modul läuft dann weiter, nur nicht ohne Internet.",
         "foreignCheck": "Ich vertraue {{publisher}} und weiß, dass VereinOS diese Seiten nicht prüfen kann.",
         "offTitle": "Offline-Betrieb für {{module}} ausschalten?",
-        "offText": "Danach startet {{module}} nur noch mit Internet. Eingaben, die auf einem Gerät ohne Internet erfasst wurden, bleiben dort liegen. Sie gehen hinaus, sobald das Modul dort wieder mit Internet geöffnet wird. Wie lange sie aufbewahrt werden, bestimmt das Modul."
+        "offText": "Danach startet {{module}} nur noch mit Internet. Eingaben, die auf einem Gerät ohne Internet erfasst wurden, bleiben dort liegen. Sie werden gesendet, sobald das Modul dort wieder mit Internet geöffnet wird. Wie lange sie aufbewahrt werden, bestimmt das Modul."
       },
       "wasm": {
         "projectTitle": "WebAssembly für {{module}} erlauben?",
