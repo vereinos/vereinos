@@ -7,11 +7,13 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+
+	"vereinos.org/vereinos/modules/beitraege/internal/store/storetest"
 )
 
 func open(t *testing.T) *Store {
 	t.Helper()
-	s, err := Open(context.Background(), filepath.Join(t.TempDir(), "beitraege.db"), Options{})
+	s, err := Open(context.Background(), storetest.Migrated(t, filepath.Join(t.TempDir(), "beitraege.db")), Options{})
 	if err != nil {
 		t.Fatal(err)
 	}

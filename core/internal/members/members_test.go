@@ -638,7 +638,7 @@ func TestPurgeLeavesNoTraceOnDisk(t *testing.T) {
 	ctx := context.Background()
 	dir := t.TempDir()
 	path := filepath.Join(dir, "core.db")
-	st, err := store.Open(ctx, path)
+	st, err := store.Open(ctx, storetest.Migrated(t, path))
 	if err != nil {
 		t.Fatal(err)
 	}

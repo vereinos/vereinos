@@ -13,6 +13,7 @@ import (
 	"vereinos.org/vereinos/modules/spenden/internal/fakecore"
 	"vereinos.org/vereinos/modules/spenden/internal/notify"
 	"vereinos.org/vereinos/modules/spenden/internal/store"
+	"vereinos.org/vereinos/modules/spenden/internal/store/storetest"
 	"vereinos.org/vereinos/sdk/vosdatakey"
 )
 
@@ -30,7 +31,7 @@ func newEnv(t *testing.T, now string) *env {
 	t.Helper()
 	e := &env{t: t, core: fakecore.New(t, "https://verein.example", "spenden", "secret")}
 	e.setNow(now)
-	st, err := store.Open(context.Background(), filepath.Join(t.TempDir(), "spenden.db"), store.Options{Now: func() time.Time { return e.now }})
+	st, err := store.Open(context.Background(), storetest.Migrated(t, filepath.Join(t.TempDir(), "spenden.db")), store.Options{Now: func() time.Time { return e.now }})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -261,7 +262,7 @@ func TestPurgeReceipts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "spenden.db"), store.Options{Key: k, Now: func() time.Time { return e.now }})
+	st, err := store.Open(ctx, storetest.Migrated(t, filepath.Join(t.TempDir(), "spenden.db")), store.Options{Key: k, Now: func() time.Time { return e.now }})
 	if err != nil {
 		t.Fatal(err)
 	}

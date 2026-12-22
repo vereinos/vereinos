@@ -15,6 +15,8 @@ import (
 	"testing"
 	"testing/fstest"
 	"time"
+
+	"vereinos.org/vereinos/modules/beitraege/internal/store/storetest"
 )
 
 func day(s string) time.Time {
@@ -28,7 +30,7 @@ func day(s string) time.Time {
 // clockStore opens a store whose clock is *now.
 func clockStore(t *testing.T, now *time.Time) *Store {
 	t.Helper()
-	s, err := Open(context.Background(), filepath.Join(t.TempDir(), "beitraege.db"), Options{Now: func() time.Time { return *now }})
+	s, err := Open(context.Background(), storetest.Migrated(t, filepath.Join(t.TempDir(), "beitraege.db")), Options{Now: func() time.Time { return *now }})
 	if err != nil {
 		t.Fatal(err)
 	}

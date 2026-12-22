@@ -10,12 +10,12 @@ VereinOS wird ehrenamtlich von einem Maintainer betreut. Den Eingang bestätigen
 
 ## Unterstützte Versionen
 
-Der Kern erscheint zweimal im Jahr als Halbjahres-Release (`YYYY.4.0`, `YYYY.10.0`, ab 2027.4.0), Sicherheitsupdates zählen die letzte Stelle hoch (`2027.4.1`). Sie erscheinen getrennt von Funktionsupdates, damit sie ohne weitere Änderungen eingespielt werden können. Module erscheinen unabhängig davon über den signierten Katalog.
+Der Kern erscheint etwa zweimal im Jahr als Release (`YYYY.M.0`, `M` ist der Monat des Erscheinens, zum Beispiel `2027.5.0`), Sicherheitsupdates zählen die letzte Stelle hoch (`2027.5.1`). Sie erscheinen getrennt von Funktionsupdates, damit sie ohne weitere Änderungen eingespielt werden können. Module erscheinen unabhängig davon über den signierten Katalog.
 
-- **Neueste Halbjahres-Linie:** alle Sicherheitsupdates.
+- **Neueste Linie:** alle Sicherheitsupdates.
 - **Vorige Linie:** nach Erscheinen der neuen noch 3 Monate Sicherheitsupdates der Stufen kritisch und hoch für das Kern-Paket.
 - **Ältere Linien:** keine.
-- **Übergang:** Bis 2027.4.0 ist 2026.12 die neueste Linie; sie bekommt bis 3 Monate nach Erscheinen von 2027.4.0 Sicherheitsupdates. `2026.12.6` ist die einmalige Ausnahme vom Halbjahres-Zyklus: ein Umbau vor der Verbreitung, kein reines Sicherheitsupdate ([Versionen](docs/versionen.md#wunschliste-und-zyklus)). Sicherheitsupdates danach (`2026.12.7` usw.) beheben wieder nur die Lücke.
+- **Übergang:** Bis zum Erscheinen von „Umsteigen“ ist 2026.12 die neueste Linie; sie bekommt Sicherheitsupdates bis 3 Monate nach dem Schnittstellen-Release, weil Vereine „Umsteigen“ überspringen dürfen. `2026.12.6` ist die einmalige Ausnahme vom Zyklus: ein Umbau vor der Verbreitung, kein reines Sicherheitsupdate ([Versionen](docs/versionen.md#wunschliste-und-zyklus)). Sicherheitsupdates danach (`2026.12.7` usw.) beheben wieder nur die Lücke.
 
 Ein Katalog nennt je Modul nur eine Version: Eine Sicherheitskorrektur für ein Modul kommt mit seiner nächsten Version, zusammen mit den Funktionen seit der letzten. Auf der vorigen Linie kommt sie nur an, solange diese Modulversion ohne neueren Kern läuft, sonst erst mit dem Kern-Update.
 

@@ -15,6 +15,7 @@ import (
 
 	"vereinos.org/vereinos/modules/chat/internal/fakecore"
 	"vereinos.org/vereinos/modules/chat/internal/store"
+	"vereinos.org/vereinos/modules/chat/internal/store/storetest"
 	"vereinos.org/vereinos/sdk/vosauth"
 	"vereinos.org/vereinos/sdk/vosauth/vosauthtest"
 )
@@ -37,7 +38,7 @@ func newEnv(t *testing.T, moduleURL string) *env {
 	e := &env{t: t, now: time.Date(2026, 10, 26, 12, 0, 0, 0, time.UTC)}
 	e.core = fakecore.New(t, issuer, "chat", "client-secret")
 	e.db = filepath.Join(t.TempDir(), store.FileName)
-	st, err := store.Open(context.Background(), e.db)
+	st, err := store.Open(context.Background(), storetest.Migrated(t, e.db))
 	if err != nil {
 		t.Fatal(err)
 	}

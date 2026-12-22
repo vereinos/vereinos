@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"vereinos.org/vereinos/modules/finanzen/internal/store/storetest"
 	"vereinos.org/vereinos/sdk/vosdatakey"
 )
 
@@ -24,7 +25,15 @@ func key(t *testing.T, b byte) *vosdatakey.Key {
 	return k
 }
 
+// open opens the database at path; a new one is a copy of the template.
 func open(t *testing.T, path string, opts Options) *Store {
+	t.Helper()
+	return openPlain(t, storetest.Migrated(t, path), opts)
+}
+
+// openPlain is open without the template: a new database runs the
+// migrations.
+func openPlain(t *testing.T, path string, opts Options) *Store {
 	t.Helper()
 	s, err := Open(context.Background(), path, opts)
 	if err != nil {
@@ -57,7 +66,7 @@ func schema(t *testing.T, db *sql.DB) string {
 // nothing, every table is STRICT (AK 3).
 func TestSchema(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "finanzen.db")
-	s := open(t, path, Options{Key: key(t, 1)})
+	s := openPlain(t, path, Options{Key: key(t, 1)})
 	first := schema(t, s.db)
 	for _, want := range []string{"table settings", "table fiscal_years", "table accounts", "table opening_balances", "table audit_log",
 		"trigger audit_log_immutable", "trigger audit_log_retained", "trigger accounts_fixed", "trigger accounts_kept", "trigger fiscal_years_kept",
@@ -122,7 +131,7 @@ func TestSchema(t *testing.T) {
 		t.Fatalf("settings row: %q %v", created, err)
 	}
 	s.Close()
-	s2 := open(t, path, Options{Key: key(t, 1)})
+	s2 := openPlain(t, path, Options{Key: key(t, 1)})
 	if again := schema(t, s2.db); again != first {
 		t.Fatalf("second start changed the schema:\n%s\n%s", first, again)
 	}
@@ -138,7 +147,7 @@ func TestSchema(t *testing.T) {
 
 func TestSchemaTooNew(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "finanzen.db")
-	s := open(t, path, Options{})
+	s := openPlain(t, path, Options{})
 	if _, err := s.db.Exec(`INSERT INTO schema_migrations (version, name) VALUES (99, 'x')`); err != nil {
 		t.Fatal(err)
 	}

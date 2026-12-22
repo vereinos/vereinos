@@ -19,6 +19,7 @@ import (
 	"vereinos.org/vereinos/modules/finanzen/internal/fakecore"
 	"vereinos.org/vereinos/modules/finanzen/internal/notify"
 	"vereinos.org/vereinos/modules/finanzen/internal/store"
+	"vereinos.org/vereinos/modules/finanzen/internal/store/storetest"
 )
 
 const (
@@ -65,7 +66,7 @@ func newEnv(t *testing.T, opts store.Options, cfg func(*Config)) *env {
 	e := &env{t: t, core: fakecore.New(t, "https://verein.example", moduleID, secret), logs: &logBuffer{},
 		path: filepath.Join(t.TempDir(), "finanzen.db"), now: time.Date(2026, 11, 25, 11, 0, 0, 0, time.UTC)}
 	opts.Now = func() time.Time { return e.now }
-	st, err := store.Open(context.Background(), e.path, opts)
+	st, err := store.Open(context.Background(), storetest.Migrated(t, e.path), opts)
 	if err != nil {
 		t.Fatal(err)
 	}

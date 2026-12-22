@@ -12,6 +12,8 @@ import (
 	"testing"
 	"testing/fstest"
 	"time"
+
+	"vereinos.org/vereinos/modules/beitraege/internal/store/storetest"
 )
 
 // submitted creates the collection on 2027-03-03 and submits it.
@@ -451,7 +453,7 @@ func TestBookRestoreLock(t *testing.T) {
 	}
 	write("")
 	now := time.Date(2027, 3, 1, 10, 0, 0, 0, time.UTC)
-	s, err := Open(ctx, filepath.Join(dir, "beitraege.db"), Options{Keys: testKeys(t, 1), Now: func() time.Time { return now }, RestoredAtFile: mark})
+	s, err := Open(ctx, storetest.Migrated(t, filepath.Join(dir, "beitraege.db")), Options{Keys: testKeys(t, 1), Now: func() time.Time { return now }, RestoredAtFile: mark})
 	if err != nil {
 		t.Fatal(err)
 	}

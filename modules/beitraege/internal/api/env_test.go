@@ -22,6 +22,7 @@ import (
 	"vereinos.org/vereinos/modules/beitraege/internal/fakecore"
 	"vereinos.org/vereinos/modules/beitraege/internal/session"
 	"vereinos.org/vereinos/modules/beitraege/internal/store"
+	"vereinos.org/vereinos/modules/beitraege/internal/store/storetest"
 	"vereinos.org/vereinos/modules/beitraege/internal/webui"
 	"vereinos.org/vereinos/sdk/vosauth"
 )
@@ -115,7 +116,7 @@ func newEnvWith(t *testing.T, path string, o store.Options) *env {
 	core := fakecore.New(t, issuer, moduleID, secret)
 	core.SetFeeTypes(feeA, feeB)
 	core.SetMembers(2, anna, ben, cleo, dora)
-	st, err := store.Open(context.Background(), path, o)
+	st, err := store.Open(context.Background(), storetest.Migrated(t, path), o)
 	if err != nil {
 		t.Fatal(err)
 	}

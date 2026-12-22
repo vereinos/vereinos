@@ -11,6 +11,8 @@ import (
 	"testing"
 	"testing/fstest"
 	"time"
+
+	"vereinos.org/vereinos/modules/imkerei/internal/store/storetest"
 )
 
 // salesNow is the clock of the sales tests.
@@ -27,7 +29,7 @@ type salesFixture struct {
 func newSalesFixture(t *testing.T) *salesFixture {
 	t.Helper()
 	f := &salesFixture{now: salesNow, owner: Actor{Sub: "o"}, other: Actor{Sub: "x"}}
-	s, err := Open(context.Background(), filepath.Join(t.TempDir(), "imkerei.db"), Options{Now: func() time.Time { return f.now }})
+	s, err := Open(context.Background(), storetest.Migrated(t, filepath.Join(t.TempDir(), "imkerei.db")), Options{Now: func() time.Time { return f.now }})
 	if err != nil {
 		t.Fatal(err)
 	}

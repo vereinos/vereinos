@@ -8,9 +8,19 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"vereinos.org/vereinos/modules/imkerei/internal/store/storetest"
 )
 
+// open opens the database at path; a new one is a copy of the template.
 func open(t *testing.T, path string) *Store {
+	t.Helper()
+	return openPlain(t, storetest.Migrated(t, path))
+}
+
+// openPlain is open without the template: a new database runs the
+// migrations.
+func openPlain(t *testing.T, path string) *Store {
 	t.Helper()
 	s, err := Open(context.Background(), path, Options{})
 	if err != nil {
@@ -59,7 +69,7 @@ func latest(t *testing.T) int {
 
 func TestMigrations(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "imkerei.db")
-	s := open(t, path)
+	s := openPlain(t, path)
 	want := 24
 	if n := latest(t); n != want {
 		t.Fatalf("%d migrations, want %d", n, want)
@@ -74,7 +84,7 @@ func TestMigrations(t *testing.T) {
 	_ = s.Close()
 
 	// A second start changes nothing.
-	s = open(t, path)
+	s = openPlain(t, path)
 	if v := userVersion(t, s); v != want {
 		t.Fatalf("user_version after second start = %d", v)
 	}
@@ -177,7 +187,7 @@ func TestOwnerScope(t *testing.T) {
 func TestCascadeAndChange(t *testing.T) {
 	ctx := context.Background()
 	now := time.Date(2026, 10, 26, 12, 0, 0, 0, time.UTC)
-	s, err := Open(ctx, filepath.Join(t.TempDir(), "imkerei.db"), Options{Now: func() time.Time { return now }})
+	s, err := Open(ctx, storetest.Migrated(t, filepath.Join(t.TempDir(), "imkerei.db")), Options{Now: func() time.Time { return now }})
 	if err != nil {
 		t.Fatal(err)
 	}
