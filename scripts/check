@@ -2,24 +2,36 @@
 # All checks a change must pass: format, vet, tests, module manifests,
 # translations, and the web UI (typecheck, tests) when pnpm and
 # web/node_modules are present.
+# Usage: scripts/check [go|extras]
+# Only "go": gofmt, vet and tests; only "extras": everything after them but
+# the web UI. The CI runs the two next to each other (scripts/ci).
 set -eu
 cd "$(dirname "$0")/.."
+part=${1:-}
+case "$#:$part" in
+  0: | 1:go | 1:extras) ;;
+  *) echo "usage: scripts/check [go|extras]" >&2; exit 2 ;;
+esac
 run=./scripts/go-run
 # Go of this system, unless VOS_PINNED_TOOLS (scripts/ci) asks for the
 # pinned images; then go-run takes the image and the host tests below run.
 local_go() { [ -z "${VOS_PINNED_TOOLS:-}" ] && command -v go >/dev/null 2>&1; }
 
-echo "→ gofmt";  out=$($run gofmt -l core factory packaging modules scripts sdk templates); [ -z "$out" ] || { echo "gofmt needed:"; echo "$out"; exit 1; }
-echo "→ vet";    $run go vet ./...
-echo "→ test";   $run go test ./...
-# sdk/ is a Go module of its own (vereinos.org/vereinos/sdk); ./... of the
-# root does not reach it.
-echo "→ go -C sdk vet";  $run go -C sdk vet ./...
-echo "→ go -C sdk test"; $run go -C sdk test ./...
-# templates/module is the start of a module of one's own, a Go module of
-# its own as well; packaging/template_test.go holds its imports to the SDK.
-echo "→ go -C templates/module vet";  $run go -C templates/module vet ./...
-echo "→ go -C templates/module test"; $run go -C templates/module test ./...
+if [ "$part" != extras ]; then
+  echo "→ gofmt";  out=$($run gofmt -l core factory packaging modules scripts sdk templates); [ -z "$out" ] || { echo "gofmt needed:"; echo "$out"; exit 1; }
+  echo "→ vet";    $run go vet ./...
+  echo "→ test";   $run go test ./...
+  # sdk/ is a Go module of its own (vereinos.org/vereinos/sdk); ./... of the
+  # root does not reach it.
+  echo "→ go -C sdk vet";  $run go -C sdk vet ./...
+  echo "→ go -C sdk test"; $run go -C sdk test ./...
+  # templates/module is the start of a module of one's own, a Go module of
+  # its own as well; packaging/template_test.go holds its imports to the SDK.
+  echo "→ go -C templates/module vet";  $run go -C templates/module vet ./...
+  echo "→ go -C templates/module test"; $run go -C templates/module test ./...
+fi
+if [ "$part" = go ]; then echo "✓ go checks passed"; exit 0; fi
+
 # Minimizing is cut short: with the default of 60 s per new input a short run fuzzes hardly at all.
 echo "→ fuzz";   $run go test -run '^$' -fuzz '^FuzzReadXLSX$' -fuzztime 10s -fuzzminimizetime 1s ./core/internal/clubimport
 $run go test -run '^$' -fuzz '^FuzzReadODS$' -fuzztime 10s -fuzzminimizetime 1s ./core/internal/clubimport
@@ -106,6 +118,7 @@ elif command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
 else
   echo "→ shellcheck: übersprungen (weder shellcheck noch Docker)"
 fi
+if [ "$part" = extras ]; then echo "✓ extra checks passed"; exit 0; fi
 # With VOS_PINNED_TOOLS, scripts/ci runs the web UI in the pinned Node image.
 if [ -z "${VOS_PINNED_TOOLS:-}" ] && command -v pnpm >/dev/null 2>&1 && [ -d web/node_modules ]; then
   echo "→ web"
