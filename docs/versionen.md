@@ -90,7 +90,7 @@ Eingestuft wird mit **CVSS 4.0**, ergänzt um eine Regel für VereinOS:
 Für den Maintainer: So entsteht ein Sicherheitsupdate `YYYY.M.N` auf einer Linie.
 
 1. **Sperrfrist:** Bis zur Veröffentlichung bleiben Fix, Branch `release/YYYY.M` und ein etwaiger Fabrik-Job lokal oder in einem privaten Repository. Nichts davon kommt vorher auf GitHub, denn aus einem öffentlichen Diff lässt sich ein Angriff ableiten, bevor ein signiertes Paket da ist.
-2. Der Branch `release/YYYY.M` entsteht lokal vom Tag `vYYYY.M.0` (falls es ihn noch nicht gibt). Der Fix entsteht dort und lokal auch für `main` (Cherry-Pick in die Richtung, die weniger Anpassung braucht).
+2. Der Branch `release/YYYY.M` entsteht lokal vom **neuesten Tag der Linie** (falls es ihn noch nicht gibt), also vom Stand, den die Vereine heute haben. Ein älterer Tag wie `vYYYY.M.0` wäre falsch: Ihm fehlten die früheren Sicherheitsupdates der Linie. Bei der Linie 2026.12 gibt es keinen Tag `v2026.12.0`, der neueste Tag ist `v2026.12.6`. Der Fix entsteht dort und lokal auch für `main` (Cherry-Pick in die Richtung, die weniger Anpassung braucht).
 3. Der Fix enthält nur die Korrektur: keine Funktionen und keine Migration, außer der Fix braucht sie unbedingt.
 4. `./scripts/check`, dann die verkürzte [Abnahme](abnahme-debian-vm.md): Installation, Update von der vorigen Version der Linie, der betroffene Ablauf.
 5. `./scripts/release YYYY.M.N` auf dem Branch und `scripts/release-sign`, Bau und Signatur wie unter [Release bauen](installation.md#release-bauen-maintainer).
