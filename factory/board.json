@@ -9269,8 +9269,71 @@
       "note": "",
       "backlog": null,
       "created": "2026-12-21T09:00:17Z",
-      "updated": "2026-12-21T12:42:51Z",
+      "updated": "2026-12-21T13:10:19Z",
+      "merge_commit": "7120b70c6",
+      "migration": null
+    },
+    {
+      "id": "faehigkeiten-im-manifest-vertrag-2-8acd",
+      "title": "Fähigkeiten im Manifest (Vertrag 2)",
+      "status": "build",
+      "round": 3,
+      "branch": "factory/faehigkeiten-im-manifest-vertrag-2-8acd",
+      "worktree": ".worktrees/faehigkeiten-im-manifest-vertrag-2-8acd",
+      "reviews": {
+        "code": "ok",
+        "security": "ok",
+        "ui": "ok",
+        "ux": "ok"
+      },
+      "decision": null,
+      "note": "Kurze Runde: niedrige Befunde zu Rechten; Testinstanz. Kein Push, kein Merge ohne Ja",
+      "backlog": null,
+      "created": "2026-12-21T13:16:32Z",
+      "updated": "2026-12-22T11:00:03Z",
       "merge_commit": null,
+      "migration": "0057"
+    },
+    {
+      "id": "pruefungen-schneller-machen-ohne-eine-we-e8fd",
+      "title": "Prüfungen schneller machen, ohne eine wegzulassen",
+      "status": "merged",
+      "round": 1,
+      "branch": "factory/pruefungen-schneller-machen-ohne-eine-we-e8fd",
+      "worktree": ".worktrees/pruefungen-schneller-machen-ohne-eine-we-e8fd",
+      "reviews": {
+        "code": "ok",
+        "security": "ok",
+        "ui": "skip",
+        "ux": "skip"
+      },
+      "decision": "merge",
+      "note": "",
+      "backlog": null,
+      "created": "2026-12-22T09:28:57Z",
+      "updated": "2026-12-22T11:08:51Z",
+      "merge_commit": null,
+      "migration": null
+    },
+    {
+      "id": "arbeitsweise-der-fabrik-weniger-leerlauf-4362",
+      "title": "Arbeitsweise der Fabrik: weniger Leerlauf",
+      "status": "merged",
+      "round": 2,
+      "branch": "factory/arbeitsweise-der-fabrik-weniger-leerlauf-4362",
+      "worktree": ".worktrees/arbeitsweise-der-fabrik-weniger-leerlauf-4362",
+      "reviews": {
+        "code": "ok",
+        "security": "ok",
+        "ui": "skip",
+        "ux": "skip"
+      },
+      "decision": "merge",
+      "note": "",
+      "backlog": null,
+      "created": "2026-12-22T09:53:19Z",
+      "updated": "2026-12-22T10:52:42Z",
+      "merge_commit": "161892d64",
       "migration": null
     }
   ]
