@@ -17,6 +17,7 @@ import (
 	"vereinos.org/vereinos/modules/spenden/internal/exemption"
 	"vereinos.org/vereinos/modules/spenden/internal/fakecore"
 	"vereinos.org/vereinos/modules/spenden/internal/store"
+	"vereinos.org/vereinos/modules/spenden/internal/store/storetest"
 	"vereinos.org/vereinos/sdk/vosdatakey"
 )
 
@@ -71,7 +72,7 @@ func newEnv(t *testing.T) *env {
 		t.Fatal(err)
 	}
 	ctx := context.Background()
-	e.st, err = store.Open(ctx, filepath.Join(t.TempDir(), "spenden.db"), store.Options{Key: k, Now: func() time.Time { return e.now }})
+	e.st, err = store.Open(ctx, storetest.Migrated(t, filepath.Join(t.TempDir(), "spenden.db")), store.Options{Key: k, Now: func() time.Time { return e.now }})
 	if err != nil {
 		t.Fatal(err)
 	}

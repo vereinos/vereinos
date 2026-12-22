@@ -25,6 +25,7 @@ import (
 	"vereinos.org/vereinos/modules/chat/internal/fakecore"
 	"vereinos.org/vereinos/modules/chat/internal/files"
 	"vereinos.org/vereinos/modules/chat/internal/store"
+	"vereinos.org/vereinos/modules/chat/internal/store/storetest"
 	"vereinos.org/vereinos/sdk/vosauth"
 	"vereinos.org/vereinos/sdk/vosconform"
 	"vereinos.org/vereinos/sdk/vosconform/conformtest"
@@ -66,7 +67,7 @@ func newEnv(t *testing.T) *env {
 	t.Helper()
 	e := &env{t: t, core: fakecore.New(t, "https://verein.example", "chat", "secret"), dir: &fakeDirectory{}, roles: &fakeDirectory{}}
 	e.db = filepath.Join(t.TempDir(), store.FileName)
-	st, err := store.Open(context.Background(), e.db)
+	st, err := store.Open(context.Background(), storetest.Migrated(t, e.db))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -466,7 +467,7 @@ func (f failingCheckpoint) Erase(ctx context.Context, subject string, now time.T
 func TestEraseCheckpointFails(t *testing.T) {
 	core := fakecore.New(t, "https://verein.example", "chat", "secret")
 	ctx := context.Background()
-	st, err := store.Open(ctx, filepath.Join(t.TempDir(), store.FileName))
+	st, err := store.Open(ctx, storetest.Migrated(t, filepath.Join(t.TempDir(), store.FileName)))
 	if err != nil {
 		t.Fatal(err)
 	}

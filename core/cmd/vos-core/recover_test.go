@@ -48,7 +48,7 @@ func newRecoverFixture(t *testing.T, accounts ...string) *recoverFixture {
 	if err := os.WriteFile(cfgFile, []byte(`{}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	st, err := store.Open(context.Background(), filepath.Join(dir, "core.db"))
+	st, err := store.Open(context.Background(), storetest.Migrated(t, filepath.Join(dir, "core.db")))
 	if err != nil {
 		t.Fatal(err)
 	}

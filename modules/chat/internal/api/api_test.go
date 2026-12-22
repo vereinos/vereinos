@@ -18,6 +18,7 @@ import (
 	"vereinos.org/vereinos/modules/chat/internal/events"
 	"vereinos.org/vereinos/modules/chat/internal/files"
 	"vereinos.org/vereinos/modules/chat/internal/store"
+	"vereinos.org/vereinos/modules/chat/internal/store/storetest"
 )
 
 const moduleURL = "https://chat-k7m2qx9a.verein.example"
@@ -53,7 +54,7 @@ type env struct {
 func newEnv(t *testing.T, hubOpts events.Options, burst ...int) *env {
 	t.Helper()
 	data := t.TempDir()
-	st, err := store.Open(context.Background(), filepath.Join(data, store.FileName))
+	st, err := store.Open(context.Background(), storetest.Migrated(t, filepath.Join(data, store.FileName)))
 	if err != nil {
 		t.Fatal(err)
 	}

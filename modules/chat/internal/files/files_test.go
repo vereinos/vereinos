@@ -20,6 +20,7 @@ import (
 
 	"vereinos.org/vereinos/modules/chat/internal/files"
 	"vereinos.org/vereinos/modules/chat/internal/store"
+	"vereinos.org/vereinos/modules/chat/internal/store/storetest"
 )
 
 var t0 = time.Date(2026, 10, 26, 12, 0, 0, 0, time.UTC)
@@ -36,7 +37,7 @@ func newEnv(t *testing.T) *env {
 	t.Helper()
 	ctx := context.Background()
 	data := t.TempDir()
-	st, err := store.Open(ctx, filepath.Join(data, store.FileName))
+	st, err := store.Open(ctx, storetest.Migrated(t, filepath.Join(data, store.FileName)))
 	if err != nil {
 		t.Fatal(err)
 	}

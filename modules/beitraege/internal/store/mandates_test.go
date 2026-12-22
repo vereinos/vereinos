@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"vereinos.org/vereinos/modules/beitraege/internal/crypt"
+	"vereinos.org/vereinos/modules/beitraege/internal/store/storetest"
 )
 
 const (
@@ -38,7 +39,7 @@ func testKeys(t *testing.T, b byte) *crypt.Keys {
 // keyStore opens the store at path with the key b and the clock *now.
 func keyStore(t *testing.T, path string, b byte, now *time.Time) *Store {
 	t.Helper()
-	s, err := Open(context.Background(), path, Options{Keys: testKeys(t, b), Now: func() time.Time { return *now }})
+	s, err := Open(context.Background(), storetest.Migrated(t, path), Options{Keys: testKeys(t, b), Now: func() time.Time { return *now }})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -14,6 +14,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"vereinos.org/vereinos/modules/beitraege/internal/store/storetest"
 )
 
 // feedRow is an entry of ledger_feed with its internal columns.
@@ -1069,7 +1071,7 @@ func TestAckRestoreEpoch(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := time.Date(2027, 3, 10, 9, 0, 0, 0, time.UTC)
-	s, err := Open(ctx, filepath.Join(dir, "beitraege.db"), Options{RestoredAtFile: marker, Now: func() time.Time { return now }})
+	s, err := Open(ctx, storetest.Migrated(t, filepath.Join(dir, "beitraege.db")), Options{RestoredAtFile: marker, Now: func() time.Time { return now }})
 	if err != nil {
 		t.Fatal(err)
 	}

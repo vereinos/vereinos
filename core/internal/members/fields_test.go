@@ -14,6 +14,7 @@ import (
 
 	"vereinos.org/vereinos/core/internal/access"
 	"vereinos.org/vereinos/core/internal/store"
+	"vereinos.org/vereinos/core/internal/store/storetest"
 )
 
 // enable turns on fields directly, without audit.
@@ -566,7 +567,7 @@ func TestBirthDateAfterJoined(t *testing.T) {
 func TestOptionalFieldsNotLogged(t *testing.T) {
 	logs := captureLogs(t)
 	ctx := context.Background()
-	st, err := store.Open(ctx, filepath.Join(t.TempDir(), "core.db"))
+	st, err := store.Open(ctx, storetest.Migrated(t, filepath.Join(t.TempDir(), "core.db")))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -605,7 +606,7 @@ func TestOptionalFieldsNotLogged(t *testing.T) {
 func TestSetFieldsLeavesNoTraceOnDisk(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "core.db")
-	st, err := store.Open(ctx, path)
+	st, err := store.Open(ctx, storetest.Migrated(t, path))
 	if err != nil {
 		t.Fatal(err)
 	}

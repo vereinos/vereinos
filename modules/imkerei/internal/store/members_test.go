@@ -10,6 +10,8 @@ import (
 	"testing"
 	"testing/fstest"
 	"time"
+
+	"vereinos.org/vereinos/modules/imkerei/internal/store/storetest"
 )
 
 // dump returns every row of table as text, in a fixed order.
@@ -151,7 +153,7 @@ func newShareFixtureIn(t *testing.T, loc *time.Location) *shareFixture {
 	now := time.Date(2026, 10, 26, 12, 0, 0, 0, time.UTC)
 	f := &shareFixture{now: &now}
 	var err error
-	f.s, err = Open(ctx, filepath.Join(t.TempDir(), "imkerei.db"), Options{Now: func() time.Time { return *f.now }, Location: loc})
+	f.s, err = Open(ctx, storetest.Migrated(t, filepath.Join(t.TempDir(), "imkerei.db")), Options{Now: func() time.Time { return *f.now }, Location: loc})
 	if err != nil {
 		t.Fatal(err)
 	}

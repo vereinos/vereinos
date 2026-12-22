@@ -22,6 +22,7 @@ import (
 	"vereinos.org/vereinos/core/internal/audit"
 	"vereinos.org/vereinos/core/internal/modcall"
 	"vereinos.org/vereinos/core/internal/store"
+	"vereinos.org/vereinos/core/internal/store/storetest"
 )
 
 var testKey = bytes.Repeat([]byte{0x42}, 32)
@@ -156,7 +157,7 @@ func newEnv(t *testing.T) *env {
 // the core.
 func (e *env) open() {
 	e.t.Helper()
-	st, err := store.Open(context.Background(), e.path)
+	st, err := store.Open(context.Background(), storetest.Migrated(e.t, e.path))
 	if err != nil {
 		e.t.Fatal(err)
 	}

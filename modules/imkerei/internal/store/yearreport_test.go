@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"vereinos.org/vereinos/modules/imkerei/internal/store/storetest"
 )
 
 // yearFixture is a keeper with apiaries Garten (A) and Heide (B) and two
@@ -29,7 +31,7 @@ func newYearFixture(t *testing.T) yearFixture {
 	t.Helper()
 	ctx := context.Background()
 	now := at(2027, 11, 15)
-	s, err := Open(ctx, filepath.Join(t.TempDir(), "imkerei.db"), Options{Now: func() time.Time { return now }})
+	s, err := Open(ctx, storetest.Migrated(t, filepath.Join(t.TempDir(), "imkerei.db")), Options{Now: func() time.Time { return now }})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -233,7 +235,7 @@ func TestYearReport(t *testing.T) {
 func TestYearReportWithoutHistory(t *testing.T) {
 	ctx := context.Background()
 	now := at(2026, 6, 1)
-	s, err := Open(ctx, filepath.Join(t.TempDir(), "imkerei.db"), Options{Now: func() time.Time { return now }})
+	s, err := Open(ctx, storetest.Migrated(t, filepath.Join(t.TempDir(), "imkerei.db")), Options{Now: func() time.Time { return now }})
 	if err != nil {
 		t.Fatal(err)
 	}
