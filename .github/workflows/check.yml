@@ -64,7 +64,6 @@ jobs:
         run: ./scripts/ci extras
 
   windows:
-    if: false
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:

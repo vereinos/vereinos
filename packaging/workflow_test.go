@@ -311,7 +311,7 @@ func checkYML(t *testing.T) string {
 
 // TestCheckWorkflowParts checks the real check.yml, then that each way to
 // lose a part is found.
-func probeOffCheckWorkflowParts(t *testing.T) {
+func TestCheckWorkflowParts(t *testing.T) {
 	parts := ciVar(t, "parts")
 	content := checkYML(t)
 	for _, b := range checkWorkflowProblems(content, parts) {
