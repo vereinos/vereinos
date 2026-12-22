@@ -1,7 +1,8 @@
 {
-  "contract": 1,
+  "contract": 2,
   "id": "spenden",
-  "version": "2026.12.0",
+  "version": "2026.12.1",
+  "capabilities": ["offline"],
   "name": { "de": "Spenden", "en": "Donations" },
   "image": "ghcr.io/vereinos/vereinos-spenden",
   "ingress": { "port": 8080, "path": "/" },

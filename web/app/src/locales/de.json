@@ -2367,6 +2367,8 @@
       "warningUpdate": "Dieses Modul stammt nicht von VereinOS, sondern von {{name}}. VereinOS hat auch diese Version nicht geprüft.",
       "help": "Was heißt „nicht von VereinOS“?",
       "switchHelp": "Herausgeber wechseln",
+      "manual": "Unbekannt (von Hand am Server installiert)",
+      "unchecked": "Nicht bekannt (wird beim nächsten Update aus dem Katalog geprüft)",
       "unknown": "Steht nicht im Katalog"
     },
     "origin": {
@@ -2478,7 +2480,9 @@
       "update_unsupported": "Die neue Version braucht eine andere Datenbank. Das kann ein Update nicht; die installierte Version bleibt, wie sie ist.",
       "consent_required": "Dieses Modul möchte Anschriften von Mitgliedern lesen. Ohne deine Zustimmung läuft es weiter, nur ohne Anschriften. Zustimmen kannst du mit dem Häkchen bei „Einrichten“ oder beim nächsten Update.",
       "no_rollback": "Für dieses Modul gibt es keinen Weg zurück mehr, zum Beispiel weil die Woche nach dem Update vorbei ist. Die Anzeige ist jetzt aktuell.",
-      "rollback_differs": "Der Weg zurück führt inzwischen zu einer anderen Version. Die Anzeige ist jetzt aktuell; prüfe sie und versuche es noch einmal."
+      "rollback_differs": "Der Weg zurück führt inzwischen zu einer anderen Version. Die Anzeige ist jetzt aktuell; prüfe sie und versuche es noch einmal.",
+      "origin_differs": "Die Herkunft des Moduls hat sich inzwischen geändert. Der Text oben ist jetzt aktuell. Lies ihn noch einmal und entscheide dann.",
+      "publisher_differs": "Der Herausgeber des Moduls hat sich inzwischen geändert. Der Text oben ist jetzt aktuell. Lies ihn noch einmal und entscheide dann."
     },
     "actions": {
       "label": "Aktionen für {{name}}",
@@ -2569,7 +2573,9 @@
       "notNow": "Jetzt nicht",
       "close": "Schließen",
       "help": "Mehr zum Aktualisieren",
-      "toUpdate": "Zum Update"
+      "toUpdate": "Zum Update",
+      "emergencyExit": "Das Zurücksetzen eines Moduls ist ein Notausgang: Alle Einträge seit dem Update gehen dabei verloren.",
+      "noWayBack": "Nach diesem Update ist ein Zurück auf VereinOS 2026.12.6 nur möglich, wenn du die Module vorher auf die alte Version zurücksetzt."
     },
     "guestRights": {
       "title": "Gäste",
@@ -2774,7 +2780,7 @@
     },
     "rollback": {
       "title": "Vorige Version",
-      "completedIntro": "Stimmt mit der neuen Version etwas nicht, kannst du das Modul eine Woche lang nach dem Update auf Version {{version}} zurücksetzen.",
+      "completedIntro": "Mit dem Zurücksetzen verlässt du die neue Version. Das ist ein Notausgang, wenn mit der neuen Version etwas nicht stimmt, kein normaler Weg. Es geht bis eine Woche nach dem Update, auf Version {{version}}.",
       "interruptedIntro": "Das letzte Update ist nicht abgeschlossen. Nimmst du es zurück, läuft das Modul wieder in Version {{version}}, und Starten, Sichern und Aktualisieren gehen wieder.",
       "action": "Auf {{version}} zurücksetzen",
       "takeBack": "Update zurücknehmen",
@@ -2786,7 +2792,7 @@
         "title": "{{name}} auf Version {{version}} zurücksetzen?",
         "titleTakeBack": "Update von {{name}} zurücknehmen?",
         "text": "{{name}} läuft danach wieder in Version {{version}}. Währenddessen ist es ein paar Minuten nicht erreichbar.",
-        "loss": "Alles, was seit {{when}} in diesem Modul eingetragen oder geändert wurde, geht verloren.",
+        "loss": "Alle Einträge, die seit {{when}} in diesem Modul gemacht oder geändert wurden, gehen verloren. Das lässt sich nicht rückgängig machen.",
         "dataBack": "{{name}} bekommt seine Daten von vor dem Update am {{when}} zurück.",
         "erasures": "Was seitdem darin gelöscht wurde, ist wieder da. Mitglieder und Zugänge, die seitdem gelöscht wurden, löscht VereinOS danach in diesem Modul erneut.",
         "noData": "Das Modul hat keine eigene Datenbank, es geht nichts verloren.",
@@ -2909,7 +2915,58 @@
         "button": "Fortsetzen"
       }
     },
-    "refreshButton": "Aktualisieren"
+    "refreshButton": "Aktualisieren",
+    "capabilities": {
+      "title": "Was das Modul zusätzlich darf",
+      "intro": "Manche Module brauchen mehr, als VereinOS ihnen von sich aus erlaubt. Das gilt erst, wenn du zustimmst, und du kannst es jederzeit wieder ausschalten.",
+      "none": "Dieses Modul braucht nichts zusätzlich.",
+      "names": {
+        "offline": "Offline-Betrieb",
+        "wasm": "WebAssembly"
+      },
+      "on": "erlaubt",
+      "off": "nicht erlaubt",
+      "allow": "Erlauben",
+      "deny": "Nicht erlauben",
+      "switchOff": "Ausschalten",
+      "checkNeeded": "Setze erst das Häkchen, wenn du dem Herausgeber vertraust.",
+      "checkNeededOrigin": "Setze erst das Häkchen, wenn du weißt, woher das Modul kommt.",
+      "help": "Was ein Modul zusätzlich darf",
+      "offline": {
+        "projectTitle": "Offline-Betrieb für {{module}} erlauben?",
+        "projectText": "{{module}} soll auch ohne Internet arbeiten. Dafür baut es einen Teil seiner Seiten selbst zusammen. Dein Browser zeigt diese Seiten an, ohne dass VereinOS sie beim Laden prüfen kann. Das Modul selbst stammt aus dem Katalog von VereinOS und ist vom Projekt signiert. Du kannst den Offline-Betrieb jederzeit in der Modulansicht ausschalten.",
+        "foreignTitle": "Achtung: {{module}} will offline arbeiten, ohne dass VereinOS es prüfen kann",
+        "foreignText": "{{module}} stammt nicht vom VereinOS-Projekt, sondern von {{publisher}}.\n\nEs will Seiten selbst zusammenbauen, die VereinOS nicht mehr prüfen kann. Ein schädliches Modul könnte damit Daten deines Vereins unbemerkt an Dritte weitergeben.\n\nErlaube das nur, wenn du dem Herausgeber vertraust. Im Zweifel: nicht erlauben. Das Modul läuft dann weiter, nur nicht ohne Internet.",
+        "manualText": "{{module}} wurde von Hand am Server installiert. VereinOS kann deshalb nicht prüfen, wer es gebaut hat.\n\nEs will Seiten selbst zusammenbauen, die VereinOS nicht mehr prüfen kann. Ein schädliches Modul könnte damit Daten deines Vereins unbemerkt an Dritte weitergeben.\n\nErlaube das nur, wenn du weißt, woher das Modul kommt. Im Zweifel: nicht erlauben. Das Modul läuft dann weiter, nur nicht ohne Internet.",
+        "unknownText": "VereinOS kann nicht prüfen, woher diese Version von {{module}} stammt.\n\nDas Modul will Seiten selbst zusammenbauen, die VereinOS nicht mehr prüfen kann. Ein schädliches Modul könnte damit Daten deines Vereins unbemerkt an Dritte weitergeben.\n\nErlaube das nur, wenn du weißt, woher das Modul kommt. Im Zweifel: nicht erlauben. Das Modul läuft dann weiter, nur nicht ohne Internet.",
+        "foreignCheck": "Ich vertraue {{publisher}} und weiß, dass VereinOS diese Seiten nicht prüfen kann.",
+        "originCheck": "Ich weiß, woher {{module}} kommt, und weiß, dass VereinOS diese Seiten nicht prüfen kann.",
+        "offTitle": "Offline-Betrieb für {{module}} ausschalten?",
+        "offText": "Danach startet {{module}} nur noch mit Internet. Eingaben, die auf einem Gerät ohne Internet erfasst wurden, bleiben dort liegen. Sie werden gesendet, sobald das Modul dort wieder mit Internet geöffnet wird. Wie lange sie aufbewahrt werden, bestimmt das Modul."
+      },
+      "wasm": {
+        "projectTitle": "WebAssembly für {{module}} erlauben?",
+        "projectText": "{{module}} will Programmteile ausführen, die in einer schnellen Zwischensprache (WebAssembly) geschrieben sind, zum Beispiel zum Anzeigen von PDF-Dateien oder Karten. Dein Browser führt diese Teile aus, ohne dass VereinOS sie beim Laden prüfen kann. Das Modul selbst stammt aus dem Katalog von VereinOS und ist vom Projekt signiert. Du kannst das jederzeit in der Modulansicht ausschalten.",
+        "foreignTitle": "Achtung: {{module}} will Programmteile ausführen, die VereinOS nicht prüfen kann",
+        "foreignText": "{{module}} stammt nicht vom VereinOS-Projekt, sondern von {{publisher}}.\n\nDie Programmteile sind in WebAssembly geschrieben, zum Beispiel für PDF-Dateien oder Karten. Ein schädliches Modul könnte damit Daten deines Vereins unbemerkt an Dritte weitergeben.\n\nErlaube das nur, wenn du dem Herausgeber vertraust. Im Zweifel: nicht erlauben. Das Modul läuft dann weiter, nur ohne diese Programmteile.",
+        "manualText": "{{module}} wurde von Hand am Server installiert. VereinOS kann deshalb nicht prüfen, wer es gebaut hat.\n\nDie Programmteile sind in WebAssembly geschrieben, zum Beispiel für PDF-Dateien oder Karten. Ein schädliches Modul könnte damit Daten deines Vereins unbemerkt an Dritte weitergeben.\n\nErlaube das nur, wenn du weißt, woher das Modul kommt. Im Zweifel: nicht erlauben. Das Modul läuft dann weiter, nur ohne diese Programmteile.",
+        "unknownText": "VereinOS kann nicht prüfen, woher diese Version von {{module}} stammt.\n\nDie Programmteile sind in WebAssembly geschrieben, zum Beispiel für PDF-Dateien oder Karten. Ein schädliches Modul könnte damit Daten deines Vereins unbemerkt an Dritte weitergeben.\n\nErlaube das nur, wenn du weißt, woher das Modul kommt. Im Zweifel: nicht erlauben. Das Modul läuft dann weiter, nur ohne diese Programmteile.",
+        "foreignCheck": "Ich vertraue {{publisher}} und weiß, dass VereinOS diese Programmteile nicht prüfen kann.",
+        "originCheck": "Ich weiß, woher {{module}} kommt, und weiß, dass VereinOS diese Programmteile nicht prüfen kann.",
+        "offTitle": "WebAssembly für {{module}} ausschalten?",
+        "offText": "Danach führt {{module}} keine Programmteile in WebAssembly mehr aus. Was davon abhängt, etwa das Anzeigen von PDF-Dateien oder Karten, geht dann im Modul nicht mehr."
+      },
+      "grace": "VereinOS prüft gerade, woher {{modules}} stammen. Der Offline-Betrieb läuft bis {{date}} unverändert weiter.",
+      "lapsed": "Der Offline-Betrieb von {{module}} ist ausgeschaltet, weil VereinOS nicht prüfen konnte, woher das Modul stammt. Du kannst ihn in der Modulansicht erlauben, wenn du dem Modul vertraust.",
+      "notFromCatalog": "Offline-Betrieb ausgeschaltet, weil das Modul nicht aus dem Katalog von VereinOS stammt. Erlaube ihn nur, wenn du dem Herausgeber vertraust.",
+      "installedByHand": "Offline-Betrieb ausgeschaltet, weil das Modul von Hand am Server installiert wurde. Erlaube ihn nur, wenn du weißt, woher das Modul kommt.",
+      "originUnknown": "Offline-Betrieb ausgeschaltet, weil VereinOS nicht prüfen kann, woher das Modul stammt. Erlaube ihn nur, wenn du weißt, woher das Modul kommt.",
+      "cancel": "Abbrechen"
+    },
+    "tooNew": {
+      "text": "Dieses Modul braucht eine neuere Version von VereinOS.",
+      "link": "So aktualisierst du VereinOS"
+    }
   },
   "dataExport": {
     "menu": "Meine Daten",
@@ -4063,7 +4120,9 @@
         "no_core_update": "Dieser Plan braucht kein Kern-Update mehr. Wähle die Datei noch einmal.",
         "blocked": "VereinOS kann diesen Plan nicht anwenden. Die Gründe stehen unter „Hindernisse“.",
         "core_update_running": "Es läuft schon ein Kern-Update. Versuche es in ein paar Minuten noch einmal."
-      }
+      },
+      "offlineKept": "Offline-Betrieb von {{modules}} bleibt erhalten.",
+      "modulesLater": "Aktualisiere die Module erst, wenn VereinOS {{version}} ein paar Tage stabil läuft. Ein Zurück ist bis dahin einfach."
     },
     "structure": {
       "title_one": "Vereinsstruktur: {{count}} Schritt",

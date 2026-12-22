@@ -1228,3 +1228,59 @@ func TestUpdatedCompose(t *testing.T) {
 		t.Fatal("tag accepted")
 	}
 }
+
+// A module from the catalog stores the digest of the image index (the
+// list of platforms) that packaging/module-images.json pins, not the
+// digest of the image of the machine's platform: on amd64 and on arm64
+// alike, Docker names the pulled index in RepoDigests while the local
+// image (its ID, the platform manifest) differs per platform. The core
+// compares exactly that stored digest with
+// packaging/published-module-digests.json (core/internal/capability).
+// Counter-check: if Docker reported only the digest of the platform
+// manifest, the install stops with digest_mismatch instead of storing it.
+func TestInstallStoresIndexDigest(t *testing.T) {
+	const index = "sha256:6a02e6330dec197f4feedffcf0cc4956fdf111fa7a573693dcc3ebcf2d0bf83c"
+	platforms := map[string]string{
+		"amd64": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+		"arm64": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+	}
+	for _, arch := range []string{"amd64", "arm64"} {
+		platform := platforms[arch]
+		t.Run(arch, func(t *testing.T) {
+			catalog := pinnedCatalog(t, imkerei(t), index)
+			dir := privateDir(t)
+			d := newFake()
+			d.image = Image{ID: platform, RepoDigests: []string{imkereiRepo + "@" + index}}
+			if r := runMain(t, d, "install", "--catalog-id", "imkerei", "--catalog", catalog, "--dir", dir); r.code != 0 {
+				t.Fatalf("install: %d %s", r.code, r.stderr)
+			}
+			st, err := readState(moduleDir(dir, "imkerei"))
+			if err != nil || st == nil || st.Digest != index || st.Image != imkereiRepo+"@"+index {
+				t.Fatalf("state %+v, %v", st, err)
+			}
+			mods, _, err := collect(context.Background(), d, dir, false, time.Now(), slog.New(slog.DiscardHandler))
+			if err != nil || len(mods) != 1 || mods[0].Digest != index {
+				t.Fatalf("status %+v, %v", mods, err)
+			}
+
+			// Only the platform digest: refused, nothing stored.
+			dir = privateDir(t)
+			d = newFake()
+			d.image = Image{ID: platform, RepoDigests: []string{imkereiRepo + "@" + platform}}
+			if r := runMain(t, d, "install", "--catalog-id", "imkerei", "--catalog", catalog, "--dir", dir); r.code == 0 {
+				t.Fatal("installed with only the platform digest")
+			}
+			entry, _ := findCatalog(readPackageCatalog(catalog, slog.New(slog.DiscardHandler)), "imkerei")
+			ctx := context.Background()
+			err = installFromManifest(ctx, Env{Docker: d, Stdout: io.Discard, Stderr: io.Discard, Now: time.Now, Getenv: func(string) string { return "" }},
+				slog.New(slog.DiscardHandler), entry.raw,
+				installOptions{manifest: entry.path, dir: dir, fromCatalog: true, imagePin: entry.pin})
+			if got := jobCode(ctx, err); got != CodeDigestMismatch {
+				t.Fatalf("job code %q, want %q (%v)", got, CodeDigestMismatch, err)
+			}
+			if st, _ := readState(moduleDir(dir, "imkerei")); st != nil {
+				t.Fatalf("stored %+v", st)
+			}
+		})
+	}
+}

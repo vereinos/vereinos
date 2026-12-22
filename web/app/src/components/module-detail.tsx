@@ -1,3 +1,4 @@
+import { TooNewHint } from './module-capabilities';
 import { useId, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
@@ -9,6 +10,7 @@ import {
   hintName,
   moduleName,
   MODULES_PATH,
+  PUBLISHER_VEREINOS,
   type CatalogModule,
   type ModuleInfo,
   type ModuleJob,
@@ -63,6 +65,7 @@ export function ModuleDetail({
   job,
   care,
   previous,
+  capabilities,
   heading,
   aside,
   stepsList,
@@ -73,13 +76,15 @@ export function ModuleDetail({
   module: ModuleInfo;
   /** Its catalog entry; undefined without the catalog or without an entry. */
   entry: CatalogModule | undefined;
-  /** Who publishes it; null when the catalog has no entry, undefined without the catalog. */
+  /** Who publishes it; null when the catalog has no entry or it was installed by hand, undefined without the catalog. */
   publisher: string | null | undefined;
   job: ModuleJob | null;
   /** The section "Care"; null when the account may not change modules. */
   care: ReactNode;
   /** The section "Previous version"; null without a way back or without the right. */
   previous?: ReactNode;
+  /** The section "What the module may do in addition". */
+  capabilities?: ReactNode;
   /** The h1 of the page, with the id that names the page. */
   heading: (name: string, id: string) => ReactNode;
   /** Beside the name, at the end of the head row (the refresh button). */
@@ -114,6 +119,7 @@ export function ModuleDetail({
         )}
         <ThirdPartyChip publisher={publisher} />
         {job && <CardJobLine job={job} />}
+        {m.tooNew && <TooNewHint />}
         <HintLine module={m} titleId={titleId} {...hint} />
         <ModuleButtons module={m} titleId={titleId} addressWait={addressWait} domainAllowed={domainAllowed} />
       </header>
@@ -153,6 +159,12 @@ export function ModuleDetail({
           <Link to={ROLES_PATH} className="inline-flex min-h-12 items-center self-start text-primary underline" data-to-roles="">
             {t('modules.roleHints.toRoles')}
           </Link>
+        </Section>
+      )}
+
+      {capabilities && (
+        <Section title={t('modules.capabilities.title')} data="capabilities">
+          {capabilities}
         </Section>
       )}
 
@@ -214,7 +226,10 @@ function Technical({
     ]);
   }
   if (publisher !== undefined) {
-    rows.push([t('modules.detail.publisher'), publisher === null ? t('modules.publisher.unknown') : publisherName(publisher), 'publisher']);
+    let name = publisher === null ? t('modules.publisher.unknown') : publisherName(publisher);
+    if (m.origin === 'manual') name = t('modules.publisher.manual');
+    else if (entry?.publisher === PUBLISHER_VEREINOS && m.origin === 'unknown') name = t('modules.publisher.unchecked');
+    rows.push([t('modules.detail.publisher'), name, 'publisher']);
   }
   if (entry) {
     rows.push([t('modules.detail.database'), t(`modules.database.${entry.database || 'none'}`), 'database']);

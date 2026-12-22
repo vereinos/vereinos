@@ -166,7 +166,7 @@ func ValidIngressPath(p string) bool {
 
 // MaxContract is the highest module contract this core understands
 // (docs/architektur.md, section 4).
-const MaxContract = 1
+const MaxContract = 2
 
 // ErrContractTooNew marks a manifest whose contract is above MaxContract:
 // it needs a newer VereinOS, it is not invalid. Find it with errors.Is.
@@ -204,6 +204,10 @@ type Manifest struct {
 	// DataKey asks for a data key derived from core.key and the restore
 	// mark (sdk/datenschluessel.md).
 	DataKey bool `json:"data_key,omitempty"`
+	// Capabilities are what the module may do beyond the ceiling of the
+	// ingress once the administration agrees (capabilities.go); only with
+	// contract 2 or higher.
+	Capabilities []string `json:"capabilities,omitempty"`
 }
 
 type Ingress struct {
@@ -659,6 +663,7 @@ func (m *Manifest) Validate() error {
 	m.validateRoleHints(fail)
 	m.validateGuestRights(fail)
 	m.validateBrowserOrigins(fail)
+	m.validateCapabilities(fail)
 	switch m.Database {
 	case "", "postgres", "sqlite":
 	default:

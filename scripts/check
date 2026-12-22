@@ -45,6 +45,9 @@ if ! local_go && command -v git >/dev/null 2>&1 && [ "$(uname -s)" = Linux ]; th
   mkdir -p .cache
   $run go test -c -o .cache/fab.test ./factory/tools/fab
   (cd factory/tools/fab && ../../../.cache/fab.test -test.run '^(TestToolsFlow|TestPRFlow)$')
+  echo "→ test published module digests against the history (git of this system)"
+  $run go test -c -o .cache/capability.test ./core/internal/capability
+  (cd core/internal/capability && ../../../.cache/capability.test -test.run '^TestPublishedDigestsMatchHistory$')
 fi
 # The same for scripts/wiki-sync (docs/wiki); on the host a missing git or sh fails the test.
 if ! local_go && [ "$(uname -s)" = Linux ]; then
@@ -73,9 +76,22 @@ for f in sdk/testdata/permissions/refused/*.json sdk/testdata/mail/refused/*.jso
 done
 echo "→ i18n"
 $run go run ./scripts/i18ncheck web/app/src/locales modules/chat/web/src/locales modules/imkerei/web/src/locales modules/beitraege/web/src/locales modules/spenden/web/src/locales modules/finanzen/web/src/locales web/topbar/src/locales core/internal/i18n/locales
+# The digests of the takeover of the offline mode come from the Git history
+# (core/internal/capability); a shallow clone cannot tell, the test
+# TestPublishedDigests still checks the pins of HEAD. The CI loads the
+# history and sets VOS_REQUIRE_GIT_HISTORY=1: there a missing one fails.
+if command -v git >/dev/null 2>&1 && [ "$(git rev-parse --is-shallow-repository 2>/dev/null)" = false ]; then
+  echo "→ published module digests"
+  ./scripts/check-published-digests
+elif [ "${VOS_REQUIRE_GIT_HISTORY:-}" = 1 ]; then
+  echo "published module digests: no full git history, but VOS_REQUIRE_GIT_HISTORY=1" >&2
+  exit 1
+else
+  echo "→ published module digests: übersprungen (kein voller Git-Verlauf)"
+fi
 # Shell scripts: local shellcheck, else (or with VOS_PINNED_TOOLS) the pinned
 # image when Docker runs. Older versions report other findings.
-scripts="scripts/check scripts/ci scripts/go-run scripts/release scripts/brand-icons scripts/release-sign scripts/catalog-sign scripts/browsercheck scripts/xsdcheck-pain008 scripts/flaky-repeat scripts/wiki-sync factory/tools/new-job factory/tools/set-status factory/tools/merge-job factory/tools/land factory/tools/lib/pr.sh factory/tools/archive packaging/build-deb packaging/write-catalog packaging/write-pins packaging/check-units packaging/install.sh packaging/get.sh packaging/maintscripts/preinst packaging/maintscripts/postinst packaging/maintscripts/prerm packaging/maintscripts/postrm"
+scripts="scripts/check scripts/ci scripts/go-run scripts/release scripts/published-module-digests scripts/check-published-digests scripts/brand-icons scripts/release-sign scripts/catalog-sign scripts/browsercheck scripts/xsdcheck-pain008 scripts/flaky-repeat scripts/wiki-sync factory/tools/new-job factory/tools/set-status factory/tools/merge-job factory/tools/land factory/tools/lib/pr.sh factory/tools/archive packaging/build-deb packaging/write-catalog packaging/write-pins packaging/check-units packaging/install.sh packaging/get.sh packaging/maintscripts/preinst packaging/maintscripts/postinst packaging/maintscripts/prerm packaging/maintscripts/postrm"
 # get.sh runs piped into sh on the server: at least the syntax, also without shellcheck.
 echo "→ sh -n get.sh"; sh -n packaging/get.sh
 if [ -z "${VOS_PINNED_TOOLS:-}" ] && command -v shellcheck >/dev/null 2>&1; then

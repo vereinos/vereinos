@@ -104,7 +104,7 @@ func entry(changes map[string]any) string {
 }
 
 func TestClientReadsModules(t *testing.T) {
-	path := fakeSupervisor(t, answer(`{"modules":[`+entry(nil)+`,`+entry(map[string]any{
+	path := fakeSupervisor(t, answer(`{"modules":[`+entry(map[string]any{"publisher": "acme"})+`,`+entry(map[string]any{
 		"id": "kasse", "name": nil, "digest": nil, "database": "", "db_state": "", "db_health": "", "state": "exited",
 		"resources": map[string]any{"memory_limit_mb": 128, "cpu_limit": 0.25, "memory_used_bytes": nil, "cpu_percent": nil},
 	})+`]}`))
@@ -116,12 +116,13 @@ func TestClientReadsModules(t *testing.T) {
 		t.Fatalf("modules: %+v", got)
 	}
 	m := got[0]
-	if m.ID != "imkerei" || m.Name["de"] != "Imkerei" || m.Version != "2026.10.0" || m.Digest != testDigest || !m.InstalledAt.Equal(time.Date(2026, 10, 23, 10, 0, 0, 0, time.UTC)) ||
+	if m.ID != "imkerei" || m.Name["de"] != "Imkerei" || m.Version != "2026.10.0" || m.Digest != testDigest || m.Publisher != "acme" || !m.InstalledAt.Equal(time.Date(2026, 10, 23, 10, 0, 0, 0, time.UTC)) ||
 		m.Database != "postgres" || m.State != "running" || m.DBHealth != "healthy" || m.MemoryLimitMB != 640 || m.CPULimit != 1.5 ||
 		*m.MemoryUsedBytes != 125829120 || *m.CPUPercent != 3.25 {
 		t.Fatalf("imkerei: %+v", m)
 	}
-	if k := got[1]; k.ID != "kasse" || k.Digest != "" || k.Name != nil || k.State != "exited" || k.MemoryUsedBytes != nil || k.CPUPercent != nil {
+	// Without publisher (an older supervisor) the module counts as vereinos.
+	if k := got[1]; k.ID != "kasse" || k.Digest != "" || k.Publisher != PublisherVereinOS || k.Name != nil || k.State != "exited" || k.MemoryUsedBytes != nil || k.CPUPercent != nil {
 		t.Fatalf("kasse: %+v", k)
 	}
 }
@@ -166,6 +167,8 @@ func TestClientDropsInvalidEntries(t *testing.T) {
 		{"version", map[string]any{"version": "1.0"}, "version", "imkerei"},
 		{"short digest", map[string]any{"digest": "sha256:0123"}, "digest", "imkerei"},
 		{"digest of another algorithm", map[string]any{"digest": "md5:0123456789abcdef0123456789abcdef"}, "digest", "imkerei"},
+		{"publisher with capitals", map[string]any{"publisher": "Acme"}, "publisher", "imkerei"},
+		{"publisher like vereinos", map[string]any{"publisher": "vereinos-fake"}, "publisher", "imkerei"},
 		{"name with control character", map[string]any{"name": map[string]string{"de": "Imk\u0007erei"}}, "name", "imkerei"},
 		{"name too long", map[string]any{"name": map[string]string{"de": strings.Repeat("x", 101)}}, "name", "imkerei"},
 		{"empty name", map[string]any{"name": map[string]string{"de": ""}}, "name", "imkerei"},

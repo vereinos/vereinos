@@ -34,10 +34,18 @@
         "description": "provides.counters needs the permission core.counters.write.",
         "properties": { "permissions": { "contains": { "const": "core.counters.write" } } }
       }
+    },
+    {
+      "if": { "required": ["capabilities"] },
+      "then": {
+        "description": "capabilities needs contract 2 or higher.",
+        "required": ["contract"],
+        "properties": { "contract": { "minimum": 2 } }
+      }
     }
   ],
   "properties": {
-    "contract": { "type": "integer", "minimum": 1, "maximum": 1, "description": "The lowest module contract a core must understand to run the module; absent counts as 1. Every new field, right or value of a fixed list raises it (docs/architektur.md, section 4). A core that knows a lower contract skips the module as needing a newer VereinOS." },
+    "contract": { "type": "integer", "minimum": 1, "maximum": 2, "description": "The lowest module contract a core must understand to run the module; absent counts as 1. Every new field, right or value of a fixed list raises it (docs/architektur.md, section 4). A core that knows a lower contract skips the module as needing a newer VereinOS." },
     "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$", "not": { "const": "core" } },
     "version": { "type": "string", "pattern": "^\\d{4}\\.\\d{1,2}\\.\\d+$" },
     "name": {
@@ -419,7 +427,14 @@
       "uniqueItems": true,
       "items": { "type": "string", "maxLength": 267, "pattern": "^https://([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]([a-z0-9-]{0,61}[a-z0-9])?(:[1-9][0-9]{0,4})?$" }
     },
-    "data_key": { "type": "boolean", "description": "The module gets a data key derived from core.key as /run/secrets/data_key and learns of a restore of its data from /run/secrets/restored_at (sdk/datenschluessel.md)." }
+    "data_key": { "type": "boolean", "description": "The module gets a data key derived from core.key as /run/secrets/data_key and learns of a restore of its data from /run/secrets/restored_at (sdk/datenschluessel.md)." },
+    "capabilities": {
+      "type": "array",
+      "description": "What the surface may do beyond the ceiling of the core once the administration agrees (docs/modul-faehigkeiten.md): offline runs a service worker, wasm allows WebAssembly ('wasm-unsafe-eval'). Needs \"contract\": 2.",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "enum": ["offline", "wasm"] }
+    }
   },
   "$defs": {
     "label": { "type": "string", "description": "A name the core shows next to its own texts: 1–64 characters, not only spaces, no control or format characters (Cf of the Basic Multilingual Plane).", "minLength": 1, "maxLength": 64, "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u202A-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*[^\\s\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u202A-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB][^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u202A-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$" }

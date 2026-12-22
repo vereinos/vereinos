@@ -90,10 +90,91 @@ const ceilingPage = `<!doctype html>
 // make it.
 const ceilingPageCSP = "default-src * data: blob: 'unsafe-inline' 'unsafe-eval'; connect-src *"
 
+// selftestWorker is the web worker of the self-test (flows/selftest.spec.ts,
+// "Web Worker"): every module may start workers of its own origin, and the
+// ceiling holds in them too, since a worker takes its policy from the
+// headers of its script. It reports by postMessage what it tried, so the
+// check does not depend on whether the runner sees CSP reports of workers:
+// a request to the core's own address goes through, one to a foreign
+// address does not, nor compiling the smallest WebAssembly module (no
+// 'wasm-unsafe-eval') or a nested worker from a blob: or data: URL.
+const selftestWorker = `const violations = [];
+self.addEventListener('securitypolicyviolation', (e) => violations.push(e.effectiveDirective));
+const attempt = async (f) => {
+  try {
+    await f();
+    return 'erlaubt';
+  } catch {
+    return 'gesperrt';
+  }
+};
+const nested = (url) =>
+  new Promise((resolve) => {
+    let w;
+    try {
+      w = new Worker(url);
+    } catch {
+      resolve('gesperrt');
+      return;
+    }
+    const t = setTimeout(() => resolve('gesperrt'), 3000);
+    w.onmessage = () => (clearTimeout(t), resolve('erlaubt'));
+    w.onerror = () => (clearTimeout(t), resolve('gesperrt'));
+  });
+(async () => {
+  const report = { started: true };
+  report.self = await attempt(() => fetch('/selftest.js'));
+  report.foreign = await attempt(() => fetch('https://evil-test2345.localhost:8399/'));
+  report.wasm = await attempt(() => WebAssembly.compile(new Uint8Array([0, 0x61, 0x73, 0x6d, 1, 0, 0, 0])));
+  report.blob = await nested(URL.createObjectURL(new Blob(['postMessage(1)'], { type: 'text/javascript' })));
+  report.data = await nested('data:text/javascript,postMessage(1)');
+  report.violations = violations;
+  postMessage(report);
+})();
+`
+
+// cachePage and cacheScript are the attack on the HTTP cache
+// (flows/selftest.spec.ts, "Cache-Angriff"; docs/ingress.md): the page
+// loads cacheScript as an ordinary script, which the browser may keep for
+// a day, and the test then registers the same address as a service worker
+// with updateViaCache 'all'. Without Vary: Service-Worker the browser may
+// install the copy from its cache and never ask the server, which would
+// have answered with the script of the core that unregisters the worker.
+// As a worker the script answers /cache/probe itself, so the test sees
+// whether a worker of the module took over.
+const cachePage = `<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cache-Angriff – Selbsttest der Browserprüfung</title>
+<script src="/cache/sw.js"></script>
+</head>
+<body>
+<main>
+<h1>Cache-Angriff</h1>
+<p>Diese Seite lädt ein Skript, das der Browser einen Tag aufheben darf.</p>
+</main>
+</body>
+</html>
+`
+
+const cacheScript = `if (typeof ServiceWorkerGlobalScope !== 'undefined' && self instanceof ServiceWorkerGlobalScope) {
+  self.addEventListener('install', () => self.skipWaiting());
+  self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
+  self.addEventListener('fetch', (e) => {
+    if (new URL(e.request.url).pathname === '/cache/probe') e.respondWith(new Response('worker-des-moduls'));
+  });
+} else {
+  document.documentElement.dataset.cacheScript = 'geladen';
+}
+`
+
 // selftestHandler serves the page, its script and its style sheet, the
 // menu test page (navPage) with its own, the test page of the menu group
-// (groupPage), that of "For me" (selfServicePage) and the page of the
-// ceiling (ceilingPage).
+// (groupPage), that of "For me" (selfServicePage), the page of the
+// ceiling (ceilingPage), the web worker (selftestWorker) and the attack on
+// the cache (cachePage, cacheScript).
 func selftestHandler() http.Handler {
 	mux := http.NewServeMux()
 	file := func(typ, body string) http.HandlerFunc {
@@ -106,6 +187,14 @@ func selftestHandler() http.Handler {
 	mux.HandleFunc("GET /{$}", file("text/html; charset=utf-8", selftestPage))
 	mux.HandleFunc("GET /selftest.js", file("text/javascript; charset=utf-8", selftestScript))
 	mux.HandleFunc("GET /selftest.css", file("text/css; charset=utf-8", selftestStyle))
+	mux.HandleFunc("GET /selftest-worker.js", file("text/javascript; charset=utf-8", selftestWorker))
+	mux.HandleFunc("GET /cache/{$}", file("text/html; charset=utf-8", cachePage))
+	mux.HandleFunc("GET /cache/sw.js", func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+		w.Header().Set("Cache-Control", "public, max-age=86400")
+		_, _ = w.Write([]byte(cacheScript))
+	})
+	mux.HandleFunc("GET /cache/probe", file("text/plain; charset=utf-8", "server"))
 	mux.HandleFunc("GET /obergrenze/{$}", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Security-Policy", ceilingPageCSP)
 		file("text/html; charset=utf-8", ceilingPage)(w, r)

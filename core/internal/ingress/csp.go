@@ -10,26 +10,25 @@ import (
 // defaultCSP applies to module answers without a CSP of their own. Scripts
 // and requests may also go to the core: the top bar loads
 // <core>/sdk/topbar.v1.js and fetches <core>/api/v1/topbar (sdk/topbar.md).
-func defaultCSP(coreOrigin string) string {
-	return "default-src 'self'; script-src 'self' " + coreOrigin + "; connect-src 'self' " + coreOrigin + "; frame-ancestors 'none'"
+// wasm allows WebAssembly, as the ceiling does for a module with the
+// effective capability wasm; a module with a CSP of its own allows it
+// there itself.
+func defaultCSP(coreOrigin string, wasm bool) string {
+	script := "'self' " + coreOrigin
+	if wasm {
+		script += " 'wasm-unsafe-eval'"
+	}
+	return "default-src 'self'; script-src " + script + "; connect-src 'self' " + coreOrigin + "; frame-ancestors 'none'"
 }
 
-// workerModules are the modules whose pages may register a service worker.
-// A worker answers the navigations of its module with responses it builds
-// itself, and those carry neither the CSP of the module nor the ceiling:
-// for these modules the ceiling does not hold against their own worker.
-// The four come from this project and pass its review and signature, and
-// their offline mode needs the worker (decision of the maintainer,
-// 2026-12-17; docs/ingress.md, "Service Worker"). Every other module gets
-// worker-src 'none', and a worker it registered before is replaced by
-// unregisterWorker. Whoever installs a module with one of these IDs by
-// hand gets the exception as well.
-var workerModules = map[string]bool{"beitraege": true, "finanzen": true, "imkerei": true, "spenden": true}
-
 // unregisterWorker is the answer to every request for a service worker
-// script (Service-Worker: script) of a module outside workerModules: the
-// browser installs it as the update of a worker registered before, and it
-// empties the caches of the module host and unregisters itself.
+// script (isServiceWorkerScript) of a module without the effective
+// capability offline (Module.Offline): the browser installs it as the
+// update of a worker registered before, and it empties the caches of the
+// module host and unregisters itself. A service worker answers the
+// navigations of its module with responses it builds itself, which carry
+// neither the CSP of the module nor the ceiling; that is why it needs the
+// consent of the administration (docs/modul-faehigkeiten.md).
 const unregisterWorker = `self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => {
   e.waitUntil(
@@ -40,6 +39,33 @@ self.addEventListener('activate', (e) => {
   );
 });
 `
+
+// isServiceWorkerScript reports whether r fetches the script of a service
+// worker. Browsers send Service-Worker: script with every such fetch, and
+// those with fetch metadata also Sec-Fetch-Dest: serviceworker; either one
+// counts, since the ceiling no longer blocks service workers itself.
+// Dedicated and shared workers send Sec-Fetch-Dest worker or sharedworker.
+func isServiceWorkerScript(r *http.Request) bool {
+	return strings.EqualFold(r.Header.Get("Service-Worker"), "script") ||
+		strings.EqualFold(r.Header.Get("Sec-Fetch-Dest"), "serviceworker")
+}
+
+// varyServiceWorker marks every answer of a module as depending on the
+// request header Service-Worker. The browser fetches the script of a
+// service worker with Service-Worker: script; with updateViaCache 'all'
+// it may take that script from its HTTP cache instead, where a page of
+// the module put it before as an ordinary script, and never ask the
+// server (the cache gap, docs/ingress.md, "Service Worker"). Chromium
+// checks the server at every new registration, but not at the update
+// check of a registered worker within 24 hours: a module whose offline
+// mode was switched off would keep its worker for that long. With Vary
+// the cached answer, stored for a request without the header, does not
+// match the request for the worker, which goes to the server and gets
+// unregisterWorker. Every module gets it, with offline too: its own
+// worker script is never cached (modifyResponse), and an ordinary copy of
+// it must not stand in once offline is switched off. The value is added,
+// never set: a Vary of the module stays.
+func varyServiceWorker(h http.Header) { h.Add("Vary", "Service-Worker") }
 
 // serveUnregisterWorker answers a request for a service worker script
 // with unregisterWorker, without asking the module.
@@ -58,23 +84,27 @@ func serveUnregisterWorker(w http.ResponseWriter) {
 // the one of the module. The browser enforces both, so a module can only
 // narrow it (docs/ingress.md, "Obergrenze"). extra are browser_origins of
 // the manifest the administration agreed to: images and requests only.
-// workers allows service workers and other workers of the module's own
-// origin (workerModules).
+// Workers of the module's own origin are allowed for every module, never
+// from blob: or data: URLs: a worker loaded over http(s) gets its policy
+// from the headers of its script, which carry the ceiling as well. Which
+// modules may run a service worker the server decides (Module.Offline).
+// wasm adds 'wasm-unsafe-eval' to script-src, for a module with the
+// effective capability wasm; never 'unsafe-eval'.
 // Inline styles are allowed, since anything they load goes through
 // img-src or font-src; the hashed styles of printouts stay valid.
-func ceilingCSP(coreOrigin string, extra []string, workers bool) string {
+func ceilingCSP(coreOrigin string, extra []string, wasm bool) string {
 	more := ""
 	for _, o := range extra {
 		more += " " + o
 	}
-	worker := "'none'"
-	if workers {
-		worker = "'self'"
+	script := "'self' " + coreOrigin
+	if wasm {
+		script += " 'wasm-unsafe-eval'"
 	}
-	return "default-src 'self'; script-src 'self' " + coreOrigin +
+	return "default-src 'self'; script-src " + script +
 		"; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:" + more +
 		"; media-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' " + coreOrigin + more +
-		"; worker-src " + worker + "; frame-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self' " + coreOrigin +
+		"; worker-src 'self'; frame-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self' " + coreOrigin +
 		"; frame-ancestors 'none'"
 }
 

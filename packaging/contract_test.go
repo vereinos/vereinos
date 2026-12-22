@@ -9,7 +9,8 @@ import (
 )
 
 // Every module of the repository names its contract (docs/architektur.md,
-// section 4), so a module never relies on the default by accident.
+// section 4), so a module never relies on the default by accident: 1, or 2
+// for a module with capabilities (docs/modul-faehigkeiten.md).
 func TestRepoModulesNameContract(t *testing.T) {
 	paths, err := filepath.Glob(filepath.Join("..", "modules", "*", "module.json"))
 	if err != nil || len(paths) == 0 {
@@ -26,8 +27,8 @@ func TestRepoModulesNameContract(t *testing.T) {
 		if err := json.Unmarshal(raw, &m); err != nil {
 			t.Fatalf("%s: %v", path, err)
 		}
-		if !bytes.Equal(m.Contract, []byte("1")) {
-			t.Errorf(`%s: "contract": 1 expected, got %s`, path, m.Contract)
+		if !bytes.Equal(m.Contract, []byte("1")) && !bytes.Equal(m.Contract, []byte("2")) {
+			t.Errorf(`%s: "contract": 1 or 2 expected, got %s`, path, m.Contract)
 		}
 	}
 }

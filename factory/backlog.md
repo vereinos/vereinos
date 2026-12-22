@@ -191,6 +191,7 @@ Fund bei der Abnahme auf dem Testserver mit Domain. Nicht in 2026.12.6 (das Pake
 - [ ] Abnahme-Anleitung `docs/abnahme-debian-vm.md` (2026-12-18): Schritt 7.5 nennt `vos status`, den es nicht gibt (`vos version` oder `vos members list` nehmen); Schritt 9 nennt `sudo vos-core backup keygen`, im Browser geht „Backup einrichten“; für „Jetzt sichern“ des Kerns bleibt der Befehl. Zugleich: Hilfetext des Web-Terminals ist nur englisch (niedrig).
 
 ## Nachträglich prüfen
+- [ ] Fähigkeiten im Manifest (Vertrag 2) – 4e3f34bc9 – Migration, Rechte, Deployment
 - [ ] Modul hinzufügen: Wartezeit der Modul-Adresse ehrlich anzeigen – 88ddd045e – Zugang und Rechte (neue Lesestelle /api/v1/modules/{id}/address mit core.modules.manage)
 - [ ] Modul-Vorlage, Verantwortungsstufen und Aenderungsprotokoll – 057ab764c – Maintainer-Datei SECURITY.md (Zyklus-Ausnahme), Deployment (scripts/check, scripts/ci), Lieferkette (Modul-Vorlage)
 - [ ] Fremde Modul-Seiten absichern und Internet-Recht benennen – 161d4adb0 – Deployment (Ingress-CSP, Service Worker), Zugang (Zustimmung browser_origins)
@@ -384,3 +385,5 @@ Aufgeräumt am 2026-12-07 mit dem Maintainer: Gruppe C (eher Ideen) steht jetzt 
 
 - [ ] Spenden Test wacklig: `TestMyLists` (modules/spenden/internal/api/mine_test.go) sucht „9900“ im ganzen Antworttext und trifft gelegentlich zufällige Kennungen – stattdessen die Beträge in den Feldern prüfen, ohne den Test abzuschwächen; bei einem Fehler die Antwort ausgeben (Testdaten sind erfunden) (Maintainer 2026-12-22)
 - [ ] Folgen aus pruefungen-schneller-machen-ohne-eine-we-e8fd: `TestMigrated` in den `storetest`-Paketen verlangt Rechte 0600 ohne Windows-Ausnahme; im Kern sind `template_test.go` und `storetest_test.go` andersherum benannt als in den Modulen
+- [ ] Folgen aus faehigkeiten-im-manifest-vertrag-2-8acd: Hinweis zur Herkunft fehlt, wenn der Offline-Betrieb selbst ausgeschaltet und das Modul danach entfernt und von Hand neu installiert wurde (core/internal/modules/capabilities.go); nach einem Entzug bei WebAssembly und anderen Modulen wird kein Grund angezeigt; ältere englische Texte in `en.json` schreiben „catalog“ statt „catalogue“ (Maintainer 2026-12-22)
+- [ ] Nach dem ersten Release mit Vertrag 2: die Fingerabdrücke der vier Module per Pull Request eintragen

@@ -65,7 +65,9 @@ func TestModuleValidateContract(t *testing.T) {
 		want            string
 	}{
 		{"1", "", 0, ""},
-		{"2", `, "connections": []`, 1, "needs a newer VereinOS (contract 2, this core knows 1)"},
+		{"2", `, "capabilities": ["offline"]`, 0, ""},
+		{"1", `, "capabilities": ["offline"]`, 1, `capabilities: needs "contract": 2`},
+		{"3", `, "connections": []`, 1, "needs a newer VereinOS (contract 3, this core knows 2)"},
 		{"0", "", 1, "contract: a whole number of at least 1 expected"},
 	} {
 		file := filepath.Join(t.TempDir(), "module.json")

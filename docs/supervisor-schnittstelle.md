@@ -30,7 +30,8 @@ Erreichbar ist der Supervisor so nur für Prozesse mit Zugriff auf die Socket-Da
 ```json
 {"modules": [{
   "id": "imkerei", "name": {"de": "Imkerei", "en": "Beekeeping"}, "version": "2026.10.0",
-  "digest": "sha256:…", "installed_at": "2026-10-23T10:00:00Z", "database": "postgres",
+  "digest": "sha256:…", "publisher": "vereinos", "origin": "catalog",
+  "installed_at": "2026-10-23T10:00:00Z", "database": "postgres",
   "state": "running", "health": "", "db_state": "running", "db_health": "healthy",
   "resources": {"memory_limit_mb": 640, "cpu_limit": 1.5, "memory_used_bytes": 125829120, "cpu_percent": 3.25},
   "update": ""
@@ -40,6 +41,8 @@ Erreichbar ist der Supervisor so nur für Prozesse mit Zugriff auf die Socket-Da
 | Feld | Herkunft |
 | --- | --- |
 | `id`, `version`, `digest`, `installed_at`, `database` | `state.json` (`database` ist `""` ohne `postgres`) |
+| `publisher` | `state.json`: der Herausgeber, an den der Supervisor das Modul bindet; `vereinos` für Module des Projekts und für von Hand installierte ohne `--publisher` (gespeichert als `""`). Woher das Modul stammt, sagt `origin` |
+| `origin` | `state.json`: `catalog`, `manual`, `unverified` oder `""` ohne gespeicherte [Herkunft](supervisor.md#herkunft). Der Kern leitet daraus ab, was die Oberfläche über die Herkunft sagt ([Was ein Modul darf](modul-faehigkeiten.md#herkunft)); ein älterer Supervisor sendet das Feld nicht, das zählt wie `""` |
 | `name` | gespeicherte `module.json`; `null`, wenn sie nicht mehr gültig ist |
 | `state`, `health` | `docker compose ps` wie bei `list`: Containerzustand (`running`, `exited`, `restarting`, …, `not created`, `unknown`, wenn Docker nicht antwortet) und Health (`healthy`, `unhealthy`, `starting` oder `""`) |
 | `db_state`, `db_health` | dasselbe für den Dienst `db`, sonst `""` |
@@ -52,7 +55,7 @@ Logs, Umgebungsvariablen, Pfade der Zugangsdaten und Inhalte der Compose-Datei g
 
 **Docker.** `list` und `serve` nutzen dieselbe Sammelfunktion; `list` fragt `docker stats` nicht. `serve` ruft für alle laufenden Container zusammen einmal `docker stats --no-stream --format '{{json .}}' -- <container…>` auf (ohne Shell, Zeitlimit 10 Sekunden). Werte wie `1.5MiB / 256MiB` (KiB, MiB, GiB, TiB, auch kB, MB, GB), `0.00%` und `--` werden gelesen; was nicht passt, wird `null`, kaputte Zeilen fallen weg, nie ein Absturz. Das Ergebnis hält `serve` 10 Sekunden vor. Ein Mutex sorgt dafür, dass Docker nie parallel gefragt wird: Gleichzeitige Anfragen warten auf denselben Lauf. Eine Sammlung dauert höchstens 12 Sekunden, und ein Client, der vorher auflegt, bricht sie nicht ab. Die Sperrdatei nimmt `serve` nicht (nur Lesen, wie `list`). Ins Log kommen nur Modul-ID und Fehler.
 
-**Kern.** Mit `supervisor_socket` (siehe [Konfiguration](konfiguration.md#supervisor-verbinden)) fragt der Kern bei jedem Aufruf von `GET /api/v1/modules` (Recht `core.system.read`, ohne Sitzung `401`, ohne Recht `403`) den Supervisor: eigener Transport nur zum Socket, kein Proxy, keine Weiterleitungen, insgesamt höchstens 3 Sekunden, Antwort höchstens 256 KiB. Die Antwort gilt als nicht vertrauenswürdig: Jede ID muss eine gültige Modul-ID sein, die Version eine Kalenderversion, der Digest leer oder `sha256:` mit 64 Hex-Ziffern (er erscheint nur im [Stand](stand.md), nicht in `/api/v1/modules`), Namen kurz und ohne Steuerzeichen, Zustände aus der festen Liste oben, Zahlen nicht negativ und begrenzt. Ein unpassender Eintrag fällt weg und wird mit Modul-ID (falls gültig) und Art des Problems geloggt, nie mit Inhalt. Ein langsamer, fehlender oder kaputter Supervisor führt nie zu `5xx`, sondern zu `"supervisor": "unavailable"`.
+**Kern.** Mit `supervisor_socket` (siehe [Konfiguration](konfiguration.md#supervisor-verbinden)) fragt der Kern bei jedem Aufruf von `GET /api/v1/modules` (Recht `core.system.read`, ohne Sitzung `401`, ohne Recht `403`) den Supervisor: eigener Transport nur zum Socket, kein Proxy, keine Weiterleitungen, insgesamt höchstens 3 Sekunden (der minütliche [Abgleich der Herkunft](modul-faehigkeiten.md#wechsel-der-herkunft) und die einmalige [Übernahme](modul-faehigkeiten.md#übernahme) höchstens 15), Antwort höchstens 256 KiB. Die Antwort gilt als nicht vertrauenswürdig: Jede ID muss eine gültige Modul-ID sein, die Version eine Kalenderversion, der Digest leer oder `sha256:` mit 64 Hex-Ziffern (er erscheint nur im [Stand](stand.md), nicht in `/api/v1/modules`), Namen kurz und ohne Steuerzeichen, Zustände aus der festen Liste oben, Zahlen nicht negativ und begrenzt. Ein unpassender Eintrag fällt weg und wird mit Modul-ID (falls gültig) und Art des Problems geloggt, nie mit Inhalt. Ein langsamer, fehlender oder kaputter Supervisor führt nie zu `5xx`, sondern zu `"supervisor": "unavailable"`.
 
 ```json
 {"supervisor": "ok", "modules": [{

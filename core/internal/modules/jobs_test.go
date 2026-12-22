@@ -263,7 +263,7 @@ func TestClientCatalog(t *testing.T) {
 	u := mods[2]
 	if !u.Installed || u.InstalledVersion != "2026.9.0" || !u.UpdateAvailable || strings.Join(u.Consent, ",") != "permissions,egress" ||
 		!reflect.DeepEqual(u.Previous, &CatalogPrevious{Version: "2026.9.0", Image: "ghcr.io/vereinos/vereinos-imkerei", Egress: true,
-			IngressPath: "/old", Permissions: []string{"core.members.read"}, GuestRights: []string{}, Ledger: []CatalogLedgerKind{}, BrowserOrigins: []string{}}) {
+			IngressPath: "/old", Permissions: []string{"core.members.read"}, GuestRights: []string{}, Ledger: []CatalogLedgerKind{}, BrowserOrigins: []string{}, Capabilities: []string{}}) {
 		t.Fatalf("installed entry: %+v (previous %+v)", u, u.Previous)
 	}
 	if f := mods[3]; strings.Join(f.Unsupported, ",") != "database,ingress" || f.Previous == nil {

@@ -49,7 +49,8 @@ const entry = (id: string, publisher: string, installed: boolean) => ({
 
 // Installed: two from VereinOS, one from acme; "ohne" is managed but not in
 // the catalog, "hand" is not managed: both have no known origin.
-const INSTALLED = [module('imkerei'), module('kasse'), module('acme-lager'), module('ohne'), module('hand', { managed: false })];
+const PROJECT = { publisher: 'vereinos', origin: 'project' };
+const INSTALLED = [module('imkerei', PROJECT), module('kasse', PROJECT), module('acme-lager', { publisher: 'acme', origin: 'publisher' }), module('ohne'), module('hand', { managed: false })];
 const CATALOG = [
   entry('imkerei', 'vereinos', true),
   entry('kasse', 'vereinos', true),
@@ -139,6 +140,14 @@ describe('origin filter of the module page', () => {
     expect(cards()).toContain('ohne');
     expect(cards()).toContain('hand');
     expect(main().querySelector('[data-origin-count]')).toBeNull();
+  });
+
+  it.each(['manual', 'unknown'])('does not list a module of origin %s under VereinOS', async (origin) => {
+    setup([module('imkerei', PROJECT), module('kasse', { publisher: 'vereinos', origin }), module('acme-lager', { publisher: 'acme', origin: 'publisher' })]);
+    await open();
+    expect(cards()).toHaveLength(3);
+    await click(chip('VereinOS'));
+    expect(cards()).toEqual(['imkerei']);
   });
 
   it('filters the catalog in "Add" with its own origins; the tab count stays unfiltered', async () => {

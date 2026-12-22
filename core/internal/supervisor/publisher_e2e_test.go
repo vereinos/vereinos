@@ -32,6 +32,8 @@ func (a *auditList) Append(_ context.Context, e audit.Entry) (int64, error) {
 	return int64(len(a.entries)), nil
 }
 
+func (a *auditList) List(context.Context, audit.Filter) ([]audit.Record, error) { return nil, nil }
+
 func coreDo(t *testing.T, h http.Handler, method, path, body string) *httptest.ResponseRecorder {
 	t.Helper()
 	rec := httptest.NewRecorder()

@@ -12,6 +12,7 @@ import {
   needsAddressConsent,
   newGuestRights,
   permissionLabelKey,
+  raisesContract,
   roleHintChoices,
   type BackupKeyState,
   type CatalogModule,
@@ -176,6 +177,23 @@ export function ModuleUpdateDialog({
           ) : (
             <>
               <Changes entry={offered} hide={askAddress ? ADDRESS_PERMISSION : undefined} />
+              {raisesContract(offered) && (
+                <section
+                  className="flex min-w-0 flex-col gap-2 rounded-medium bg-tertiary-container p-3 text-on-tertiary-container"
+                  data-contract-warning=""
+                >
+                  <p className="flex items-start gap-2 text-body-medium wrap-anywhere">
+                    <TriangleAlert aria-hidden="true" className="mt-0.5 size-5 shrink-0" />
+                    <span>{t('modules.update.noWayBack')}</span>
+                  </p>
+                  <p className="pl-7 text-body-medium wrap-anywhere" data-emergency-exit="">
+                    {t('modules.update.emergencyExit')}
+                  </p>
+                  <HelpLink href={helpHref('module', 'vorige-version')} className="-mt-2 pl-7 text-on-tertiary-container">
+                    {t('modules.rollback.help')}
+                  </HelpLink>
+                </section>
+              )}
               {askAddress && <AddressConsentBox checked={addressConsent} onChange={setAddressConsent} isNew={!offered.previous?.permissions.includes(ADDRESS_PERMISSION)} />}
               <RoleHintsSection hints={hints} selected={selected} onChange={setSelected} />
             </>

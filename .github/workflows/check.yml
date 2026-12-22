@@ -33,5 +33,13 @@ jobs:
           # TestCatalogSign skip their checks against it.
           floor=$(cut -d' ' -f1 packaging/catalog-floor)
           git fetch -q --depth 1 origin "refs/tags/v$floor:refs/tags/v$floor"
+      - name: history
+        # The published module digests are checked against the history of
+        # packaging/module-images.json (TestPublishedDigestsMatchHistory,
+        # scripts/check-published-digests): commits and trees without file
+        # contents, git loads the few blobs it reads on demand.
+        run: git fetch -q --filter=blob:none --unshallow origin
       - name: ci
+        env:
+          VOS_REQUIRE_GIT_HISTORY: "1"
         run: ./scripts/ci

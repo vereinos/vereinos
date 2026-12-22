@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
@@ -36,8 +37,8 @@ const (
 	// top bar script and its API come from the core.
 	defaultModuleCSP = "default-src 'self'; script-src 'self' http://localhost:8300; connect-src 'self' http://localhost:8300; frame-ancestors 'none'"
 	// ceilingModuleCSP is the ceiling the core adds to every module
-	// answer, here for the imkerei without browser_origins (with workers,
-	// workerModules).
+	// answer, here for a module without browser_origins; every module may
+	// start workers of its own origin.
 	ceilingModuleCSP = "default-src 'self'; script-src 'self' http://localhost:8300; style-src 'self' 'unsafe-inline'; " +
 		"img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' http://localhost:8300; " +
 		"worker-src 'self'; frame-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; " +
@@ -373,14 +374,16 @@ func TestCeilingBrowserOrigins(t *testing.T) {
 		t.Errorf("imkerei: CSP %q", csp)
 	}
 	csp = do(h, httptest.NewRequest("GET", "http://chat-k7m2qx9a.localhost:8300/", nil)).Header().Values("Content-Security-Policy")
-	if want := strings.Replace(ceilingModuleCSP, "worker-src 'self'", "worker-src 'none'", 1); len(csp) != 2 || csp[1] != want {
-		t.Errorf("chat: CSP %q, want %q (no foreign origins, no workers)", csp, want)
+	if len(csp) != 2 || csp[1] != ceilingModuleCSP {
+		t.Errorf("chat: CSP %q, want %q (no foreign origins)", csp, ceilingModuleCSP)
 	}
 }
 
-// Only the modules of workerModules may run a service worker: for every
-// other module the ingress answers a request for a worker script itself
-// with a script that unregisters the worker, and the module never sees it.
+// Only a module with the effective capability offline may run a service
+// worker: for every other module the ingress answers a request for a
+// service worker script itself with a script that unregisters the worker,
+// and the module never sees it, whatever its ID. Dedicated and shared
+// workers reach every module.
 func TestServiceWorkers(t *testing.T) {
 	var reached atomic.Int32
 	up := upstream(t, func(w http.ResponseWriter, r *http.Request) {
@@ -389,33 +392,49 @@ func TestServiceWorkers(t *testing.T) {
 		io.WriteString(w, "// worker of the module")
 	})
 	mods := []Module{
-		{ID: "imkerei", Label: testLabel, Upstream: up, Path: "/"},
-		{ID: "beitraege", Label: "beitraege-k7m2qx9a", Upstream: up, Path: "/"},
-		{ID: "finanzen", Label: "finanzen-k7m2qx9a", Upstream: up, Path: "/"},
+		{ID: "imkerei", Label: testLabel, Upstream: up, Path: "/", Offline: true},
+		{ID: "beitraege", Label: "beitraege-k7m2qx9a", Upstream: up, Path: "/", Offline: true},
+		{ID: "finanzen", Label: "finanzen-k7m2qx9a", Upstream: up, Path: "/", Offline: true},
+		{ID: "acme-offline", Label: "acme-offline-k7m2qx9a", Upstream: up, Path: "/", Offline: true},
 		{ID: "spenden", Label: "spenden-k7m2qx9a", Upstream: up, Path: "/"},
 		{ID: "chat", Label: "chat-k7m2qx9a", Upstream: up, Path: "/"},
 		{ID: "acme-lager", Label: "acme-lager-k7m2qx9a", Upstream: up, Path: "/"},
 	}
 	h := core(t, mods, Options{})
-	for _, tc := range []struct {
-		host, header string
-		module       bool
-		worker       string
-	}{
-		{testLabel, "script", true, "'self'"},
-		{"beitraege-k7m2qx9a", "script", true, "'self'"},
-		{"finanzen-k7m2qx9a", "script", true, "'self'"},
-		{"spenden-k7m2qx9a", "script", true, "'self'"},
-		{"chat-k7m2qx9a", "script", false, "'none'"},
-		{"acme-lager-k7m2qx9a", "script", false, "'none'"},
-		{"chat-k7m2qx9a", "", true, "'none'"},
-		{"chat-k7m2qx9a", "other", true, "'none'"},
-	} {
-		name := tc.host + "/" + tc.header
+	sw := map[string]string{"Service-Worker": "script"}
+	swUpper := map[string]string{"Service-Worker": "Script"}
+	dest := func(d string) map[string]string { return map[string]string{"Sec-Fetch-Dest": d} }
+	both := map[string]string{"Service-Worker": "script", "Sec-Fetch-Dest": "serviceworker"}
+	type row struct {
+		host   string
+		header map[string]string
+		module bool
+	}
+	var rows []row
+	for _, host := range []string{testLabel, "beitraege-k7m2qx9a", "finanzen-k7m2qx9a", "acme-offline-k7m2qx9a"} {
+		for _, hd := range []map[string]string{nil, sw, swUpper, dest("serviceworker"), both, dest("worker"), dest("sharedworker")} {
+			rows = append(rows, row{host, hd, true})
+		}
+	}
+	for _, host := range []string{"spenden-k7m2qx9a", "chat-k7m2qx9a", "acme-lager-k7m2qx9a"} {
+		rows = append(rows,
+			row{host, sw, false},
+			row{host, swUpper, false},
+			row{host, dest("serviceworker"), false},
+			row{host, dest("ServiceWorker"), false},
+			row{host, both, false},
+			row{host, dest("worker"), true},
+			row{host, dest("sharedworker"), true},
+			row{host, map[string]string{"Service-Worker": "other"}, true},
+			row{host, nil, true},
+		)
+	}
+	for _, tc := range rows {
+		name := fmt.Sprintf("%s/%v", tc.host, tc.header)
 		before := reached.Load()
 		req := httptest.NewRequest("GET", "http://"+tc.host+".localhost:8300/sw.js", nil)
-		if tc.header != "" {
-			req.Header.Set("Service-Worker", tc.header)
+		for k, v := range tc.header {
+			req.Header.Set(k, v)
 		}
 		rec := do(h, req)
 		if got := reached.Load() > before; got != tc.module || rec.Code != http.StatusOK {
@@ -423,13 +442,161 @@ func TestServiceWorkers(t *testing.T) {
 		}
 		if !tc.module {
 			if body := rec.Body.String(); !strings.Contains(body, "self.registration.unregister()") || !strings.Contains(body, "caches.delete") ||
-				!strings.HasPrefix(rec.Header().Get("Content-Type"), "text/javascript") || rec.Header().Get("Cache-Control") != "no-store" {
+				!strings.HasPrefix(rec.Header().Get("Content-Type"), "text/javascript") || rec.Header().Get("Cache-Control") != "no-store" ||
+				rec.Header().Get("Content-Security-Policy") != "default-src 'none'" {
 				t.Errorf("%s: answer %q %q", name, rec.Header(), body)
 			}
 			continue
 		}
-		if csp := rec.Header().Values("Content-Security-Policy"); len(csp) != 2 || !strings.Contains(csp[1], "; worker-src "+tc.worker+"; ") {
-			t.Errorf("%s: CSP %q, want worker-src %s", name, csp, tc.worker)
+		if csp := rec.Header().Values("Content-Security-Policy"); len(csp) != 2 || csp[1] != ceilingModuleCSP {
+			t.Errorf("%s: CSP %q, want the ceiling with worker-src 'self'", name, csp)
+		}
+	}
+}
+
+// Every answer for a module carries Vary: Service-Worker, whatever its
+// status and whoever wrote it (the module or a page of the core), next to
+// a Vary of the module, and the worker script of a module with offline is
+// never cacheable. Without both the browser could take a script a page of
+// the module loaded into its HTTP cache as the script of a service worker
+// (updateViaCache 'all') without asking, also after offline was switched
+// off.
+func TestVaryServiceWorker(t *testing.T) {
+	up := upstream(t, func(w http.ResponseWriter, r *http.Request) {
+		if v := r.URL.Query().Get("vary"); v != "" {
+			w.Header().Add("Vary", v)
+		}
+		switch r.URL.Path {
+		case "/partial":
+			w.Header().Set("Content-Range", "bytes 0-1/10")
+			w.WriteHeader(http.StatusPartialContent)
+			io.WriteString(w, "ab")
+		case "/not-modified":
+			w.Header().Set("ETag", `"1"`)
+			w.WriteHeader(http.StatusNotModified)
+		case "/missing":
+			http.NotFound(w, r)
+		case "/broken":
+			w.WriteHeader(http.StatusBadGateway)
+		default:
+			w.Header().Set("Content-Type", "text/javascript")
+			w.Header().Set("Cache-Control", "max-age=3600")
+			io.WriteString(w, "// script")
+		}
+	})
+	h := core(t, []Module{
+		{ID: "chat", Label: "chat-k7m2qx9a", Upstream: up, Path: "/"},
+		{ID: "acme-lager", Label: "acme-lager-k7m2qx9a", Upstream: up, Path: "/", Wasm: true},
+		{ID: "imkerei", Label: testLabel, Upstream: up, Path: "/", Offline: true},
+		{ID: "gone", Label: "gone-k7m2qx9a", Upstream: "unix:/nonexistent/vos-test.sock", Path: "/start/"},
+	}, Options{})
+	for _, tc := range []struct {
+		name, host, path string
+		status           int
+		want             []string
+	}{
+		{"200", "chat-k7m2qx9a", "/app.js", http.StatusOK, []string{"Service-Worker"}},
+		{"200 with wasm", "acme-lager-k7m2qx9a", "/app.js", http.StatusOK, []string{"Service-Worker"}},
+		{"206", "chat-k7m2qx9a", "/partial", http.StatusPartialContent, []string{"Service-Worker"}},
+		{"304", "chat-k7m2qx9a", "/not-modified", http.StatusNotModified, []string{"Service-Worker"}},
+		{"404 of the module", "chat-k7m2qx9a", "/missing", http.StatusNotFound, []string{"Service-Worker"}},
+		{"404 of the core", "chat-k7m2qx9a", "/vos/health", http.StatusNotFound, []string{"Service-Worker"}},
+		{"502 of the module", "chat-k7m2qx9a", "/broken", http.StatusBadGateway, []string{"Service-Worker"}},
+		{"502 of the core", "gone-k7m2qx9a", "/start/x", http.StatusBadGateway, []string{"Service-Worker"}},
+		{"302 of the core", "gone-k7m2qx9a", "/", http.StatusFound, []string{"Service-Worker"}},
+		{"Vary of the module stays", "chat-k7m2qx9a", "/app.js?vary=Accept-Encoding", http.StatusOK, []string{"Service-Worker", "Accept-Encoding"}},
+		{"Vary * of the module stays", "chat-k7m2qx9a", "/missing?vary=*", http.StatusNotFound, []string{"Service-Worker", "*"}},
+		{"service worker script", "chat-k7m2qx9a", "/sw.js?sw", http.StatusOK, []string{"Service-Worker"}},
+		{"offline", testLabel, "/app.js", http.StatusOK, []string{"Service-Worker"}},
+		{"offline: Vary of the module stays", testLabel, "/app.js?vary=Accept-Encoding", http.StatusOK, []string{"Service-Worker", "Accept-Encoding"}},
+		{"offline: worker script of the module", testLabel, "/app.js?sw", http.StatusOK, []string{"Service-Worker"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			req := httptest.NewRequest("GET", "http://"+tc.host+".localhost:8300"+tc.path, nil)
+			if strings.HasSuffix(tc.path, "?sw") {
+				req.Header.Set("Service-Worker", "script")
+			}
+			rec := do(h, req)
+			if rec.Code != tc.status {
+				t.Fatalf("status %d, want %d", rec.Code, tc.status)
+			}
+			if got := rec.Header().Values("Vary"); !slices.Equal(got, tc.want) {
+				t.Fatalf("Vary %q, want %q", got, tc.want)
+			}
+			if sw := strings.HasSuffix(tc.path, "?sw"); sw && rec.Header().Get("Cache-Control") != "no-store" {
+				t.Fatalf("worker script: Cache-Control %q", rec.Header().Values("Cache-Control"))
+			} else if !sw && tc.path == "/app.js" && rec.Header().Get("Cache-Control") != "max-age=3600" {
+				t.Fatalf("Cache-Control of the module changed: %q", rec.Header().Values("Cache-Control"))
+			}
+		})
+	}
+}
+
+// Only the effective capability wasm adds 'wasm-unsafe-eval' to the
+// ceiling of a module and to the default CSP of an answer without a CSP
+// of its own.
+func TestWasmCeiling(t *testing.T) {
+	up := upstream(t, func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "ok") })
+	h := core(t, []Module{
+		{ID: "chat", Label: "chat-k7m2qx9a", Upstream: up, Path: "/"},
+		{ID: "acme-pdf", Label: "acme-pdf-k7m2qx9a", Upstream: up, Path: "/", Wasm: true},
+		{ID: "imkerei", Label: testLabel, Upstream: up, Path: "/", Offline: true},
+	}, Options{})
+	for host, want := range map[string]bool{"chat-k7m2qx9a": false, "acme-pdf-k7m2qx9a": true, testLabel: false} {
+		csp := do(h, httptest.NewRequest("GET", "http://"+host+".localhost:8300/", nil)).Header().Values("Content-Security-Policy")
+		wantDefault := defaultModuleCSP
+		if want {
+			wantDefault = strings.Replace(defaultModuleCSP, "script-src 'self' http://localhost:8300;", "script-src 'self' http://localhost:8300 'wasm-unsafe-eval';", 1)
+		}
+		if len(csp) != 2 || csp[0] != wantDefault || strings.Contains(csp[1], "wasm-unsafe-eval") != want || strings.Contains(csp[1], "'unsafe-eval'") {
+			t.Errorf("%s: CSP %q, wasm %v", host, csp, want)
+		}
+	}
+}
+
+// Build keeps transport and breaker of a module only while its
+// capabilities stay: a changed one makes a new module with a new ceiling.
+func TestBuildCapabilitiesChange(t *testing.T) {
+	up := upstream(t, func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "ok") })
+	p, err := New(nil, Options{PublicURL: "http://localhost:8300"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	base := Module{ID: "chat", Label: "chat-k7m2qx9a", Upstream: up, Path: "/"}
+	first, err := p.Build([]Module{base}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	same, _ := p.Build([]Module{base}, first)
+	if same.module("chat-k7m2qx9a") != first.module("chat-k7m2qx9a") {
+		t.Fatal("an unchanged module was not taken over")
+	}
+	for _, changed := range []Module{{ID: "chat", Label: "chat-k7m2qx9a", Upstream: up, Path: "/", Offline: true}, {ID: "chat", Label: "chat-k7m2qx9a", Upstream: up, Path: "/", Wasm: true}} {
+		next, _ := p.Build([]Module{changed}, first)
+		m := next.module("chat-k7m2qx9a")
+		if m == first.module("chat-k7m2qx9a") || m.offline != changed.Offline || m.wasm != changed.Wasm {
+			t.Errorf("%+v: module taken over or wrong (%v, %v)", changed, m.offline, m.wasm)
+		}
+	}
+}
+
+// A worker script of a module without a CSP of its own carries defaultCSP
+// and the ceiling: a worker loaded over http(s) takes its policy from the
+// headers of its script.
+func TestWorkerScriptCSP(t *testing.T) {
+	up := upstream(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/javascript")
+		io.WriteString(w, "postMessage('up')")
+	})
+	h := core(t, []Module{{ID: "chat", Label: "chat-k7m2qx9a", Upstream: up, Path: "/"}}, Options{})
+	for _, d := range []string{"worker", "sharedworker", ""} {
+		req := httptest.NewRequest("GET", "http://chat-k7m2qx9a.localhost:8300/worker.js", nil)
+		if d != "" {
+			req.Header.Set("Sec-Fetch-Dest", d)
+		}
+		rec := do(h, req)
+		if got, want := rec.Header().Values("Content-Security-Policy"), []string{defaultModuleCSP, ceilingModuleCSP}; rec.Code != http.StatusOK || !slices.Equal(got, want) {
+			t.Errorf("%q: status %d, CSP %q, want %q", d, rec.Code, got, want)
 		}
 	}
 }

@@ -46,6 +46,8 @@ const (
 // its jobs, and starts jobs; *Client is one.
 type Supervisor interface {
 	Modules(ctx context.Context) ([]Status, error)
+	// ModulesSlow is Modules with a longer limit, for background work.
+	ModulesSlow(ctx context.Context) ([]Status, error)
 	Catalog(ctx context.Context) ([]CatalogModule, error)
 	// CatalogWithTooNew is Catalog with the entries left out because
 	// they need a newer VereinOS.
@@ -90,9 +92,11 @@ type Provisioner interface {
 	UpdateManifest(ctx context.Context, by audit.Actor, m *manifest.Manifest) error
 }
 
-// Auditor records an entry in the audit log; *audit.Log is one.
+// Auditor records and reads entries of the audit log; *audit.Log is one.
 type Auditor interface {
 	Append(ctx context.Context, e audit.Entry) (int64, error)
+	// List returns the matching records, newest first.
+	List(ctx context.Context, f audit.Filter) ([]audit.Record, error)
 }
 
 // Registered is a module the core knows: an OIDC client.
@@ -105,6 +109,10 @@ type Registered struct {
 	// Setup is provides.setup of its stored manifest; nil without a
 	// valid one.
 	Setup *manifest.Setup
+	// Manifest is the stored manifest; nil without a valid one.
+	Manifest *manifest.Manifest
+	// TooNew: the stored manifest needs a newer VereinOS.
+	TooNew bool
 }
 
 // Options configures NewHandler.
@@ -179,6 +187,14 @@ type Options struct {
 	// nothing.
 	QueueReplays func(ctx context.Context, tx *sql.Tx, by audit.Actor, module string, since time.Time) error
 	RunReplays   func(ctx context.Context) error
+	// Reload builds the ingress again after a capability was allowed or
+	// switched off; nil means it changes with the next reload.
+	Reload func(ctx context.Context)
+	// Published are the digests of the four modules of the old list of
+	// names the project published (capability.ParsePublished). They settle
+	// the origin of a module for which the supervisor stored none
+	// (shownOrigin). nil: such a module is ShownUnknown.
+	Published map[string]map[string]bool
 	// Store keeps the updates the core started until they are settled
 	// (updates.go); required.
 	Store *store.Store
@@ -217,6 +233,9 @@ type Handler struct {
 	// error: settling every poll of the jobs logs it only once. Guarded
 	// by updates.
 	applyFailed map[string]string
+	// originsFailed: ReconcileOrigins logged that the supervisor does not
+	// answer. Guarded by updates.
+	originsFailed bool
 	// replaying runs the queued erasures one at a time, outside updates
 	// (replayErasures); replays waits for them in tests.
 	replaying sync.Mutex
@@ -274,6 +293,8 @@ func NewHandler(opts Options, auth access.Authorizer) (*Handler, error) {
 	h.mux.HandleFunc("POST "+Prefix+"/{id}/remove", h.manage(true, h.remove))
 	h.mux.HandleFunc("POST "+Prefix+"/{id}/rollback", h.manage(true, h.rollback))
 	h.mux.HandleFunc("POST "+Prefix+"/{id}/role-hints", h.manage(true, h.roleHints))
+	h.mux.HandleFunc("PUT "+Prefix+"/{id}/capabilities/{capability}", h.manage(true, h.setCapability))
+	h.mux.HandleFunc("DELETE "+Prefix+"/{id}/capabilities/{capability}", h.manage(true, h.deleteCapability))
 	h.mux.HandleFunc("POST "+Prefix+"/{id}/start", h.manage(false, h.moduleJob(ActionStart)))
 	h.mux.HandleFunc("POST "+Prefix+"/{id}/stop", h.manage(false, h.moduleJob(ActionStop)))
 	h.mux.HandleFunc("POST "+BackupsPath, h.manage(false, h.backupJob))
@@ -320,6 +341,38 @@ type moduleJSON struct {
 	Rollback *rollbackJSON `json:"rollback"`
 	// Setup is there for a module with provides.setup.
 	Setup *setupJSON `json:"setup,omitempty"`
+	// Publisher is the publisher the supervisor binds the module to; ""
+	// for a module it does not run.
+	Publisher string `json:"publisher"`
+	// Origin is ShownProject, ShownPublisher, ShownManual or ShownUnknown:
+	// what the pages may say about where the module comes from.
+	Origin string `json:"origin"`
+	// TooNew: the stored manifest needs a newer VereinOS.
+	TooNew bool `json:"too_new"`
+	// Capabilities are what the module asks for, has allowed and has
+	// effective now (package capability).
+	Capabilities capabilitiesJSON `json:"capabilities"`
+	// OfflineHint says why offline is not effective although asked for:
+	// "grace" while the grace period of the takeover runs (it still is),
+	// "lapsed" after it without the takeover, "not_from_catalog" for one
+	// of the four modules whose origin is not ShownProject and that the
+	// takeover left out or that lost it since (ReconcileOrigins), unless
+	// the administration switched it off; "" otherwise.
+	OfflineHint string `json:"offline_hint"`
+}
+
+type capabilitiesJSON struct {
+	Requested []string `json:"requested"`
+	Granted   []string `json:"granted"`
+	Effective []string `json:"effective"`
+}
+
+// graceJSON is the grace period of the takeover while it matters: until
+// when it runs and whether it ended without the takeover.
+type graceJSON struct {
+	Until   string   `json:"until"`
+	Expired bool     `json:"expired"`
+	Modules []string `json:"modules"`
 }
 
 // rollbackJSON is Rollback for the page; Until is "" for an
@@ -358,6 +411,11 @@ type listJSON struct {
 	// the state, never the content or the path.
 	BackupKey string       `json:"backup_key,omitempty"`
 	Modules   []moduleJSON `json:"modules"`
+	// CapabilityGrace is the grace period of the takeover of the offline
+	// mode, null when it does not matter (none, or the takeover is done).
+	CapabilityGrace *graceJSON `json:"capability_grace"`
+	// Grandfathered are the modules whose offline mode the takeover kept.
+	Grandfathered []string `json:"grandfathered"`
 }
 
 // readJobs answers GET JobsPath for access.ModulesManage or
@@ -440,11 +498,19 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 			out.Supervisor, installed = SupervisorUnavailable, nil
 		} else {
 			out.Supervisor = SupervisorOK
+			if h.originsDiffer(r.Context(), installed) {
+				h.ReconcileOrigins(r.Context())
+			}
 		}
 	}
 	urls := h.opts.URLs()
 	out.Modules = h.merge(installed, registered, urls)
 	h.addSetup(r.Context(), p, out.Modules, registered, urls)
+	if err := h.addCapabilities(r.Context(), &out, installed, registered); err != nil {
+		h.log.ErrorContext(r.Context(), "modules api: reading the capabilities failed", "err", err)
+		writeError(w, http.StatusInternalServerError, "internal")
+		return
+	}
 	writeJSON(w, http.StatusOK, out)
 }
 
@@ -473,6 +539,7 @@ func (h *Handler) merge(installed []Status, registered []Registered, urls map[st
 		m.Resources = &resourcesJSON{MemoryLimitMB: s.MemoryLimitMB, CPULimit: s.CPULimit, MemoryUsedBytes: s.MemoryUsedBytes, CPUPercent: s.CPUPercent}
 		m.Update = s.Update
 		m.Rollback = toRollbackJSON(s.Rollback)
+		m.Publisher = s.Publisher
 		out = append(out, m)
 	}
 	for _, r := range registered {

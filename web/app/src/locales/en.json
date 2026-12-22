@@ -2367,6 +2367,8 @@
       "warningUpdate": "This module does not come from VereinOS but from {{name}}. VereinOS has not checked this version either.",
       "help": "What does “not from VereinOS” mean?",
       "switchHelp": "Changing the publisher",
+      "manual": "Unknown (installed by hand on the server)",
+      "unchecked": "Not known (will be checked with the next update from the catalogue)",
       "unknown": "Not in the catalog"
     },
     "origin": {
@@ -2478,7 +2480,9 @@
       "update_unsupported": "The new version needs another database. An update cannot do that; the installed version stays as it is.",
       "consent_required": "This module wants to read postal addresses of members. Without your consent it keeps running, just without addresses. You can agree with the tick at “Set up” or with the next update.",
       "no_rollback": "There is no way back for this module any more, for example because the week after the update is over. The page is up to date now.",
-      "rollback_differs": "The way back now leads to another version. The page is up to date now; check it and try again."
+      "rollback_differs": "The way back now leads to another version. The page is up to date now; check it and try again.",
+      "origin_differs": "Where the module comes from has changed in the meantime. The text above is up to date now. Read it again and then decide.",
+      "publisher_differs": "The publisher of the module has changed in the meantime. The text above is up to date now. Read it again and then decide."
     },
     "actions": {
       "label": "Actions for {{name}}",
@@ -2569,7 +2573,9 @@
       "notNow": "Not now",
       "close": "Close",
       "help": "More about updating",
-      "toUpdate": "To the update"
+      "toUpdate": "To the update",
+      "emergencyExit": "Resetting a module is an emergency exit: all entries since the update are lost.",
+      "noWayBack": "After this update, going back to VereinOS 2026.12.6 is only possible if you reset the modules to the old version first."
     },
     "guestRights": {
       "title": "Guests",
@@ -2774,7 +2780,7 @@
     },
     "rollback": {
       "title": "Previous version",
-      "completedIntro": "If something is wrong with the new version, you can reset the module to version {{version}} for one week after the update.",
+      "completedIntro": "Resetting leaves the new version. It is an emergency exit if something is wrong with the new version, not a normal path. It is possible until one week after the update, to version {{version}}.",
       "interruptedIntro": "The last update did not finish. If you take it back, the module runs version {{version}} again, and starting, backing up and updating work again.",
       "action": "Reset to {{version}}",
       "takeBack": "Take back update",
@@ -2786,7 +2792,7 @@
         "title": "Reset {{name}} to version {{version}}?",
         "titleTakeBack": "Take back the update of {{name}}?",
         "text": "{{name}} then runs version {{version}} again. Meanwhile it is unavailable for a few minutes.",
-        "loss": "Everything entered or changed in this module since {{when}} is lost.",
+        "loss": "All entries made or changed in this module since {{when}} are lost. This cannot be undone.",
         "dataBack": "{{name}} gets back its data from before the update on {{when}}.",
         "erasures": "What was deleted in it since then is back. Members and accounts deleted since then are deleted in this module again afterwards.",
         "noData": "The module has no database of its own, nothing is lost.",
@@ -2909,7 +2915,58 @@
         "button": "Continue"
       }
     },
-    "refreshButton": "Refresh"
+    "refreshButton": "Refresh",
+    "capabilities": {
+      "title": "What the module may do in addition",
+      "intro": "Some modules need more than VereinOS allows them by itself. That only applies once you agree, and you can switch it off again at any time.",
+      "none": "This module needs nothing in addition.",
+      "names": {
+        "offline": "Offline mode",
+        "wasm": "WebAssembly"
+      },
+      "on": "allowed",
+      "off": "not allowed",
+      "allow": "Allow",
+      "deny": "Do not allow",
+      "switchOff": "Switch off",
+      "checkNeeded": "Tick the box first if you trust the publisher.",
+      "checkNeededOrigin": "Tick the box first if you know where the module comes from.",
+      "help": "What a module may do in addition",
+      "offline": {
+        "projectTitle": "Allow offline mode for {{module}}?",
+        "projectText": "{{module}} should keep working without internet. To do that it builds part of its pages itself. Your browser shows these pages without VereinOS being able to check them when they load. The module itself comes from the VereinOS catalogue and is signed by the project. You can switch offline mode off in the module view at any time.",
+        "foreignTitle": "Warning: {{module}} wants to work offline without VereinOS being able to check it",
+        "foreignText": "{{module}} is not from the VereinOS project but from {{publisher}}.\n\nIt wants to build pages that VereinOS can no longer check. A harmful module could use this to pass your club's data on to others unnoticed.\n\nOnly allow this if you trust the publisher. When in doubt: do not allow. The module keeps running, just not without internet.",
+        "manualText": "{{module}} was installed by hand on the server. So VereinOS cannot check who built it.\n\nIt wants to build pages that VereinOS can no longer check. A harmful module could use this to pass your club's data on to others unnoticed.\n\nOnly allow this if you know where the module comes from. When in doubt: do not allow. The module keeps running, just not without internet.",
+        "unknownText": "VereinOS cannot check where this version of {{module}} comes from.\n\nThe module wants to build pages that VereinOS can no longer check. A harmful module could use this to pass your club's data on to others unnoticed.\n\nOnly allow this if you know where the module comes from. When in doubt: do not allow. The module keeps running, just not without internet.",
+        "foreignCheck": "I trust {{publisher}} and I know VereinOS cannot check these pages.",
+        "originCheck": "I know where {{module}} comes from and that VereinOS cannot check these pages.",
+        "offTitle": "Switch off offline mode for {{module}}?",
+        "offText": "After that {{module}} only starts with internet. Entries made on a device without internet stay there. They are sent as soon as the module is opened there with internet again. How long they are kept is up to the module."
+      },
+      "wasm": {
+        "projectTitle": "Allow WebAssembly for {{module}}?",
+        "projectText": "{{module}} wants to run program parts written in a fast intermediate language (WebAssembly), for example to show PDF files or maps. Your browser runs these parts without VereinOS being able to check them when they load. The module itself comes from the VereinOS catalogue and is signed by the project. You can switch this off in the module view at any time.",
+        "foreignTitle": "Warning: {{module}} wants to run program parts that VereinOS cannot check",
+        "foreignText": "{{module}} is not from the VereinOS project but from {{publisher}}.\n\nThe program parts are written in WebAssembly, for example for PDF files or maps. A harmful module could use this to pass your club's data on to others unnoticed.\n\nOnly allow this if you trust the publisher. When in doubt: do not allow. The module keeps running, just without these program parts.",
+        "manualText": "{{module}} was installed by hand on the server. So VereinOS cannot check who built it.\n\nThe program parts are written in WebAssembly, for example for PDF files or maps. A harmful module could use this to pass your club's data on to others unnoticed.\n\nOnly allow this if you know where the module comes from. When in doubt: do not allow. The module keeps running, just without these program parts.",
+        "unknownText": "VereinOS cannot check where this version of {{module}} comes from.\n\nThe program parts are written in WebAssembly, for example for PDF files or maps. A harmful module could use this to pass your club's data on to others unnoticed.\n\nOnly allow this if you know where the module comes from. When in doubt: do not allow. The module keeps running, just without these program parts.",
+        "foreignCheck": "I trust {{publisher}} and I know VereinOS cannot check these program parts.",
+        "originCheck": "I know where {{module}} comes from and that VereinOS cannot check these program parts.",
+        "offTitle": "Switch off WebAssembly for {{module}}?",
+        "offText": "After that {{module}} no longer runs program parts in WebAssembly. What depends on them, such as showing PDF files or maps, no longer works in the module."
+      },
+      "grace": "VereinOS is checking where {{modules}} come from. Offline mode keeps working as before until {{date}}.",
+      "lapsed": "Offline mode of {{module}} is switched off because VereinOS could not check where the module comes from. You can allow it in the module view if you trust the module.",
+      "notFromCatalog": "Offline mode switched off because the module does not come from the VereinOS catalogue. Only allow it if you trust the publisher.",
+      "installedByHand": "Offline mode switched off because the module was installed by hand on the server. Only allow it if you know where the module comes from.",
+      "originUnknown": "Offline mode switched off because VereinOS cannot check where the module comes from. Only allow it if you know where the module comes from.",
+      "cancel": "Cancel"
+    },
+    "tooNew": {
+      "text": "This module needs a newer version of VereinOS.",
+      "link": "How to update VereinOS"
+    }
   },
   "dataExport": {
     "menu": "My data",
@@ -4063,7 +4120,9 @@
         "no_core_update": "This plan needs no core update any more. Choose the file once more.",
         "blocked": "VereinOS cannot apply this plan. The reasons are listed under “Obstacles”.",
         "core_update_running": "A core update is running already. Try again in a few minutes."
-      }
+      },
+      "offlineKept": "Offline mode of {{modules}} is kept.",
+      "modulesLater": "Only update the modules once VereinOS {{version}} has been running stably for a few days. Until then going back is easy."
     },
     "structure": {
       "title_one": "Club structure: {{count}} step",

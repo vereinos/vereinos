@@ -9276,7 +9276,7 @@
     {
       "id": "faehigkeiten-im-manifest-vertrag-2-8acd",
       "title": "Fähigkeiten im Manifest (Vertrag 2)",
-      "status": "build",
+      "status": "merged",
       "round": 3,
       "branch": "factory/faehigkeiten-im-manifest-vertrag-2-8acd",
       "worktree": ".worktrees/faehigkeiten-im-manifest-vertrag-2-8acd",
@@ -9286,11 +9286,11 @@
         "ui": "ok",
         "ux": "ok"
       },
-      "decision": null,
-      "note": "Kurze Runde: niedrige Befunde zu Rechten; Testinstanz. Kein Push, kein Merge ohne Ja",
+      "decision": "merge",
+      "note": "",
       "backlog": null,
       "created": "2026-12-21T13:16:32Z",
-      "updated": "2026-12-22T11:00:03Z",
+      "updated": "2026-12-22T14:37:12Z",
       "merge_commit": null,
       "migration": "0057"
     },
@@ -9311,8 +9311,8 @@
       "note": "",
       "backlog": null,
       "created": "2026-12-22T09:28:57Z",
-      "updated": "2026-12-22T11:08:51Z",
-      "merge_commit": null,
+      "updated": "2026-12-22T11:28:14Z",
+      "merge_commit": "f3ad2e417",
       "migration": null
     },
     {

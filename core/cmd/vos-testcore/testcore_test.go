@@ -776,7 +776,7 @@ func TestSelftestPage(t *testing.T) {
 	// ceiling after it.
 	ceiling := do(t, h, http.MethodGet, "http://selftest-test2345.localhost:8399/obergrenze/", nil, nil)
 	if csp := ceiling.Header.Values("Content-Security-Policy"); ceiling.StatusCode != 200 || len(csp) != 2 || csp[0] != ceilingPageCSP ||
-		!strings.Contains(csp[1], "connect-src 'self' http://localhost:8399;") || !strings.Contains(csp[1], "; worker-src 'none'; ") {
+		!strings.Contains(csp[1], "connect-src 'self' http://localhost:8399;") || !strings.Contains(csp[1], "; worker-src 'self'; ") {
 		t.Fatalf("page of the ceiling: %d, CSP %q", ceiling.StatusCode, csp)
 	}
 	// The self-test is no module of the project: a request for a worker
@@ -784,6 +784,16 @@ func TestSelftestPage(t *testing.T) {
 	sw := do(t, h, http.MethodGet, "http://selftest-test2345.localhost:8399/sw.js", nil, func(r *http.Request) { r.Header.Set("Service-Worker", "script") })
 	if b, _ := io.ReadAll(sw.Body); sw.StatusCode != 200 || !strings.Contains(string(b), "self.registration.unregister()") {
 		t.Fatalf("worker script of the self-test: %d %q", sw.StatusCode, b)
+	}
+	// A web worker reaches the self-test and carries its default CSP and
+	// the ceiling, which allows workers of its own origin only.
+	wk := do(t, h, http.MethodGet, "http://selftest-test2345.localhost:8399/selftest-worker.js", nil, func(r *http.Request) { r.Header.Set("Sec-Fetch-Dest", "worker") })
+	if b, _ := io.ReadAll(wk.Body); wk.StatusCode != 200 || !strings.Contains(string(b), "postMessage(report)") {
+		t.Fatalf("web worker of the self-test: %d %q", wk.StatusCode, b)
+	}
+	if csp := wk.Header.Values("Content-Security-Policy"); len(csp) != 2 || csp[0] != wantCSP ||
+		!strings.Contains(csp[1], "; worker-src 'self'; ") {
+		t.Fatalf("web worker of the self-test: CSP %q", csp)
 	}
 	for _, want := range []string{"<script>", `src="/selftest.js"`, `<input type="text"`, `class="wide"`, `class="tiny"`, `class="reveal"`} {
 		if !strings.Contains(string(body), want) {

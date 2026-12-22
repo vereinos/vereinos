@@ -172,6 +172,20 @@ func TestWorkflows(t *testing.T) {
 	}
 }
 
+// The check loads the history for the published module digests and
+// fails without it (core/internal/capability, scripts/check).
+func TestCheckWorkflowHistory(t *testing.T) {
+	c := read(t, filepath.Join("..", ".github", "workflows", "check.yml"))
+	for _, want := range []string{"git fetch -q --filter=blob:none --unshallow origin", `VOS_REQUIRE_GIT_HISTORY: "1"`} {
+		if !strings.Contains(c, want) {
+			t.Errorf("check.yml lacks %q", want)
+		}
+	}
+	if strings.Index(c, "--unshallow") > strings.Index(c, "run: ./scripts/ci") {
+		t.Error("check.yml loads the history after scripts/ci")
+	}
+}
+
 // issueFormProblems returns what an issue form lacks: its top-level keys
 // and the warning against personal data and secrets.
 func issueFormProblems(content string) []string {

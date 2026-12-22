@@ -59,6 +59,10 @@ if [ -n "$(git status --porcelain)" ]; then
 fi
 [ "$(git rev-parse --is-shallow-repository)" = false ] ||
 	die "the clone is shallow: the time of a module's last change needs the whole history, git fetch --unshallow"
+# The takeover of the offline mode compares with the digests the project
+# published (core/internal/capability): the list must match the history.
+./scripts/check-published-digests >/dev/null ||
+	die "packaging/published-module-digests.json differs from the Git history: scripts/published-module-digests > packaging/published-module-digests.json"
 commit=$(git rev-parse HEAD)
 if tagged=$(git rev-parse -q --verify "refs/tags/v$version^{commit}"); then
 	[ "$tagged" = "$commit" ] || die "tag v$version points to $tagged, not to HEAD $commit"

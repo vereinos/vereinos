@@ -376,6 +376,8 @@ type installOptions struct {
 	// --catalog-id), whose image.json is imagePin; nil without one.
 	fromCatalog bool
 	imagePin    *imagePin
+	// ownCatalog: see the function ownCatalog; never set by serve.
+	ownCatalog bool
 	// publisher is the publisher of the catalog entry; "" for vereinos
 	// and for --manifest.
 	publisher string
@@ -451,7 +453,7 @@ func install(ctx context.Context, args []string, env Env, log *slog.Logger) erro
 			return err
 		}
 		fmt.Fprintf(env.Stdout, "Module %s %s, publisher %s.\n", entry.m.ID, entry.m.Version, publisherLabel(entry.publisherName()))
-		o.manifest, o.fromCatalog, o.imagePin = entry.path, true, entry.pin
+		o.manifest, o.fromCatalog, o.imagePin, o.ownCatalog = entry.path, true, entry.pin, ownCatalog(*catalogDir, signers)
 		if p := entry.publisherName(); p != catalogPublisher {
 			o.publisher = p
 		}
@@ -657,6 +659,15 @@ func installFromManifest(ctx context.Context, env Env, log *slog.Logger, raw []b
 	if err != nil {
 		return err
 	}
+	if prev != nil && prev.Origin != o.origin() && o.origin() != OriginCatalog {
+		// The manifest changes now, state.json only once the module runs: a
+		// failure in between must not leave the better origin of before.
+		lower := *prev
+		lower.Origin = o.origin()
+		if err := writeState(mdir, lower); err != nil {
+			return err
+		}
+	}
 	if err := writeFileAtomic(manifestPath(dir, m.ID), raw); err != nil {
 		return err
 	}
@@ -678,7 +689,7 @@ func installFromManifest(ctx context.Context, env Env, log *slog.Logger, raw []b
 	}
 
 	st := State{ID: m.ID, Version: m.Version, Image: pinnedRef, Digest: digest, InstalledAt: env.Now().UTC().Truncate(time.Second), Ingress: ing != nil,
-		Publisher: o.publisher}
+		Publisher: o.publisher, Origin: o.origin()}
 	if pg {
 		st.Database = m.Database
 	}
@@ -692,7 +703,7 @@ func installFromManifest(ctx context.Context, env Env, log *slog.Logger, raw []b
 	if err := removeSecretFile(dir, m.ID, publisherMarkName); err != nil {
 		return err
 	}
-	log.Info("module running", "module", m.ID, "version", m.Version, "digest", digest, "publisher", st.publisherName())
+	log.Info("module running", "module", m.ID, "version", m.Version, "digest", digest, "publisher", st.publisherName(), "origin", st.Origin)
 	fmt.Fprintf(env.Stdout, "Module %s %s is running.\n", m.ID, m.Version)
 	if m.Ingress != nil && o.signIn == nil {
 		upstream := "unix:" + filepath.Join(ing.Dir, RelaySocketName)

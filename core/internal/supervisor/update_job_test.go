@@ -176,6 +176,16 @@ func TestCatalogUpdateFields(t *testing.T) {
 			cmp.ID, cmp.Name, cmp.Version, cmp.Database, cmp.Egress, cmp.Ingress = "", nil, "", "", false, false
 			cmp.Resources, cmp.Permissions, cmp.ManifestSHA256, cmp.RoleHints = CatalogResources{}, nil, "", nil
 			cmp.GuestRights, cmp.GuestRightNames, cmp.Ledger, cmp.BrowserOrigins = nil, nil, nil, nil
+			// Contract and capabilities: TestCatalogCapabilities.
+			if cmp.Contract != 1 || cmp.Capabilities == nil || len(cmp.Capabilities) != 0 {
+				t.Fatalf("contract %d, capabilities %v", cmp.Contract, cmp.Capabilities)
+			}
+			cmp.Contract, cmp.Capabilities = 0, nil
+			if p := cmp.Previous; p != nil {
+				prev := *p
+				prev.Contract, prev.Capabilities = 0, nil
+				cmp.Previous = &prev
+			}
 			if cmp.Publisher != catalogPublisher {
 				t.Fatalf("publisher %q", cmp.Publisher)
 			}
@@ -558,4 +568,21 @@ func TestServeUpdateBusy(t *testing.T) {
 		t.Fatalf("%d %s", code, out)
 	}
 	s.waitJob(t, j.ID)
+}
+
+// GET /v1/catalog names contract and capabilities of the catalog version
+// and of the installed one, so the core asks before it allows one.
+func TestCatalogCapabilities(t *testing.T) {
+	installed := noDatabase(t)
+	dir := privateDir(t)
+	if r := runMain(t, newFake(), "install", "--manifest", writeManifest(t, installed), "--dir", dir); r.code != 0 {
+		t.Fatalf("install: %s", r.stderr)
+	}
+	entry := []byte(strings.Replace(string(withVersion(installed, "2026.12.1")), `{`, `{"contract": 2, "capabilities": ["offline", "wasm"],`, 1))
+	h := &jobsHandler{catalog: catalogSource{dir: pinnedCatalog(t, entry, otherDigest)}, dir: dir, log: slog.New(slog.DiscardHandler)}
+	got := catalogModule(t, getCatalog(t, h), "imkerei")
+	if got.Contract != 2 || !slices.Equal(got.Capabilities, []string{"offline", "wasm"}) || got.Previous == nil ||
+		got.Previous.Contract != 1 || got.Previous.Capabilities == nil || len(got.Previous.Capabilities) != 0 {
+		t.Fatalf("got %+v (previous %+v)", got, got.Previous)
+	}
 }

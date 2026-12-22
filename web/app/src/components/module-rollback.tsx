@@ -167,7 +167,9 @@ export function RollbackDialog({
             <TriangleAlert aria-hidden="true" className="mt-0.5 size-5 shrink-0" />
             {t('modules.rollback.dialog.loss', { when: dateTime(r.since) })}
           </p>
-          <p className="text-body-medium">{t('modules.rollback.dialog.erasures')}</p>
+          <p className="pl-7 text-body-medium" data-rollback-erasures="">
+            {t('modules.rollback.dialog.erasures')}
+          </p>
         </div>
       ) : r?.withData ? (
         <div className="flex flex-col gap-2" data-rollback-data-back="">

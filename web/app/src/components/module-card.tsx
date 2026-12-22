@@ -29,6 +29,7 @@ import { HelpLink } from './help-link';
 import { BlockedHint, Hint } from './hint';
 import { AddressConsentBox, AddressConsentWaiting } from './module-address-consent';
 import { useManageErrorText } from './module-dialogs';
+import { TooNewHint } from './module-capabilities';
 import { CardJobLine } from './module-job-bar';
 import { wrapButtonClass } from './wrap-button';
 import { Description } from './description';
@@ -521,6 +522,7 @@ export function ModuleCard({
       )}
       <ThirdPartyChip publisher={publisher} />
       {job && <CardJobLine job={job} />}
+      {m.tooNew && <TooNewHint />}
       <HintLine module={m} titleId={titleId} {...hint} />
       <ModuleButtons module={m} titleId={titleId} addressWait={addressWait} domainAllowed={domainAllowed} />
       <div aria-live="assertive" aria-atomic="true" className="text-body-medium text-error empty:hidden" data-action-error="">

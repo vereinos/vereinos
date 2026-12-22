@@ -7,6 +7,7 @@
 package modules
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -28,6 +29,9 @@ import (
 const (
 	// Timeout bounds the whole call, connecting included.
 	Timeout = 3 * time.Second
+	// SlowTimeout bounds ModulesSlow: longer than one collection of the
+	// supervisor, which asks docker stats and takes up to 12 seconds.
+	SlowTimeout = 15 * time.Second
 	// MaxAnswer is the largest answer the core reads.
 	MaxAnswer = 256 << 10
 )
@@ -64,7 +68,15 @@ type Status struct {
 	Version string
 	// Digest is the digest of the module's image ("sha256:…"), "" when
 	// the supervisor does not know it.
-	Digest      string
+	Digest string
+	// Publisher is the publisher the supervisor binds the module to,
+	// "vereinos" also for a module installed by hand; "" from an older
+	// supervisor, which counts as vereinos.
+	Publisher string
+	// Origin is OriginCatalog, OriginManual, OriginUnverified or "" for a
+	// module whose origin the supervisor did not store, also from an older
+	// supervisor. An unknown one counts as OriginUnverified.
+	Origin      string
 	InstalledAt time.Time
 	// Database is "postgres" for a module with its own db service.
 	Database string
@@ -142,13 +154,14 @@ func NewClient(path string, logger *slog.Logger) *Client {
 		},
 		MaxIdleConns:           1,
 		IdleConnTimeout:        30 * time.Second,
-		ResponseHeaderTimeout:  Timeout,
+		ResponseHeaderTimeout:  SlowTimeout,
 		MaxResponseHeaderBytes: 16 << 10,
 	}
 	return &Client{
 		hc: &http.Client{
-			Transport:     tr,
-			Timeout:       Timeout,
+			Transport: tr,
+			// Every call sets its own, shorter or equal limit.
+			Timeout:       SlowTimeout,
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 		},
 		log: logger,
@@ -166,7 +179,17 @@ var (
 // Modules returns the installed modules. Entries that fail a check are
 // left out and logged with their ID (if valid) and the kind of problem.
 func (c *Client) Modules(ctx context.Context) ([]Status, error) {
-	ctx, cancel := context.WithTimeout(ctx, Timeout)
+	return c.modules(ctx, Timeout)
+}
+
+// ModulesSlow is Modules for background work nobody waits for: it gives a
+// slow server SlowTimeout.
+func (c *Client) ModulesSlow(ctx context.Context) ([]Status, error) {
+	return c.modules(ctx, SlowTimeout)
+}
+
+func (c *Client) modules(ctx context.Context, limit time.Duration) ([]Status, error) {
+	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, modulesURL, nil)
 	if err != nil {
@@ -198,6 +221,8 @@ type wireModule struct {
 	Name        map[string]string `json:"name"`
 	Version     string            `json:"version"`
 	Digest      string            `json:"digest"`
+	Publisher   string            `json:"publisher"`
+	Origin      string            `json:"origin"`
 	InstalledAt time.Time         `json:"installed_at"`
 	Database    string            `json:"database"`
 	State       string            `json:"state"`
@@ -282,7 +307,7 @@ func (c *Client) parse(body []byte) ([]Status, error) {
 		}
 		r := w.Resources
 		out = append(out, Status{
-			ID: w.ID, Name: w.Name, Version: w.Version, Digest: w.Digest, InstalledAt: w.InstalledAt, Database: w.Database,
+			ID: w.ID, Name: w.Name, Version: w.Version, Digest: w.Digest, Publisher: cmp.Or(w.Publisher, PublisherVereinOS), Origin: storedOrigin(w.Origin), InstalledAt: w.InstalledAt, Database: w.Database,
 			State: w.State, Health: w.Health, DBState: w.DBState, DBHealth: w.DBHealth,
 			MemoryLimitMB: r.MemoryLimitMB, CPULimit: r.CPULimit, MemoryUsedBytes: r.MemoryUsedBytes, CPUPercent: r.CPUPercent,
 			Update: updatePhase(w.Update), Rollback: rb,
@@ -307,6 +332,8 @@ func check(w wireModule) string {
 		return "version"
 	case w.Digest != "" && !digestRe.MatchString(w.Digest):
 		return "digest"
+	case w.Publisher != "" && !validPublisher(w.Publisher):
+		return "publisher"
 	case !validNames(w.Name):
 		return "name"
 	case w.Database != "" && w.Database != "postgres":

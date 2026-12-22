@@ -372,6 +372,14 @@ func run(ctx context.Context, cfg config.Config, key []byte) error {
 		slog.ErrorContext(ctx, "vos-core: asking the modules for their setup wizards failed; the desk asks again when it is read", "err", err)
 	}
 
+	// Before the first request: a module replaced by hand on the server, or
+	// a restored core.db next to one, must not start with what a person
+	// allowed the module of the catalog. The client of the supervisor
+	// bounds the wait: 3 seconds, or twice that when a permission waits for
+	// a job, which asks for the jobs first. On a slower server runOrigins
+	// follows with more time.
+	c.modulesAPI.ReconcileOrigins(ctx)
+
 	// Deferred in this order, so on return: cancel, wait for the purge loop,
 	// then close the store.
 	var wg sync.WaitGroup
@@ -383,6 +391,11 @@ func run(ctx context.Context, cfg config.Config, key []byte) error {
 	})
 	// Hints and pushes committed before a crash go out with the first round.
 	wg.Go(func() { c.inbox.RunOutbox(ctx) })
+	if t, err := newTakeover(c.st, c.audit, c.supervisorSocket); err != nil {
+		slog.ErrorContext(ctx, "vos-core: the list of published module digests is invalid; no takeover of the offline mode", "err", err)
+	} else {
+		wg.Go(func() { c.runTakeover(ctx, t) })
+	}
 	wg.Go(func() { c.push.Run(ctx) })
 	wg.Go(func() { c.auth.RunFailCounter(ctx) })
 	// Before the first run of the worker: erasures a restore brought back.
@@ -394,6 +407,7 @@ func run(ctx context.Context, cfg config.Config, key []byte) error {
 	wg.Go(func() { c.exports.Run(ctx) })
 	// Updates whose end the core missed while it was down.
 	wg.Go(func() { c.modulesAPI.SettleUpdates(ctx) })
+	wg.Go(func() { c.runOrigins(ctx, originInterval) })
 	wg.Go(func() { c.modulesAPI.RunCatalogFetch(ctx) })
 	wg.Go(func() { c.health.Run(ctx) })
 	wg.Go(func() { c.restore.Run(ctx) })
@@ -899,6 +913,9 @@ func newCore(st *store.Store, cfg config.Config, key []byte, setupLog *slog.Logg
 		Logger:   setupLog,
 	})
 	if err != nil {
+		return nil, err
+	}
+	if err := startTakeover(context.Background(), st, auditLog); err != nil {
 		return nil, err
 	}
 	// Entries the CLI sets later count from the next start; modules the
