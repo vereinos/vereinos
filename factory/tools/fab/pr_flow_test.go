@@ -37,7 +37,9 @@ case "$1 ${2:-}" in
   "api "*)
     case $2 in
       */rules/branches/main) cat "$d/rules.json" ;;
-      */check-runs) cat "$d/checkruns.json" ;;
+      */check-runs)
+        cat "$d/checkruns.json"
+        [ ! -f "$d/checkruns-later.json" ] || mv "$d/checkruns-later.json" "$d/checkruns.json" ;;
       */statuses*)
         if [ -f "$d/statuses-broken" ]; then echo "gh: HTTP 502" >&2; exit 1; fi
         cat "$d/statuses.json" 2>/dev/null || echo '[]' ;;
@@ -370,6 +372,23 @@ func TestPRFlow(t *testing.T) {
 		f.state("checkruns.json", runsGreen)
 		if code, out := f.run(f.root, "merge-job", id, "--review", "Zugang"); code != 0 {
 			t.Fatalf("second run: exit %d\n%s", code, out)
+		}
+		f.assertMerged(id, "Zugang")
+	})
+
+	// check needs the parts of the CI, so GitHub creates its run only when
+	// they are done; until then the answer has no run of that name.
+	t.Run("waits for a check that does not exist yet", func(t *testing.T) {
+		f := newPRFixture(t)
+		id, _ := f.approved()
+		f.state("checkruns.json", `{"total_count":0,"check_runs":[]}`)
+		f.state("checkruns-later.json", runsGreen)
+		f.env = append(f.env, "VOS_PR_POLL=1", "VOS_PR_WAIT=60")
+		if code, out := f.run(f.root, "merge-job", id, "--review", "Zugang"); code != 0 {
+			t.Fatalf("exit %d\n%s", code, out)
+		}
+		if n := strings.Count(f.ghLog(), "/check-runs "); n < 2 {
+			t.Errorf("asked %d times, want at least twice:\n%s", n, f.ghLog())
 		}
 		f.assertMerged(id, "Zugang")
 	})

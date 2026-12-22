@@ -1,42 +1,95 @@
 #!/bin/sh
 # What the CI runs on every pull request and push to main
-# (.github/workflows/check.yml), locally the same on Linux with Docker:
-# scripts/check, a Windows build of the programs, and the web UI in the
-# pinned Node image.
+# (.github/workflows/check.yml), locally the same on Linux with Docker.
+# Usage: scripts/ci [part]
+# Without a part all of them one after the other; the workflow runs each in
+# a job of its own:
+#   go          scripts/check go: gofmt, vet, tests
+#   extras      scripts/check extras: fuzz, host tests, scans, manifests,
+#               published digests, i18n, shell scripts
+#   windows     vet and build for Windows
+#   web-app     ui, topbar, app and e2e in the pinned Node image
+#   web-module  the module UIs in the pinned Node image
+# Exit 2 for an unknown part.
 set -eu
 cd "$(dirname "$0")/.."
+# packaging/workflow_test.go reads this line and the package lists below and
+# holds the workflow and web/pnpm-workspace.yaml to them.
+parts="go extras windows web-app web-module"
+
 # Go and shellcheck from the pinned images, never from PATH: the GitHub
 # runner has its own (older) Go and shellcheck, which format and report
 # differently, and without local Go scripts/check runs the host tests.
 export VOS_PINNED_TOOLS=1
 
-# scripts/check leaves the web UI to the Node image below (VOS_PINNED_TOOLS).
-./scripts/check
-
-echo "→ windows vet and build"
-GOOS=windows ./scripts/go-run go vet ./...
-GOOS=windows ./scripts/go-run go -C sdk vet ./...
-GOOS=windows ./scripts/go-run go -C templates/module vet ./...
-GOOS=windows ./scripts/go-run go build -o /dev/null ./core/cmd/...
+# Every package of the workspace belongs to exactly one of the two parts.
+# The *_build lists name those with a build, in this order: the build of the
+# app empties the folder the topbar builds into.
+web_app="@vereinos/ui @vereinos/topbar @vereinos/app @vereinos/e2e"
+web_app_build="@vereinos/app @vereinos/topbar"
+web_module="@vereinos/chat @vereinos/imkerei @vereinos/beitraege @vereinos/spenden @vereinos/finanzen"
+web_module_build="$web_module"
 
 # Same digest as NODE_IMAGE in scripts/release; node:22 as of 2026-10-21.
 NODE_IMAGE=docker.io/library/node:22@sha256:63538dfe497cc29dfafdda25ada09b46db68a3f4cc205abf1f5d6bf0913f3384
-echo "→ web UI ($NODE_IMAGE)"
-# The workspace is web/; the module UIs in modules/<id>/web belong to it and
-# come along through the mount of the whole repository. The store in .cache
-# (ignored by Git, same file system as web/ for hard links). A node_modules
-# installed by a local pnpm (web/ and modules/*/web) may point to another
-# store; pnpm then stops with ERR_PNPM_UNEXPECTED_STORE. Remove them first.
-# shellcheck disable=SC2086
-docker run --rm -u "$(id -u):$(id -g)" -v "$(pwd):/src" -w /src/web \
-	-e HOME=/tmp -e COREPACK_HOME=/tmp/corepack -e COREPACK_ENABLE_DOWNLOAD_PROMPT=0 -e CI=true \
-	"$NODE_IMAGE" sh -euc '
-		mkdir -p /tmp/bin
-		corepack enable --install-directory /tmp/bin
-		export PATH=/tmp/bin:$PATH
-		pnpm install --frozen-lockfile --store-dir /src/.cache/pnpm-store
-		pnpm typecheck
-		pnpm test
-		pnpm --filter @vereinos/e2e unit
-		pnpm build'
-echo "✓ ci passed"
+
+# web_ui <packages> <packages to build> [<packages with the script unit>]
+web_ui() {
+	# The workspace is web/; the module UIs in modules/<id>/web belong to it and
+	# come along through the mount of the whole repository. The store in .cache
+	# (ignored by Git, same file system as web/ for hard links). A node_modules
+	# installed by a local pnpm (web/ and modules/*/web) may point to another
+	# store; pnpm then stops with ERR_PNPM_UNEXPECTED_STORE. Remove them first.
+	docker run --rm -u "$(id -u):$(id -g)" -v "$(pwd):/src" -w /src/web \
+		-e HOME=/tmp -e COREPACK_HOME=/tmp/corepack -e COREPACK_ENABLE_DOWNLOAD_PROMPT=0 -e CI=true \
+		"$NODE_IMAGE" sh -euc '
+			mkdir -p /tmp/bin
+			corepack enable --install-directory /tmp/bin
+			export PATH=/tmp/bin:$PATH
+			pnpm install --frozen-lockfile --store-dir /src/.cache/pnpm-store
+			filters=""
+			for p in $1; do filters="$filters --filter $p"; done
+			pnpm $filters typecheck
+			pnpm $filters test
+			for p in $3; do pnpm --filter "$p" --fail-if-no-match unit; done
+			for p in $2; do pnpm --filter "$p" --fail-if-no-match build; done' \
+		sh "$1" "$2" "${3:-}"
+}
+
+run_part() {
+	case $1 in
+	go | extras) ./scripts/check "$1" ;;
+	windows)
+		echo "→ windows vet and build"
+		GOOS=windows ./scripts/go-run go vet ./...
+		GOOS=windows ./scripts/go-run go -C sdk vet ./...
+		GOOS=windows ./scripts/go-run go -C templates/module vet ./...
+		GOOS=windows ./scripts/go-run go build -o /dev/null ./core/cmd/...
+		;;
+	web-app)
+		echo "→ web UI: ui, topbar, app, e2e ($NODE_IMAGE)"
+		web_ui "$web_app" "$web_app_build" "@vereinos/e2e"
+		;;
+	web-module)
+		echo "→ web UI: modules ($NODE_IMAGE)"
+		web_ui "$web_module" "$web_module_build"
+		;;
+	*)
+		echo "ci: unknown part: $1 (one of: $parts)" >&2
+		exit 2
+		;;
+	esac
+	echo "✓ ci $1 passed"
+}
+
+case $# in
+0)
+	for p in $parts; do run_part "$p"; done
+	echo "✓ ci passed"
+	;;
+1) run_part "$1" ;;
+*)
+	echo "usage: scripts/ci [part] (one of: $parts)" >&2
+	exit 2
+	;;
+esac
