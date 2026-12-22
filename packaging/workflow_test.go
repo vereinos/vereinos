@@ -474,10 +474,7 @@ const ciRecord = `record() { echo "$1" >>"$CALLS"; [ "$(wc -l <"$CALLS")" -ne "$
 // TestPartCalls runs scripts/ci with stubs: each part starts exactly its own
 // checks, all parts together the same, and every failing check makes it red.
 func TestPartCalls(t *testing.T) {
-	sh, err := exec.LookPath("sh")
-	if err != nil {
-		t.Skip("no sh")
-	}
+	needSh(t)
 	dir := t.TempDir()
 	files := maps.Clone(ciStubs)
 	files["scripts/ci"] = read(t, filepath.Join("..", "scripts", "ci"))
@@ -496,7 +493,7 @@ func TestPartCalls(t *testing.T) {
 		if err := os.WriteFile(calls, nil, 0o644); err != nil {
 			t.Fatal(err)
 		}
-		cmd := exec.Command(sh, append([]string{filepath.Join(dir, "scripts", "ci")}, args...)...)
+		cmd := exec.Command("sh", append([]string{filepath.Join(dir, "scripts", "ci")}, args...)...)
 		cmd.Env = append(os.Environ(), "GOOS=", "CALLS="+calls, fmt.Sprintf("FAIL_AT=%d", failAt),
 			"PATH="+filepath.Join(dir, "bin")+string(os.PathListSeparator)+os.Getenv("PATH"))
 		out, err := cmd.CombinedOutput()
