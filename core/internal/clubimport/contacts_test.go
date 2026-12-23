@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -241,6 +242,31 @@ func TestEnableWithImport(t *testing.T) {
 	if c := e.entries(ActionMembers)[0].Details["columns"]; c != "given_name,family_name,joined_on,email,city" {
 		t.Fatalf("columns: %s", c)
 	}
+}
+
+// An answer names a field that is on already, so the preview announces
+// nothing; turned off since, the import must not turn it on again.
+func TestEnablingInDigest(t *testing.T) {
+	e := newEnv(t)
+	e.enable(FieldEmail)
+	e.auth.rights[admin] = append(e.auth.rights[admin], access.ClubWrite)
+	f := with("Vorname;Nachname;Eintritt;E-Mail\nErika;Muster;2020-01-01;e@example.org\n", `{"enable":["email"]}`)
+	p := e.full(f)
+	if len(p.Enabling) != 0 || p.New != 1 {
+		t.Fatalf("preview: %+v", p)
+	}
+	if _, err := e.members.SetFields(context.Background(), by, nil, false, true); err != nil {
+		t.Fatal(err)
+	}
+	f.digest = p.Digest
+	if rec := e.post(importPath, f); rec.Code != http.StatusConflict || errorCode(t, rec) != "digest_mismatch" {
+		t.Fatalf("turned off since: %d %s", rec.Code, rec.Body)
+	}
+	if cfg, err := e.members.Fields(context.Background()); err != nil || len(cfg.Enabled) != 0 {
+		t.Fatalf("turned on: %v %v", cfg.Enabled, err)
+	}
+	// The person who saw the announcement may import.
+	e.run(f, 1, 0, 0)
 }
 
 // One date for all rows without one; dates of the file stay (acceptance 4).
@@ -777,6 +803,51 @@ func TestNameWarningsInDigestBeyondList(t *testing.T) {
 	e.add("Eva", "Muster", "2018-01-01", "")
 	if rec := e.post(importPath, f); rec.Code != http.StatusConflict {
 		t.Fatalf("beyond the list: %d %s", rec.Code, rec.Body)
+	}
+}
+
+// Many people of one name in the register and in the file: the preview
+// takes no more memory than with different names, and every one of them
+// still counts in the digest.
+func TestNameWarningsManyNamesakes(t *testing.T) {
+	const n = 3000
+	e := newEnv(t)
+	file := func(from int, name func(i int) string) form {
+		var rows strings.Builder
+		for i := range n {
+			fmt.Fprintf(&rows, "%s;Muster;%s\n", name(i), time.Date(from, 1, 1+i, 0, 0, 0, 0, time.UTC).Format(time.DateOnly))
+		}
+		return form{file: "Vorname;Nachname;Eintritt\n" + rows.String()}
+	}
+	same := func(int) string { return "Erika" }
+	letters := func(i int) string {
+		return "Erika" + string([]byte{'a' + byte(i/676), 'a' + byte(i/26%26), 'a' + byte(i%26)})
+	}
+	e.run(file(1980, same), n, 0, 0)
+
+	allocated := func(f form) (Preview, uint64) {
+		t.Helper()
+		var before, after runtime.MemStats
+		runtime.ReadMemStats(&before)
+		p := e.full(f)
+		runtime.ReadMemStats(&after)
+		return p, after.TotalAlloc - before.TotalAlloc
+	}
+	_, plain := allocated(file(2000, letters))
+	f := file(2000, same)
+	p, many := allocated(f)
+	if p.New != n || len(p.NameWarnings) != MaxListed || !p.NameWarningsTruncated || p.NameWarnings[0].RegisterJoinedOn != "1980-01-01" {
+		t.Fatalf("%d new, %d warnings, %v", p.New, len(p.NameWarnings), p.NameWarningsTruncated)
+	}
+	// All dates for every row would be n*n*13 bytes, over 100 MiB.
+	if many > 2*plain+10<<20 {
+		t.Fatalf("%d MiB allocated, %d MiB with different names", many>>20, plain>>20)
+	}
+
+	f.digest = p.Digest
+	e.add("Erika", "Muster", "1995-05-05", "")
+	if rec := e.post(importPath, f); rec.Code != http.StatusConflict {
+		t.Fatalf("one more of the name: %d %s", rec.Code, rec.Body)
 	}
 }
 

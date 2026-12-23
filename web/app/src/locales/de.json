@@ -3632,7 +3632,8 @@
         "phoneRow": "Zeile {{line}}: {{phone}}"
       },
       "change": "Feld und Änderung",
-      "errorsBack": "Einen Teil der Fehler kannst du auch mit einer anderen Antwort lösen: Klick auf „Zurück“. Datei und Antworten bleiben erhalten.",
+      "errorsBack": "Klick zuerst auf „Zurück“: Fehler, die an einer Antwort liegen, löst du dort. Datei und Antworten bleiben erhalten.",
+      "errorsRest": "Die übrigen Zeilen korrigierst du danach in deiner Datei und wählst sie noch einmal; Trennzeichen und Zuordnung bleiben dabei erhalten. Importieren geht erst ohne Fehler.",
       "enabling": "Der Import schaltet für den ganzen Verein ein: {{fields}}."
     },
     "code": {
@@ -3675,8 +3676,9 @@
       "departments_one": "1 Abteilungszugehörigkeit eingetragen.",
       "departments_other": "{{count}} Abteilungszugehörigkeiten eingetragen.",
       "contactsTitle": "Kontaktdaten ergänzen",
-      "contacts_one": "Bei {{count}} Zeile wurden Kontaktdaten nicht übernommen. So ergänzt du sie:",
-      "contacts_other": "Bei {{count}} Zeilen wurden Kontaktdaten nicht übernommen. So ergänzt du sie:"
+      "contacts_one": "Bei {{count}} Zeile wurden Kontaktdaten nicht übernommen.",
+      "contacts_other": "Bei {{count}} Zeilen wurden Kontaktdaten nicht übernommen.",
+      "contactsHow": "So ergänzt du sie:"
     },
     "back": "Zurück",
     "next": "Weiter",
@@ -3806,9 +3808,13 @@
         "no": "Nein, so übernehmen, wie sie in der Datei stehen"
       }
     },
+    "contactRows": {
+      "row": "Zeile {{line}}: {{name}}",
+      "unnamed": "Zeile {{line}}"
+    },
     "contactSteps": {
       "enable": "Lass die Angaben einschalten: Verwaltung → Verein → Angaben zu Mitgliedern.",
-      "export": "Exportiere die Mitgliederliste mit der Kennung.",
+      "export": "Exportiere die Mitgliederliste mit der Kennung: Verwaltung → Export.",
       "fill": "Ergänze die Angaben in der Export-Datei. Die Spalte „id“ lässt du unverändert.",
       "import": "Lies die Datei hier wieder ein.",
       "toExport": "Zum Export"

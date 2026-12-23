@@ -2,6 +2,8 @@ package clubimport
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"io"
 	"regexp"
@@ -152,6 +154,12 @@ type DuplicateRow struct {
 	More bool `json:"more"`
 }
 
+// ContactRow is a row with contact data the import does not take.
+type ContactRow struct {
+	Line int    `json:"line"`
+	Name string `json:"name"`
+}
+
 // PhoneRow is a phone number that starts with 49, which may be the
 // country code without + or an area code without 0.
 type PhoneRow struct {
@@ -279,7 +287,7 @@ func (c contactRun) phone(line int, v string) string {
 	return v
 }
 
-// dropped notes the fields with a value that are turned off and counts the
+// dropped notes the fields with a value that are turned off and lists the
 // row if it has contact data that the import does not take: all of a member
 // recognized without its id, else that of fields that stay off.
 func (c contactRun) dropped(res *rowResult) {
@@ -301,6 +309,7 @@ func (c contactRun) dropped(res *rowResult) {
 		return
 	}
 	c.p.WithoutContacts++
+	c.p.ContactRows, c.p.ContactRowsTruncated = list(c.p.ContactRows, ContactRow{res.r.Line, rowName(res.values)}, c.p.ContactRowsTruncated)
 	if res.existing {
 		c.p.ExistingContacts++
 	}
@@ -489,26 +498,34 @@ func rowName(values map[string]string) string {
 }
 
 // warnNames lists the new rows whose name a member has with another
-// joining date. It returns those dates of every row, also of the rows
-// beyond the list, for the digest.
-func (p *Preview) warnNames(register []members.Member, results []rowResult) [][]string {
+// joining date. For the digest it returns a checksum of those dates for
+// every row, also beyond the list, "" without any. The dates themselves
+// would grow with rows times members of the same name.
+func (p *Preview) warnNames(register []members.Member, results []rowResult) []string {
 	joined := map[string][]string{}
 	for _, mem := range register {
 		k := members.ImportKey(mem.GivenName, mem.FamilyName, "")
 		joined[k] = append(joined[k], mem.JoinedOn)
 	}
-	for _, dates := range joined {
+	type namesake struct{ first, sum string }
+	namesakes := make(map[string]namesake, len(joined))
+	for k, dates := range joined {
 		slices.Sort(dates)
+		h := sha256.New()
+		for _, d := range dates {
+			_, _ = io.WriteString(h, d+"\n")
+		}
+		namesakes[k] = namesake{dates[0], hex.EncodeToString(h.Sum(nil))}
 	}
-	out := make([][]string, len(results))
+	out := make([]string, len(results))
 	for i, res := range results {
 		if res.member != nil || res.existing || res.im.GivenName == "" || res.im.FamilyName == "" {
 			continue
 		}
-		if have := joined[members.ImportKey(res.im.GivenName, res.im.FamilyName, "")]; len(have) > 0 {
-			out[i] = have
+		if have, ok := namesakes[members.ImportKey(res.im.GivenName, res.im.FamilyName, "")]; ok {
+			out[i] = have.sum
 			p.NameWarnings, p.NameWarningsTruncated = list(p.NameWarnings,
-				NameWarning{Line: res.r.Line, Name: rowName(res.values), JoinedOn: res.im.JoinedOn, RegisterJoinedOn: have[0]}, p.NameWarningsTruncated)
+				NameWarning{Line: res.r.Line, Name: rowName(res.values), JoinedOn: res.im.JoinedOn, RegisterJoinedOn: have.first}, p.NameWarningsTruncated)
 		}
 	}
 	return out

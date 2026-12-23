@@ -86,6 +86,7 @@ test('Import schaltet Angaben ein', async ({ page, vos }) => {
     });
     // Clara was in the register already, so her email stayed out.
     await expect(contacts).toContainText(t('clubImport.done.contacts_one', { count: 1 }));
+    await expect(contacts.locator('[data-import-contact-rows]')).toContainText(`${clara.given_name} ${clara.family_name}`);
     await vos.check('Ergebnis mit Weg zum Export');
 
     await contacts.getByRole('link', { name: t('clubImport.contactSteps.toExport') }).click();

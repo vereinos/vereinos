@@ -186,6 +186,7 @@ func TestImportAnswers(t *testing.T) {
 	ic.preview = func(m map[string]string) (int, any) {
 		p := previewOf(m, 0)
 		p["omitted"], p["without_contacts"], p["existing_contacts"], p["number_hint"], p["combined_address"] = 1, 2, 1, true, 3
+		p["contact_rows"], p["contact_rows_truncated"] = []map[string]any{{"line": 4, "name": "Erika Musterfrau"}, {"line": 6, "name": "Max"}}, true
 		p["questions"] = map[string]any{"joined_on": map[string]any{"count": 4, "examples": []any{}},
 			"postal_code": map[string]any{"count": 5, "examples": []map[string]string{{"from": "Musterfrau", "to": "Mustermann"}}}, "phone": map[string]any{"count": 6}}
 		p["duplicates"] = []map[string]any{{"line": 2, "name": "Erika Musterfrau", "open": true}, {"line": 3, "name": "Erika Musterfrau", "open": false}, {"line": 11, "name": "Max", "open": true}}
@@ -200,7 +201,7 @@ func TestImportAnswers(t *testing.T) {
 		t.Fatalf("result = %+v", r)
 	}
 	for _, want := range []string{
-		"Rows left out (--omit): 1\n", "contact data is not imported: 2\n", "register among them: 1. Export", "joining date: 4 (", "four digits: 5 (", "at the start: 6 (",
+		"Rows left out (--omit): 1\n", "contact data is not imported: 2\n", "left out: line 4, 6 and more\n", "register among them: 1. Export", "joining date: 4 (", "four digits: 5 (", "at the start: 6 (",
 		"solves it: line 2, 11\n", "please check: line 8\n", "person again: line 12 and more\n", "leading zeros may be missing", "in one column: 3;",
 	} {
 		if !strings.Contains(r.stderr, want) {

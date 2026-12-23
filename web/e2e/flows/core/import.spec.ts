@@ -220,6 +220,9 @@ test('Import mit Kontaktdaten', async ({ page, vos }) => {
   await expect(page.locator('[data-import-errors]')).toHaveCount(0);
   await expect(page.locator('[data-import-name-warnings]')).toContainText(`${anna!.given_name} ${anna!.family_name}`);
   await expect(page.locator('[data-import-without-contacts] h2')).toHaveText(t('clubImport.preview.contacts.title_one', { count: 1 }));
+  await expect(page.locator('[data-import-contact-rows] li')).toHaveText([
+    t('clubImport.contactRows.row', { line: 7, name: `${clara!.given_name} ${clara!.family_name}` }),
+  ]);
   await expect(page.locator('[data-import-phones]')).toContainText('49 371 5550104');
   await expect(page.locator('[data-import-number-hint]')).toBeVisible();
   await expect(page.locator('[data-import-combined]')).toBeVisible();

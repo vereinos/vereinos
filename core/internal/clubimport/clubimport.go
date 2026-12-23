@@ -255,8 +255,11 @@ type Preview struct {
 	ExistingContacts int       `json:"existing_contacts"`
 	ExistingDisabled []string  `json:"existing_disabled"`
 	Questions        Questions `json:"questions"`
-	// Duplicates, CheckPhones and NameWarnings hold at most MaxListed
-	// entries each; the flag behind tells whether there were more.
+	// ContactRows (the rows of WithoutContacts), Duplicates, CheckPhones and
+	// NameWarnings hold at most MaxListed entries each; the flag behind tells
+	// whether there were more.
+	ContactRows           []ContactRow   `json:"contact_rows"`
+	ContactRowsTruncated  bool           `json:"contact_rows_truncated"`
 	Duplicates            []DuplicateRow `json:"duplicates"`
 	DuplicatesTruncated   bool           `json:"duplicates_truncated"`
 	CheckPhones           []PhoneRow     `json:"check_phones"`
@@ -355,7 +358,7 @@ func (s *Service) Analyze(ctx context.Context, t *vostable.Table, in Input) (*Pr
 	}
 	p := &Preview{Format: t.Format, Sheets: sheets, Sheet: t.Sheet, Sep: sep, Header: t.Header, Mapping: m, Missing: m.missing(MemberTargets), Rows: len(t.Rows),
 		Errors: []RowError{}, Changes: []Change{}, Sample: [][]string{}, Disabled: []string{}, Enabling: []string{}, ExistingDisabled: []string{},
-		Duplicates: []DuplicateRow{}, CheckPhones: []PhoneRow{}, NameWarnings: []NameWarning{}}
+		ContactRows: []ContactRow{}, Duplicates: []DuplicateRow{}, CheckPhones: []PhoneRow{}, NameWarnings: []NameWarning{}}
 	for _, r := range t.Rows[:min(SampleRows, len(t.Rows))] {
 		p.Sample = append(p.Sample, cut(r.Cells))
 	}
@@ -385,7 +388,7 @@ func (s *Service) Analyze(ctx context.Context, t *vostable.Table, in Input) (*Pr
 		Headers []string
 		Columns []string
 		Answers Answers
-	}{6, t.Format, t.Sheet, mapped, mappedHeaders(m), p.columns, in.Answers})
+	}{7, t.Format, t.Sheet, mapped, mappedHeaders(m), p.columns, in.Answers})
 
 	if len(p.Missing) > 0 {
 		p.Digest = hex.EncodeToString(digest.Sum(nil))
@@ -511,6 +514,8 @@ func (s *Service) Analyze(ctx context.Context, t *vostable.Table, in Input) (*Pr
 	// A member with the name and date of a row changes what the import does
 	// with it, one with the name alone what the preview warns about.
 	_ = enc.Encode(existing)
+	// Columns do not tell a field that is on from one the import turns on.
+	_ = enc.Encode(p.Enabling)
 	_ = enc.Encode(p.warnNames(register, results))
 	p.Digest = hex.EncodeToString(digest.Sum(nil))
 	matchNumbers(register, results)

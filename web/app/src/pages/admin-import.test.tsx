@@ -1070,6 +1070,8 @@ function contactApi(on: string[] = [], extra: Record<string, unknown> = {}) {
       disabled,
       enabling: disabled.filter(has),
       without_contacts: has('phone') ? 0 : 3,
+      contact_rows: has('phone') ? [] : [{ line: 2, name: 'Erika Muster' }, { line: 4, name: '' }],
+      contact_rows_truncated: !has('phone'),
       questions: {
         joined_on: { count: 3, examples: [] },
         postal_code: has('postal_code') ? { count: 1, examples: [{ from: '1067', to: '01067' }] } : null,
@@ -1155,6 +1157,8 @@ describe('questions in the import wizard', () => {
     const duplicate = c.querySelector('[data-import-duplicate="3"]')!;
     expect(duplicate.querySelector('legend')?.textContent).toContain('Zeile 3: Erika Muster');
     expect([...duplicate.querySelectorAll('[data-import-duplicate-details] li')].map((li) => li.textContent)).toEqual(['E-Mail: (leer)', 'Ort: Ort 3']);
+    // Read with the choices of the row.
+    expect(document.getElementById(duplicate.getAttribute('aria-describedby')!)).toBe(duplicate.querySelector('[data-import-duplicate-details]'));
     expect(c.querySelector('[data-import-fixed-date]')).toBeNull();
 
     await click(radio(c, 'vos-import-row-3', 'omit'));
@@ -1231,7 +1235,11 @@ describe('questions in the import wizard', () => {
     expect(rows[1]).toContain('lass die führende Null ergänzen');
     expect(hasButton(c, 'Importieren')).toBe(false);
     // Another answer helps, so "Back" is the main button: a new file drops the answers.
-    expect(c.querySelector('[data-import-errors-back]')).toBeTruthy();
+    const back = c.querySelector('[data-import-errors-back]')!;
+    expect(back.textContent).toMatch(/^Klick zuerst auf „Zurück“/);
+    // The file comes second, and only for what is left.
+    expect(back.nextElementSibling?.textContent).toMatch(/^Die übrigen Zeilen/);
+    expect(c.textContent).not.toContain('Korrigiere diese Zeilen');
     expect(button(c, 'Zurück').classList.contains('bg-primary')).toBe(true);
     expect(button(c, 'Andere Datei wählen').classList.contains('bg-primary')).toBe(false);
   });
@@ -1252,6 +1260,9 @@ describe('questions in the import wizard', () => {
     expect(box.textContent).toContain('klick auf „Zurück“ und wähle „Ja, für den ganzen Verein einschalten“');
     expect(box.textContent).not.toContain('in der Mitgliederliste steht');
     expect(box.textContent).toContain('Die Schritte dazu zeigen wir dir nach dem Import.');
+    // For whom it is, at most the first 100.
+    expect([...box.querySelectorAll('[data-import-contact-rows] li')].map((li) => li.textContent)).toEqual(['Zeile 2: Erika Muster', 'Zeile 4']);
+    expect(box.textContent).toContain('Es werden nur die ersten 100 gezeigt.');
     // Nothing in the preview leaves the wizard: file and answers would be gone.
     expect(box.querySelectorAll('a, button')).toHaveLength(0);
 
@@ -1264,9 +1275,10 @@ describe('questions in the import wizard', () => {
     expect(state.options.at(-1)).toEqual({ joined_on: '2020-01-01', rows: { 3: { omit: true } } });
     const done = c.querySelector('[data-import-done-contacts]')!;
     expect(done.textContent).toContain('Bei 3 Zeilen wurden Kontaktdaten nicht übernommen.');
-    expect([...done.querySelectorAll('li')].map((li) => li.textContent)).toEqual([
+    expect([...done.querySelectorAll('[data-import-contact-rows] li')].map((li) => li.textContent)).toEqual(['Zeile 2: Erika Muster', 'Zeile 4']);
+    expect([...done.querySelectorAll('[data-import-contact-steps] li')].map((li) => li.textContent)).toEqual([
       'Lass die Angaben einschalten: Verwaltung → Verein → Angaben zu Mitgliedern.',
-      'Exportiere die Mitgliederliste mit der Kennung.',
+      'Exportiere die Mitgliederliste mit der Kennung: Verwaltung → Export.',
       'Ergänze die Angaben in der Export-Datei. Die Spalte „id“ lässt du unverändert.',
       'Lies die Datei hier wieder ein.',
     ]);
@@ -1282,12 +1294,14 @@ describe('questions in the import wizard', () => {
       errors: [],
       without_contacts: 3,
       existing_contacts: 3,
+      contact_rows: [2, 3, 4].map((line) => ({ line, name: `Person ${line}` })),
       existing_disabled: [],
     });
     const app = await toQuestions(api);
     const box = app.container.querySelector('[data-import-without-contacts]')!;
     expect(box.textContent).toContain('3 Zeilen gehören zu Personen, die schon in der Mitgliederliste stehen.');
-    expect(box.querySelectorAll('li')).toHaveLength(3);
+    expect([...box.querySelectorAll('[data-import-contact-rows] li')].map((li) => li.textContent)).toEqual(['Zeile 2: Person 2', 'Zeile 3: Person 3', 'Zeile 4: Person 4']);
+    expect([...box.querySelectorAll('[data-import-contact-steps] li')].map((li) => li.textContent)[0]).toBe('Exportiere die Mitgliederliste mit der Kennung: Verwaltung → Export.');
     expect(box.querySelectorAll('a, button')).toHaveLength(0);
   });
 

@@ -185,12 +185,14 @@ export function PreviewStep({ preview, canEnable, backHelps }: { preview: Previe
           <h2 id={errorsId} className="text-title-medium">
             {t('clubImport.preview.errorsTitle')}
           </h2>
-          <p className="text-body-medium text-on-surface-variant">{t('clubImport.preview.errorsIntro')}</p>
           {backHelps && (
             <p className="text-body-medium" data-import-errors-back="">
               {t('clubImport.preview.errorsBack')}
             </p>
           )}
+          <p className="text-body-medium text-on-surface-variant">
+            {t(backHelps ? 'clubImport.preview.errorsRest' : 'clubImport.preview.errorsIntro')}
+          </p>
           <Table
             name="errors"
             labelledBy={errorsId}
@@ -268,6 +270,24 @@ export function ContactSteps({ preview, link = false }: { preview: Preview; link
   );
 }
 
+/** The rows whose contact data stays out, so one knows for whom to add it. */
+export function ContactRows({ preview }: { preview: Preview }) {
+  const { t } = useTranslation();
+  if (preview.contactRows.length === 0) return null;
+  return (
+    <>
+      <ul className="list-disc pl-6 text-body-medium" data-import-contact-rows="">
+        {preview.contactRows.map((r) => (
+          <li key={r.line} className="wrap-anywhere">
+            {r.name === '' ? t('clubImport.contactRows.unnamed', { line: r.line }) : t('clubImport.contactRows.row', { line: r.line, name: r.name })}
+          </li>
+        ))}
+      </ul>
+      {preview.contactRowsTruncated && <p className="text-body-medium">{t('clubImport.preview.listTruncated')}</p>}
+    </>
+  );
+}
+
 /** Contact data that stays out, the easiest way to still take it, and what follows after the import. */
 function WithoutContacts({ preview, canEnable }: { preview: Preview; canEnable: boolean }) {
   const { t } = useTranslation();
@@ -291,6 +311,7 @@ function WithoutContacts({ preview, canEnable }: { preview: Preview; canEnable: 
       {preview.existingContacts > 0 && (
         <p className="text-body-medium">{t('clubImport.preview.contacts.existing', { count: preview.existingContacts })}</p>
       )}
+      <ContactRows preview={preview} />
       <p className="text-body-medium">
         {t('clubImport.preview.contacts.way')} {!nothing && t('clubImport.preview.contacts.after')}
       </p>

@@ -204,6 +204,9 @@ export interface Preview {
   /** Those of them whose person is in the register already, and their details that are turned off. */
   existingContacts: number;
   existingDisabled: ContactField[];
+  /** The rows of withoutContacts. */
+  contactRows: { line: number; name: string }[];
+  contactRowsTruncated: boolean;
   /** null: nothing to ask. A question stays when it is answered. */
   questions: { joinedOn: Question | null; postalCode: Question | null; phone: Question | null };
   duplicates: DuplicateRow[];
@@ -295,6 +298,8 @@ export function parsePreview(v: unknown): Preview {
     withoutContacts: count(v.without_contacts),
     existingContacts: count(v.existing_contacts),
     existingDisabled: strings(v.existing_disabled).filter(isContactField),
+    contactRows: records(v.contact_rows).map((r) => ({ line: count(r.line), name: text(r.name) })),
+    contactRowsTruncated: v.contact_rows_truncated === true,
     questions: {
       joinedOn: question(questions.joined_on),
       postalCode: question(questions.postal_code),

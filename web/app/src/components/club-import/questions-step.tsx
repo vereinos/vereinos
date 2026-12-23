@@ -257,14 +257,18 @@ export function QuestionsStep({
 }
 
 /** In what the row differs from the others of its name, so one can tell whether it is the same person. */
-function RowDetails({ row }: { row: DuplicateRow }) {
+function RowDetails({ row, id }: { row: DuplicateRow; id: string }) {
   const { t } = useTranslation();
   const fields = FIELDS.filter((f) => row.details[f] !== undefined);
   if (fields.length === 0) {
-    return <p className="clear-both text-body-medium text-on-surface-variant">{t('clubImport.questions.duplicates.same')}</p>;
+    return (
+      <p id={id} className="clear-both text-body-medium text-on-surface-variant">
+        {t('clubImport.questions.duplicates.same')}
+      </p>
+    );
   }
   return (
-    <ul className="clear-both text-body-medium text-on-surface-variant" data-import-duplicate-details="">
+    <ul id={id} className="clear-both text-body-medium text-on-surface-variant" data-import-duplicate-details="">
       {fields.map((f) => (
         <li key={f} className="wrap-anywhere">
           {t('clubImport.questions.duplicates.detail', {
@@ -297,11 +301,15 @@ function Duplicate({
   const lacksDate = missing && own && answer.joinedOn === '';
   return (
     <li>
-      <fieldset className="flex flex-col border-t border-outline-variant pt-3" data-import-duplicate={row.line}>
+      <fieldset
+        className="flex flex-col border-t border-outline-variant pt-3"
+        aria-describedby={`${id}-details`}
+        data-import-duplicate={row.line}
+      >
         <legend className="float-left text-body-large wrap-anywhere">
           {t('clubImport.questions.duplicates.row', { line: row.line, name: row.name, date: formatDate(row.joinedOn, i18n.language) })}
         </legend>
-        <RowDetails row={row} />
+        <RowDetails row={row} id={`${id}-details`} />
         {row.shared && (
           <label className={optionClass}>
             <input type="radio" name={id} value="own" checked={own} onChange={() => onChange({ joinedOn: '' })} className="size-5 shrink-0 accent-primary" />

@@ -6,7 +6,7 @@ import { Button, buttonVariants } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
 import { FileStep } from '@/components/club-import/file-step';
 import { MappingStep } from '@/components/club-import/mapping-step';
-import { ContactSteps, PreviewStep } from '@/components/club-import/preview-step';
+import { ContactRows, ContactSteps, PreviewStep } from '@/components/club-import/preview-step';
 import { questionId, QuestionsStep } from '@/components/club-import/questions-step';
 import { optionClass } from '@/components/club-import/styles';
 import { Forbidden } from '@/components/forbidden';
@@ -537,6 +537,8 @@ export function AdminImportPage() {
               {t('clubImport.done.contactsTitle')}
             </h2>
             <p className="text-body-medium">{t('clubImport.done.contacts', { count: preview.withoutContacts })}</p>
+            <ContactRows preview={preview} />
+            <p className="text-body-medium">{t('clubImport.done.contactsHow')}</p>
             <ContactSteps preview={preview} link />
           </section>
         )}

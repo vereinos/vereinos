@@ -3632,7 +3632,8 @@
         "phoneRow": "Row {{line}}: {{phone}}"
       },
       "change": "Field and change",
-      "errorsBack": "You can also solve some of the errors with another answer: choose “Back”. The file and your answers are kept.",
+      "errorsBack": "First choose “Back”: errors that come from an answer are solved there. The file and your answers are kept.",
+      "errorsRest": "Then correct the remaining rows in your file and choose it once more; separator and mapping are kept. You can import once there are no errors.",
       "enabling": "The import turns on for the whole club: {{fields}}."
     },
     "code": {
@@ -3675,8 +3676,9 @@
       "departments_one": "1 department membership added.",
       "departments_other": "{{count}} department memberships added.",
       "contactsTitle": "Add contact data",
-      "contacts_one": "Contact data of {{count}} row was not taken over. This is how you add it:",
-      "contacts_other": "Contact data of {{count}} rows was not taken over. This is how you add it:"
+      "contacts_one": "Contact data of {{count}} row was not taken over.",
+      "contacts_other": "Contact data of {{count}} rows was not taken over.",
+      "contactsHow": "This is how you add it:"
     },
     "back": "Back",
     "next": "Next",
@@ -3806,9 +3808,13 @@
         "no": "No, take them over as they are in the file"
       }
     },
+    "contactRows": {
+      "row": "Row {{line}}: {{name}}",
+      "unnamed": "Row {{line}}"
+    },
     "contactSteps": {
       "enable": "Have the details turned on: Administration → Club → Member details.",
-      "export": "Export the member list with the identifier.",
+      "export": "Export the member list with the identifier: Administration → Export.",
       "fill": "Add the details in the exported file. Leave the column “id” as it is.",
       "import": "Import the file here again.",
       "toExport": "To the export"

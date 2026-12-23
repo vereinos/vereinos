@@ -66,11 +66,12 @@ type importPreview struct {
 		Line  int    `json:"line"`
 		Field string `json:"field"`
 	} `json:"changes"`
-	ChangesTruncated bool     `json:"changes_truncated"`
-	Disabled         []string `json:"disabled"`
-	Enabling         []string `json:"enabling"`
-	WithoutContacts  int      `json:"without_contacts"`
-	ExistingContacts int      `json:"existing_contacts"`
+	ChangesTruncated bool         `json:"changes_truncated"`
+	Disabled         []string     `json:"disabled"`
+	Enabling         []string     `json:"enabling"`
+	WithoutContacts  int          `json:"without_contacts"`
+	ExistingContacts int          `json:"existing_contacts"`
+	ContactRows      []importLine `json:"contact_rows"`
 	Questions        struct {
 		JoinedOn   *importQuestion `json:"joined_on"`
 		PostalCode *importQuestion `json:"postal_code"`
@@ -85,6 +86,7 @@ type importPreview struct {
 	NumberHint      bool         `json:"number_hint"`
 	CombinedAddress int          `json:"combined_address"`
 	// Lists are cut at 100 rows.
+	ContactRowsTruncated  bool   `json:"contact_rows_truncated"`
 	DuplicatesTruncated   bool   `json:"duplicates_truncated"`
 	CheckPhonesTruncated  bool   `json:"check_phones_truncated"`
 	NameWarningsTruncated bool   `json:"name_warnings_truncated"`
@@ -447,6 +449,7 @@ func (c *cli) printNotes(p *importPreview) {
 	}
 	if p.WithoutContacts > 0 {
 		fmt.Fprintf(w, "Rows whose contact data is not imported: %d\n", p.WithoutContacts)
+		printLines(w, "Contact data left out", linesOf(p.ContactRows), p.ContactRowsTruncated)
 	}
 	if p.ExistingContacts > 0 {
 		fmt.Fprintf(w, "People already in the register among them: %d. Export the members with their id (vos export members), fill in the data there and import that file.\n", p.ExistingContacts)
