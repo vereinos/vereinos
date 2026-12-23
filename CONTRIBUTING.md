@@ -198,7 +198,17 @@ Jeder nutzt sein eigenes Claude-Konto; Schlüssel und Zugangsdaten gehören nie 
 
 Änderungen an `docs/architektur.md`, `LICENSE`, `SECURITY.md`, `.claude/` und den übrigen Pfaden in `.github/CODEOWNERS` (`sdk/`, `packaging/`, `.github/`) brauchen die ausdrückliche Freigabe des Maintainers und eine Zeile unter „Nachträglich prüfen“ in `factory/backlog.md`, solange es nur einen Maintainer gibt. Sobald eine zweite Person mitprüft, gilt dafür wieder das Vier-Augen-Prinzip.
 
-Jeder Pull Request und jeder Push auf `main` durchläuft auf GitHub die Prüfung `check` (`.github/workflows/check.yml`); dieselben Schritte laufen lokal mit `./scripts/ci` (Linux mit Docker).
+Jeder Pull Request und jeder Push auf `main` durchläuft auf GitHub die Prüfung `check` (`.github/workflows/check.yml`); dieselben Schritte laufen lokal mit `./scripts/ci` (Linux mit Docker). Auf GitHub laufen die Teile nebeneinander, jeder in einem eigenen Job; `check` ist nur grün, wenn jeder Teil erfolgreich war. Einen Teil allein startet `./scripts/ci <Teil>`:
+
+| Teil | Inhalt |
+|---|---|
+| `go` | gofmt, vet, Tests (Wurzel, `sdk`, `templates/module`); auch `./scripts/check go` |
+| `extras` | Fuzz-Tests, Tests mit Werkzeugen des Rechners (`ssh-keygen`, `git`), `fab scan`, Modul-Manifeste, veröffentlichte Modul-Digests gegen den Git-Verlauf, i18n, Shell-Skripte; auch `./scripts/check extras` |
+| `windows` | vet und Bau für Windows |
+| `web-app` | `web/ui`, `web/topbar`, `web/app`, `web/e2e`: Typen, Tests, Bau |
+| `web-module` | die Oberflächen der Module: Typen, Tests, Bau |
+
+Ein neuer Teil gehört in `scripts/ci`, als Job in `check.yml` und dort ins `needs` von `check`; ein neues Paket in `web/pnpm-workspace.yaml` in genau eine der Paketlisten in `scripts/ci`. `packaging/workflow_test.go` prüft beides.
 
 ### Wiki pflegen
 
