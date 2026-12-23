@@ -350,6 +350,7 @@ func TestFieldsRights(t *testing.T) {
 	}{
 		{"GET", Prefix + "/fields", "", []access.Right{access.MembersRead, access.MembersBirthdate}},
 		{"PUT", Prefix + "/fields", `{"fields":[]}`, []access.Right{access.ClubWrite, access.ClubWrite}},
+		{"POST", Prefix + "/fields/enable", `{"fields":["email"]}`, []access.Right{access.ClubWrite, access.ClubWrite}},
 		{"GET", Prefix + "/fields/wizard", "", []access.Right{access.ClubWrite, access.ClubWrite}},
 		{"PUT", Prefix + "/fields/wizard", `{"state":"later"}`, []access.Right{access.ClubWrite, access.ClubWrite}},
 		{"GET", Prefix + "/next-number", "", []access.Right{access.MembersWrite, access.MembersWrite}},

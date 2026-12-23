@@ -18,7 +18,7 @@ func fieldsRightFor(r *http.Request) (access.Right, bool) {
 	switch r.URL.Path {
 	case Prefix + "/next-number":
 		return access.MembersWrite, true
-	case Prefix + "/fields/wizard":
+	case Prefix + "/fields/wizard", Prefix + "/fields/enable":
 		return access.ClubWrite, true
 	case Prefix + "/fields":
 		if read {
@@ -238,6 +238,27 @@ func (h *handler) setFields(w http.ResponseWriter, r *http.Request) {
 		"affected": ch.Affected,
 		"dry_run":  in.DryRun,
 	})
+}
+
+// enableFields turns on the given fields and no other off, so it needs no
+// fresh confirmation: nothing is erased.
+func (h *handler) enableFields(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Fields []string `json:"fields"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	if len(in.Fields) == 0 {
+		writeError(w, http.StatusBadRequest, "invalid", map[string]string{"fields": CodeRequired})
+		return
+	}
+	ch, err := h.svc.EnableFields(r.Context(), actor(r), in.Fields)
+	if err != nil {
+		h.fail(w, r, "", err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"fields": ch.Fields, "enabled": ch.Enabled})
 }
 
 func (h *handler) fieldsWizard(w http.ResponseWriter, r *http.Request) {

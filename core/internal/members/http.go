@@ -61,6 +61,7 @@ func NewHandler(svc *Service, auth access.Authorizer) (http.Handler, error) {
 	h.mux.HandleFunc("GET "+Prefix+"/next-number", h.require(access.MembersWrite, h.nextNumber))
 	h.mux.HandleFunc("GET "+Prefix+"/fields", h.fields)
 	h.mux.HandleFunc("PUT "+Prefix+"/fields", h.require(access.ClubWrite, h.setFields))
+	h.mux.HandleFunc("POST "+Prefix+"/fields/enable", h.require(access.ClubWrite, h.enableFields))
 	h.mux.HandleFunc("GET "+Prefix+"/fields/wizard", h.require(access.ClubWrite, h.fieldsWizard))
 	h.mux.HandleFunc("PUT "+Prefix+"/fields/wizard", h.require(access.ClubWrite, h.setFieldsWizard))
 	return h, nil

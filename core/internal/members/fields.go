@@ -265,6 +265,71 @@ type FieldsChange struct {
 	Affected int
 }
 
+// EnableFields turns on the optional fields of add and leaves every other
+// as it is, also one somebody else turned on meanwhile: SetFields sets the
+// whole list, so a caller with an old state could turn fields off and erase
+// their values. A change is recorded as member.fields_set, as by SetFields.
+func (s *Service) EnableFields(ctx context.Context, by audit.Actor, add []string) (FieldsChange, error) {
+	if err := checkActor(by); err != nil {
+		return FieldsChange{}, err
+	}
+	if err := checkFieldNames(add); err != nil {
+		return FieldsChange{}, err
+	}
+	var out FieldsChange
+	err := s.st.Tx(ctx, func(tx *sql.Tx) error {
+		cur, err := readFields(ctx, tx)
+		if err != nil {
+			return err
+		}
+		out = FieldsChange{Fields: orderFields(slices.Concat(cur.Enabled, add)), Enabled: []string{}, Disabled: []string{}}
+		for _, f := range out.Fields {
+			if !cur.Has(f) {
+				out.Enabled = append(out.Enabled, f)
+			}
+		}
+		if len(out.Enabled) == 0 {
+			return nil
+		}
+		return s.storeFields(ctx, tx, by, out)
+	})
+	if err != nil {
+		return FieldsChange{}, fmt.Errorf("members: enable fields: %w", err)
+	}
+	return out, nil
+}
+
+// checkFieldNames refuses a name that is not one of OptionalFields.
+func checkFieldNames(names []string) error {
+	for i, f := range names {
+		if !isOptionalField(f) {
+			return &ValidationError{Fields: map[string]string{"fields." + strconv.Itoa(i): CodeInvalid}}
+		}
+	}
+	return nil
+}
+
+// storeFields stores ch.Fields as the turned-on fields and records ch.
+func (s *Service) storeFields(ctx context.Context, tx *sql.Tx, by audit.Actor, ch FieldsChange) error {
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE member_field_config SET fields = ?, updated_at = ?,
+		 wizard = CASE WHEN wizard = 'dismissed' THEN wizard ELSE 'done' END WHERE id = 1`,
+		strings.Join(slices.Sorted(slices.Values(ch.Fields)), ","), s.timestamp()); err != nil {
+		return err
+	}
+	_, err := s.log.AppendTx(ctx, tx, audit.Entry{
+		Actor:  by,
+		Action: ActionFieldsSet,
+		Target: audit.Target{Type: FieldsTargetType, ID: FieldsTargetID},
+		Details: map[string]string{
+			"enabled":  strings.Join(ch.Enabled, ","),
+			"disabled": strings.Join(ch.Disabled, ","),
+			"erased":   strconv.Itoa(ch.Affected),
+		},
+	})
+	return err
+}
+
 // ErrReauthRequired means turning fields off needs a freshly confirmed
 // session (HTTP 403 reauth_required).
 var ErrReauthRequired = errors.New("members: turning fields off needs a fresh confirmation")
@@ -280,10 +345,8 @@ func (s *Service) SetFields(ctx context.Context, by audit.Actor, want []string, 
 	if err := checkActor(by); err != nil {
 		return FieldsChange{}, err
 	}
-	for i, f := range want {
-		if !isOptionalField(f) {
-			return FieldsChange{}, &ValidationError{Fields: map[string]string{"fields." + strconv.Itoa(i): CodeInvalid}}
-		}
+	if err := checkFieldNames(want); err != nil {
+		return FieldsChange{}, err
 	}
 	next := orderFields(want)
 	var out FieldsChange
@@ -326,23 +389,7 @@ func (s *Service) SetFields(ctx context.Context, by audit.Actor, want []string, 
 				return err
 			}
 		}
-		if _, err := tx.ExecContext(ctx,
-			`UPDATE member_field_config SET fields = ?, updated_at = ?,
-			 wizard = CASE WHEN wizard = 'dismissed' THEN wizard ELSE 'done' END WHERE id = 1`,
-			strings.Join(slices.Sorted(slices.Values(next)), ","), s.timestamp()); err != nil {
-			return err
-		}
-		_, err = s.log.AppendTx(ctx, tx, audit.Entry{
-			Actor:  by,
-			Action: ActionFieldsSet,
-			Target: audit.Target{Type: FieldsTargetType, ID: FieldsTargetID},
-			Details: map[string]string{
-				"enabled":  strings.Join(out.Enabled, ","),
-				"disabled": strings.Join(out.Disabled, ","),
-				"erased":   strconv.Itoa(out.Affected),
-			},
-		})
-		return err
+		return s.storeFields(ctx, tx, by, out)
 	}
 	var err error
 	if dryRun {

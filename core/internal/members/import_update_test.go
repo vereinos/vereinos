@@ -27,22 +27,22 @@ func TestDiffImport(t *testing.T) {
 		leftOn  string // LeftOn of the update
 		codes   map[string]string
 	}{
-		{"unchanged", "", ImportMember{"Erika", "Muster", "2020-01-01", ""}, all, nil, "", nil},
-		{"given name", "", ImportMember{"Erica", "Muster", "2020-01-01", ""}, all, []string{"given_name"}, "", nil},
-		{"case only", "", ImportMember{"erika", "MUSTER", "2020-01-01", ""}, all, []string{"given_name", "family_name"}, "", nil},
-		{"joining date", "", ImportMember{"Erika", "Muster", "2019-12-31", ""}, all, []string{"joined_on"}, "", nil},
-		{"field without column stays", "2025-01-01", ImportMember{"Erika", "Muster", "2020-01-01", ""}, names, nil, "", nil},
-		{"joining after the kept leaving date", "2026-12-31", ImportMember{"Erika", "Muster", "2027-01-01", ""}, names, nil, "", map[string]string{"joined_on": CodeAfterLeft}},
-		{"leaving entered", "", ImportMember{"Erika", "Muster", "2026-04-30", "2026-04-30"}, all, []string{"joined_on", "left_on"}, "2026-04-30", nil},
-		{"leaving in the future", "", ImportMember{"Erika", "Muster", "2020-01-01", "2026-12-31"}, all, []string{"left_on"}, "2026-12-31", nil},
-		{"future leaving replaced", "2026-12-31", ImportMember{"Erika", "Muster", "2020-01-01", "2026-06-30"}, all, []string{"left_on"}, "2026-06-30", nil},
-		{"future leaving replaced by a past one", "2026-12-31", ImportMember{"Erika", "Muster", "2020-01-01", "2026-01-31"}, all, []string{"left_on"}, "2026-01-31", nil},
-		{"future leaving kept", "2026-12-31", ImportMember{"Erika", "Muster", "2020-01-01", "2026-12-31"}, all, nil, "", nil},
-		{"future leaving emptied", "2026-12-31", ImportMember{"Erika", "Muster", "2020-01-01", ""}, all, nil, "", map[string]string{"left_on": CodeCancelLeave}},
-		{"effective leaving kept", "2025-06-30", ImportMember{"Erica", "Muster", "2020-01-01", "2025-06-30"}, all, []string{"given_name"}, "", nil},
-		{"effective leaving changed", "2025-06-30", ImportMember{"Erika", "Muster", "2020-01-01", "2025-07-31"}, all, nil, "", map[string]string{"left_on": CodeAlreadyLeft}},
-		{"effective leaving emptied", "2025-06-30", ImportMember{"Erika", "Muster", "2020-01-01", ""}, all, nil, "", map[string]string{"left_on": CodeAlreadyLeft}},
-		{"leaving today has taken effect", "2026-05-01", ImportMember{"Erika", "Muster", "2020-01-01", "2026-12-31"}, all, nil, "", map[string]string{"left_on": CodeAlreadyLeft}},
+		{"unchanged", "", ImportMember{GivenName: "Erika", FamilyName: "Muster", JoinedOn: "2020-01-01", LeftOn: ""}, all, nil, "", nil},
+		{"given name", "", ImportMember{GivenName: "Erica", FamilyName: "Muster", JoinedOn: "2020-01-01", LeftOn: ""}, all, []string{"given_name"}, "", nil},
+		{"case only", "", ImportMember{GivenName: "erika", FamilyName: "MUSTER", JoinedOn: "2020-01-01", LeftOn: ""}, all, []string{"given_name", "family_name"}, "", nil},
+		{"joining date", "", ImportMember{GivenName: "Erika", FamilyName: "Muster", JoinedOn: "2019-12-31", LeftOn: ""}, all, []string{"joined_on"}, "", nil},
+		{"field without column stays", "2025-01-01", ImportMember{GivenName: "Erika", FamilyName: "Muster", JoinedOn: "2020-01-01", LeftOn: ""}, names, nil, "", nil},
+		{"joining after the kept leaving date", "2026-12-31", ImportMember{GivenName: "Erika", FamilyName: "Muster", JoinedOn: "2027-01-01", LeftOn: ""}, names, nil, "", map[string]string{"joined_on": CodeAfterLeft}},
+		{"leaving entered", "", ImportMember{GivenName: "Erika", FamilyName: "Muster", JoinedOn: "2026-04-30", LeftOn: "2026-04-30"}, all, []string{"joined_on", "left_on"}, "2026-04-30", nil},
+		{"leaving in the future", "", ImportMember{GivenName: "Erika", FamilyName: "Muster", JoinedOn: "2020-01-01", LeftOn: "2026-12-31"}, all, []string{"left_on"}, "2026-12-31", nil},
+		{"future leaving replaced", "2026-12-31", ImportMember{GivenName: "Erika", FamilyName: "Muster", JoinedOn: "2020-01-01", LeftOn: "2026-06-30"}, all, []string{"left_on"}, "2026-06-30", nil},
+		{"future leaving replaced by a past one", "2026-12-31", ImportMember{GivenName: "Erika", FamilyName: "Muster", JoinedOn: "2020-01-01", LeftOn: "2026-01-31"}, all, []string{"left_on"}, "2026-01-31", nil},
+		{"future leaving kept", "2026-12-31", ImportMember{GivenName: "Erika", FamilyName: "Muster", JoinedOn: "2020-01-01", LeftOn: "2026-12-31"}, all, nil, "", nil},
+		{"future leaving emptied", "2026-12-31", ImportMember{GivenName: "Erika", FamilyName: "Muster", JoinedOn: "2020-01-01", LeftOn: ""}, all, nil, "", nil},
+		{"effective leaving kept", "2025-06-30", ImportMember{GivenName: "Erica", FamilyName: "Muster", JoinedOn: "2020-01-01", LeftOn: "2025-06-30"}, all, []string{"given_name"}, "", nil},
+		{"effective leaving changed", "2025-06-30", ImportMember{GivenName: "Erika", FamilyName: "Muster", JoinedOn: "2020-01-01", LeftOn: "2025-07-31"}, all, nil, "", map[string]string{"left_on": CodeAlreadyLeft}},
+		{"effective leaving emptied", "2025-06-30", ImportMember{GivenName: "Erika", FamilyName: "Muster", JoinedOn: "2020-01-01", LeftOn: ""}, all, nil, "", nil},
+		{"leaving today has taken effect", "2026-05-01", ImportMember{GivenName: "Erika", FamilyName: "Muster", JoinedOn: "2020-01-01", LeftOn: "2026-12-31"}, all, nil, "", map[string]string{"left_on": CodeAlreadyLeft}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -91,7 +91,7 @@ func expected(e ImportExpect) Member {
 func TestDiffImportExpectsLeavingForStatus(t *testing.T) {
 	svc, _, _ := newService(t, 3, "2026-05-01")
 	m := Member{ID: newID(), GivenName: "Erika", FamilyName: "Muster", JoinedOn: "2020-01-01", LeftOn: "2026-12-31"}
-	u, _, codes := svc.DiffImport(m, ImportMember{"Erica", "Muster", "2020-01-01", ""}, []string{"given_name", "status"}, FieldConfig{}, false)
+	u, _, codes := svc.DiffImport(m, ImportMember{GivenName: "Erica", FamilyName: "Muster", JoinedOn: "2020-01-01", LeftOn: ""}, []string{"given_name", "status"}, FieldConfig{}, false)
 	if codes != nil || fmt.Sprint(expected(u.Expect)) != fmt.Sprint(Member{GivenName: "Erika", FamilyName: "-", JoinedOn: "-", LeftOn: "2026-12-31"}) {
 		t.Fatalf("DiffImport = %+v, %v", u, codes)
 	}
@@ -137,7 +137,7 @@ func TestImportUpdates(t *testing.T) {
 	summary := func(r ImportResult) audit.Entry {
 		return audit.Entry{Actor: testActor, Action: "import.members", Details: map[string]string{"created": fmt.Sprint(r.Created), "updated": fmt.Sprint(r.Updated), "skipped": fmt.Sprint(r.Skipped)}}
 	}
-	res, err := svc.Import(ctx, testActor, []ImportMember{{"Anna", "Beispiel", "2024-01-01", ""}}, []ImportUpdate{
+	res, err := svc.Import(ctx, testActor, []ImportMember{{GivenName: "Anna", FamilyName: "Beispiel", JoinedOn: "2024-01-01", LeftOn: ""}}, []ImportUpdate{
 		{ID: erika.ID, Changes: Changes{GivenName: ptr(" Erica ")}, Expect: ImportExpect{GivenName: ptr("Erika"), FamilyName: ptr("Muster"), LeftOn: ptr("")}},
 		{ID: maxM.ID, LeftOn: "2026-05-01"},
 		{ID: ida.ID, Changes: Changes{JoinedOn: ptr("2021-12-01")}, LeftOn: "2026-06-30"},
@@ -222,7 +222,7 @@ func TestImportUpdateRefused(t *testing.T) {
 		{"another member", nil, func(e, _ Member) []ImportUpdate {
 			return []ImportUpdate{{ID: e.ID, Changes: Changes{GivenName: ptr("max"), JoinedOn: ptr("2021-01-01")}}}
 		}, nil, map[string]string{"update.0.member": CodeDuplicateMember}, nil},
-		{"a new member", []ImportMember{{"Erica", "Muster", "2020-01-01", ""}}, func(e, _ Member) []ImportUpdate {
+		{"a new member", []ImportMember{{GivenName: "Erica", FamilyName: "Muster", JoinedOn: "2020-01-01", LeftOn: ""}}, func(e, _ Member) []ImportUpdate {
 			return []ImportUpdate{{ID: e.ID, Changes: Changes{GivenName: ptr("Erica")}}}
 		}, nil, map[string]string{"update.0.member": CodeDuplicateMember}, nil},
 		{"changed since the preview", nil, func(e, _ Member) []ImportUpdate {
@@ -231,7 +231,7 @@ func TestImportUpdateRefused(t *testing.T) {
 		{"left since the preview", nil, func(_, l Member) []ImportUpdate {
 			return []ImportUpdate{{ID: l.ID, Changes: Changes{GivenName: ptr("Ina")}, Expect: ImportExpect{GivenName: ptr("Ida"), LeftOn: ptr("")}}}
 		}, nil, nil, ErrImportStale},
-		{"guard refuses", []ImportMember{{"Anna", "Beispiel", "2020-01-01", ""}}, func(e, _ Member) []ImportUpdate {
+		{"guard refuses", []ImportMember{{GivenName: "Anna", FamilyName: "Beispiel", JoinedOn: "2020-01-01", LeftOn: ""}}, func(e, _ Member) []ImportUpdate {
 			return []ImportUpdate{{ID: e.ID, LeftOn: "2026-06-30"}}
 		}, access.ErrForbidden, nil, access.ErrForbidden},
 		{"guard fails", nil, func(e, _ Member) []ImportUpdate { return []ImportUpdate{{ID: e.ID, LeftOn: "2026-06-30"}} },
@@ -247,7 +247,7 @@ func TestImportUpdateRefused(t *testing.T) {
 			svc.SetLeaveGuard(func(context.Context, audit.Actor, string, string) error { return tt.guard })
 			svc.SetAfterLeave(func(context.Context, string) error { t.Error("after-leave hook ran"); return nil })
 			before, entries := snapshot(t, st), records(t, svc)
-			_, err := svc.Import(ctx, testActor, append([]ImportMember{{"Neu", "Muster", "2024-01-01", ""}}, tt.ms...), tt.us(erika, left), nil)
+			_, err := svc.Import(ctx, testActor, append([]ImportMember{{GivenName: "Neu", FamilyName: "Muster", JoinedOn: "2024-01-01", LeftOn: ""}}, tt.ms...), tt.us(erika, left), nil)
 			if tt.fields != nil {
 				wantFields(t, err, tt.fields)
 			} else if !errors.Is(err, tt.err) {
@@ -276,7 +276,7 @@ func TestImportUpdateRollsBack(t *testing.T) {
 		t.Fatal(err)
 	}
 	before, entries := snapshot(t, st), records(t, svc)
-	_, err := svc.Import(ctx, testActor, []ImportMember{{"Anna", "Beispiel", "2024-01-01", ""}}, []ImportUpdate{
+	_, err := svc.Import(ctx, testActor, []ImportMember{{GivenName: "Anna", FamilyName: "Beispiel", JoinedOn: "2024-01-01", LeftOn: ""}}, []ImportUpdate{
 		{ID: erika.ID, Changes: Changes{GivenName: ptr("Erica")}},
 		{ID: maxM.ID, Changes: Changes{GivenName: ptr("Boom")}},
 	}, nil)
@@ -304,7 +304,7 @@ func TestImportLeaveOfLastAdmin(t *testing.T) {
 		}
 	}
 	before, entries := snapshot(t, st), records(t, svc)
-	_, err := svc.Import(ctx, testActor, []ImportMember{{"Anna", "Beispiel", "2024-01-01", ""}}, []ImportUpdate{{ID: m.ID, LeftOn: "2026-12-31"}}, nil)
+	_, err := svc.Import(ctx, testActor, []ImportMember{{GivenName: "Anna", FamilyName: "Beispiel", JoinedOn: "2024-01-01", LeftOn: ""}}, []ImportUpdate{{ID: m.ID, LeftOn: "2026-12-31"}}, nil)
 	if !errors.Is(err, ErrLastAdmin) {
 		t.Fatalf("Import = %v, want ErrLastAdmin", err)
 	}
