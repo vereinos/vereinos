@@ -32,6 +32,13 @@ const (
 	// CodeAlreadyLeft: an update would change a leaving that has taken
 	// effect; a returning person joins anew.
 	CodeAlreadyLeft = "already_left"
+	// CodeBeforeBirth: an update would move the joining date before the
+	// date of birth of the member.
+	CodeBeforeBirth = "before_birth"
+	// CodeBirthDateHidden: the date of birth is turned on and the actor may
+	// not see it, so no update of theirs moves a joining date back,
+	// whatever date is stored (Changes.BirthDateHidden).
+	CodeBirthDateHidden = "birth_date_hidden"
 	// CodeInvalidID: a member id that does not have the form of the ids
 	// of the register.
 	CodeInvalidID = "invalid_id"
@@ -187,9 +194,10 @@ func (s *Service) ImportRegister(ctx context.Context) ([]Member, error) {
 // CodeCancelLeave; a leaving that has taken effect (today or before)
 // cannot change, any other value is CodeAlreadyLeft. The update expects
 // the values of m in the mapped fields (left_on also for a mapped status,
-// which is checked against it).
-func (s *Service) DiffImport(m Member, im ImportMember, mapped []string) (ImportUpdate, []string, map[string]string) {
-	u := ImportUpdate{ID: m.ID}
+// which is checked against it). cfg are the turned-on optional fields;
+// birthDateHidden tells that the actor may not see the date of birth.
+func (s *Service) DiffImport(m Member, im ImportMember, mapped []string, cfg FieldConfig, birthDateHidden bool) (ImportUpdate, []string, map[string]string) {
+	u := ImportUpdate{ID: m.ID, Changes: Changes{BirthDateHidden: birthDateHidden}}
 	has := func(f string) bool { return slices.Contains(mapped, f) }
 	expect := func(f string, v string) *string {
 		if has(f) {
@@ -224,7 +232,7 @@ func (s *Service) DiffImport(m Member, im ImportMember, mapped []string) (Import
 		}
 		u.LeftOn = im.LeftOn
 	}
-	_, changed, codes := s.applyUpdate(m, u)
+	_, changed, codes := s.applyUpdate(m, u, cfg)
 	if codes != nil {
 		return ImportUpdate{}, nil, codes
 	}
@@ -233,8 +241,19 @@ func (s *Service) DiffImport(m Member, im ImportMember, mapped []string) (Import
 
 // applyUpdate returns m with u applied, the changed fields and the codes
 // per field, nil if the result is valid: a leaving that has taken effect
-// does not change, and the leaving date is not before the joining date.
-func (s *Service) applyUpdate(m Member, u ImportUpdate) (Member, []string, map[string]string) {
+// does not change, the leaving date is not before the joining date, and
+// the joining date is not before the date of birth. With
+// Changes.BirthDateHidden, while cfg has the date of birth, no joining date
+// moves back, as in UpdateIn.
+func (s *Service) applyUpdate(m Member, u ImportUpdate, cfg FieldConfig) (Member, []string, map[string]string) {
+	if j := u.Changes.JoinedOn; j != nil && *j < m.JoinedOn {
+		switch {
+		case u.Changes.BirthDateHidden && cfg.Has(FieldBirthDate):
+			return m, nil, map[string]string{"joined_on": CodeBirthDateHidden}
+		case *j < m.Details.BirthDate:
+			return m, nil, map[string]string{"joined_on": CodeBeforeBirth}
+		}
+	}
 	var changed []string
 	set := func(field string, dst *string, v *string) {
 		if v != nil && *v != *dst {
@@ -449,6 +468,10 @@ func (s *Service) ImportWith(ctx context.Context, by audit.Actor, ms []ImportMem
 		if err != nil {
 			return err
 		}
+		cfg, err := readFields(ctx, tx)
+		if err != nil {
+			return err
+		}
 		byID := make(map[string]Member, len(register))
 		for _, m := range register {
 			byID[m.ID] = m
@@ -469,7 +492,7 @@ func (s *Service) ImportWith(ctx context.Context, by audit.Actor, ms []ImportMem
 			if !u.Expect.holds(old) {
 				return ErrImportStale
 			}
-			m, changed, codes := s.applyUpdate(old, u)
+			m, changed, codes := s.applyUpdate(old, u, cfg)
 			if codes != nil {
 				verr := &ValidationError{Fields: map[string]string{}}
 				for f, code := range codes {

@@ -245,7 +245,8 @@ func (m Mapping) mapped() []string {
 // Register is the member register (members.Service).
 type Register interface {
 	CheckImport(im members.ImportMember) (members.ImportMember, map[string]string)
-	DiffImport(m members.Member, im members.ImportMember, mapped []string) (members.ImportUpdate, []string, map[string]string)
+	DiffImport(m members.Member, im members.ImportMember, mapped []string, cfg members.FieldConfig, birthDateHidden bool) (members.ImportUpdate, []string, map[string]string)
+	Fields(ctx context.Context) (members.FieldConfig, error)
 	ImportRegister(ctx context.Context) ([]members.Member, error)
 	ImportWith(ctx context.Context, by audit.Actor, ms []members.ImportMember, us []members.ImportUpdate, summary members.ImportSummary, after members.ImportAfter) (members.ImportResult, error)
 	Status(m members.Member) members.Status
@@ -401,13 +402,22 @@ type rowResult struct {
 	join       bool
 }
 
+// Input is what a preview and an import take besides the file. Mapping nil
+// means the suggestion. BirthDateHidden tells that the actor may not see
+// the date of birth (access.MembersBirthdate).
+type Input struct {
+	Mapping         Mapping
+	BirthDateHidden bool
+}
+
 // Analyze checks the rows of t with mapping m, or with the suggestion
 // when m is nil.
 //
 // A row with the id of a member is an update of that member; a row
 // without an id or with an id the register does not have is new, or
 // existing if a member has its name and joining date after the updates.
-func (s *Service) Analyze(ctx context.Context, t *Table, m Mapping) (*Preview, error) {
+func (s *Service) Analyze(ctx context.Context, t *Table, in Input) (*Preview, error) {
+	m := in.Mapping
 	if m == nil {
 		m = Suggest(t.Header)
 	}
@@ -464,6 +474,10 @@ func (s *Service) Analyze(ctx context.Context, t *Table, m Mapping) (*Preview, e
 	if err != nil {
 		return nil, fmt.Errorf("clubimport: preview: %w", err)
 	}
+	cfg, err := s.members.Fields(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("clubimport: preview: %w", err)
+	}
 	byID := make(map[string]members.Member, len(register))
 	for _, mem := range register {
 		byID[mem.ID] = mem
@@ -516,7 +530,7 @@ func (s *Service) Analyze(ctx context.Context, t *Table, m Mapping) (*Preview, e
 		leftOn := res.im.LeftOn
 		if res.member != nil {
 			if len(res.codes) == 0 {
-				res.update, res.changed, res.codes = s.members.DiffImport(*res.member, res.im, mapped)
+				res.update, res.changed, res.codes = s.members.DiffImport(*res.member, res.im, mapped, cfg, in.BirthDateHidden)
 				if res.codes == nil {
 					res.codes = map[string]string{}
 				}
@@ -922,12 +936,12 @@ type Result struct {
 	Departments int
 }
 
-// Import checks t with m again and imports it if the digest is still
+// Import checks t with in again and imports it if the digest is still
 // want and no row has an error: it creates the new members and changes
 // the recognized ones. by is recorded as the actor. Skipped counts the
 // existing rows and the recognized ones without a change.
-func (s *Service) Import(ctx context.Context, by audit.Actor, t *Table, m Mapping, want string) (Result, error) {
-	p, err := s.Analyze(ctx, t, m)
+func (s *Service) Import(ctx context.Context, by audit.Actor, t *Table, in Input, want string) (Result, error) {
+	p, err := s.Analyze(ctx, t, in)
 	if err != nil {
 		return Result{}, err
 	}

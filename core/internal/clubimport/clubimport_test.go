@@ -114,7 +114,7 @@ func TestAnalyze(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, err := e.s.Analyze(context.Background(), tab, nil)
+	p, err := e.s.Analyze(context.Background(), tab, Input{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -149,13 +149,13 @@ func TestAnalyze(t *testing.T) {
 	// A digest depends on mapping and mapped values, not on other columns.
 	again := strings.Replace(file, "schon da", "anders", 1)
 	tab2, _ := ReadCSV([]byte(again), 0)
-	p2, _ := e.s.Analyze(context.Background(), tab2, nil)
+	p2, _ := e.s.Analyze(context.Background(), tab2, Input{})
 	changed := strings.Replace(file, "Anna", "Anne", 1)
 	tab3, _ := ReadCSV([]byte(changed), 0)
-	p3, _ := e.s.Analyze(context.Background(), tab3, nil)
+	p3, _ := e.s.Analyze(context.Background(), tab3, Input{})
 	noStatus := Suggest(tab.Header)
 	delete(noStatus, FieldStatus)
-	p4, _ := e.s.Analyze(context.Background(), tab, noStatus)
+	p4, _ := e.s.Analyze(context.Background(), tab, Input{Mapping: noStatus})
 	if p2.Digest != p.Digest || p3.Digest == p.Digest || p4.Digest == p.Digest || len(p.Digest) != 64 {
 		t.Fatalf("digests %s %s %s %s", p.Digest, p2.Digest, p3.Digest, p4.Digest)
 	}
@@ -167,11 +167,11 @@ func TestAnalyzeMapping(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, err := e.s.Analyze(context.Background(), tab, nil)
+	p, err := e.s.Analyze(context.Background(), tab, Input{})
 	if err != nil || fmt.Sprint(p.Missing) != "[given_name family_name joined_on]" || p.New != 0 || p.Invalid != 0 {
 		t.Fatalf("without mapping: %+v %v", p, err)
 	}
-	p, err = e.s.Analyze(context.Background(), tab, Mapping{"given_name": "A", "family_name": "B", "joined_on": "C"})
+	p, err = e.s.Analyze(context.Background(), tab, Input{Mapping: Mapping{"given_name": "A", "family_name": "B", "joined_on": "C"}})
 	if err != nil || len(p.Missing) != 0 || p.New != 1 {
 		t.Fatalf("with mapping: %+v %v", p, err)
 	}
@@ -184,7 +184,7 @@ func TestAnalyzeMapping(t *testing.T) {
 		{Mapping{"given_name": "A", "family_name": "A"}, "map[family_name:repeated given_name:repeated]"},
 		{Mapping{"given_name": strings.Repeat("a", MaxHeader+1)}, "map[given_name:invalid]"},
 	} {
-		_, err := e.s.Analyze(context.Background(), tab, tt.m)
+		_, err := e.s.Analyze(context.Background(), tab, Input{Mapping: tt.m})
 		var verr *ValidationError
 		if !errors.As(err, &verr) || fmt.Sprint(verr.Fields) != tt.want {
 			t.Errorf("Analyze(%v) = %v, want %s", tt.m, err, tt.want)
@@ -199,7 +199,7 @@ func TestAnalyzeCapsErrors(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, err := e.s.Analyze(context.Background(), tab, nil)
+	p, err := e.s.Analyze(context.Background(), tab, Input{})
 	if err != nil || p.Invalid != MaxErrors+5 || len(p.Errors) != MaxErrors || !p.ErrorsTruncated {
 		t.Fatalf("invalid %d, %d errors, truncated %v, %v", p.Invalid, len(p.Errors), p.ErrorsTruncated, err)
 	}

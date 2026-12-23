@@ -231,13 +231,30 @@ func readTable(w http.ResponseWriter, r *http.Request, allowed []string) (upload
 	return up, t, err
 }
 
+// input is the upload as Input, with what the principal of r may see.
+func (h *Handler) input(r *http.Request, up upload) (Input, error) {
+	in := Input{Mapping: up.mapping}
+	_, err := h.authz.Authorize(r, access.MembersBirthdate)
+	if errors.Is(err, access.ErrForbidden) {
+		in.BirthDateHidden = true
+	} else if err != nil {
+		return Input{}, err
+	}
+	return in, nil
+}
+
 func (h *Handler) preview(w http.ResponseWriter, r *http.Request, _ access.Principal) {
 	up, t, err := readTable(w, r, tableFields)
 	if err != nil {
 		h.fail(w, r, err)
 		return
 	}
-	p, err := h.s.Analyze(r.Context(), t, up.mapping)
+	in, err := h.input(r, up)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	p, err := h.s.Analyze(r.Context(), t, in)
 	if err != nil {
 		h.fail(w, r, err)
 		return
@@ -255,8 +272,13 @@ func (h *Handler) importMembers(w http.ResponseWriter, r *http.Request, p access
 		h.fail(w, r, err)
 		return
 	}
+	in, err := h.input(r, up)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
 	ctx := r.Context()
-	res, err := h.s.Import(ctx, audit.Actor{Type: audit.ActorUser, ID: p.ID}, t, up.mapping, up.digest)
+	res, err := h.s.Import(ctx, audit.Actor{Type: audit.ActorUser, ID: p.ID}, t, in, up.digest)
 	if err != nil {
 		h.fail(w, r, err)
 		return

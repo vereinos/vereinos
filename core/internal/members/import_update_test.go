@@ -47,7 +47,7 @@ func TestDiffImport(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			m := Member{ID: newID(), GivenName: "Erika", FamilyName: "Muster", JoinedOn: "2020-01-01", LeftOn: tt.left}
-			u, changed, codes := svc.DiffImport(m, tt.row, tt.mapped)
+			u, changed, codes := svc.DiffImport(m, tt.row, tt.mapped, FieldConfig{}, false)
 			if fmt.Sprint(codes) != fmt.Sprint(tt.codes) || !slices.Equal(changed, tt.changed) || u.LeftOn != tt.leftOn {
 				t.Fatalf("DiffImport = %+v, %v, %v; want changed %v, left_on %q, codes %v", u, changed, codes, tt.changed, tt.leftOn, tt.codes)
 			}
@@ -62,7 +62,7 @@ func TestDiffImport(t *testing.T) {
 					t.Fatalf("expected %s = %q", f, got)
 				}
 			}
-			got, applied, _ := svc.applyUpdate(m, u)
+			got, applied, _ := svc.applyUpdate(m, u, FieldConfig{})
 			if !slices.Equal(applied, tt.changed) {
 				t.Fatalf("applied %v, want %v", applied, tt.changed)
 			}
@@ -91,7 +91,7 @@ func expected(e ImportExpect) Member {
 func TestDiffImportExpectsLeavingForStatus(t *testing.T) {
 	svc, _, _ := newService(t, 3, "2026-05-01")
 	m := Member{ID: newID(), GivenName: "Erika", FamilyName: "Muster", JoinedOn: "2020-01-01", LeftOn: "2026-12-31"}
-	u, _, codes := svc.DiffImport(m, ImportMember{"Erica", "Muster", "2020-01-01", ""}, []string{"given_name", "status"})
+	u, _, codes := svc.DiffImport(m, ImportMember{"Erica", "Muster", "2020-01-01", ""}, []string{"given_name", "status"}, FieldConfig{}, false)
 	if codes != nil || fmt.Sprint(expected(u.Expect)) != fmt.Sprint(Member{GivenName: "Erika", FamilyName: "-", JoinedOn: "-", LeftOn: "2026-12-31"}) {
 		t.Fatalf("DiffImport = %+v, %v", u, codes)
 	}
