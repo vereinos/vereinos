@@ -1,6 +1,7 @@
 import { defineConfig, devices, type Project } from '@playwright/test';
 import { SESSION, VIEWS } from './src/core.ts';
 import { baseURL, env } from './src/env.ts';
+import { AFTER, LAST_FLOW } from './src/flow.ts';
 import { GLOBAL_TIMEOUT_S, VORJAHR, VORJAHR_PROJECT } from './src/report.ts';
 
 // Run by scripts/browsercheck inside the runner image (web/e2e/Dockerfile),
@@ -34,9 +35,19 @@ const LIGHT_ONLY = /@fokus/;
 const flows: Project[] = VIEWS.map((name) => ({
   name,
   testMatch,
+  testIgnore: `${LAST_FLOW}.spec.ts`,
   ...(name.endsWith('-dunkel') ? { grepInvert: LIGHT_ONLY } : {}),
   use: { ...devices['Desktop Chrome'], ...views[name], baseURL: baseURL(), ...(core ? { storageState: SESSION } : {}) },
   ...(setupProject ? { dependencies: [setupProject] } : {}),
+}));
+
+// The flow that turns the details of the members off, once every other core
+// flow is done; the views take turns in it (withLock).
+const last: Project[] = VIEWS.map((name) => ({
+  name: `${name}${AFTER}`,
+  testMatch: `${LAST_FLOW}.spec.ts`,
+  use: { ...devices['Desktop Chrome'], ...views[name], baseURL: baseURL(), storageState: SESSION },
+  dependencies: [...VIEWS],
 }));
 
 // The first start of the real core and its test data (flows/core/setup.ts).
@@ -83,5 +94,5 @@ export default defineConfig({
     actionTimeout: 10_000,
     navigationTimeout: 20_000,
   },
-  projects: env.mode === 'selftest' ? [selftest] : core ? [coreSetup, ...flows] : vorjahr ? [vorjahrSetup, ...flows] : [selftest, ...flows],
+  projects: env.mode === 'selftest' ? [selftest] : core ? [coreSetup, ...flows, ...(!flow || flow === LAST_FLOW ? last : [])] : vorjahr ? [vorjahrSetup, ...flows] : [selftest, ...flows],
 });

@@ -1,7 +1,7 @@
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import type { FullConfig, FullResult, Reporter, Suite, TestCase, TestError, TestResult } from '@playwright/test/reporter';
-import { flowOf } from './flow.ts';
+import { flowOf, viewOf } from './flow.ts';
 import { env, type Mode } from './env.ts';
 import { FINDINGS, FINDINGS_ERROR, KNOWN_FIXED, SELFTEST_FAILING, SELFTEST_KINDS, plain, undecided, type Finding, type RunData } from './findings.ts';
 import { clean, redact, runSecrets } from './redact.ts';
@@ -688,7 +688,7 @@ export default class VosReporter implements Reporter {
     const message = result.error?.message ?? result.error?.value;
     this.tests.set(testKey(test), {
       flow: flowOf(test.location.file),
-      project: test.parent.project()?.name ?? '',
+      project: viewOf(test.parent.project()?.name ?? ''),
       title: test.title,
       status: result.status,
       data: att?.body ? (JSON.parse(redact(att.body.toString('utf8'), secrets)) as RunData) : undefined,

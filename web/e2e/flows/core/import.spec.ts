@@ -131,10 +131,9 @@ test('Import', async ({ page, vos }) => {
 
 // A list with contact data as a spreadsheet leaves it: no joining dates,
 // zeros dropped, a person twice. It runs through every question to the
-// preview with its warnings; nothing is imported. The set-up turned every
-// detail on and other flows need that, so the core cannot be the one that
-// says two of them are off: until the wizard turns them on, the flow edits
-// the answers of the core (page.route). Everything after that is the core's.
+// preview with its warnings, then the preview of an exported list with
+// other contact data. Nothing is imported. The set-up turned every detail
+// on; a club where they are off: core/import-einschalten.
 test('Import mit Kontaktdaten', async ({ page, vos }) => {
   // A phone shows only a part of a step, so its screenshots go part by part.
   const parts = async (step: string, selectors: Record<string, string>) => {
@@ -144,20 +143,6 @@ test('Import mit Kontaktdaten', async ({ page, vos }) => {
       await vos.look(`${step} ${name}`);
     }
   };
-  const off = ['phone', 'postal_code'];
-  let enabled = false;
-  await page.route('**/api/v1/club-import/members/preview', async (route) => {
-    const response = await route.fetch();
-    const body = (await response.json()) as { questions: Record<string, unknown>; [key: string]: unknown };
-    if (!enabled) Object.assign(body, { disabled: off, questions: { ...body.questions, phone: null, postal_code: null } });
-    await route.fulfill({ response, json: body });
-  });
-  await page.route('**/api/v1/members/fields/enable', async (route) => {
-    expect(route.request().postDataJSON()).toEqual({ fields: off });
-    enabled = true;
-    await route.fulfill({ json: { fields: off, enabled: off } });
-  });
-
   const [anna, , clara] = MEMBERS;
   const list = ods({
     Mitglieder: [
@@ -184,28 +169,31 @@ test('Import mit Kontaktdaten', async ({ page, vos }) => {
   await expect(page.getByRole('heading', { level: 1, name: t('clubImport.questions.title') })).toBeVisible();
   const question = (key: string) => page.locator(`[data-import-question="${key}"]`);
   await expect(page.locator('[data-import-question] input:checked')).toHaveCount(0);
-  await expect(question('enable')).toContainText(t('memberFields.purpose.phone'));
-  await expect(question('postal_code')).toHaveCount(0);
-  await vos.check('Kontaktdaten 3 Einschalten und Datum');
-  await parts('Kontaktdaten 3', { Einschalten: '[data-import-question="enable"]', Datum: '[data-import-question="joined_on"]' });
-  await next.click();
-  await expect(page.locator('[data-import-message]')).toHaveText(t('clubImport.questions.missing.message'));
-  await expect(question('enable')).toBeFocused();
-  await vos.check('Kontaktdaten 3 ohne Antwort');
-
-  await question('enable').getByRole('radio', { name: t('clubImport.questions.enable.yes') }).check();
-  await page.getByLabel(t('clubImport.questions.joinedOn.label')).fill('2020-01-01');
-  await next.click();
-  await expect(question('duplicates')).toBeFocused();
   await expect(question('enable')).toHaveCount(0);
+  await expect(question('duplicates')).toHaveCount(0);
   await expect(question('postal_code')).toContainText(t('clubImport.questions.example', { from: '1067', to: '01067' }));
   await expect(question('phone')).toContainText(t('clubImport.questions.example', { from: '371 5550101', to: '0371 5550101' }));
-  await vos.check('Kontaktdaten 4 Doppelte, Postleitzahl, Telefon');
-  await parts('Kontaktdaten 4', {
-    Doppelte: '[data-import-question="duplicates"]',
+  await vos.check('Kontaktdaten 3 Rückfragen');
+  await parts('Kontaktdaten 3', {
+    Datum: '[data-import-question="joined_on"]',
     Postleitzahl: '[data-import-question="postal_code"]',
     Telefon: '[data-import-question="phone"]',
   });
+  await next.click();
+  await expect(page.locator('[data-import-message]')).toHaveText(t('clubImport.questions.missing.message'));
+  await expect(question('joined_on')).toBeFocused();
+  await vos.check('Kontaktdaten 3 ohne Antwort');
+
+  await page.getByLabel(t('clubImport.questions.joinedOn.label')).fill('2020-01-01');
+  await question('postal_code').getByRole('radio', { name: t('clubImport.questions.postalCode.no') }).check();
+  await question('phone').getByRole('radio', { name: t('clubImport.questions.yes') }).check();
+  await next.click();
+  await expect(question('duplicates')).toBeFocused();
+  await expect(question('duplicates')).toContainText(
+    t('clubImport.questions.duplicates.detail', { field: t('clubImport.fieldShort.email'), value: 'emil@example.org' }),
+  );
+  await vos.check('Kontaktdaten 4 Doppelte');
+  await parts('Kontaktdaten 4', { Doppelte: '[data-import-question="duplicates"]' });
 
   // With the keyboard: the second row is the same person.
   const second = page.locator('[data-import-duplicate="3"]');
@@ -215,8 +203,6 @@ test('Import mit Kontaktdaten', async ({ page, vos }) => {
   await second.getByRole('radio', { name: t('clubImport.questions.duplicates.own') }).press('ArrowDown');
   await expect(second.getByRole('radio', { name: t('clubImport.questions.duplicates.omit') })).toBeChecked();
   await expect(page.locator('[data-import-duplicate="2"]').getByRole('radio', { name: t('clubImport.questions.duplicates.omit') })).toBeDisabled();
-  await question('postal_code').getByRole('radio', { name: t('clubImport.questions.postalCode.no') }).check();
-  await question('phone').getByRole('radio', { name: t('clubImport.questions.yes') }).check();
   await vos.check('Kontaktdaten 4 beantwortet');
   await next.click();
 
@@ -245,15 +231,23 @@ test('Import mit Kontaktdaten', async ({ page, vos }) => {
     Prüfen: '[data-import-check]',
   });
 
-  // The way to add contact data to people in the register.
-  await page.getByRole('link', { name: t('clubImport.preview.contacts.toExport') }).click();
-  await expect(page.getByRole('heading', { level: 1, name: t('clubExport.columns.title') })).toBeVisible();
-  for (const c of ['id', 'given_name', 'joined_on', 'email', 'postal_code']) {
-    await expect(page.locator(`input[name="vos-export-column"][value="${c}"]`)).toBeChecked();
-  }
-  await vos.check('Kontaktdaten 6 Export Spalten');
-  await page.getByRole('button', { name: t('clubExport.next'), exact: true }).click();
-  await expect(page.locator('[data-export-contacts]')).toBeVisible();
-  await vos.check('Kontaktdaten 6 Export mit Hinweis');
-  await parts('Kontaktdaten 6', { Hinweis: '[data-export-contacts]' });
+  // Nothing in the preview leaves the wizard: the way to the export is on
+  // the page after the import (core/import-einschalten).
+  await expect(page.locator('[data-import-without-contacts]').getByRole('link')).toHaveCount(0);
+
+  // An exported list with other contact data for a member: the changes.
+  const all = (await api(page, 'GET', '/api/v1/members?status=all&limit=500')) as { members: { id: string; given_name: string; family_name: string }[] };
+  const id = all.members.find((m) => m.given_name === anna!.given_name && m.family_name === anna!.family_name)!.id;
+  const edited = ['id;Vorname;Nachname;Mitgliedsnummer;E-Mail;Postleitzahl', `${id};;;4711;anna.beispiel-neue-adresse@example.org;09112`, ''].join('\r\n');
+  await expect(page.getByRole('button', { name: t('clubImport.otherFile') })).toBeVisible();
+  await page.goto('/verwaltung/import');
+  await page.getByLabel(t('clubImport.file.label')).setInputFiles({ name: 'export.csv', mimeType: 'text/csv', buffer: Buffer.from(edited) });
+  await next.click();
+  await expect(page.getByRole('heading', { level: 1, name: t('clubImport.mapping.title') })).toBeVisible();
+  await expect(page.getByRole('combobox', { name: t('memberFields.label.member_number') })).toHaveValue('Mitgliedsnummer');
+  await next.click();
+  await expect(page.locator('[data-import-changes] tbody tr')).toHaveCount(3);
+  await expect(page.locator('[data-import-changes]')).toContainText('4711');
+  await vos.check('Kontaktdaten 6 Vorschau Änderungen');
+  await parts('Kontaktdaten 6', { Änderungen: '[data-import-changes]' });
 });

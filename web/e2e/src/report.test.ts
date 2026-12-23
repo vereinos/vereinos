@@ -6,6 +6,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { FINDINGS_ERROR, SELFTEST_FAILING, axeReason, plain, strip, undecided, type Finding, type Kind, type RunData } from './findings.ts';
+import { AFTER, viewOf } from './flow.ts';
 import { BLACKED_OUT, clean, identityKeys, passkeySecrets, redact } from './redact.ts';
 import {
   EXIT,
@@ -828,4 +829,9 @@ test('identityKeys takes the secret keys of keygen, not its comments', () => {
   assert.deepEqual(identityKeys(out), ['AGE-SECRET-KEY-PQ-1ABCDEFGH']);
   assert.ok(!redact(`filled ${out}`, identityKeys(out)).includes('AGE-SECRET-KEY-PQ-1ABCDEFGH'));
   assert.deepEqual(identityKeys(''), []);
+});
+
+test('viewOf: the projects of the last core flow count as their view', () => {
+  assert.equal(viewOf(`mobile-hell${AFTER}`), 'mobile-hell');
+  assert.equal(viewOf('desktop-dunkel'), 'desktop-dunkel');
 });
