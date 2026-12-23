@@ -161,6 +161,14 @@ async function toMapping(api: ReturnType<typeof importApi>) {
   return app;
 }
 
+/** The error table: line, field, and the problem with the content of the row. */
+function errorRows(root: ParentNode): (string | null | undefined)[][] {
+  return [...root.querySelectorAll('[data-import-errors] tbody tr')].map((tr) => {
+    const [field, ...problem] = [...tr.querySelectorAll('span')].map((s) => s.textContent);
+    return [tr.querySelector('td')?.textContent, field, problem.join('')];
+  });
+}
+
 describe('import wizard', () => {
   it('walks from the file through the suggested mapping to a preview without errors', async () => {
     const api = importApi();
@@ -289,9 +297,7 @@ describe('import wizard', () => {
     expect(app.container.querySelector('[data-import-summary]')?.textContent).toBe(
       '4 Zeilen: 0 neu, 1 bereits vorhanden, 3 mit Fehlern',
     );
-    const rows = [...app.container.querySelectorAll('[data-import-errors] tbody tr')].map((tr) =>
-      [...tr.querySelectorAll('td')].map((td) => td.textContent),
-    );
+    const rows = errorRows(app.container);
     expect(rows).toEqual([
       ['3', 'Eintritt', 'Kein gültiges Datum (2024-03-01 oder 01.03.2024)Max · Muster · 31.02.2024'],
       ['5', 'ganze Zeile', 'Diese Person oder Kennung steht mehrmals in der DateiErika · Muster · 01.02.2020'],
@@ -738,7 +744,7 @@ describe('updates in the import wizard', () => {
       ['4', 'Austritt', '(leer)', '2026-12-31'],
     ]);
     expect(app.text()).toContain('Es werden nur die ersten 100 Änderungen gezeigt; übernommen werden alle.');
-    const errors = [...app.container.querySelectorAll('[data-import-errors] tbody tr')].map((tr) => tr.querySelectorAll('td')[2]?.textContent);
+    const errors = errorRows(app.container).map((r) => r[2]);
     expect(errors).toEqual(['Ein Austritt lässt sich nicht ändern; bei Rückkehr neu aufnehmenIda', 'Keine gültige Kennung aus VereinOSOtto']);
     expect(hasButton(app.container, 'Importieren')).toBe(false);
   });
@@ -776,9 +782,7 @@ describe('updates in the import wizard', () => {
       ],
     };
     let { app } = await toPreview(withErrors);
-    const errors = [...app.container.querySelectorAll('[data-import-errors] tbody tr')].map((tr) =>
-      [...tr.querySelectorAll('td')].map((td) => td.textContent),
-    );
+    const errors = errorRows(app.container);
     expect(errors).toEqual([
       ['5', 'Abteilung', 'Mehrere Abteilungen heißen so; gib den Pfad an, etwa „Fußball / Jugend“Ida · Jugend'],
       ['6', 'Beitragsart', 'Diese Beitragsart gibt es in der Abteilung nichtOtto · Senioren'],
@@ -1328,7 +1332,7 @@ describe('warnings in the import preview', () => {
     const errors = codes.map(([field, code], i) => ({ line: i + 2, field, code, cells: [] }));
     const { api } = contactApi(['phone', 'postal_code'], { questions: {}, errors, invalid: errors.length });
     const app = await toQuestions(api);
-    const texts = [...app.container.querySelectorAll('[data-import-errors] tbody tr')].map((tr) => tr.querySelectorAll('td')[2]?.textContent);
+    const texts = errorRows(app.container).map((r) => r[2]);
     expect(texts).toHaveLength(codes.length);
     codes.forEach(([, , text], i) => expect(texts[i]).toContain(text));
   });

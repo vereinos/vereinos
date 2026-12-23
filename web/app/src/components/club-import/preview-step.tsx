@@ -96,7 +96,7 @@ function Table({ head, rows, labelledBy, name }: { head: string[]; rows: ReactNo
           {rows.map((row, i) => (
             <tr key={i} className="border-t border-outline-variant">
               {row.map((cell, j) => (
-                <td key={j} className={cn(cellClass, j === 1 ? 'wrap-break-word' : 'wrap-anywhere')}>
+                <td key={j} className={cn(cellClass, 'wrap-anywhere')}>
                   {cell}
                 </td>
               ))}
@@ -161,11 +161,11 @@ export function PreviewStep({ preview }: { preview: Preview }) {
           <Table
             name="errors"
             labelledBy={errorsId}
-            head={[line, field, t('clubImport.preview.problem')]}
+            head={[line, t('clubImport.preview.problem')]}
             rows={preview.errors.map((e) => [
               e.line,
-              fieldText(t, e.field),
               <div key="problem" className="min-w-48">
+                <span className="block text-title-small">{fieldText(t, e.field)}</span>
                 <span className="block">{codeText(t, e.field, e.code)}</span>
                 <span className="block text-on-surface-variant">{withoutTrailingEmpty(e.cells).join(' · ')}</span>
               </div>,
