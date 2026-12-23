@@ -20,8 +20,8 @@ import (
 const importPath = "/api/v1/club-import/members"
 
 // importFields are the target fields of the member import in the order of
-// the core (clubimport.Fields); maxImportFile is clubimport.MaxFileSize,
-// maxImportSheets clubimport.MaxSheets.
+// the core (clubimport.Fields); maxImportFile is vostable.MaxFileSize,
+// maxImportSheets vostable.MaxSheets.
 var importFields = []string{"given_name", "family_name", "joined_on", "left_on", "status", "department", "fee_type", "id"}
 
 const (

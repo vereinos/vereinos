@@ -16,6 +16,7 @@ import (
 	"vereinos.org/vereinos/core/internal/departments"
 	"vereinos.org/vereinos/core/internal/members"
 	"vereinos.org/vereinos/core/internal/routes"
+	"vereinos.org/vereinos/sdk/vostable"
 )
 
 // Limits of a request besides the file.
@@ -23,8 +24,8 @@ const (
 	// maxPart is the most bytes of a form field other than the file.
 	maxPart = 8 << 10
 	// maxBody leaves room for the other fields and the multipart framing
-	// around a file of MaxFileSize.
-	maxBody = MaxFileSize + 64<<10
+	// around a file of vostable.MaxFileSize.
+	maxBody = vostable.MaxFileSize + 64<<10
 )
 
 // Handler serves the API under Prefix. Every request needs Right; the
@@ -131,7 +132,7 @@ func readUpload(w http.ResponseWriter, r *http.Request, allowed []string) (uploa
 		seen[name] = true
 		limit := int64(maxPart)
 		if name == "file" {
-			limit = MaxFileSize
+			limit = vostable.MaxFileSize
 		}
 		data, err := io.ReadAll(io.LimitReader(part, limit+1))
 		if err != nil {
@@ -185,7 +186,7 @@ func readUpload(w http.ResponseWriter, r *http.Request, allowed []string) (uploa
 // space or exponent. Whether the file has the sheet is for its reader.
 func parseSheet(v string) (int, error) {
 	if v == "" || len(v) > 3 || strings.Trim(v, "0123456789") != "" {
-		return 0, &SheetError{Code: CodeInvalid}
+		return 0, &vostable.SheetError{Code: CodeInvalid}
 	}
 	n, _ := strconv.Atoi(v)
 	return n, nil
@@ -222,12 +223,12 @@ func tooLargeOr(err error) error {
 
 // readTable reads the request with the fields of allowed and its file,
 // as CSV, XLSX or ODS.
-func readTable(w http.ResponseWriter, r *http.Request, allowed []string) (upload, *Table, error) {
+func readTable(w http.ResponseWriter, r *http.Request, allowed []string) (upload, *vostable.Table, error) {
 	up, err := readUpload(w, r, allowed)
 	if err != nil {
 		return up, nil, err
 	}
-	t, err := ReadFile(up.file, up.sep, up.sheet)
+	t, err := vostable.ReadFile(up.file, up.sep, up.sheet)
 	return up, t, err
 }
 
@@ -385,8 +386,8 @@ func (h *Handler) deleteWizard(w http.ResponseWriter, r *http.Request, p access.
 func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 	var (
 		verr *ValidationError
-		ferr *FileError
-		serr *SheetError
+		ferr *vostable.FileError
+		serr *vostable.SheetError
 		merr *members.ValidationError
 		derr *departments.ValidationError
 	)
@@ -408,7 +409,7 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, ErrTooLarge):
 		writeError(w, http.StatusBadRequest, "too_large", nil)
 	case errors.As(err, &serr):
-		writeError(w, http.StatusUnprocessableEntity, CodeInvalidSheet, map[string]string{"sheet": serr.Code})
+		writeError(w, http.StatusUnprocessableEntity, vostable.CodeInvalidSheet, map[string]string{"sheet": serr.Code})
 	case errors.As(err, &ferr):
 		var fields map[string]string
 		if ferr.Line > 0 {

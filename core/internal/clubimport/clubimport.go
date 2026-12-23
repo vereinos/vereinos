@@ -41,6 +41,7 @@ import (
 	"vereinos.org/vereinos/core/internal/departments"
 	"vereinos.org/vereinos/core/internal/members"
 	"vereinos.org/vereinos/core/internal/store"
+	"vereinos.org/vereinos/sdk/vostable"
 )
 
 // Paths of the API and of the page in the web UI.
@@ -56,19 +57,10 @@ const Right = access.MembersWrite
 // ActionMembers is the audit action of an import of the member list.
 const ActionMembers = "import.members"
 
-// Limits of a file.
+// Limits of the import; those of the file are in package vostable.
 const (
-	// MaxFileSize is the most bytes of the file.
-	MaxFileSize = 2 << 20
-	// MaxRows is the most data rows.
-	MaxRows = 5000
-	// MaxColumns is the most cells of a row.
-	MaxColumns = 50
 	// MaxCell is the most characters of a cell the import reads.
 	MaxCell = 200
-	// MaxHeader is the most characters of a column header, which the
-	// wizard state may store.
-	MaxHeader = 100
 	// MaxErrors is the most errors a preview lists.
 	MaxErrors = 100
 	// MaxChanges is the most changes a preview lists.
@@ -197,7 +189,7 @@ func Suggest(header []string) Mapping {
 }
 
 // check returns the codes per field of a mapping that names an unknown
-// field, a header of more than MaxHeader characters or one header twice.
+// field, a header of more than vostable.MaxHeader characters or one header twice.
 // With header it also needs every header to be one of the file.
 func (m Mapping) check(header []string) map[string]string {
 	fields := map[string]string{}
@@ -206,7 +198,7 @@ func (m Mapping) check(header []string) map[string]string {
 		switch {
 		case !slices.Contains(Fields, f):
 			fields["mapping"] = CodeUnknown
-		case h == "" || !utf8.ValidString(h) || utf8.RuneCountInString(h) > MaxHeader:
+		case h == "" || !utf8.ValidString(h) || utf8.RuneCountInString(h) > vostable.MaxHeader:
 			fields[f] = CodeInvalid
 		case header != nil && !slices.Contains(header, h):
 			fields[f] = CodeUnknown
@@ -381,7 +373,7 @@ type Preview struct {
 
 // rowResult is what Analyze found out about one row.
 type rowResult struct {
-	r     Row
+	r     vostable.Row
 	codes map[string]string
 	im    members.ImportMember
 	// For a row with the id of a member: the member, the update and the
@@ -416,7 +408,7 @@ type Input struct {
 // A row with the id of a member is an update of that member; a row
 // without an id or with an id the register does not have is new, or
 // existing if a member has its name and joining date after the updates.
-func (s *Service) Analyze(ctx context.Context, t *Table, in Input) (*Preview, error) {
+func (s *Service) Analyze(ctx context.Context, t *vostable.Table, in Input) (*Preview, error) {
 	m := in.Mapping
 	if m == nil {
 		m = Suggest(t.Header)
@@ -816,7 +808,7 @@ func (p *Preview) addChange(line int, field, from, to string) {
 
 // addError lists an error of row r; its cells are cut only when the
 // error is listed.
-func (p *Preview) addError(r Row, field, code string) {
+func (p *Preview) addError(r vostable.Row, field, code string) {
 	if len(p.Errors) == MaxErrors {
 		p.ErrorsTruncated = true
 		return
@@ -830,7 +822,7 @@ func (p *Preview) addError(r Row, field, code string) {
 func (s *Service) checkRow(values map[string]string) (members.ImportMember, map[string]string) {
 	codes := map[string]string{}
 	for f, v := range values {
-		if runeOffset(v, MaxCell) < len(v) {
+		if vostable.RuneOffset(v, MaxCell) < len(v) {
 			codes[f] = CodeCellTooLong
 		}
 	}
@@ -908,25 +900,12 @@ func undefuse(v string) string {
 func cut(cells []string) []string {
 	out := make([]string, len(cells))
 	for i, c := range cells {
-		if n := runeOffset(c, MaxCell); n < len(c) {
+		if n := vostable.RuneOffset(c, MaxCell); n < len(c) {
 			c = c[:n] + "…"
 		}
 		out[i] = c
 	}
 	return out
-}
-
-// runeOffset returns the byte offset of the n-th character of s (counting
-// from 0), or len(s) if s has no more than n characters. It reads at most
-// n characters.
-func runeOffset(s string, n int) int {
-	for i := range s {
-		if n == 0 {
-			return i
-		}
-		n--
-	}
-	return len(s)
 }
 
 // Result is what Import did: the counts of members.Import and how many
@@ -940,7 +919,7 @@ type Result struct {
 // want and no row has an error: it creates the new members and changes
 // the recognized ones. by is recorded as the actor. Skipped counts the
 // existing rows and the recognized ones without a change.
-func (s *Service) Import(ctx context.Context, by audit.Actor, t *Table, in Input, want string) (Result, error) {
+func (s *Service) Import(ctx context.Context, by audit.Actor, t *vostable.Table, in Input, want string) (Result, error) {
 	p, err := s.Analyze(ctx, t, in)
 	if err != nil {
 		return Result{}, err

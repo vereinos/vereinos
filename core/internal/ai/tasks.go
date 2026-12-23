@@ -13,6 +13,7 @@ import (
 	"vereinos.org/vereinos/core/internal/ai/pseudo"
 	"vereinos.org/vereinos/core/internal/audit"
 	"vereinos.org/vereinos/core/internal/clubimport"
+	"vereinos.org/vereinos/sdk/vostable"
 )
 
 // task is one thing the AI may be asked. known returns the values of the
@@ -165,11 +166,11 @@ func mappingInput(input any) (MappingInput, error) {
 	if !ok {
 		return MappingInput{}, fmt.Errorf("%w: %s needs a MappingInput", ErrInvalidInput, TaskImportMapping)
 	}
-	if len(in.Header) == 0 || len(in.Header) > clubimport.MaxColumns {
-		return MappingInput{}, fmt.Errorf("%w: 1 to %d columns", ErrInvalidInput, clubimport.MaxColumns)
+	if len(in.Header) == 0 || len(in.Header) > vostable.MaxColumns {
+		return MappingInput{}, fmt.Errorf("%w: 1 to %d columns", ErrInvalidInput, vostable.MaxColumns)
 	}
 	for i, h := range in.Header {
-		if !utf8.ValidString(h) || utf8.RuneCountInString(h) > clubimport.MaxHeader {
+		if !utf8.ValidString(h) || utf8.RuneCountInString(h) > vostable.MaxHeader {
 			return MappingInput{}, fmt.Errorf("%w: header %d", ErrInvalidInput, i+1)
 		}
 		if h != "" && slices.Contains(in.Header[:i], h) {

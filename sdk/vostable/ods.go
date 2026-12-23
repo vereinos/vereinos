@@ -1,4 +1,4 @@
-package clubimport
+package vostable
 
 import (
 	"bytes"
@@ -246,11 +246,11 @@ func (o *odsReader) readTable(r *xmlReader) (*Table, error) {
 				if err != nil {
 					return nil, err
 				}
-				cells, err := o.readRow(r, line+1)
+				cells, numbers, err := o.readRow(r, line+1)
 				if err != nil {
 					return nil, err
 				}
-				if err := o.addRows(t, cells, line, n); err != nil {
+				if err := o.addRows(t, cells, numbers, line, n); err != nil {
 					return nil, err
 				}
 				if line += n; line > maxODSRepeat {
@@ -276,7 +276,7 @@ func (o *odsReader) readTable(r *xmlReader) (*Table, error) {
 // often it is repeated; the copies of a non-empty one count in full
 // against MaxRows and MaxXLSXCells, which only repetition can exceed with
 // ods_too_large.
-func (o *odsReader) addRows(t *Table, cells []string, line, n int) error {
+func (o *odsReader) addRows(t *Table, cells []string, numbers uint64, line, n int) error {
 	if blank(cells) {
 		return nil
 	}
@@ -307,7 +307,7 @@ func (o *odsReader) addRows(t *Table, cells []string, line, n int) error {
 			}
 			return &FileError{Code: CodeTooManyRows}
 		}
-		t.Rows = append(t.Rows, Row{Line: line, Cells: row})
+		t.Rows = append(t.Rows, Row{Line: line, Cells: row, numbers: numbers})
 	}
 	return nil
 }
@@ -315,44 +315,46 @@ func (o *odsReader) addRows(t *Table, cells []string, line, n int) error {
 // readRow reads the cells of the row element just started up to its last
 // non-empty one. Empty cells only move the column, however often they are
 // repeated. A non-empty cell beyond MaxColumns is too_many_columns, a
-// repeated copy of one there ods_too_large.
-func (o *odsReader) readRow(r *xmlReader, line int) ([]string, error) {
+// repeated copy of one there ods_too_large. The second result has a bit
+// per number cell (Row.numbers).
+func (o *odsReader) readRow(r *xmlReader, line int) ([]string, uint64, error) {
 	var cells []string
+	var numbers uint64
 	col := 0
 	for {
 		tok, err := r.next()
 		if err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 		switch e := tok.(type) {
 		case nil:
-			return nil, errArchiveInvalid
+			return nil, 0, errArchiveInvalid
 		case xml.EndElement:
-			return cells, nil
+			return cells, numbers, nil
 		case xml.StartElement:
 			cell, covered := is(e, nsTable, "table-cell"), is(e, nsTable, "covered-table-cell")
 			if !cell && !covered {
 				if err := r.skip(); err != nil {
-					return nil, err
+					return nil, 0, err
 				}
 				continue
 			}
 			n, err := repeated(e, "number-columns-repeated")
 			if err != nil {
-				return nil, err
+				return nil, 0, err
 			}
-			v := ""
+			v, number := "", false
 			if cell {
-				v, err = o.readCell(r, e)
+				v, number, err = o.readCell(r, e)
 			} else {
 				err = r.skip()
 			}
 			if err != nil {
-				return nil, err
+				return nil, 0, err
 			}
 			if v == "" {
 				if col += n; col > maxODSRepeat {
-					return nil, errArchiveTooLarge
+					return nil, 0, errArchiveTooLarge
 				}
 				continue
 			}
@@ -360,19 +362,22 @@ func (o *odsReader) readRow(r *xmlReader, line int) ([]string, error) {
 				if k > 0 {
 					// readCell counted the first copy.
 					if o.cellBytes += len(v); o.cellBytes > MaxXLSXCells {
-						return nil, errArchiveTooLarge
+						return nil, 0, errArchiveTooLarge
 					}
 				}
 				if col >= MaxColumns {
 					if k > 0 {
-						return nil, errArchiveTooLarge
+						return nil, 0, errArchiveTooLarge
 					}
-					return nil, &FileError{Code: CodeTooManyColumns, Line: line}
+					return nil, 0, &FileError{Code: CodeTooManyColumns, Line: line}
 				}
 				if col >= len(cells) {
 					cells = append(cells, make([]string, col+1-len(cells))...)
 				}
 				cells[col] = v
+				if number {
+					numbers |= 1 << col
+				}
 				col++
 			}
 		}
@@ -380,28 +385,28 @@ func (o *odsReader) readRow(r *xmlReader, line int) ([]string, error) {
 }
 
 // readCell reads the value of the table-cell element e just started and
-// counts it against the limits.
-func (o *odsReader) readCell(r *xmlReader, e xml.StartElement) (string, error) {
+// counts it against the limits; it tells whether it is a number.
+func (o *odsReader) readCell(r *xmlReader, e xml.StartElement) (string, bool, error) {
 	text, err := readCellText(r)
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
-	v, err := odsValue(e, text)
+	v, number, err := odsValue(e, text)
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
 	o.cellBytes += len(v)
 	if len(v) > MaxXLSXCell || o.cellBytes > MaxXLSXCells {
-		return "", errArchiveTooLarge
+		return "", false, errArchiveTooLarge
 	}
-	return v, nil
+	return v, number, nil
 }
 
 // odsValue is the value of a cell by its office:value-type; text is what
-// its paragraphs say.
-func odsValue(e xml.StartElement, text string) (string, error) {
+// its paragraphs say. The second result tells whether it is a number.
+func odsValue(e xml.StartElement, text string) (string, bool, error) {
 	if t, _ := attrNS(e, nsCalcExt, "value-type"); t == "error" {
-		return "", nil
+		return "", false, nil
 	}
 	typ, _ := attrNS(e, nsOffice, "value-type")
 	switch typ {
@@ -409,34 +414,34 @@ func odsValue(e xml.StartElement, text string) (string, error) {
 		v, _ := attrNS(e, nsOffice, "value")
 		f, err := strconv.ParseFloat(strings.TrimSpace(v), 64)
 		if err != nil || math.IsNaN(f) || math.IsInf(f, 0) {
-			return "", errArchiveInvalid
+			return "", false, errArchiveInvalid
 		}
-		return strconv.FormatFloat(f, 'f', -1, 64), nil
+		return strconv.FormatFloat(f, 'f', -1, 64), true, nil
 	case "date":
 		// A date, or a date and time: the date part.
 		v, _ := attrNS(e, nsOffice, "date-value")
 		v = strings.TrimSpace(v)
 		if len(v) >= len(time.DateOnly) {
 			if _, err := time.Parse(time.DateOnly, v[:len(time.DateOnly)]); err == nil {
-				return v[:len(time.DateOnly)], nil
+				return v[:len(time.DateOnly)], false, nil
 			}
 		}
-		return "", errArchiveInvalid
+		return "", false, errArchiveInvalid
 	case "boolean":
 		v, _ := attrNS(e, nsOffice, "boolean-value")
 		switch strings.TrimSpace(v) {
 		case "true", "1":
-			return "TRUE", nil
+			return "TRUE", false, nil
 		case "false", "0":
-			return "FALSE", nil
+			return "FALSE", false, nil
 		}
-		return "", errArchiveInvalid
+		return "", false, errArchiveInvalid
 	case "string":
 		if v, ok := attrNS(e, nsOffice, "string-value"); ok {
-			return v, nil
+			return v, false, nil
 		}
 	}
-	return text, nil
+	return text, false, nil
 }
 
 // readCellText reads the paragraphs (text:p, text:h) of the cell element

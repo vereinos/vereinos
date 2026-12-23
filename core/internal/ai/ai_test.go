@@ -17,6 +17,7 @@ import (
 
 	"vereinos.org/vereinos/core/internal/ai/pseudo"
 	"vereinos.org/vereinos/core/internal/clubimport"
+	"vereinos.org/vereinos/sdk/vostable"
 )
 
 // The sample of a member list: the values must never leave in plain text.
@@ -710,7 +711,7 @@ func TestImportMappingInvalidInput(t *testing.T) {
 	f := newFixture(t, Options{})
 	fk := newFake(t, fixed(sampleMapping))
 	f.set(fk.URL+"/v1", "")
-	many := make([]string, clubimport.MaxColumns+1)
+	many := make([]string, vostable.MaxColumns+1)
 	for i := range many {
 		many[i] = "c" + itoa(i)
 	}
@@ -719,7 +720,7 @@ func TestImportMappingInvalidInput(t *testing.T) {
 		"no header":       MappingInput{},
 		"too many":        MappingInput{Header: many},
 		"repeated header": MappingInput{Header: []string{"Name", "Name"}},
-		"long header":     MappingInput{Header: []string{strings.Repeat("x", clubimport.MaxHeader+1)}},
+		"long header":     MappingInput{Header: []string{strings.Repeat("x", vostable.MaxHeader+1)}},
 	} {
 		if _, err := f.svc.Run(context.Background(), testActor, TaskImportMapping, in); !errors.Is(err, ErrInvalidInput) {
 			t.Errorf("%s: err %v", name, err)

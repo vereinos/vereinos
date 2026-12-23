@@ -1,4 +1,4 @@
-package clubimport
+package vostable
 
 import (
 	"archive/zip"
@@ -70,7 +70,7 @@ type SheetError struct {
 	Code string
 }
 
-func (e *SheetError) Error() string { return "clubimport: sheet: " + e.Code }
+func (e *SheetError) Error() string { return "vostable: sheet: " + e.Code }
 
 // ReadFile reads data as ODS if it is a zip archive whose first entry
 // names the media type of an OpenDocument spreadsheet, as XLSX if it is
@@ -97,8 +97,8 @@ func ReadFile(data []byte, sep rune, sheet int) (*Table, error) {
 }
 
 var (
-	errArchiveInvalid  = errors.New("clubimport: invalid archive")
-	errArchiveTooLarge = errors.New("clubimport: archive over a limit")
+	errArchiveInvalid  = errors.New("vostable: invalid archive")
+	errArchiveTooLarge = errors.New("vostable: archive over a limit")
 	// errTooDeep is XML nested deeper than MaxXMLDepth: over a limit for
 	// XLSX, as before, an invalid file for ODS.
 	errTooDeep = fmt.Errorf("%w: XML nested too deep", errArchiveTooLarge)
@@ -293,7 +293,7 @@ func sheetName(s string) string {
 		}
 		return r
 	}, s))
-	return s[:runeOffset(s, MaxHeader)]
+	return s[:RuneOffset(s, MaxHeader)]
 }
 
 // resolveTarget turns the target of a relationship of the workbook into
@@ -708,7 +708,7 @@ func (x *xlsxReader) readSheet(part string) (*Table, error) {
 			}
 		}
 		lastRow = line
-		cells, err := x.readRow(r, line)
+		cells, numbers, err := x.readRow(r, line)
 		if err != nil {
 			return nil, err
 		}
@@ -728,7 +728,7 @@ func (x *xlsxReader) readSheet(part string) (*Table, error) {
 		if len(t.Rows) == MaxRows {
 			return nil, &FileError{Code: CodeTooManyRows}
 		}
-		t.Rows = append(t.Rows, Row{Line: line, Cells: cells})
+		t.Rows = append(t.Rows, Row{Line: line, Cells: cells, numbers: numbers})
 	}
 	if t.Header == nil {
 		return nil, &FileError{Code: CodeEmptyFile}
@@ -745,24 +745,26 @@ const (
 
 // readRow reads the cells of the row element just started up to its last
 // non-empty one. A non-empty cell beyond MaxColumns is an error, empty
-// ones there are left out.
-func (x *xlsxReader) readRow(r *xmlReader, line int) ([]string, error) {
+// ones there are left out. The second result has a bit per number cell
+// (Row.numbers).
+func (x *xlsxReader) readRow(r *xmlReader, line int) ([]string, uint64, error) {
 	var cells []string
+	var numbers uint64
 	col := -1
 	for {
 		tok, err := r.next()
 		if err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 		switch e := tok.(type) {
 		case nil:
-			return nil, errArchiveInvalid
+			return nil, 0, errArchiveInvalid
 		case xml.EndElement:
-			return cells, nil
+			return cells, numbers, nil
 		case xml.StartElement:
 			if e.Name.Local != "c" {
 				if err := r.skip(); err != nil {
-					return nil, err
+					return nil, 0, err
 				}
 				continue
 			}
@@ -770,35 +772,38 @@ func (x *xlsxReader) readRow(r *xmlReader, line int) ([]string, error) {
 			if ref, ok := attr(e, "r"); ok {
 				c, row, ok := parseRef(ref)
 				if !ok || row != line {
-					return nil, errArchiveInvalid
+					return nil, 0, errArchiveInvalid
 				}
 				col = c
 			}
 			if col >= maxSheetColumns {
-				return nil, errArchiveInvalid
+				return nil, 0, errArchiveInvalid
 			}
 			c := cell{typ: attrValue(e, "t"), style: attrValue(e, "s")}
 			if err := r.readCell(&c); err != nil {
-				return nil, err
+				return nil, 0, err
 			}
-			v, err := x.value(c)
+			v, number, err := x.value(c)
 			if err != nil {
-				return nil, err
+				return nil, 0, err
 			}
 			x.cellBytes += len(v)
 			if len(v) > MaxXLSXCell || x.cellBytes > MaxXLSXCells {
-				return nil, errArchiveTooLarge
+				return nil, 0, errArchiveTooLarge
 			}
 			if v == "" {
 				continue
 			}
 			if col >= MaxColumns {
-				return nil, &FileError{Code: CodeTooManyColumns, Line: line}
+				return nil, 0, &FileError{Code: CodeTooManyColumns, Line: line}
 			}
 			if col >= len(cells) {
 				cells = append(cells, make([]string, col+1-len(cells))...)
 			}
 			cells[col] = v
+			if number {
+				numbers |= 1 << col
+			}
 		}
 	}
 }
@@ -854,8 +859,16 @@ func parseRef(ref string) (col, row int, ok bool) {
 	return col - 1, row, true
 }
 
-// value turns a cell into its text.
-func (x *xlsxReader) value(c cell) (string, error) {
+// value turns a cell into its text and tells whether it is a number.
+func (x *xlsxReader) value(c cell) (string, bool, error) {
+	if c.typ == "" || c.typ == "n" {
+		return x.number(c)
+	}
+	v, err := x.nonNumber(c)
+	return v, false, err
+}
+
+func (x *xlsxReader) nonNumber(c cell) (string, error) {
 	switch c.typ {
 	case "s":
 		i, err := strconv.Atoi(strings.TrimSpace(c.value))
@@ -891,8 +904,6 @@ func (x *xlsxReader) value(c cell) (string, error) {
 			}
 		}
 		return v, nil
-	case "", "n":
-		return x.number(c)
 	}
 	return "", errArchiveInvalid
 }
@@ -901,27 +912,29 @@ func (x *xlsxReader) value(c cell) (string, error) {
 // (9999-12-31) with the 1900 date system.
 const maxSerial = 2958465
 
-func (x *xlsxReader) number(c cell) (string, error) {
+// number is the value of a number cell; one with a date format is a date,
+// no number.
+func (x *xlsxReader) number(c cell) (string, bool, error) {
 	v := strings.TrimSpace(c.value)
 	if v == "" {
-		return "", nil
+		return "", false, nil
 	}
 	f, err := strconv.ParseFloat(v, 64)
 	if err != nil || math.IsNaN(f) || math.IsInf(f, 0) {
-		return "", errArchiveInvalid
+		return "", false, errArchiveInvalid
 	}
 	if c.style != "" {
 		s, err := strconv.Atoi(c.style)
 		if err != nil || s < 0 {
-			return "", errArchiveInvalid
+			return "", false, errArchiveInvalid
 		}
 		if s < len(x.dateStyles) && x.dateStyles[s] && f >= 0 && f <= maxSerial {
 			epoch := time.Date(1899, 12, 30, 0, 0, 0, 0, time.UTC)
 			if x.date1904 {
 				epoch = time.Date(1904, 1, 1, 0, 0, 0, 0, time.UTC)
 			}
-			return epoch.AddDate(0, 0, int(math.Floor(f))).Format(time.DateOnly), nil
+			return epoch.AddDate(0, 0, int(math.Floor(f))).Format(time.DateOnly), false, nil
 		}
 	}
-	return strconv.FormatFloat(f, 'f', -1, 64), nil
+	return strconv.FormatFloat(f, 'f', -1, 64), true, nil
 }

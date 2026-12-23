@@ -1,4 +1,4 @@
-package clubimport
+package vostable
 
 import (
 	"bytes"
@@ -32,6 +32,14 @@ type Table struct {
 type Row struct {
 	Line  int
 	Cells []string
+	// numbers has bit i set if cell i was a number (MaxColumns < 64).
+	numbers uint64
+}
+
+// IsNumber reports whether cell i was a number in an XLSX or ODS file (no
+// date, no text). A CSV file has only text.
+func (r Row) IsNumber(i int) bool {
+	return i >= 0 && i < MaxColumns && r.numbers&(1<<i) != 0
 }
 
 // Cell returns cell i, "" if the row is shorter.
@@ -51,9 +59,9 @@ type FileError struct {
 
 func (e *FileError) Error() string {
 	if e.Line > 0 {
-		return "clubimport: file: " + e.Code + " in line " + strconv.Itoa(e.Line)
+		return "vostable: file: " + e.Code + " in line " + strconv.Itoa(e.Line)
 	}
-	return "clubimport: file: " + e.Code
+	return "vostable: file: " + e.Code
 }
 
 // Codes of FileError.

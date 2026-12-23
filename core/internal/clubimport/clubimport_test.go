@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+
+	"vereinos.org/vereinos/sdk/vostable"
 )
 
 func TestSuggest(t *testing.T) {
@@ -110,7 +112,7 @@ func TestAnalyze(t *testing.T) {
 		"Eva;Beispiel;2020-01-01;2019-01-01;;",            // 11 left before joined
 		"Paul;Beispiel;2020-01-01;" + left + ";active;",   // 12 status contradicts the date
 	}, "\n")
-	tab, err := ReadCSV([]byte(file), 0)
+	tab, err := vostable.ReadCSV([]byte(file), 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -148,10 +150,10 @@ func TestAnalyze(t *testing.T) {
 
 	// A digest depends on mapping and mapped values, not on other columns.
 	again := strings.Replace(file, "schon da", "anders", 1)
-	tab2, _ := ReadCSV([]byte(again), 0)
+	tab2, _ := vostable.ReadCSV([]byte(again), 0)
 	p2, _ := e.s.Analyze(context.Background(), tab2, Input{})
 	changed := strings.Replace(file, "Anna", "Anne", 1)
-	tab3, _ := ReadCSV([]byte(changed), 0)
+	tab3, _ := vostable.ReadCSV([]byte(changed), 0)
 	p3, _ := e.s.Analyze(context.Background(), tab3, Input{})
 	noStatus := Suggest(tab.Header)
 	delete(noStatus, FieldStatus)
@@ -163,7 +165,7 @@ func TestAnalyze(t *testing.T) {
 
 func TestAnalyzeMapping(t *testing.T) {
 	e := newEnv(t)
-	tab, err := ReadCSV([]byte("A;B;C\nErika;Muster;2020-01-01\n"), 0)
+	tab, err := vostable.ReadCSV([]byte("A;B;C\nErika;Muster;2020-01-01\n"), 0)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -182,7 +184,7 @@ func TestAnalyzeMapping(t *testing.T) {
 		{Mapping{"email": "A"}, "map[mapping:unknown]"},
 		{Mapping{"given_name": "X"}, "map[given_name:unknown]"},
 		{Mapping{"given_name": "A", "family_name": "A"}, "map[family_name:repeated given_name:repeated]"},
-		{Mapping{"given_name": strings.Repeat("a", MaxHeader+1)}, "map[given_name:invalid]"},
+		{Mapping{"given_name": strings.Repeat("a", vostable.MaxHeader+1)}, "map[given_name:invalid]"},
 	} {
 		_, err := e.s.Analyze(context.Background(), tab, Input{Mapping: tt.m})
 		var verr *ValidationError
@@ -195,7 +197,7 @@ func TestAnalyzeMapping(t *testing.T) {
 // At most MaxErrors errors are listed; the count covers all rows.
 func TestAnalyzeCapsErrors(t *testing.T) {
 	e := newEnv(t)
-	tab, err := ReadCSV([]byte("Vorname;Nachname;Eintritt\n"+strings.Repeat("Erika;Muster;gestern\n", MaxErrors+5)), 0)
+	tab, err := vostable.ReadCSV([]byte("Vorname;Nachname;Eintritt\n"+strings.Repeat("Erika;Muster;gestern\n", MaxErrors+5)), 0)
 	if err != nil {
 		t.Fatal(err)
 	}

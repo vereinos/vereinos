@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"vereinos.org/vereinos/core/internal/store"
+	"vereinos.org/vereinos/sdk/vostable"
 )
 
 // Limits of the wizard state.
@@ -45,7 +46,7 @@ func (w WizardState) Validate() error {
 	if !slices.Contains(Separators, w.Sep) {
 		fields["sep"] = CodeUnknown
 	}
-	if w.Sheet < 0 || w.Sheet >= MaxSheets {
+	if w.Sheet < 0 || w.Sheet >= vostable.MaxSheets {
 		fields["sheet"] = CodeUnknown
 	}
 	for f, code := range w.Mapping.check(nil) {
