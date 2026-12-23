@@ -1115,6 +1115,7 @@ async function setDate(c: HTMLElement, name: string, value: string) {
   });
 }
 const COMMON = 'vos-import-question-joined_on-date';
+const follows = (a: Element, b: Element) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
 
 describe('questions in the import wizard', () => {
   it('asks each once, shows what an answer raises in the same step and imports with the answers', async () => {
@@ -1238,7 +1239,7 @@ describe('questions in the import wizard', () => {
     const back = c.querySelector('[data-import-errors-back]')!;
     expect(back.textContent).toMatch(/^Klick zuerst auf „Zurück“/);
     // The file comes second, and only for what is left.
-    expect(back.nextElementSibling?.textContent).toMatch(/^Die übrigen Zeilen/);
+    expect(back.nextElementSibling?.textContent).toMatch(/^Die übrigen Zeilen .* wählst die Datei noch einmal;/);
     expect(c.textContent).not.toContain('Korrigiere diese Zeilen');
     expect(button(c, 'Zurück').classList.contains('bg-primary')).toBe(true);
     expect(button(c, 'Andere Datei wählen').classList.contains('bg-primary')).toBe(false);
@@ -1282,7 +1283,10 @@ describe('questions in the import wizard', () => {
       'Ergänze die Angaben in der Export-Datei. Die Spalte „id“ lässt du unverändert.',
       'Lies die Datei hier wieder ein.',
     ]);
-    expect(button(done, 'Zum Export').getAttribute('href')).toBe('/verwaltung/export?auswahl=kontaktdaten');
+    const toExport = button(done, 'Zum Export');
+    expect(toExport.getAttribute('href')).toBe('/verwaltung/export?auswahl=kontaktdaten');
+    // Up to 100 rows: they come after what to do.
+    expect(follows(toExport, done.querySelector('[data-import-contact-rows]')!)).toBe(true);
   });
 
   it('shows the steps in the preview without a link when there is nothing to import', async () => {
@@ -1302,6 +1306,7 @@ describe('questions in the import wizard', () => {
     expect(box.textContent).toContain('3 Zeilen gehören zu Personen, die schon in der Mitgliederliste stehen.');
     expect([...box.querySelectorAll('[data-import-contact-rows] li')].map((li) => li.textContent)).toEqual(['Zeile 2: Person 2', 'Zeile 3: Person 3', 'Zeile 4: Person 4']);
     expect([...box.querySelectorAll('[data-import-contact-steps] li')].map((li) => li.textContent)[0]).toBe('Exportiere die Mitgliederliste mit der Kennung: Verwaltung → Export.');
+    expect(follows(box.querySelector('[data-import-contact-steps]')!, box.querySelector('[data-import-contact-rows]')!)).toBe(true);
     expect(box.querySelectorAll('a, button')).toHaveLength(0);
   });
 

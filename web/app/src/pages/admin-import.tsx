@@ -537,9 +537,9 @@ export function AdminImportPage() {
               {t('clubImport.done.contactsTitle')}
             </h2>
             <p className="text-body-medium">{t('clubImport.done.contacts', { count: preview.withoutContacts })}</p>
-            <ContactRows preview={preview} />
             <p className="text-body-medium">{t('clubImport.done.contactsHow')}</p>
             <ContactSteps preview={preview} link />
+            <ContactRows preview={preview} />
           </section>
         )}
         <Link to={MEMBERS_PATH} className={cn(buttonVariants(), wrapButtonClass)}>

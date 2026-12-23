@@ -3633,7 +3633,7 @@
       },
       "change": "Feld und Änderung",
       "errorsBack": "Klick zuerst auf „Zurück“: Fehler, die an einer Antwort liegen, löst du dort. Datei und Antworten bleiben erhalten.",
-      "errorsRest": "Die übrigen Zeilen korrigierst du danach in deiner Datei und wählst sie noch einmal; Trennzeichen und Zuordnung bleiben dabei erhalten. Importieren geht erst ohne Fehler.",
+      "errorsRest": "Die übrigen Zeilen korrigierst du danach in deiner Datei und wählst die Datei noch einmal; Trennzeichen und Zuordnung bleiben dabei erhalten. Importieren geht erst ohne Fehler.",
       "enabling": "Der Import schaltet für den ganzen Verein ein: {{fields}}."
     },
     "code": {
@@ -3809,6 +3809,7 @@
       }
     },
     "contactRows": {
+      "intro": "Diese Zeilen sind betroffen:",
       "row": "Zeile {{line}}: {{name}}",
       "unnamed": "Zeile {{line}}"
     },

@@ -3633,7 +3633,7 @@
       },
       "change": "Field and change",
       "errorsBack": "First choose “Back”: errors that come from an answer are solved there. The file and your answers are kept.",
-      "errorsRest": "Then correct the remaining rows in your file and choose it once more; separator and mapping are kept. You can import once there are no errors.",
+      "errorsRest": "Then correct the remaining rows in your file and choose the file once more; separator and mapping are kept. You can import once there are no errors.",
       "enabling": "The import turns on for the whole club: {{fields}}."
     },
     "code": {
@@ -3809,6 +3809,7 @@
       }
     },
     "contactRows": {
+      "intro": "These rows are affected:",
       "row": "Row {{line}}: {{name}}",
       "unnamed": "Row {{line}}"
     },
