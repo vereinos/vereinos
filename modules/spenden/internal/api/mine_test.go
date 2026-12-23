@@ -1,8 +1,10 @@
 package api
 
 import (
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -171,10 +173,36 @@ func TestMineOtherRoutes(t *testing.T) {
 	}
 }
 
+// amountInIDs lets every 16 random bytes end in 0x9900, so every random
+// UUID holds the digits of memberB's amount.
+type amountInIDs struct{ io.Reader }
+
+func (r amountInIDs) Read(p []byte) (int, error) {
+	n, err := r.Reader.Read(p)
+	if n == 16 {
+		p[14], p[15] = 0x99, 0x00
+	}
+	return n, err
+}
+
 // TestMyLists: exactly the donations and receipts of memberA, newest
 // first, without cancellations, with what covers them; nothing of
-// memberB, no pseudonym, donor or address (S5-i AK 2).
+// memberB, no pseudonym, donor or address (S5-i AK 2). Also when the
+// digits of memberB's amount happen to stand in the ids.
 func TestMyLists(t *testing.T) {
+	t.Run("random ids", testMyLists)
+	t.Run("ids with the amount", func(t *testing.T) {
+		orig := rand.Reader
+		rand.Reader = amountInIDs{orig}
+		t.Cleanup(func() { rand.Reader = orig })
+		if id := store.NewUUID(); !strings.HasSuffix(id, "9900") {
+			t.Fatalf("id %s without the amount", id)
+		}
+		testMyLists(t)
+	})
+}
+
+func testMyLists(t *testing.T) {
 	e := newEnv(t, "2026-12-10")
 	m := e.mine()
 	w := e.do(e.signIn(subA), "GET", "/api/my", nil)
@@ -212,11 +240,23 @@ func TestMyLists(t *testing.T) {
 	if got.Receipts[0]["replaced_by_number"] != nil {
 		t.Fatalf("%v", got.Receipts[0])
 	}
-	body := w.Body.String()
+	var amounts, totals []any
+	for _, d := range got.Donations {
+		amounts = append(amounts, d["amount_cents"])
+	}
+	for _, r := range got.Receipts {
+		totals = append(totals, r["total_cents"])
+	}
+	if !slices.Equal(amounts, []any{3000.0, 2500.0, 12000.0}) || !slices.Equal(totals, []any{3000.0, 3000.0, 12000.0}) {
+		t.Errorf("amounts %v, totals %v: %s", amounts, totals, w.Body.String())
+	}
+	// The rest of the answer without memberA's own ids: they are random and
+	// may hold any digits.
+	body := strings.NewReplacer(m.receiptedLate, "", m.plainA, "", m.donationA, "", m.replaceA, "", m.revokedA, "", m.validA, "").Replace(w.Body.String())
 	for _, absent := range []string{m.receiptB, m.cancelA, m.cancellation, "2026-0004", "9900", memberA, memberB, "donor", "Lindenallee", "sha256",
 		"Nachname"} {
 		if strings.Contains(body, absent) {
-			t.Errorf("my holds %q", absent)
+			t.Errorf("my holds %q: %s", absent, w.Body.String())
 		}
 	}
 	w = e.do(e.signIn(subB), "GET", "/api/my", nil)

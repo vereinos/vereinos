@@ -9353,7 +9353,28 @@
       "note": "",
       "backlog": null,
       "created": "2026-12-22T14:56:05Z",
-      "updated": "2026-12-22T20:13:26Z",
+      "updated": "2026-12-22T20:22:55Z",
+      "merge_commit": "be0889d40",
+      "migration": null
+    },
+    {
+      "id": "wacklige-tests-testmylists-und-testbrows-35a0",
+      "title": "Wacklige Tests TestMyLists und TestBrowsercheckCore",
+      "status": "merged",
+      "round": 1,
+      "branch": "factory/wacklige-tests-testmylists-und-testbrows-35a0",
+      "worktree": ".worktrees/wacklige-tests-testmylists-und-testbrows-35a0",
+      "reviews": {
+        "code": "ok",
+        "security": "ok",
+        "ui": "skip",
+        "ux": "skip"
+      },
+      "decision": "merge",
+      "note": "",
+      "backlog": "- [~] Spenden Test wacklig: `TestMyLists` (modules/spenden/internal/api/mine_test.go) sucht „9900“ im ganzen Antworttext und trifft gelegentlich zufällige Kennungen – stattdessen die Beträge in den Feldern prüfen, ohne den Test abzuschwächen; bei einem Fehler die Antwort ausgeben (Testdaten sind erfunden) (Maintainer 2026-12-22) (job wacklige-tests-testmylists-und-testbrows-35a0)",
+      "created": "2026-12-23T07:30:50Z",
+      "updated": "2026-12-23T08:37:13Z",
       "merge_commit": null,
       "migration": null
     }

@@ -191,7 +191,9 @@ func TestBrowsercheckBuildRetry(t *testing.T) {
 // network, volume, stop and exec work, as do the commands of an operator
 // (run of oidc-client, ingress or backup keygen, which prints a fake
 // identity, and the helper that makes the backup directory); "logs"
-// prints $STUB_CORE_LOG, "ps"
+// prints $STUB_CORE_LOG as long as the container exists (not after "rm",
+// nor when a core with --rm stopped); "logs -f" is slow to write, as under
+// load, so a script that relies on it at the end loses the log. "ps"
 // finds the running core while $STUB_CORE_UP is 1 ("ps -a" finds a
 // stopped one never), the runner (run without -d) fails. A run with the
 // data key or the restore marker of the fees notes the size of the key,
@@ -199,8 +201,18 @@ func TestBrowsercheckBuildRetry(t *testing.T) {
 const stubDockerCore = `#!/bin/sh
 echo "$*" >>"$STUB_LOG"
 case $1 in
-info | build | network | volume | stop | exec | rm) exit 0 ;;
+info | build | network | volume | exec) exit 0 ;;
+stop) [ ! -e "$STUB_LOG.autorm" ] || : >"$STUB_LOG.gone"; exit 0 ;;
+rm) case "$*" in *-core) : >"$STUB_LOG.gone" ;; esac; exit 0 ;;
 run)
+	case " $* " in
+	*" -d "*"-core "*)
+		rm -f "$STUB_LOG.gone" "$STUB_LOG.autorm"
+		case " $* " in *" --rm "*)
+			: >"$STUB_LOG.autorm"
+			[ "$STUB_CORE_UP" = 1 ] || : >"$STUB_LOG.gone" ;;
+		esac ;;
+	esac
 	for a; do
 		case $a in
 		*:/run/secrets/data_key:ro) f=${a%%:/run/secrets/*}; echo "$f" >>"$STUB_LOG.paths"; wc -c <"$f" | tr -d ' ' >>"$STUB_LOG.key" ;;
@@ -213,7 +225,10 @@ run)
 	*" backup keygen "*) echo "AGE-SECRET-KEY-PQ-1STUBIDENTITY"; exit 0 ;;
 	esac
 	exit 1 ;;
-logs) cat "$STUB_CORE_LOG"; exit 0 ;;
+logs)
+	case " $* " in *" -f "*) sleep 1 ;; esac
+	[ ! -e "$STUB_LOG.gone" ] || { echo "No such container" >&2; exit 1; }
+	cat "$STUB_CORE_LOG"; exit 0 ;;
 ps) case " $* " in *" -aq "*) exit 0 ;; esac; [ "$STUB_CORE_UP" = 1 ] && echo 0123abcd; exit 0 ;;
 *) exit 1 ;;
 esac
@@ -310,9 +325,6 @@ func TestBrowsercheckCore(t *testing.T) {
 		if strings.Contains(r.coreLog, testSetupCode) || strings.Contains(r.coreLog, strings.ReplaceAll(testSetupCode, "-", "")) {
 			t.Errorf("%s: core.log holds the setup code: %q", tc.name, r.coreLog)
 		}
-		if strings.Contains(tc.log, "code=") && !strings.Contains(r.coreLog, "code=<geschwärzt>") {
-			t.Errorf("%s: core.log %q is not the blacked-out log", tc.name, r.coreLog)
-		}
 		var runnerCall string
 		removed, netRemoved, volRemoved := false, false, false
 		// The route module is registered between the first start of the
@@ -328,6 +340,11 @@ func TestBrowsercheckCore(t *testing.T) {
 			case len(f) > 0 && f[0] == "run" && strings.Contains(c, " ingress set imkerei --upstream http://127.0.0.1:9"):
 				order = append(order, "route")
 			}
+		}
+		// The whole log of every start, with nothing but the code replaced.
+		starts := strings.Count(strings.Join(order, ","), "start")
+		if want := strings.Repeat(strings.ReplaceAll(tc.log, testSetupCode, "<geschwärzt>"), starts); starts == 0 || r.coreLog != want {
+			t.Errorf("%s: core.log %q is not the blacked-out log of %d starts, want %q", tc.name, r.coreLog, starts, want)
 		}
 		if tc.runner && strings.Join(order, ",") != "start,stop,route,start" {
 			t.Errorf("%s: core started and route set in the order %v", tc.name, order)
