@@ -191,6 +191,7 @@ Fund bei der Abnahme auf dem Testserver mit Domain. Nicht in 2026.12.6 (das Pake
 - [ ] Abnahme-Anleitung `docs/abnahme-debian-vm.md` (2026-12-18): Schritt 7.5 nennt `vos status`, den es nicht gibt (`vos version` oder `vos members list` nehmen); Schritt 9 nennt `sudo vos-core backup keygen`, im Browser geht „Backup einrichten“; für „Jetzt sichern“ des Kerns bleibt der Befehl. Zugleich: Hilfetext des Web-Terminals ist nur englisch (niedrig).
 
 ## Nachträglich prüfen
+- [ ] Wacklige Tests TestMyLists und TestBrowsercheckCore – 204897e5d – Deployment
 - [ ] Check auf GitHub parallel (Prüfungen schneller machen, Teil 2) – 0af7f0b23 – Deployment
 - [ ] Fähigkeiten im Manifest (Vertrag 2) – 4e3f34bc9 – Migration, Rechte, Deployment
 - [ ] Modul hinzufügen: Wartezeit der Modul-Adresse ehrlich anzeigen – 88ddd045e – Zugang und Rechte (neue Lesestelle /api/v1/modules/{id}/address mit core.modules.manage)
@@ -384,8 +385,30 @@ Aufgeräumt am 2026-12-07 mit dem Maintainer: Gruppe C (eher Ideen) steht jetzt 
 
 ## Für den nächsten Sammeljob
 
-- [ ] TestBrowsercheckCore (core/cmd/vos-testcore) ist wacklig: das Skript räumt manchmal auf, bevor `docker logs -f` im Hintergrund das Log geschrieben hat; kann den Check selten rot machen (aus check-auf-github-parallel-pruefungen-sch-57d9)
-- [ ] Spenden Test wacklig: `TestMyLists` (modules/spenden/internal/api/mine_test.go) sucht „9900“ im ganzen Antworttext und trifft gelegentlich zufällige Kennungen – stattdessen die Beträge in den Feldern prüfen, ohne den Test abzuschwächen; bei einem Fehler die Antwort ausgeben (Testdaten sind erfunden) (Maintainer 2026-12-22)
+- [ ] Folgen aus wacklige-tests-testmylists-und-testbrows-35a0: `scripts/browsercheck` ohne `--core` kann `testcore.log` und `module.log` aus demselben Grund verlieren; scheitert `docker rm` nach dem ersten Start, steht dessen Log doppelt in `core.log`
+- [ ] Zufällige Treffer in 19 weiteren Tests (nur falscher Alarm, zusammen etwa 1 von 400 vollen Läufen, gerechnet). Behebung wie bei `TestMyLists`, ohne Prüfungen abzuschwächen; **Nr. 1–4 zuerst** (Maintainer 2026-12-23: im Sammeljob, kein eigener Job):
+  1. `modules/spenden/internal/api/vos_test.go:91`, TestAccountExportErase: Export enthält nicht „5000“, „09111“ (je Lauf 7,2e-4; gemessen 4/4000)
+  2. `modules/beitraege/internal/api/mandates_test.go:546`, TestMandateAccount: Export enthält nicht „3000“ (je Lauf 6,9e-4; gemessen 3/4000)
+  3. `modules/finanzen/internal/api/entries_test.go:469`, TestEntriesAuditAndLogs: `object_id LIKE '%2026-%'` ist 0 (je Lauf ~3,7e-4; gemessen 1/4000)
+  4. `core/internal/members/fields_test.go:452`, TestBirthDateRight: Mitgliederliste enthält nicht „1965“ (je Lauf 2,3e-4; gemessen 1/4000)
+  5. `modules/finanzen/internal/api/closing_test.go:296`, TestClosingExportErase: Export enthält nicht „30000“ (je Lauf ~1,4e-4)
+  6. `modules/finanzen/internal/api/inboxdecide_test.go:427`, TestInboxBookAPI: `object_id LIKE '%12345%'` ist 0 (je Lauf ~1,1e-4)
+  7. `modules/spenden/internal/api/ledger_test.go:123`, TestLedgerNoIdentifiers: Antwort enthält nicht „09111“ (je Lauf ~9e-5)
+  8. `modules/spenden/internal/store/donors_test.go:341`, TestAddressSealed: Datenbankdatei enthält nicht „09111“ (je Lauf ~7e-5)
+  9. `modules/spenden/internal/api/s2b_test.go:221`, TestRun: Vorschau enthält nicht „09111“ (je Lauf 4,6e-5)
+  10. `modules/spenden/internal/api/imports_test.go:277`, TestImportMatch: Vorschau enthält nicht „09113“ (je Lauf 2,3e-5)
+  11. `modules/finanzen/internal/daily/remind_test.go:295`, TestCountReminderRecipients: Schlüssel und Texte enthalten nicht „10000“ (je Lauf 1,1e-5)
+  12. `modules/finanzen/internal/api/budgets_test.go:574`, TestBudgetAuditAndLogs: Protokoll enthält nicht „4711230“, „1200000“, „9876543“ (je Lauf ~2e-6)
+  13. `modules/finanzen/internal/api/reserves_test.go:385`, TestReserveAuditAndLogs: Protokoll enthält nicht „4711230“, „9876543“ (je Lauf ~1,3e-6)
+  14. `modules/spenden/internal/api/mine_test.go`, TestMyInKind (Zeile 422 vor diesem Job): Antwort enthält nicht „200000“ (je Lauf 1,2e-6)
+  15. `budgets_test.go:600`, TestBudgetExportErase; `reserves_test.go:416`, TestReserveExportErase (beide `modules/finanzen/internal/api`): Export enthält nicht „4711230“ (je Lauf ~1e-7 bis 3e-7)
+  16. `core/internal/auth/factors_test.go:151, 244, 295, 323–349, 384`: „falscher“ TOTP-Code ist zufällig gültig (Zufalls-Secret, 6 Ziffern) (je Lauf zusammen ~3e-5)
+  17. `web/e2e/flows/core/backup.spec.ts:96` (Web, Playwright): „0000“ gilt als falsches Ende eines neuen age-Schlüssels (Bech32) (je Lauf 9,5e-7 je Projekt)
+  18. `modules/beitraege/internal/api/ledger_test.go:161`, ebenso „DEBIT“ im Test von Nr. 7: Antwort enthält nicht „DEBIT“, „RETURN“, „OFFSET“ (Epoche aus `rand.Text`) (je Lauf je ~7e-7)
+  19. `core/internal/ingress/address_test.go:43`, TestRandomSuffixDistinct: 1000 Zufallsendungen sind alle verschieden (je Lauf 5,9e-7)
+  Verwandt (keine Kennungen, `duration_ms` im Log): `modules/beitraege/internal/api/returns_test.go:188`, `modules/beitraege/internal/api/vos_test.go:223`, `modules/spenden/internal/api/imports_test.go:677`; Zeitfenster zwischen Portprüfung und Nutzung: `core/cmd/vos-core/backchannel_tcp_test.go:31`, `core/internal/supervisor/relay_tcp_integration_test.go:175`
+- [x] Spenden Test wacklig: `TestMyLists` (modules/spenden/internal/api/mine_test.go) sucht „9900“ im ganzen Antworttext und trifft gelegentlich zufällige Kennungen – stattdessen die Beträge in den Feldern prüfen, ohne den Test abzuschwächen; bei einem Fehler die Antwort ausgeben (Testdaten sind erfunden) (Maintainer 2026-12-22) (job wacklige-tests-testmylists-und-testbrows-35a0)
+- [x] TestBrowsercheckCore (core/cmd/vos-testcore) ist wacklig: das Skript räumt manchmal auf, bevor `docker logs -f` im Hintergrund das Log geschrieben hat; kann den Check selten rot machen (aus check-auf-github-parallel-pruefungen-sch-57d9) (job wacklige-tests-testmylists-und-testbrows-35a0)
 - [ ] Folgen aus pruefungen-schneller-machen-ohne-eine-we-e8fd: `TestMigrated` in den `storetest`-Paketen verlangt Rechte 0600 ohne Windows-Ausnahme; im Kern sind `template_test.go` und `storetest_test.go` andersherum benannt als in den Modulen
 - [ ] Folgen aus faehigkeiten-im-manifest-vertrag-2-8acd: Hinweis zur Herkunft fehlt, wenn der Offline-Betrieb selbst ausgeschaltet und das Modul danach entfernt und von Hand neu installiert wurde (core/internal/modules/capabilities.go); nach einem Entzug bei WebAssembly und anderen Modulen wird kein Grund angezeigt; ältere englische Texte in `en.json` schreiben „catalog“ statt „catalogue“ (Maintainer 2026-12-22)
 - [ ] Nach dem ersten Release mit Vertrag 2: die Fingerabdrücke der vier Module per Pull Request eintragen
