@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import accountRoles from './components/account-roles.tsx?raw';
 import clubEventDialog from './components/club-event-dialog.tsx?raw';
+import importMapping from './components/club-import/mapping-step.tsx?raw';
 import groupRuleEditor from './components/group-rule-editor.tsx?raw';
 import memberDepartments from './components/member-departments.tsx?raw';
 import memberForm from './components/member-form.tsx?raw';
 import roleGroups from './components/role-groups.tsx?raw';
 import ai from './pages/admin-ai.tsx?raw';
 import broadcast from './pages/admin-broadcast.tsx?raw';
-import importPage from './pages/admin-import.tsx?raw';
 import inboxDeliver from './pages/admin-inbox-deliver.tsx?raw';
 import mail from './pages/admin-mail.tsx?raw';
 
@@ -17,10 +17,10 @@ const pages = {
   'account-roles': accountRoles,
   'admin-ai': ai,
   'admin-broadcast': broadcast,
-  'admin-import': importPage,
   'admin-inbox-deliver': inboxDeliver,
   'admin-mail': mail,
   'club-event-dialog': clubEventDialog,
+  'club-import/mapping-step': importMapping,
   'group-rule-editor': groupRuleEditor,
   'member-departments': memberDepartments,
   'member-form': memberForm,

@@ -96,7 +96,7 @@ function Table({ head, rows, labelledBy, name }: { head: string[]; rows: ReactNo
           {rows.map((row, i) => (
             <tr key={i} className="border-t border-outline-variant">
               {row.map((cell, j) => (
-                <td key={j} className={cn(cellClass, 'wrap-anywhere')}>
+                <td key={j} className={cn(cellClass, j === 1 ? 'wrap-break-word' : 'wrap-anywhere')}>
                   {cell}
                 </td>
               ))}
