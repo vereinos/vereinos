@@ -12,11 +12,12 @@ const t = texts('app');
 
 const LONG = 'landesverband-der-imker-sachsen';
 
-const installed = (id: string, de: string, en: string) => ({
+const installed = (id: string, de: string, en: string, origin: 'project' | 'publisher') => ({
   id,
   name: { de, en },
   version: '2026.11.0',
   managed: true,
+  origin,
   installed_at: '2026-11-23T10:00:00Z',
   state: 'running',
   sign_in: false,
@@ -48,10 +49,10 @@ const entry = (id: string, de: string, en: string, publisher: string, isInstalle
 });
 
 const MODULES = [
-  installed('imkerei', 'Imkerei', 'Beekeeping'),
-  installed('acme-lager', 'Lager', 'Storage'),
-  installed('stockkarte', 'Stockkarte', 'Hive card'),
-  installed('lvs-wanderung', 'Wanderung', 'Moving hives'),
+  installed('imkerei', 'Imkerei', 'Beekeeping', 'project'),
+  installed('acme-lager', 'Lager', 'Storage', 'publisher'),
+  installed('stockkarte', 'Stockkarte', 'Hive card', 'publisher'),
+  installed('lvs-wanderung', 'Wanderung', 'Moving hives', 'publisher'),
 ];
 const CATALOG = [
   entry('imkerei', 'Imkerei', 'Beekeeping', 'vereinos', true),
