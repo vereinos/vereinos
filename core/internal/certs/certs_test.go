@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/ecdsa"
 	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -383,7 +384,9 @@ func TestKeysEncryptedAndReplacedKey(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if bytes.Contains(raw, []byte("-----BEGIN")) || bytes.Contains(raw, []byte("PRIVATE KEY")) || raw[0] == 0x30 || bytes.Contains(raw, scalar) {
+		_, pkcs8Err := x509.ParsePKCS8PrivateKey(raw)
+		_, ecErr := x509.ParseECPrivateKey(raw)
+		if bytes.Contains(raw, []byte("-----BEGIN")) || bytes.Contains(raw, []byte("PRIVATE KEY")) || pkcs8Err == nil || ecErr == nil || bytes.Contains(raw, scalar) {
 			t.Fatalf("%s key stored in the clear: %x", name, raw)
 		}
 	}
