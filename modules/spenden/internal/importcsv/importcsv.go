@@ -1,7 +1,7 @@
 // Package importcsv reads the CSV file of the import of money donations
 // (S1c): encoding, separator, limits, the fixed columns and the formats of
 // their cells. It holds pure functions only; finding the donors is the
-// caller's. Reading follows core/internal/clubimport (copied, since a
+// caller's. Reading follows sdk/vostable (copied, since a
 // module must not import the core).
 package importcsv
 

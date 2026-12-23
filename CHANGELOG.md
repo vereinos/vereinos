@@ -15,13 +15,21 @@ Was sich an Kern (`core/`, `web/`), Paket (`packaging/`) und SDK (`sdk/`) für V
 #### Neu
 
 - Fähigkeiten im Manifest (Modul-Vertrag 2): Ein Modul fordert `offline` (Service Worker) oder `wasm` (WebAssembly) unter `capabilities` an; die Verwaltung stimmt beim Installieren und Aktualisieren zu, bei Modulen, die nicht aus dem Katalog von VereinOS stammen, mit Warnung und Häkchen, und schaltet jede Fähigkeit in der Modulansicht aus oder erlaubt sie nachträglich. Prüfprotokoll `module.capability_granted`, `module.capability_revoked`, `module.capability_grandfathered` ([Was ein Modul darf](docs/modul-faehigkeiten.md)).
+- Mitgliederimport mit Kontaktdaten: Mitgliedsnummer, E-Mail, Telefon, Anschrift und Land kommen aus der Tabelle mit, soweit der Verein sie eingeschaltet hat. Der Assistent fragt einmal für alle, was die Datei offen lässt: Angaben einschalten, ein Eintrittsdatum, doppelte Zeilen, fehlende Nullen bei Postleitzahl und Telefon. Die Vorschau warnt, wenn ein Name schon mit anderem Eintritt in der Mitgliederliste steht ([Import](docs/import.md#rückfragen)). `vos import members` kennt dafür `--joined-on`, `--fill-postal`, `--fill-phone`, `--row-date` und `--omit`.
+- Der Export der Mitgliederliste bietet dieselben Angaben als Spalten an, nie vorausgewählt und mit Hinweis vor dem Herunterladen. Wer sie in der Datei ergänzt und wieder importiert, trägt sie bei vorhandenen Mitgliedern nach ([Export](docs/export.md#spalten)).
+- Hilfeseite „Mitglieder importieren“.
 - Die Modulliste nennt ein installiertes Modul, das eine neuere Version von VereinOS braucht, auf Deutsch mit Link zur Anleitung.
 
 #### Geändert
 
 - Der Supervisor speichert, woher eine Modul-Version stammt (Katalog, von Hand, nicht geprüft). Ein von Hand installiertes Modul gilt damit bei keiner Kennung mehr als Modul des Projekts ([Herkunft](docs/supervisor.md#herkunft)). Was für ein Modul aus dem Katalog erlaubt war, nimmt der Kern zurück, wenn es von Hand ersetzt wird ([Wechsel der Herkunft](docs/modul-faehigkeiten.md#wechsel-der-herkunft)).
 - Module dürfen Web Worker ihrer eigenen Adresse nutzen. Service Worker und WebAssembly gibt es nur noch als erlaubte Fähigkeit; die feste Liste von vier Modulen entfällt. Ein von Hand installiertes Modul mit einer dieser Kennungen bekommt den Offline-Betrieb nicht mehr ohne Zustimmung.
+- Import der Mitgliederliste: Eine leere Zelle ändert bei einem vorhandenen Mitglied nichts mehr, auch nicht beim Austritt. Das Eintrittsdatum ist keine Pflichtspalte mehr.
 - Das Zurücksetzen eines Moduls auf die Vorversion heißt jetzt Notausgang und sagt deutlicher, dass alle Einträge seit dem Update verloren gehen.
+
+#### Behoben
+
+- Ein Import, der den Eintritt eines Mitglieds vor sein Geburtsdatum legt, endet nicht mehr mit einem Serverfehler, sondern mit einem Fehler in der Zeile.
 
 #### Sicherheit
 
@@ -30,6 +38,7 @@ Was sich an Kern (`core/`, `web/`), Paket (`packaging/`) und SDK (`sdk/`) für V
 ### SDK
 
 - `sdk/module.schema.json`: `contract` bis 2, Feld `capabilities` ([Module anbieten](docs/module-anbieten.md)).
+- Neues Paket `sdk/vostable`: liest CSV, XLSX und ODS mit festen Grenzen und Schutz vor Zip-Bomben, nur mit der Standardbibliothek.
 
 ## 2026.12.6
 

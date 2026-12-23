@@ -418,7 +418,7 @@ Technisch setzt der Kern damit die Pflichten (a)–(c) aus Abschnitt 6 der [Vere
 | `PATCH /api/v1/members/{id}` | Mitglied außerhalb → `404 not_found` (auch ohne Änderung im Body); mit einer Zugehörigkeit außerhalb, auch einer beendeten, oder mit Konto → `403 forbidden` ohne `rights`. Ein früherer `joined_on` bei eingeschaltetem Geburtsdatum → `403` mit `core.members.birthdate` (K4), `birth_date` im Body ebenso |
 | `POST /api/v1/members/{id}/departments` | Mitglied nicht schon im Bereich → `404`; Abteilung außerhalb → `400`, `fields.department_id = unknown` |
 | `PATCH`/`DELETE …/departments/{mid}`, `POST …/{mid}/fee-change` | Mitglied nicht im Bereich → `404`; Zugehörigkeit außerhalb des Bereichs oder eines anderen Mitglieds → `404`. Eine Beitragsart einer Abteilung außerhalb antwortet wie eine, die es nicht gibt (`fields.fee_type_id = unknown`). Antworten und Fehlerfelder nennen nie eine Zugehörigkeit außerhalb |
-| `POST`/`DELETE /api/v1/members/{id}/leave`, `POST /api/v1/members/self`, `GET /api/v1/members/next-number`, `PUT /api/v1/members/fields`, Import, Export, Löschen | nur vereinsweit (`403`) |
+| `POST`/`DELETE /api/v1/members/{id}/leave`, `POST /api/v1/members/self`, `GET /api/v1/members/next-number`, `PUT /api/v1/members/fields`, `POST /api/v1/members/fields/enable`, Import, Export, Löschen | nur vereinsweit (`403`) |
 
 **In der Oberfläche (Teil 4-iv).** Maßgeblich ist der Schreibbereich `scopeOf(grants, core.members.write)` (`useMembersWriteScope` in `pages/people.tsx`); Lese- und Schreibbereich dürfen verschieden sein, der Kern prüft ohnehin. Was die Oberfläche ausblendet, ist Bequemlichkeit, keine Sperre.
 

@@ -37,7 +37,7 @@ Einmalige Ausnahme: `2026.12.6` erscheint außerhalb des Zyklus und bringt neben
 
 ## Stabilität der `sdk/`-Verträge
 
-Gemeint sind die Verträge in `sdk/contracts/*.vN.json`, das Manifest-Schema `sdk/module.schema.json` und die Go-Pakete in `sdk/` (`vosauth`, `vosconform`, `vosdatakey`).
+Gemeint sind die Verträge in `sdk/contracts/*.vN.json`, das Manifest-Schema `sdk/module.schema.json` und die Go-Pakete in `sdk/` (`vosauth`, `vosconform`, `vosdatakey`, `vostable`).
 
 - Innerhalb einer Hauptversion ändern sie sich nur **additiv** (neue optionale Felder, neue Werte, wo der Vertrag sie zulässt), und das nur mit einem Release.
 - Ein Bruch kommt als neue Vertragsversion `vN+1`. Die alte Version bleibt mindestens **zwei Releases und mindestens 12 Monate** gültig (was später endet) und wird in den Release-Notizen spätestens ein Release vorher als „läuft aus“ angekündigt. Begründung: Ein Modulanbieter, der nur einmal im Jahr arbeitet, hat so mindestens ein Jahr Zeit für eine Umstellung, auch wenn die Releases dichter aufeinander folgen.
