@@ -249,7 +249,7 @@ func TestImportWithAfter(t *testing.T) {
 		{GivenName: "anna", FamilyName: "ALT", JoinedOn: "2020-01-01"},
 	}
 	var got []string
-	res, err := svc.ImportWith(ctx, testActor, ms, nil, nil, func(_ context.Context, tx *sql.Tx, ids []string) error {
+	res, err := svc.ImportWith(ctx, testActor, ms, nil, nil, nil, func(_ context.Context, tx *sql.Tx, ids []string) error {
 		got = ids
 		// The new member is there in the transaction.
 		var n int
@@ -264,7 +264,7 @@ func TestImportWithAfter(t *testing.T) {
 
 	before := countMembers(t, st)
 	failure := errors.New("refused")
-	_, err = svc.ImportWith(ctx, testActor, []ImportMember{{GivenName: "Carla", FamilyName: "Neu", JoinedOn: "2022-01-01"}}, nil, nil,
+	_, err = svc.ImportWith(ctx, testActor, []ImportMember{{GivenName: "Carla", FamilyName: "Neu", JoinedOn: "2022-01-01"}}, nil, nil, nil,
 		func(context.Context, *sql.Tx, []string) error { return failure })
 	if !errors.Is(err, failure) || countMembers(t, st) != before {
 		t.Fatalf("hook error: %v", err)
@@ -282,7 +282,7 @@ func TestImportWithAfterAmbiguous(t *testing.T) {
 		}
 	}
 	var got []string
-	res, err := svc.ImportWith(ctx, testActor, []ImportMember{{GivenName: "Max", FamilyName: "Müller", JoinedOn: "2020-01-01"}}, nil, nil,
+	res, err := svc.ImportWith(ctx, testActor, []ImportMember{{GivenName: "Max", FamilyName: "Müller", JoinedOn: "2020-01-01"}}, nil, nil, nil,
 		func(_ context.Context, _ *sql.Tx, ids []string) error {
 			got = ids
 			return nil

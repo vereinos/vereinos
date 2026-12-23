@@ -266,38 +266,24 @@ type FieldsChange struct {
 	Affected int
 }
 
-// EnableFields turns on the optional fields of add and leaves every other
-// as it is, also one somebody else turned on meanwhile: SetFields sets the
-// whole list, so a caller with an old state could turn fields off and erase
-// their values. A change is recorded as member.fields_set, as by SetFields.
-func (s *Service) EnableFields(ctx context.Context, by audit.Actor, add []string) (FieldsChange, error) {
-	if err := checkActor(by); err != nil {
-		return FieldsChange{}, err
-	}
-	if err := checkFieldNames(add); err != nil {
-		return FieldsChange{}, err
-	}
-	var out FieldsChange
-	err := s.st.Tx(ctx, func(tx *sql.Tx) error {
-		cur, err := readFields(ctx, tx)
-		if err != nil {
-			return err
-		}
-		out = FieldsChange{Fields: orderFields(slices.Concat(cur.Enabled, add)), Enabled: []string{}, Disabled: []string{}}
-		for _, f := range out.Fields {
-			if !cur.Has(f) {
-				out.Enabled = append(out.Enabled, f)
-			}
-		}
-		if len(out.Enabled) == 0 {
-			return nil
-		}
-		return s.storeFields(ctx, tx, by, out)
-	})
+// enableTx turns on the optional fields of add and leaves every other as it
+// is, also one somebody else turned on meanwhile. A change is recorded as
+// member.fields_set, as by SetFields.
+func (s *Service) enableTx(ctx context.Context, tx *sql.Tx, by audit.Actor, add []string) error {
+	cur, err := readFields(ctx, tx)
 	if err != nil {
-		return FieldsChange{}, fmt.Errorf("members: enable fields: %w", err)
+		return err
 	}
-	return out, nil
+	ch := FieldsChange{Fields: orderFields(slices.Concat(cur.Enabled, add)), Enabled: []string{}, Disabled: []string{}}
+	for _, f := range ch.Fields {
+		if !cur.Has(f) {
+			ch.Enabled = append(ch.Enabled, f)
+		}
+	}
+	if len(ch.Enabled) == 0 {
+		return nil
+	}
+	return s.storeFields(ctx, tx, by, ch)
 }
 
 // checkFieldNames refuses a name that is not one of OptionalFields.

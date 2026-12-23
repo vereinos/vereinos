@@ -477,15 +477,20 @@ func allMembers(ctx context.Context, q querier) ([]Member, error) {
 // A ValidationError names the fields as "<index>.<field>" for ms and
 // "update.<index>.<field>" for us, never a value. No error names an id.
 func (s *Service) Import(ctx context.Context, by audit.Actor, ms []ImportMember, us []ImportUpdate, summary ImportSummary) (ImportResult, error) {
-	return s.ImportWith(ctx, by, ms, us, summary, nil)
+	return s.ImportWith(ctx, by, ms, us, nil, summary, nil)
 }
 
-// ImportWith is Import with after, which runs in its transaction (see
-// ImportAfter); nil is Import. A joining date an update moves past the
+// ImportWith is Import that first turns on the optional fields of enable in
+// its transaction, so they stay off if the import fails, and with after,
+// which runs in it as well (see ImportAfter); nil for both is Import. The
+// caller checks the right to change the fields. A joining date an update moves past the
 // start of a department membership is the field code
 // CodeAfterDepartmentStart of that update.
-func (s *Service) ImportWith(ctx context.Context, by audit.Actor, ms []ImportMember, us []ImportUpdate, summary ImportSummary, after ImportAfter) (ImportResult, error) {
+func (s *Service) ImportWith(ctx context.Context, by audit.Actor, ms []ImportMember, us []ImportUpdate, enable []string, summary ImportSummary, after ImportAfter) (ImportResult, error) {
 	if err := checkActor(by); err != nil {
+		return ImportResult{}, err
+	}
+	if err := checkFieldNames(enable); err != nil {
 		return ImportResult{}, err
 	}
 	fields := map[string]string{}
@@ -537,6 +542,9 @@ func (s *Service) ImportWith(ctx context.Context, by audit.Actor, ms []ImportMem
 		res, left = ImportResult{}, nil
 		register, err := allMembers(ctx, tx)
 		if err != nil {
+			return err
+		}
+		if err := s.enableTx(ctx, tx, by, enable); err != nil {
 			return err
 		}
 		cfg, err := readFields(ctx, tx)

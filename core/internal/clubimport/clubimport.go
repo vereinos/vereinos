@@ -119,7 +119,7 @@ type Register interface {
 	DiffImport(m members.Member, im members.ImportMember, mapped []string, cfg members.FieldConfig, birthDateHidden bool) (members.ImportUpdate, []string, map[string]string)
 	Fields(ctx context.Context) (members.FieldConfig, error)
 	ImportRegister(ctx context.Context) ([]members.Member, error)
-	ImportWith(ctx context.Context, by audit.Actor, ms []members.ImportMember, us []members.ImportUpdate, summary members.ImportSummary, after members.ImportAfter) (members.ImportResult, error)
+	ImportWith(ctx context.Context, by audit.Actor, ms []members.ImportMember, us []members.ImportUpdate, enable []string, summary members.ImportSummary, after members.ImportAfter) (members.ImportResult, error)
 	Status(m members.Member) members.Status
 	NamesIn(ctx context.Context, texts []string) ([]string, error)
 }
@@ -241,14 +241,20 @@ type Preview struct {
 	ChangesTruncated bool     `json:"changes_truncated"`
 	// Sample are the first SampleRows rows, cut like the cells of errors.
 	Sample [][]string `json:"sample"`
-	// Disabled are the mapped optional fields with a value in the file that
-	// the club has not turned on; the import leaves them out.
+	// Disabled are the mapped optional fields the club has not turned on with
+	// a value in a row that would take it. The import turns on Enabling of
+	// them, as the answers say, and leaves out the others.
 	Disabled []string `json:"disabled"`
+	Enabling []string `json:"enabling"`
 	// WithoutContacts rows have contact data the import does not take: their
-	// person is in the register and the row has no id, or the field is
-	// turned off.
-	WithoutContacts int       `json:"without_contacts"`
-	Questions       Questions `json:"questions"`
+	// person is in the register and the row has no id (ExistingContacts of
+	// them), or the field stays off. ExistingDisabled are the fields with
+	// a value in the former that are turned off; turning them on would not
+	// make this import take it.
+	WithoutContacts  int       `json:"without_contacts"`
+	ExistingContacts int       `json:"existing_contacts"`
+	ExistingDisabled []string  `json:"existing_disabled"`
+	Questions        Questions `json:"questions"`
 	// Duplicates, CheckPhones and NameWarnings hold at most MaxListed
 	// entries each; the flag behind tells whether there were more.
 	Duplicates            []DuplicateRow `json:"duplicates"`
@@ -272,7 +278,7 @@ type Preview struct {
 	// an updated or existing member.
 	joins       map[int]departments.NewMembership
 	updateJoins map[string]departments.NewMembership
-	// columns are the mapped fields without the disabled ones.
+	// columns are the mapped fields without those that stay off.
 	columns []string
 }
 
@@ -348,15 +354,16 @@ func (s *Service) Analyze(ctx context.Context, t *vostable.Table, in Input) (*Pr
 		sheets = []string{}
 	}
 	p := &Preview{Format: t.Format, Sheets: sheets, Sheet: t.Sheet, Sep: sep, Header: t.Header, Mapping: m, Missing: m.missing(MemberTargets), Rows: len(t.Rows),
-		Errors: []RowError{}, Changes: []Change{}, Sample: [][]string{}, Disabled: []string{},
+		Errors: []RowError{}, Changes: []Change{}, Sample: [][]string{}, Disabled: []string{}, Enabling: []string{}, ExistingDisabled: []string{},
 		Duplicates: []DuplicateRow{}, CheckPhones: []PhoneRow{}, NameWarnings: []NameWarning{}}
 	for _, r := range t.Rows[:min(SampleRows, len(t.Rows))] {
 		p.Sample = append(p.Sample, cut(r.Cells))
 	}
-	cfg, err := s.members.Fields(ctx)
+	club, err := s.members.Fields(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("clubimport: preview: %w", err)
 	}
+	cfg := members.FieldConfig{Enabled: slices.Concat(club.Enabled, in.Answers.Enable)}
 	col := map[string]int{}
 	for _, f := range Fields {
 		col[f] = slices.Index(t.Header, m[f])
@@ -378,7 +385,7 @@ func (s *Service) Analyze(ctx context.Context, t *vostable.Table, in Input) (*Pr
 		Headers []string
 		Columns []string
 		Answers Answers
-	}{5, t.Format, t.Sheet, mapped, mappedHeaders(m), p.columns, in.Answers})
+	}{6, t.Format, t.Sheet, mapped, mappedHeaders(m), p.columns, in.Answers})
 
 	if len(p.Missing) > 0 {
 		p.Digest = hex.EncodeToString(digest.Sum(nil))
@@ -401,7 +408,6 @@ func (s *Service) Analyze(ctx context.Context, t *vostable.Table, in Input) (*Pr
 
 	results := make([]rowResult, 0, len(t.Rows))
 	seenIDs := map[string]bool{}
-	filled := map[string]bool{}
 	for _, r := range t.Rows {
 		values := make([]string, len(Fields))
 		res := rowResult{r: r, values: map[string]string{}, codes: map[string]string{}}
@@ -409,7 +415,6 @@ func (s *Service) Analyze(ctx context.Context, t *vostable.Table, in Input) (*Pr
 			if m[f] != "" {
 				values[i] = strings.TrimSpace(undefuse(r.Cell(col[f])))
 				res.values[f] = values[i]
-				filled[f] = filled[f] || values[i] != ""
 			}
 		}
 		_ = enc.Encode(values)
@@ -438,18 +443,13 @@ func (s *Service) Analyze(ctx context.Context, t *vostable.Table, in Input) (*Pr
 		}
 		results = append(results, res)
 	}
-	for _, f := range members.ImportOptional {
-		if filled[f] && !cfg.Has(f) {
-			p.Disabled = append(p.Disabled, f)
-		}
-	}
 	if err := in.Answers.joinDates(p, results); err != nil {
 		return nil, err
 	}
 	results = slices.DeleteFunc(results, func(res rowResult) bool { return res.omit })
 	p.Omitted = len(t.Rows) - len(results)
 
-	contacts := contactRun{s: s, m: m, col: col, cfg: cfg, answers: in.Answers, p: p}
+	contacts := contactRun{s: s, m: m, col: col, club: club, cfg: cfg, answers: in.Answers, p: p}
 	for i := range results {
 		res := &results[i]
 		// checkRow checks the cells as they are, also for a recognized
@@ -495,16 +495,25 @@ func (s *Service) Analyze(ctx context.Context, t *vostable.Table, in Input) (*Pr
 		if existing[i] = results[i].existing; !existing[i] && results[i].member == nil {
 			contacts.check(&results[i])
 		}
-		if contacts.drops(&results[i]) {
-			p.WithoutContacts++
+		contacts.dropped(&results[i])
+	}
+	inFieldOrder(p.Disabled)
+	inFieldOrder(p.ExistingDisabled)
+	for _, f := range p.Disabled {
+		if cfg.Has(f) {
+			p.Enabling = append(p.Enabling, f)
 		}
 	}
+	// An answer for a field no row needs turns nothing on.
+	p.columns = slices.DeleteFunc(p.columns, func(f string) bool {
+		return slices.Contains(members.ImportOptional, f) && !club.Has(f) && !slices.Contains(p.Enabling, f)
+	})
 	// A member with the name and date of a row changes what the import does
-	// with it.
+	// with it, one with the name alone what the preview warns about.
 	_ = enc.Encode(existing)
+	_ = enc.Encode(p.warnNames(register, results))
 	p.Digest = hex.EncodeToString(digest.Sum(nil))
 	matchNumbers(register, results)
-	p.warnNames(register, results)
 	if view != nil {
 		planJoins(view, register, results)
 	}
@@ -893,7 +902,7 @@ type Result struct {
 
 // Import checks t with in again and imports it if the digest is still
 // want and no row has an error: it creates the new members and changes
-// the recognized ones. by is recorded as the actor. Skipped counts the
+// the recognized ones, and turns on p.Enabling with it. by is recorded as the actor. Skipped counts the
 // existing rows and the recognized ones without a change.
 func (s *Service) Import(ctx context.Context, by audit.Actor, t *vostable.Table, in Input, want string) (Result, error) {
 	p, err := s.Analyze(ctx, t, in)
@@ -958,7 +967,7 @@ func (s *Service) Import(ctx context.Context, by audit.Actor, t *vostable.Table,
 			return nil
 		}
 	}
-	res, err := s.members.ImportWith(ctx, by, p.members, p.updates, summary, after)
+	res, err := s.members.ImportWith(ctx, by, p.members, p.updates, p.Enabling, summary, after)
 	if err != nil {
 		return Result{}, err
 	}

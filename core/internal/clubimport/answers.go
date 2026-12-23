@@ -40,6 +40,9 @@ type Answers struct {
 	// and does the same as false.
 	FillPostal *bool `json:"fill_postal,omitempty"`
 	FillPhone  *bool `json:"fill_phone,omitempty"`
+	// Enable are the optional fields the import turns on in the club if they
+	// are off and a row brings a value. It needs access.ClubWrite.
+	Enable []string `json:"enable,omitempty"`
 	// Rows answers for single duplicate rows, by line.
 	Rows map[string]RowAnswer `json:"rows,omitempty"`
 }
@@ -66,6 +69,11 @@ func decodeAnswers(data []byte) (Answers, error) {
 	}
 	if a.JoinedOn != "" && !isDate(a.JoinedOn) {
 		return Answers{}, errOptions
+	}
+	for _, f := range a.Enable {
+		if !slices.Contains(members.ImportOptional, f) {
+			return Answers{}, errOptions
+		}
 	}
 	for line, r := range a.Rows {
 		if n, err := strconv.Atoi(line); err != nil || strconv.Itoa(n) != line {
@@ -127,12 +135,21 @@ type DuplicateRow struct {
 	Group    int    `json:"group"`
 	Name     string `json:"name"`
 	JoinedOn string `json:"joined_on"`
+	// BaseJoinedOn is the date before the answers for single rows. Of the
+	// rows of a Group with the same one, one has to stay.
+	BaseJoinedOn string `json:"base_joined_on"`
+	// Details are the cells by field in which the rows of the Group differ,
+	// also the empty ones, each cut to MaxCell characters.
+	Details map[string]string `json:"details"`
 	// Shared: the date comes from Answers.JoinedOn, so the row can get its
 	// own.
 	Shared bool `json:"shared"`
 	// Omitted: the row is left out. Open: it still is a duplicate.
 	Omitted bool `json:"omitted"`
 	Open    bool `json:"open"`
+	// More: a row of the same person that stays is not in the list, so this
+	// one can be left out whatever the answers for the listed ones are.
+	More bool `json:"more"`
 }
 
 // PhoneRow is a phone number that starts with 49, which may be the
@@ -159,12 +176,14 @@ var fourDigits = regexp.MustCompile(`^\d{4}$`)
 // contactRun checks the contact data of the rows and collects what the
 // preview says about them.
 type contactRun struct {
-	s       *Service
-	m       Mapping
-	col     map[string]int
-	cfg     members.FieldConfig
-	answers Answers
-	p       *Preview
+	s   *Service
+	m   Mapping
+	col map[string]int
+	// club are the fields that are turned on, cfg those and the ones the
+	// import turns on.
+	club, cfg members.FieldConfig
+	answers   Answers
+	p         *Preview
 }
 
 // check puts the optional fields of a row into res.im and the codes of
@@ -260,12 +279,37 @@ func (c contactRun) phone(line int, v string) string {
 	return v
 }
 
-// drops reports whether the row has contact data that the import does not
-// take: all of a member recognized without its id, else that of fields
-// that are turned off.
-func (c contactRun) drops(res *rowResult) bool {
-	return slices.ContainsFunc(members.ImportOptional, func(f string) bool {
-		return res.values[f] != "" && (res.existing || !c.cfg.Has(f))
+// dropped notes the fields with a value that are turned off and counts the
+// row if it has contact data that the import does not take: all of a member
+// recognized without its id, else that of fields that stay off.
+func (c contactRun) dropped(res *rowResult) {
+	drops := false
+	for _, f := range members.ImportOptional {
+		if res.values[f] == "" {
+			continue
+		}
+		drops = drops || res.existing || !c.cfg.Has(f)
+		off := &c.p.Disabled
+		if res.existing {
+			off = &c.p.ExistingDisabled
+		}
+		if !c.club.Has(f) && !slices.Contains(*off, f) {
+			*off = append(*off, f)
+		}
+	}
+	if !drops {
+		return
+	}
+	c.p.WithoutContacts++
+	if res.existing {
+		c.p.ExistingContacts++
+	}
+}
+
+// inFieldOrder sorts optional fields like members.ImportOptional.
+func inFieldOrder(fields []string) {
+	slices.SortFunc(fields, func(x, y string) int {
+		return slices.Index(members.ImportOptional, x) - slices.Index(members.ImportOptional, y)
 	})
 }
 
@@ -350,7 +394,7 @@ func (a Answers) joinDates(p *Preview, results []rowResult) error {
 		}
 	}
 	groups := map[string]int{}
-	var rows, solved []DuplicateRow
+	var rows [][]DuplicateRow // by group
 	for i, res := range results {
 		own := nowKey[i] != baseKey[i]
 		inBase, inNow := base[baseKey[i]] > 1, now[nowKey[i]] > 1
@@ -363,29 +407,81 @@ func (a Answers) joinDates(p *Preview, results []rowResult) error {
 		if own && !inBase || res.omit && kept[baseKey[i]] == 0 {
 			return errOptions
 		}
-		if groups[nowKey[i].name] == 0 {
-			groups[nowKey[i].name] = len(groups) + 1
+		group := groups[nowKey[i].name]
+		if group == 0 {
+			rows = append(rows, nil)
+			group = len(rows)
+			groups[nowKey[i].name] = group
 		}
-		row := DuplicateRow{Line: res.r.Line, Group: groups[nowKey[i].name], Name: rowName(res.values), JoinedOn: res.values[FieldJoinedOn],
-			Shared: res.shared, Omitted: res.omit, Open: !res.omit && open[nowKey[i]] > 1}
-		if row.Open {
-			rows = append(rows, row)
-		} else {
-			solved = append(solved, row)
+		rows[group-1] = append(rows[group-1], DuplicateRow{Line: res.r.Line, Group: group, Name: rowName(res.values),
+			JoinedOn: res.values[FieldJoinedOn], BaseJoinedOn: baseKey[i].date, Details: duplicateDetails(res.values),
+			Shared: res.shared, Omitted: res.omit, Open: !res.omit && open[nowKey[i]] > 1})
+	}
+	p.listDuplicates(rows)
+	return nil
+}
+
+// duplicateDetails are the cells that can tell two rows of the same name
+// and date apart.
+func duplicateDetails(values map[string]string) map[string]string {
+	out := map[string]string{}
+	for _, f := range append([]string{FieldID, FieldLeftOn, FieldStatus, FieldDepartment, FieldFeeType}, members.ImportOptional...) {
+		if v, ok := values[f]; ok {
+			out[f] = cut([]string{v})[0]
 		}
 	}
-	// The open rows go first into a list that is too long, or it could not
-	// be solved to the end.
-	all := append(rows, solved...)
-	p.DuplicatesTruncated = len(all) > MaxListed
-	p.Duplicates = append(p.Duplicates, all[:min(len(all), MaxListed)]...)
+	return out
+}
+
+// listDuplicates lists whole groups, as a row without the others of its
+// person can be neither judged nor solved. Groups with open rows go first
+// into a list that is too long, or it could not be solved to the end. Only
+// a group longer than the list is cut itself, again with its open rows
+// first.
+func (p *Preview) listDuplicates(groups [][]DuplicateRow) {
+	isOpen := func(d DuplicateRow) bool { return d.Open }
+	openFirst := func(x, y bool) int {
+		switch {
+		case x == y:
+			return 0
+		case x:
+			return -1
+		}
+		return 1
+	}
+	slices.SortStableFunc(groups, func(x, y []DuplicateRow) int {
+		return openFirst(slices.ContainsFunc(x, isOpen), slices.ContainsFunc(y, isOpen))
+	})
+	for _, g := range groups {
+		for f, v := range g[0].Details {
+			if !slices.ContainsFunc(g, func(d DuplicateRow) bool { return d.Details[f] != v }) {
+				for _, d := range g {
+					delete(d.Details, f)
+				}
+			}
+		}
+		if len(p.Duplicates)+len(g) > MaxListed {
+			p.DuplicatesTruncated = true
+			if len(p.Duplicates) > 0 {
+				break
+			}
+			slices.SortStableFunc(g, func(x, y DuplicateRow) int { return openFirst(x.Open, y.Open) })
+			rest := g[MaxListed:]
+			g = g[:MaxListed]
+			for i, d := range g {
+				g[i].More = slices.ContainsFunc(rest, func(r DuplicateRow) bool {
+					return !r.Omitted && (r.BaseJoinedOn == d.BaseJoinedOn || r.JoinedOn == d.BaseJoinedOn)
+				})
+			}
+		}
+		p.Duplicates = append(p.Duplicates, g...)
+	}
 	slices.SortFunc(p.Duplicates, func(x, y DuplicateRow) int {
 		if x.Group != y.Group {
 			return x.Group - y.Group
 		}
 		return x.Line - y.Line
 	})
-	return nil
 }
 
 func rowName(values map[string]string) string {
@@ -393,24 +489,29 @@ func rowName(values map[string]string) string {
 }
 
 // warnNames lists the new rows whose name a member has with another
-// joining date.
-func (p *Preview) warnNames(register []members.Member, results []rowResult) {
-	joined := map[string]string{}
+// joining date. It returns those dates of every row, also of the rows
+// beyond the list, for the digest.
+func (p *Preview) warnNames(register []members.Member, results []rowResult) [][]string {
+	joined := map[string][]string{}
 	for _, mem := range register {
 		k := members.ImportKey(mem.GivenName, mem.FamilyName, "")
-		if joined[k] == "" || mem.JoinedOn < joined[k] {
-			joined[k] = mem.JoinedOn
-		}
+		joined[k] = append(joined[k], mem.JoinedOn)
 	}
-	for _, res := range results {
+	for _, dates := range joined {
+		slices.Sort(dates)
+	}
+	out := make([][]string, len(results))
+	for i, res := range results {
 		if res.member != nil || res.existing || res.im.GivenName == "" || res.im.FamilyName == "" {
 			continue
 		}
-		if have := joined[members.ImportKey(res.im.GivenName, res.im.FamilyName, "")]; have != "" {
+		if have := joined[members.ImportKey(res.im.GivenName, res.im.FamilyName, "")]; len(have) > 0 {
+			out[i] = have
 			p.NameWarnings, p.NameWarningsTruncated = list(p.NameWarnings,
-				NameWarning{Line: res.r.Line, Name: rowName(res.values), JoinedOn: res.im.JoinedOn, RegisterJoinedOn: have}, p.NameWarningsTruncated)
+				NameWarning{Line: res.r.Line, Name: rowName(res.values), JoinedOn: res.im.JoinedOn, RegisterJoinedOn: have[0]}, p.NameWarningsTruncated)
 		}
 	}
+	return out
 }
 
 // matchNumbers refuses a membership number that two rows, or a row and

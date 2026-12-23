@@ -145,7 +145,7 @@ const usage = `vos – VereinOS administration
   vos import members --file <file> [--sep ','|';'|tab] [--sheet N]
         [--map field=Column]... [--joined-on YYYY-MM-DD]
         [--fill-postal] [--fill-phone] [--row-date LINE=YYYY-MM-DD]...
-        [--omit LINE]... [--dry-run]
+        [--omit LINE]... [--enable field]... [--dry-run]
                                     import a member list (CSV, or sheet N
                                     of an XLSX or ODS file, the first
                                     without --sheet) like the import in the
@@ -166,7 +166,11 @@ const usage = `vos – VereinOS administration
                                     spreadsheet dropped; --row-date gives a
                                     duplicate row its own date, --omit
                                     leaves it out; --dry-run stops after the
-                                    preview
+                                    preview, so start with it; details the
+                                    club has turned off stop the import:
+                                    --enable turns one on with it (only with
+                                    the right to change the club's data),
+                                    --map field= leaves it out
 
 Every command except version, module, stand diff and stand plan takes
 --url (or VOS_URL), default http://127.0.0.1:8300. http:// works only for

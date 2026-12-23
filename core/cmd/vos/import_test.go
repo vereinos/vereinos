@@ -185,7 +185,7 @@ func TestImportAnswers(t *testing.T) {
 	ic := newImportCore(t)
 	ic.preview = func(m map[string]string) (int, any) {
 		p := previewOf(m, 0)
-		p["omitted"], p["without_contacts"], p["disabled"], p["number_hint"], p["combined_address"] = 1, 2, []string{"email", "phone"}, true, 3
+		p["omitted"], p["without_contacts"], p["existing_contacts"], p["number_hint"], p["combined_address"] = 1, 2, 1, true, 3
 		p["questions"] = map[string]any{"joined_on": map[string]any{"count": 4, "examples": []any{}},
 			"postal_code": map[string]any{"count": 5, "examples": []map[string]string{{"from": "Musterfrau", "to": "Mustermann"}}}, "phone": map[string]any{"count": 6}}
 		p["duplicates"] = []map[string]any{{"line": 2, "name": "Erika Musterfrau", "open": true}, {"line": 3, "name": "Erika Musterfrau", "open": false}, {"line": 11, "name": "Max", "open": true}}
@@ -200,7 +200,7 @@ func TestImportAnswers(t *testing.T) {
 		t.Fatalf("result = %+v", r)
 	}
 	for _, want := range []string{
-		"Rows left out (--omit): 1\n", "not imported: email, phone.", "contact data is not imported: 2.", "joining date: 4 (", "four digits: 5 (", "at the start: 6 (",
+		"Rows left out (--omit): 1\n", "contact data is not imported: 2\n", "register among them: 1. Export", "joining date: 4 (", "four digits: 5 (", "at the start: 6 (",
 		"solves it: line 2, 11\n", "please check: line 8\n", "person again: line 12 and more\n", "leading zeros may be missing", "in one column: 3;",
 	} {
 		if !strings.Contains(r.stderr, want) {
@@ -239,6 +239,51 @@ func TestImportAnswers(t *testing.T) {
 		if r := runCLI(t, map[string]string{"VOS_URL": ic.srv.URL}, "", append([]string{"import", "members", "--file", path}, args...)...); r.code != 2 {
 			t.Errorf("%v: %+v", args, r)
 		}
+	}
+}
+
+// Details the club has turned off need a decision before the import: on,
+// or left out with --map field=.
+func TestImportDisabledFields(t *testing.T) {
+	configDir(t)
+	ic := newImportCore(t)
+	enabling := false
+	ic.preview = func(m map[string]string) (int, any) {
+		p := previewOf(m, 0)
+		if m == nil {
+			m = map[string]string{"given_name": "Vorname", "family_name": "Nachname", "joined_on": "Eintritt", "email": "Name"}
+			p = previewOf(m, 0)
+		}
+		if m["email"] != "" {
+			p["disabled"], p["without_contacts"] = []string{"email"}, 3
+			if enabling {
+				p["enabling"] = []string{"email"}
+			}
+		}
+		return http.StatusOK, p
+	}
+	path := importFile(t, "m.csv", memberCSV)
+	for _, extra := range [][]string{nil, {"--dry-run"}} {
+		r := runCLI(t, map[string]string{"VOS_URL": ic.srv.URL}, "", append([]string{"import", "members", "--file", path}, extra...)...)
+		if r.code != 1 || !strings.Contains(r.stderr, "Turned off in the club: email\n") || !strings.Contains(r.stderr, "turn them on with the import (--enable email), or leave them out (--map email=)\n") {
+			t.Fatalf("%v: %+v", extra, r)
+		}
+		noContents(t, r)
+	}
+	if len(ic.reqs[importRoute]) != 0 {
+		t.Fatal("imported without a decision")
+	}
+	if r := runCLI(t, map[string]string{"VOS_URL": ic.srv.URL}, "", "import", "members", "--file", path, "--map", "email="); r.code != 0 || len(ic.reqs[importRoute]) != 1 {
+		t.Fatalf("left out: %+v", r)
+	}
+	enabling = true
+	r := runCLI(t, map[string]string{"VOS_URL": ic.srv.URL}, "", "import", "members", "--file", path, "--enable", "email")
+	if r.code != 0 || len(ic.reqs[importRoute]) != 2 || ic.reqs[importRoute][1].fields["options"] != `{"enable":["email"]}` ||
+		!strings.Contains(r.stderr, "The import turns on in the club: email\n") || strings.Contains(r.stderr, "Turned off") {
+		t.Fatalf("turned on: %+v", r)
+	}
+	if r := runCLI(t, nil, "", "import", "members", "--file", path, "--enable", "birth_date"); r.code != 2 {
+		t.Fatalf("unknown detail: %+v", r)
 	}
 }
 

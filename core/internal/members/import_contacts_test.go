@@ -2,12 +2,12 @@ package members
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"strings"
 	"testing"
 
-	"vereinos.org/vereinos/core/internal/access"
 	"vereinos.org/vereinos/core/internal/audit"
 )
 
@@ -197,38 +197,38 @@ func TestImportContactsRefused(t *testing.T) {
 	}
 }
 
-// EnableFields only adds: a field somebody else turned on meanwhile stays
-// on, and nothing is erased (acceptance 2).
-func TestEnableFields(t *testing.T) {
+// An import turns fields on in its transaction and only adds: a field
+// somebody else turned on meanwhile stays on. If it fails, they stay off.
+func TestImportEnablesFields(t *testing.T) {
 	a := newAPI(t)
 	enable(t, a.svc, FieldEmail)
-	if _, err := a.svc.Create(t.Context(), testActor, NewMember{GivenName: "E", FamilyName: "M", JoinedOn: "2020-01-01", Optional: map[string]string{FieldEmail: "a@example.org"}}); err != nil {
+	before := len(records(t, a.svc))
+	row := ImportMember{GivenName: "E", FamilyName: "M", JoinedOn: "2020-01-01", Details: Details{Phone: "0371", City: "Zwönitz"}}
+	fail := errors.New("fail")
+	add := []string{FieldPhone, FieldCity, FieldEmail}
+	_, err := a.svc.ImportWith(t.Context(), testActor, []ImportMember{row}, nil, add, nil, func(context.Context, *sql.Tx, []string) error { return fail })
+	if !errors.Is(err, fail) || len(records(t, a.svc)) != before || contacts(t, a.svc) != "" {
+		t.Fatalf("failed import: %v", err)
+	}
+	if cfg, _ := a.svc.Fields(t.Context()); fmt.Sprint(cfg.Enabled) != "[email]" {
+		t.Fatalf("after a failed import: %v", cfg.Enabled)
+	}
+	if _, err := a.svc.ImportWith(t.Context(), testActor, nil, nil, []string{"nickname"}, nil, nil); err == nil {
+		t.Fatal("unknown field accepted")
+	}
+	if _, err := a.svc.ImportWith(t.Context(), testActor, []ImportMember{row}, nil, add, nil, nil); err != nil {
 		t.Fatal(err)
 	}
-	before := len(records(t, a.svc))
-	path := Prefix + "/fields/enable"
-	got := decodeBody[map[string]any](t, a.want(a.do("POST", path, `{"fields":["phone","city"]}`), 200))
-	if fmt.Sprint(got["fields"]) != "[email phone city]" || fmt.Sprint(got["enabled"]) != "[phone city]" {
-		t.Fatalf("enable: %v", got)
+	if cfg, _ := a.svc.Fields(t.Context()); fmt.Sprint(cfg.Enabled) != "[email phone city]" {
+		t.Fatalf("after the import: %v", cfg.Enabled)
 	}
-	a.want(a.do("POST", path, `{"fields":["phone"]}`), 200)
-	recs := records(t, a.svc)[before:]
-	if fmt.Sprint(recs) != "[user/p1 member.fields_set club/member_fields map[disabled: enabled:phone,city erased:0]]" {
-		t.Fatalf("audit: %q", recs)
-	}
-	if got := contacts(t, a.svc); got != "E email=a@example.org" {
+	if got := contacts(t, a.svc); got != "E phone=0371 city=Zwönitz" {
 		t.Fatalf("members: %s", got)
+	}
+	if rec := records(t, a.svc)[before]; rec != "user/test-admin member.fields_set club/member_fields map[disabled: enabled:phone,city erased:0]" {
+		t.Fatalf("audit: %q", rec)
 	}
 	if st, _ := a.svc.FieldsWizardState(t.Context()); st != FieldsWizardDone {
 		t.Fatalf("wizard %q", st)
-	}
-	for _, body := range []string{`{"fields":["nickname"]}`, `{"fields":[]}`, `{}`, `{"fields":"email"}`} {
-		if rec := a.do("POST", path, body); rec.Code != 400 {
-			t.Errorf("POST %s: %d %s", body, rec.Code, rec.Body)
-		}
-	}
-	a.auth.err = access.ErrForbidden
-	if rec := a.do("POST", path, `{"fields":["street"]}`); rec.Code != 403 {
-		t.Fatalf("without right: %d", rec.Code)
 	}
 }

@@ -18,13 +18,14 @@ func TestContactColumns(t *testing.T) {
 	e := newEnv(t, 0)
 	enable := func(on bool, fields ...string) {
 		t.Helper()
-		var err error
 		if on {
-			_, err = e.members.EnableFields(ctx, by, fields)
-		} else {
-			_, err = e.members.SetFields(ctx, by, fields, false, true)
+			cfg, err := e.members.Fields(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			fields = append(cfg.Enabled, fields...)
 		}
-		if err != nil {
+		if _, err := e.members.SetFields(ctx, by, fields, false, true); err != nil {
 			t.Fatal(err)
 		}
 	}

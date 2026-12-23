@@ -28,7 +28,8 @@ const (
 	maxBody = vostable.MaxFileSize + 96<<10
 )
 
-// Handler serves the API under Prefix. Every request needs Right; the
+// Handler serves the API under Prefix. Every request needs Right, answers
+// that turn on fields access.ClubWrite as well; the
 // import also needs a freshly confirmed session (403 reauth_required). No
 // answer is cached.
 type Handler struct {
@@ -240,8 +241,14 @@ func readTable(w http.ResponseWriter, r *http.Request, allowed []string) (upload
 	return up, t, err
 }
 
-// input is the upload as Input, with what the principal of r may see.
+// input is the upload as Input, with what the principal of r may see. Fields
+// to turn on without the right to do so are access.ErrForbidden naming it.
 func (h *Handler) input(r *http.Request, up upload) (Input, error) {
+	if len(up.answers.Enable) > 0 {
+		if _, err := access.AuthorizeAll(h.authz, r, access.ClubWrite); err != nil {
+			return Input{}, err
+		}
+	}
 	in := Input{Mapping: up.mapping, Answers: up.answers}
 	_, err := h.authz.Authorize(r, access.MembersBirthdate)
 	if errors.Is(err, access.ErrForbidden) {

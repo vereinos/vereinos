@@ -63,7 +63,6 @@ func TestScopedWriteFailClosedThroughHandler(t *testing.T) {
 		{"POST", members.Prefix + "/self", map[string]string{"given_name": "X", "family_name": "Y", "joined_on": "2020-01-01"}},
 		{"GET", members.Prefix + "/next-number", nil},
 		{"PUT", members.Prefix + "/fields", map[string]any{"fields": []string{"email"}}},
-		{"POST", members.Prefix + "/fields/enable", map[string]any{"fields": []string{"email"}}},
 		{"GET", clubexport.Prefix + "/members?format=csv&columns=given_name,email", nil},
 		{"GET", clubexport.Prefix + "/members/check?format=csv&columns=given_name,email", nil},
 		{"POST", clubimport.Prefix + "/members/preview", nil},

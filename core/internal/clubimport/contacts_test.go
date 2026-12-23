@@ -8,7 +8,9 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
+	"vereinos.org/vereinos/core/internal/access"
 	"vereinos.org/vereinos/core/internal/audit"
 	"vereinos.org/vereinos/core/internal/members"
 )
@@ -19,7 +21,11 @@ func (e *env) enable(fields ...string) {
 	if len(fields) == 0 {
 		fields = members.ImportOptional
 	}
-	if _, err := e.members.EnableFields(context.Background(), by, fields); err != nil {
+	cfg, err := e.members.Fields(context.Background())
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	if _, err := e.members.SetFields(context.Background(), by, slices.Concat(cfg.Enabled, fields), false, true); err != nil {
 		e.t.Fatal(err)
 	}
 }
@@ -158,12 +164,82 @@ func TestContactsDisabled(t *testing.T) {
 		t.Fatalf("columns: %s", c)
 	}
 
+	// Only rows that would take the data ask for turning it on: not those of
+	// people in the register, not omitted ones.
+	e3 := newEnv(t)
+	e3.add("Erika", "Muster", "2020-01-01", "")
+	known := "Vorname;Nachname;Eintritt;E-Mail;Telefon;Ort\nErika;Muster;2020-01-01;e@example.org;371;\nMax;Muster;2020-01-01;;0371;\nIda;Muster;2020-01-01;;;\nIda;Muster;2020-01-01;;;Görlitz\n"
+	p = e3.full(with(known, `{"rows":{"5":{"omit":true}}}`))
+	if fmt.Sprint(p.Disabled, p.ExistingDisabled, p.WithoutContacts, p.ExistingContacts) != "[phone] [email phone] 2 1" {
+		t.Fatalf("known person: %v %v %d %d", p.Disabled, p.ExistingDisabled, p.WithoutContacts, p.ExistingContacts)
+	}
+
 	// Turned on after the preview: the import would do something else.
 	e2 := newEnv(t)
 	digest := e2.preview(form{file: file}).Digest
 	e2.enable(FieldPhone)
 	if rec := e2.post(importPath, form{file: file, digest: digest}); rec.Code != http.StatusConflict {
 		t.Fatalf("enabled after the preview: %d", rec.Code)
+	}
+}
+
+// The import turns on the fields the answers name, in its transaction and
+// only with core.club.write; a preview or a failed import turns on nothing.
+func TestEnableWithImport(t *testing.T) {
+	e := newEnv(t)
+	e.enable(FieldCity)
+	fields := func() string {
+		t.Helper()
+		cfg, err := e.members.Fields(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return fmt.Sprint(cfg.Enabled)
+	}
+	// Straße has no value, so nothing turns it on; the phone stays off.
+	const file = "Vorname;Nachname;Eintritt;E-Mail;Telefon;Ort;Straße\nErika;Muster;2020-01-01;e@example.org;0371;Görlitz;\nMax;Muster;2020-01-01;;;Zwönitz;\n"
+	f := with(file, `{"enable":["email","street"]}`)
+	before := e.snapshot()
+	for _, path := range []string{previewPath, importPath} {
+		if rec := e.post(path, f); rec.Code != 403 || strings.TrimSpace(rec.Body.String()) != `{"error":"forbidden","rights":["core.club.write"]}` {
+			t.Fatalf("%s without the right: %d %s", path, rec.Code, rec.Body)
+		}
+	}
+	e.auth.rights[admin] = append(e.auth.rights[admin], access.ClubWrite)
+
+	p := e.full(f)
+	if fmt.Sprint(p.Disabled, p.Enabling, p.WithoutContacts, p.Invalid, p.New) != "[email phone] [email] 1 0 2" {
+		t.Fatalf("preview: %+v", p)
+	}
+	// What the import turns on is checked like any other value.
+	if p := e.full(with(strings.Replace(file, "e@", "e", 1), `{"enable":["email"]}`)); rowErrors(p) != "2 email invalid" {
+		t.Fatalf("wrong value: %s", rowErrors(p))
+	}
+	wrong := with(file, `{"enable":["email","phone"]}`)
+	wrong.digest = p.Digest
+	if rec := e.post(importPath, wrong); rec.Code != http.StatusConflict {
+		t.Fatalf("other answer than in the preview: %d", rec.Code)
+	}
+	if e.snapshot() != before || fields() != "[city]" {
+		t.Fatal("something changed before the import")
+	}
+
+	f.digest = p.Digest
+	if rec := e.post(importPath, f); rec.Code != http.StatusOK {
+		t.Fatalf("import: %d %s", rec.Code, rec.Body)
+	}
+	if fields() != "[email city]" {
+		t.Fatalf("turned on: %s", fields())
+	}
+	if got := e.contacts(); got != "Erika 2020-01-01 email=e@example.org city=Görlitz\nMax 2020-01-01 city=Zwönitz" {
+		t.Fatalf("register: %s", got)
+	}
+	set := e.entries(members.ActionFieldsSet)
+	if last := set[len(set)-1]; last.Actor.ID != admin || last.Details["enabled"] != "email" || last.Details["disabled"] != "" {
+		t.Fatalf("audit: %+v", last)
+	}
+	if c := e.entries(ActionMembers)[0].Details["columns"]; c != "given_name,family_name,joined_on,email,city" {
+		t.Fatalf("columns: %s", c)
 	}
 }
 
@@ -258,6 +334,80 @@ func TestDuplicateRows(t *testing.T) {
 	}
 }
 
+// A duplicate row names what tells it from the others of its name, and the
+// date it has without an own one.
+func TestDuplicateDetails(t *testing.T) {
+	e := newEnv(t)
+	file := "Vorname;Nachname;Eintritt;Mitgliedsnummer;E-Mail;Ort;Telefon\nErika;Muster;;1;e@example.org;Görlitz;\nErika;Muster;;2;;Görlitz;" + strings.Repeat("5", MaxCell+1) + "\nMax;Muster;2019-05-01;3;;;\nMax;Muster;2019-05-01;3;;;\n"
+	p := e.full(with(file, `{"joined_on":"2020-01-01","rows":{"3":{"joined_on":"2021-01-01"}}}`))
+	var got []string
+	for _, d := range p.Duplicates {
+		got = append(got, fmt.Sprintf("%d %s %s %v", d.Line, d.JoinedOn, d.BaseJoinedOn, d.Details))
+	}
+	want := []string{
+		"2 2020-01-01 2020-01-01 map[email:e@example.org member_number:1 phone:]",
+		"3 2021-01-01 2020-01-01 map[email: member_number:2 phone:" + strings.Repeat("5", MaxCell) + "…]",
+		"4 2019-05-01 2019-05-01 map[]", "5 2019-05-01 2019-05-01 map[]",
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+// A list that is too long holds whole groups, so every listed row can be
+// solved, wherever the others of its person are in the file.
+func TestLongListHoldsWholeGroups(t *testing.T) {
+	e := newEnv(t)
+	var block strings.Builder
+	for i := range 60 {
+		fmt.Fprintf(&block, "A%d;Muster;2020-01-01\n", i)
+	}
+	file := "Vorname;Nachname;Eintritt\n" + block.String() + block.String()
+	p := e.full(form{file: file})
+	groups := map[int]int{}
+	answers := map[string]RowAnswer{}
+	for _, d := range p.Duplicates {
+		if groups[d.Group]++; groups[d.Group] == 2 {
+			answers[fmt.Sprint(d.Line)] = RowAnswer{Omit: true}
+		}
+		if d.More {
+			t.Fatalf("line %d: more rows than listed", d.Line)
+		}
+	}
+	if len(p.Duplicates) != MaxListed || !p.DuplicatesTruncated || len(groups) != MaxListed/2 || len(answers) != MaxListed/2 {
+		t.Fatalf("%d rows, %d groups, %d with two rows", len(p.Duplicates), len(groups), len(answers))
+	}
+	// The rest follows once these are solved.
+	options, _ := json.Marshal(Answers{Rows: answers})
+	p = e.full(with(file, string(options)))
+	open := 0
+	for _, d := range p.Duplicates {
+		if d.Open {
+			open++
+		}
+	}
+	if open != 20 || p.Omitted != 50 {
+		t.Fatalf("%d open, %d omitted", open, p.Omitted)
+	}
+
+	// One person with more rows than the list: the listed ones may all go,
+	// as others stay. Of the second date only one row is listed.
+	file = "Vorname;Nachname;Eintritt\n" + strings.Repeat("Max;Muster;2020-01-01\n", MaxListed-1) + strings.Repeat("Max;Muster;2021-01-01\n", 2)
+	p = e.full(form{file: file})
+	if len(p.Duplicates) != MaxListed || !p.DuplicatesTruncated {
+		t.Fatalf("%d rows, %v", len(p.Duplicates), p.DuplicatesTruncated)
+	}
+	for i, d := range p.Duplicates {
+		if d.More != (i == MaxListed-1) {
+			t.Fatalf("line %d: more %v", d.Line, d.More)
+		}
+	}
+	last := fmt.Sprint(p.Duplicates[MaxListed-1].Line)
+	if p = e.full(with(file, `{"rows":{"`+last+`":{"omit":true}}}`)); p.Omitted != 1 {
+		t.Fatalf("omitted %d", p.Omitted)
+	}
+}
+
 // Wrong answers are 400 on options and never quoted.
 func TestOptionsRefused(t *testing.T) {
 	e := newEnv(t)
@@ -272,6 +422,7 @@ func TestOptionsRefused(t *testing.T) {
 		"unknown row field":    `{"rows":{"2":{"omit":true,"x":1}}}`,
 		"after the object":     `{} {}`,
 		"wrong type":           `{"fill_postal":"Quirin"}`,
+		"unknown detail":       `{"enable":["birth_date"]}`,
 		"no date":              `{"joined_on":"31.12.2020"}`,
 		"no calendar day":      `{"joined_on":"2020-02-31"}`,
 		"line that is no line": `{` + date + `,"rows":{"02":{"omit":true}}}`,
@@ -594,6 +745,38 @@ func TestOptionsInDigest(t *testing.T) {
 	e.add("Ida", "Muster", "2020-01-01", "")
 	if rec := e.post(importPath, one); rec.Code != http.StatusConflict {
 		t.Errorf("member added: %d %s", rec.Code, rec.Body)
+	}
+
+	// One with the same name and another date: the preview would warn, and
+	// the import would add the person a second time.
+	named := form{file: "Vorname;Nachname;Eintritt\nEva;Muster;2020-01-01\n"}
+	named.digest = e.preview(named).Digest
+	e.add("Eva", "Muster", "2019-01-01", "")
+	before = e.snapshot()
+	if rec := e.post(importPath, named); rec.Code != http.StatusConflict || errorCode(t, rec) != "digest_mismatch" || e.snapshot() != before {
+		t.Errorf("same name added: %d %s", rec.Code, rec.Body)
+	}
+	// The person who saw the warning may import.
+	e.run(named, 1, 0, 0)
+}
+
+// The names count in the digest beyond the rows a preview lists.
+func TestNameWarningsInDigestBeyondList(t *testing.T) {
+	e := newEnv(t)
+	e.add("Erika", "Muster", "2019-01-01", "")
+	var rows strings.Builder
+	for i := range MaxListed {
+		fmt.Fprintf(&rows, "Erika;Muster;%s\n", time.Date(2020, 1, 1+i, 0, 0, 0, 0, time.UTC).Format(time.DateOnly))
+	}
+	f := form{file: "Vorname;Nachname;Eintritt\n" + rows.String() + "Eva;Muster;2020-01-01\n"}
+	p := e.full(f)
+	if len(p.NameWarnings) != MaxListed || p.NameWarningsTruncated {
+		t.Fatalf("%d warnings, %v", len(p.NameWarnings), p.NameWarningsTruncated)
+	}
+	f.digest = p.Digest
+	e.add("Eva", "Muster", "2018-01-01", "")
+	if rec := e.post(importPath, f); rec.Code != http.StatusConflict {
+		t.Fatalf("beyond the list: %d %s", rec.Code, rec.Body)
 	}
 }
 
