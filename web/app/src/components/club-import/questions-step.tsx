@@ -4,6 +4,8 @@ import { Button } from '@vereinos/ui/components/button';
 import { Input } from '@vereinos/ui/components/input';
 import { wrapButtonClass } from '@/components/wrap-button';
 import {
+  enableAnswered,
+  FIELDS,
   isLastRow,
   questionsOf,
   type Answers,
@@ -28,6 +30,7 @@ function Block({ name, title, missing, children }: { name: QuestionKey; title: s
       id={id}
       tabIndex={-1}
       aria-labelledby={`${id}-title`}
+      aria-describedby={missing ? `${id}-error` : undefined}
       className="flex flex-col gap-3 rounded-large bg-surface-container-low p-4 focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-ring"
       data-import-question={name}
     >
@@ -143,19 +146,19 @@ export function QuestionsStep({
               <li key={f}>
                 <span className="block text-title-small">{t(`memberFields.label.${f}`)}</span>
                 <span className="block text-on-surface-variant">{t(`memberFields.purpose.${f}`)}</span>
-                <span className="block text-on-surface-variant">{t('clubImport.questions.enable.retention')}</span>
               </li>
             ))}
           </ul>
+          <p className="text-body-medium text-on-surface-variant">{t('clubImport.questions.enable.retention')}</p>
           {canEnable ? (
             <>
               <YesNo
                 name="enable"
-                value={answers.enable}
+                value={enableAnswered(preview, answers) ? answers.enable!.length > 0 : null}
                 missing={missing.includes('enable')}
                 yes={t('clubImport.questions.enable.yes')}
                 no={t('clubImport.questions.enable.no')}
-                onChange={(enable) => set({ enable })}
+                onChange={(yes) => set({ enable: yes ? preview.disabled : [] })}
               />
               <p className="text-body-medium text-on-surface-variant">{t('clubImport.questions.enable.some')}</p>
             </>
@@ -192,6 +195,12 @@ export function QuestionsStep({
       {keys.includes('duplicates') && !staleDate && (
         <Block name="duplicates" title={t('clubImport.questions.duplicates.title')} missing={missing.includes('duplicates')}>
           <p className="text-body-medium">{t('clubImport.questions.duplicates.text')}</p>
+          {preview.duplicates.some((d) => d.shared) && <p className="text-body-medium">{t('clubImport.questions.duplicates.textOwn')}</p>}
+          {preview.duplicates.some((d) => !d.shared) && (
+            <p className="text-body-medium" data-import-fixed-date="">
+              {t('clubImport.questions.duplicates.fixedDate')}
+            </p>
+          )}
           <p className="text-body-medium text-on-surface-variant">{t('clubImport.questions.duplicates.omitHint')}</p>
           <ul className="flex flex-col gap-4">
             {preview.duplicates.map((row) => (
@@ -247,6 +256,27 @@ export function QuestionsStep({
   );
 }
 
+/** In what the row differs from the others of its name, so one can tell whether it is the same person. */
+function RowDetails({ row }: { row: DuplicateRow }) {
+  const { t } = useTranslation();
+  const fields = FIELDS.filter((f) => row.details[f] !== undefined);
+  if (fields.length === 0) {
+    return <p className="clear-both text-body-medium text-on-surface-variant">{t('clubImport.questions.duplicates.same')}</p>;
+  }
+  return (
+    <ul className="clear-both text-body-medium text-on-surface-variant" data-import-duplicate-details="">
+      {fields.map((f) => (
+        <li key={f} className="wrap-anywhere">
+          {t('clubImport.questions.duplicates.detail', {
+            field: t(`clubImport.fieldShort.${f}`),
+            value: row.details[f] || t('clubImport.preview.empty'),
+          })}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function Duplicate({
   row,
   answer,
@@ -271,6 +301,7 @@ function Duplicate({
         <legend className="float-left text-body-large wrap-anywhere">
           {t('clubImport.questions.duplicates.row', { line: row.line, name: row.name, date: formatDate(row.joinedOn, i18n.language) })}
         </legend>
+        <RowDetails row={row} />
         {row.shared && (
           <label className={optionClass}>
             <input type="radio" name={id} value="own" checked={own} onChange={() => onChange({ joinedOn: '' })} className="size-5 shrink-0 accent-primary" />
@@ -317,7 +348,11 @@ function Duplicate({
             variant="ghost"
             className={`${wrapButtonClass} self-start`}
             aria-label={t('clubImport.questions.duplicates.resetRow', { line: row.line })}
-            onClick={() => onChange(null)}
+            onClick={(e) => {
+              // The button goes with the choice; the focus stays in the row.
+              e.currentTarget.closest('fieldset')?.querySelector<HTMLInputElement>('input[type=radio]:not(:disabled)')?.focus();
+              onChange(null);
+            }}
           >
             {t('clubImport.questions.duplicates.reset')}
           </Button>

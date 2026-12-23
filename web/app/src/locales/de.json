@@ -3264,7 +3264,7 @@
         "joined_on": "Eintrittsdatum",
         "left_on": "Austrittsdatum",
         "status": "Status (aktiv oder ausgetreten)",
-        "id": "Mitglieds-ID (interne Kennung)",
+        "id": "Kennung (für den erneuten Import)",
         "departments": "Abteilungen (heute, mit Pfad)",
         "groups": "Gruppen (heute, nach Name)",
         "member_number": "Mitgliedsnummer",
@@ -3286,7 +3286,7 @@
         "role_name": "Funktion",
         "given_name": "Vorname",
         "family_name": "Nachname",
-        "member_id": "Mitglieds-ID (interne Kennung)",
+        "member_id": "Kennung des Mitglieds",
         "account_id": "Zugangs-ID (interne Kennung)"
       },
       "calendar": {
@@ -3308,7 +3308,7 @@
         "fee_types": "Beitragsarten"
       },
       "department_memberships": {
-        "member_id": "Mitglieds-ID (interne Kennung)",
+        "member_id": "Kennung des Mitglieds",
         "given_name": "Vorname",
         "family_name": "Nachname",
         "department": "Abteilung",
@@ -3331,7 +3331,7 @@
         "group_key": "Kurzschlüssel der Gruppe",
         "group": "Gruppe",
         "source": "Herkunft (manual oder rule)",
-        "member_id": "Mitglieds-ID (interne Kennung)",
+        "member_id": "Kennung des Mitglieds",
         "given_name": "Vorname",
         "family_name": "Nachname",
         "added_at": "Aufgenommen am (nur von Hand)"
@@ -3344,7 +3344,7 @@
         "joined_on": "Eintritt",
         "left_on": "Austritt",
         "status": "Status",
-        "id": "Mitglieds-ID",
+        "id": "Kennung",
         "departments": "Abteilungen",
         "groups": "Gruppen",
         "member_number": "Mitgliedsnummer",
@@ -3366,7 +3366,7 @@
         "role_name": "Funktion",
         "given_name": "Vorname",
         "family_name": "Nachname",
-        "member_id": "Mitglieds-ID",
+        "member_id": "Kennung des Mitglieds",
         "account_id": "Zugangs-ID"
       },
       "calendar": {
@@ -3388,7 +3388,7 @@
         "fee_types": "Beitragsarten"
       },
       "department_memberships": {
-        "member_id": "Mitglieds-ID",
+        "member_id": "Kennung des Mitglieds",
         "given_name": "Vorname",
         "family_name": "Nachname",
         "department": "Abteilung",
@@ -3411,7 +3411,7 @@
         "group_key": "Kurzschlüssel",
         "group": "Gruppe",
         "source": "Herkunft",
-        "member_id": "Mitglieds-ID",
+        "member_id": "Kennung des Mitglieds",
         "given_name": "Vorname",
         "family_name": "Nachname",
         "added_at": "Aufgenommen"
@@ -3581,7 +3581,6 @@
       "errorsTitle": "Fehler",
       "errorsIntro": "Korrigiere diese Zeilen in deiner Datei und wähle sie danach noch einmal; Trennzeichen und Zuordnung bleiben dabei erhalten. Importieren geht erst ohne Fehler.",
       "line": "Zeile",
-      "field": "Feld",
       "problem": "Problem und Inhalt der Zeile",
       "truncated": "Es werden nur die ersten 100 Fehler gezeigt.",
       "summary_one": "1 Zeile: {{parts}}",
@@ -3609,7 +3608,7 @@
       "listTruncated": "Es werden nur die ersten 100 gezeigt.",
       "names": {
         "title": "Vielleicht schon im Verein: Bitte prüfe diese Personen",
-        "text": "Diese Namen stehen schon mit einem anderen Eintrittsdatum in der Mitgliederliste. Importierst du sie so, gibt es sie danach doppelt. Ist es dieselbe Person, nimm die Zeile aus der Datei. Sind es zwei Personen mit gleichem Namen, ist alles richtig.",
+        "text": "Diese Namen stehen schon mit einem anderen Eintrittsdatum in der Mitgliederliste. Importierst du sie so, gibt es sie danach doppelt. Ist es dieselbe Person, nimm die Zeile aus der Datei und wähle die Datei neu. Sind es zwei Personen mit gleichem Namen, ist alles richtig.",
         "row": "Zeile {{line}}: {{name}}, Eintritt in der Datei {{date}}, in der Mitgliederliste {{register}}"
       },
       "contacts": {
@@ -3617,24 +3616,27 @@
         "title_other": "Bei {{count}} Zeilen bleiben Kontaktdaten draußen",
         "disabled_one": "{{fields}} ist im Verein ausgeschaltet und wird für niemanden übernommen.",
         "disabled_other": "{{fields}} sind im Verein ausgeschaltet und werden für niemanden übernommen.",
-        "existing": "Wer schon in der Mitgliederliste steht, bekommt durch diese Datei keine Kontaktdaten. So ergänzt du sie:",
-        "stepEnable": "Lass die Angaben einschalten: Verwaltung → Verein → Angaben zu Mitgliedern.",
-        "stepExport": "Exportiere die Mitgliederliste mit der Kennung.",
-        "stepFill": "Ergänze die Angaben in der Export-Datei. Die Spalte „id“ lässt du unverändert.",
-        "stepImport": "Lies die Datei hier wieder ein.",
-        "toExport": "Zum Export"
+        "turnOnBack": "Sollen sie mit, klick auf „Zurück“ und wähle „Ja, für den ganzen Verein einschalten“.",
+        "turnOnLater": "Sollen sie mit, klick auf „Später“ und lass sie vorher einschalten.",
+        "existing_one": "{{count}} Zeile gehört zu einer Person, die schon in der Mitgliederliste steht. Sie bekommt durch diese Datei keine Kontaktdaten.",
+        "existing_other": "{{count}} Zeilen gehören zu Personen, die schon in der Mitgliederliste stehen. Sie bekommen durch diese Datei keine Kontaktdaten.",
+        "way": "Nachträglich ergänzt du Kontaktdaten über den Export der Mitgliederliste.",
+        "after": "Die Schritte dazu zeigen wir dir nach dem Import."
       },
       "check": {
         "title": "Bitte kurz prüfen",
         "numbers": "Mitgliedsnummern stehen in deiner Datei als Zahlen. Tabellenprogramme lassen dabei Nullen am Anfang weg: Aus 007 wird 7. Der Import ergänzt nichts. Brauchst du die Nullen, trag sie in der Datei als Text ein.",
         "combined_one": "In {{count}} Zeile stehen Postleitzahl und Ort in einer Zelle. Der Import teilt sie nicht auf. Willst du sie getrennt, lege in der Datei eigene Spalten für Straße, Postleitzahl und Ort an.",
         "combined_other": "In {{count}} Zeilen stehen Postleitzahl und Ort in einer Zelle. Der Import teilt sie nicht auf. Willst du sie getrennt, lege in der Datei eigene Spalten für Straße, Postleitzahl und Ort an.",
-        "phones": "Diese Telefonnummern beginnen mit 49. Fehlt davor ein + (Deutschland) oder eine 0 (Vorwahl)? Der Import übernimmt sie so, wie sie in der Datei stehen.",
+        "phones": "Diese Telefonnummern beginnen mit 49. Fehlt davor ein + (Deutschland) oder eine 0 (Vorwahl)? Der Import übernimmt sie so, wie sie in der Datei stehen. Stimmt eine nicht, ändere sie in der Datei und wähle die Datei neu, oder ändere sie später beim Mitglied.",
         "phoneRow": "Zeile {{line}}: {{phone}}"
-      }
+      },
+      "change": "Feld und Änderung",
+      "errorsBack": "Einen Teil der Fehler kannst du auch mit einer anderen Antwort lösen: Klick auf „Zurück“. Datei und Antworten bleiben erhalten.",
+      "enabling": "Der Import schaltet für den ganzen Verein ein: {{fields}}."
     },
     "code": {
-      "required": "Leer, ist aber Pflicht. Fehlt das Eintrittsdatum, geh zurück und wähle eines für alle",
+      "required": "Leer, ist aber Pflicht",
       "too_long": "Länger als 100 Zeichen",
       "invalid_chars": "Enthält unzulässige Zeichen oder keinen Buchstaben",
       "invalid_date": "Kein gültiges Datum (2024-03-01 oder 01.03.2024)",
@@ -3658,7 +3660,8 @@
       "before_birth": "Der Eintritt läge vor dem Geburtsdatum dieser Person",
       "birth_date_hidden": "Diesen früheren Eintritt kann nur eintragen, wer das Geburtsdatum sehen darf",
       "disabled": "Diese Angabe ist im Verein ausgeschaltet",
-      "postal_code_four_digits": "Nur vier Ziffern: Geh zurück und lass die führende Null ergänzen. Liegt die Adresse nicht in Deutschland, trag das Land in der Datei ein"
+      "postal_code_four_digits": "Nur vier Ziffern: Geh zurück und lass die führende Null ergänzen. Liegt die Adresse nicht in Deutschland, trag das Land in der Datei ein",
+      "requiredDate": "Das Eintrittsdatum fehlt. Geh zurück und wähle eines für alle"
     },
     "done": {
       "title": "Import abgeschlossen",
@@ -3670,7 +3673,10 @@
       "skipped_other": "{{count}} bereits vorhandene oder unveränderte übersprungen.",
       "toMembers": "Zur Mitgliederliste",
       "departments_one": "1 Abteilungszugehörigkeit eingetragen.",
-      "departments_other": "{{count}} Abteilungszugehörigkeiten eingetragen."
+      "departments_other": "{{count}} Abteilungszugehörigkeiten eingetragen.",
+      "contactsTitle": "Kontaktdaten ergänzen",
+      "contacts_one": "Bei {{count}} Zeile wurden Kontaktdaten nicht übernommen. So ergänzt du sie:",
+      "contacts_other": "Bei {{count}} Zeilen wurden Kontaktdaten nicht übernommen. So ergänzt du sie:"
     },
     "back": "Zurück",
     "next": "Weiter",
@@ -3739,7 +3745,7 @@
     "help": "Hilfe zum Import",
     "questions": {
       "title": "Rückfragen beantworten",
-      "intro": "Das lässt deine Datei offen. Deine Antworten gelten nur für diesen Import und werden nicht gespeichert.",
+      "intro": "Diese Punkte lässt deine Datei offen. Deine Antworten gelten nur für diesen Import und werden nicht gespeichert.",
       "examples": "So sähe es mit Ja aus:",
       "example": "{{from}} → {{to}}",
       "yes": "Ja, Null ergänzen",
@@ -3754,14 +3760,15 @@
         "phone": "Wähle, ob die Null ergänzt wird."
       },
       "enable": {
-        "title": "Diese Angaben jetzt einschalten?",
+        "title": "Diese Angaben mit dem Import einschalten?",
         "titleForbidden": "Diese Angaben sind ausgeschaltet",
         "text": "Deine Datei enthält Angaben, die euer Verein bisher nicht erfasst:",
-        "retention": "Frist: wird mit dem Mitglied gelöscht. Schaltet ihr die Angabe wieder aus, wird sie sofort bei allen gelöscht.",
+        "retention": "Frist: Diese Angaben werden mit dem Mitglied gelöscht. Schaltet ihr eine wieder aus, wird sie sofort bei allen gelöscht.",
         "yes": "Ja, für den ganzen Verein einschalten",
         "no": "Nein, ohne diese Angaben importieren",
-        "some": "Mit „Weiter“ werden sie eingeschaltet. Willst du nur einzelne, geh zurück und wähle bei den anderen „nicht übernehmen“.",
-        "forbidden": "Einschalten darf nur, wer das Recht „Verein einrichten“ hat, zum Beispiel die Administration. Du kannst ohne diese Angaben weitermachen. Oder du klickst auf „Später“ und lässt sie vorher einschalten."
+        "some": "Eingeschaltet wird erst beim Import. Brichst du vorher ab, bleibt alles, wie es ist. Willst du nur einzelne, geh zurück und wähle bei den anderen „nicht übernehmen“.",
+        "forbidden": "Einschalten darf nur, wer das Recht „Verein einrichten“ hat, zum Beispiel die Administration. Du kannst ohne diese Angaben weitermachen. Oder du klickst auf „Später“ und lässt sie vorher einschalten.",
+        "refused": "Einschalten darfst du nicht mehr. Nichts wurde importiert oder eingeschaltet."
       },
       "joinedOn": {
         "title": "Welches Eintrittsdatum gilt, wo keines steht?",
@@ -3771,7 +3778,7 @@
       },
       "duplicates": {
         "title": "Sind das dieselben Personen?",
-        "text": "Diese Zeilen haben denselben Namen und dasselbe Eintrittsdatum. Sind es verschiedene Personen, gib einer ein eigenes Datum. Ist es dieselbe Person, lass die überzähligen Zeilen weg. Ohne Auswahl gelten sie als doppelt, und der Import geht nicht.",
+        "text": "Diese Zeilen haben denselben Namen und dasselbe Eintrittsdatum. Bei jeder steht, worin sie sich unterscheidet. Ist es dieselbe Person, lass die überzähligen Zeilen weg. Ohne Auswahl gelten sie als doppelt, und der Import geht nicht.",
         "omitHint": "Weggelassene Zeilen werden nicht zusammengeführt: Was nur in ihnen steht, etwa eine zweite Abteilung, kommt nicht mit.",
         "row": "Zeile {{line}}: {{name}}, Eintritt {{date}}",
         "own": "Eigenes Eintrittsdatum",
@@ -3780,13 +3787,17 @@
         "last": "Mindestens eine Zeile je Person bleibt.",
         "reset": "Auswahl aufheben",
         "resetRow": "Auswahl aufheben für Zeile {{line}}",
-        "truncated": "Es werden nur die ersten 100 Zeilen gezeigt. Löse sie, dann folgen die nächsten."
+        "truncated": "Es werden nur die ersten 100 Zeilen gezeigt. Löse sie, dann folgen die nächsten.",
+        "textOwn": "Sind es verschiedene Personen, gib einer ein eigenes Datum.",
+        "fixedDate": "Steht das Eintrittsdatum in deiner Datei und sind es verschiedene Personen, ändere eines der Daten dort und wähle die Datei neu.",
+        "detail": "{{field}}: {{value}}",
+        "same": "Alle anderen übernommenen Angaben sind gleich."
       },
       "postalCode": {
         "title": "Postleitzahlen: führende Null ergänzen?",
         "text_one": "{{count}} deutsche Postleitzahl hat nur vier Ziffern. Tabellenprogramme lassen die Null am Anfang oft weg.",
         "text_other": "{{count}} deutsche Postleitzahlen haben nur vier Ziffern. Tabellenprogramme lassen die Null am Anfang oft weg.",
-        "no": "Nein, als Fehler anzeigen"
+        "no": "Nein, dann korrigiere ich die Datei"
       },
       "phone": {
         "title": "Telefonnummern: führende Null ergänzen?",
@@ -3794,6 +3805,13 @@
         "text_other": "{{count}} Telefonnummern beginnen weder mit 0 noch mit +. Tabellenprogramme lassen die Null am Anfang oft weg.",
         "no": "Nein, so übernehmen, wie sie in der Datei stehen"
       }
+    },
+    "contactSteps": {
+      "enable": "Lass die Angaben einschalten: Verwaltung → Verein → Angaben zu Mitgliedern.",
+      "export": "Exportiere die Mitgliederliste mit der Kennung.",
+      "fill": "Ergänze die Angaben in der Export-Datei. Die Spalte „id“ lässt du unverändert.",
+      "import": "Lies die Datei hier wieder ein.",
+      "toExport": "Zum Export"
     }
   },
   "ai": {

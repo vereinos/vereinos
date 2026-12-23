@@ -84,11 +84,6 @@ export async function setMemberFields(fields: DetailField[], dryRun: boolean): P
   };
 }
 
-/** Turns fields on and leaves all others as they are, whatever happened since they were read. */
-export async function enableMemberFields(fields: readonly DetailField[]): Promise<void> {
-  await apiCall('POST', `${BASE}/fields/enable`, { fields });
-}
-
 export const FIELDS_WIZARD_STATES = ['open', 'later', 'dismissed', 'done'] as const;
 export type FieldsWizardState = (typeof FIELDS_WIZARD_STATES)[number];
 

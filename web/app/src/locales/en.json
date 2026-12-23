@@ -3264,7 +3264,7 @@
         "joined_on": "Date of joining",
         "left_on": "Date of leaving",
         "status": "Status (active or left)",
-        "id": "Member ID (internal identifier)",
+        "id": "Identifier (for importing again)",
         "departments": "Departments (today, with path)",
         "groups": "Groups (today, by name)",
         "member_number": "Membership number",
@@ -3286,7 +3286,7 @@
         "role_name": "Role",
         "given_name": "Given name",
         "family_name": "Family name",
-        "member_id": "Member ID (internal identifier)",
+        "member_id": "Identifier of the member",
         "account_id": "Account ID (internal identifier)"
       },
       "calendar": {
@@ -3308,7 +3308,7 @@
         "fee_types": "Fee types"
       },
       "department_memberships": {
-        "member_id": "Member ID (internal)",
+        "member_id": "Identifier of the member",
         "given_name": "Given name",
         "family_name": "Family name",
         "department": "Department",
@@ -3331,7 +3331,7 @@
         "group_key": "Short key of the group",
         "group": "Group",
         "source": "Source (manual or rule)",
-        "member_id": "Member ID (internal identifier)",
+        "member_id": "Identifier of the member",
         "given_name": "Given name",
         "family_name": "Family name",
         "added_at": "Added on (manual only)"
@@ -3344,7 +3344,7 @@
         "joined_on": "Joined",
         "left_on": "Left",
         "status": "Status",
-        "id": "Member ID",
+        "id": "Identifier",
         "departments": "Departments",
         "groups": "Groups",
         "member_number": "Membership number",
@@ -3366,7 +3366,7 @@
         "role_name": "Role",
         "given_name": "Given name",
         "family_name": "Family name",
-        "member_id": "Member ID",
+        "member_id": "Identifier of the member",
         "account_id": "Account ID"
       },
       "calendar": {
@@ -3388,7 +3388,7 @@
         "fee_types": "Fee types"
       },
       "department_memberships": {
-        "member_id": "Member ID",
+        "member_id": "Identifier of the member",
         "given_name": "Given name",
         "family_name": "Family name",
         "department": "Department",
@@ -3411,7 +3411,7 @@
         "group_key": "Short key",
         "group": "Group",
         "source": "Source",
-        "member_id": "Member ID",
+        "member_id": "Identifier of the member",
         "given_name": "Given name",
         "family_name": "Family name",
         "added_at": "Added"
@@ -3581,7 +3581,6 @@
       "errorsTitle": "Errors",
       "errorsIntro": "Correct these rows in your file and choose it once more; separator and mapping are kept. You can import once there are no errors.",
       "line": "Row",
-      "field": "Field",
       "problem": "Problem and content of the row",
       "truncated": "Only the first 100 errors are shown.",
       "summary_one": "1 row: {{parts}}",
@@ -3609,7 +3608,7 @@
       "listTruncated": "Only the first 100 are shown.",
       "names": {
         "title": "Perhaps in the club already: please check these people",
-        "text": "These names are in the member list already, with another joining date. If you import them like this, they are there twice. If it is the same person, remove the row from the file. If they are two people with the same name, all is well.",
+        "text": "These names are in the member list already, with another joining date. If you import them like this, they are there twice. If it is the same person, remove the row from the file and choose the file again. If they are two people with the same name, all is well.",
         "row": "Row {{line}}: {{name}}, joined {{date}} in the file, {{register}} in the member list"
       },
       "contacts": {
@@ -3617,24 +3616,27 @@
         "title_other": "Contact data of {{count}} rows stays out",
         "disabled_one": "{{fields}} is turned off in the club and is taken over for nobody.",
         "disabled_other": "{{fields}} are turned off in the club and are taken over for nobody.",
-        "existing": "People who are in the member list already get no contact data from this file. This is how you add it:",
-        "stepEnable": "Have the details turned on: Administration → Club → Member details.",
-        "stepExport": "Export the member list with the identifier.",
-        "stepFill": "Add the details in the exported file. Leave the column “id” as it is.",
-        "stepImport": "Import the file here again.",
-        "toExport": "To the export"
+        "turnOnBack": "If you want to take them over, choose “Back” and then “Yes, turn them on for the whole club”.",
+        "turnOnLater": "If you want to take them over, choose “Later” and have them turned on first.",
+        "existing_one": "{{count}} row belongs to a person who is in the member list already. They get no contact data from this file.",
+        "existing_other": "{{count}} rows belong to people who are in the member list already. They get no contact data from this file.",
+        "way": "You can add contact data later with an export of the member list.",
+        "after": "We show you the steps after the import."
       },
       "check": {
         "title": "Please check",
         "numbers": "Membership numbers are stored as numbers in your file. Spreadsheet programs drop zeros at the start: 007 becomes 7. The import adds nothing. If you need the zeros, enter them as text in the file.",
         "combined_one": "In {{count}} row, postal code and town are in one cell. The import does not split them. If you want them apart, add separate columns for street, postal code and town in the file.",
         "combined_other": "In {{count}} rows, postal code and town are in one cell. The import does not split them. If you want them apart, add separate columns for street, postal code and town in the file.",
-        "phones": "These phone numbers start with 49. Is a + (Germany) or a 0 (area code) missing in front? The import takes them over as they are in the file.",
+        "phones": "These phone numbers start with 49. Is a + (Germany) or a 0 (area code) missing in front? The import takes them over as they are in the file. If one is wrong, change it in the file and choose the file again, or change it later at the member.",
         "phoneRow": "Row {{line}}: {{phone}}"
-      }
+      },
+      "change": "Field and change",
+      "errorsBack": "You can also solve some of the errors with another answer: choose “Back”. The file and your answers are kept.",
+      "enabling": "The import turns on for the whole club: {{fields}}."
     },
     "code": {
-      "required": "Empty, but required. If the joining date is missing, go back and choose one for all",
+      "required": "Empty, but required",
       "too_long": "Longer than 100 characters",
       "invalid_chars": "Holds characters that are not allowed, or no letter",
       "invalid_date": "No valid date (2024-03-01 or 01.03.2024)",
@@ -3658,7 +3660,8 @@
       "before_birth": "Joining would lie before this person’s date of birth",
       "birth_date_hidden": "Only someone who may see the date of birth can enter this earlier joining date",
       "disabled": "This detail is turned off in the club",
-      "postal_code_four_digits": "Only four digits: go back and have the leading zero added. If the address is not in Germany, enter the country in the file"
+      "postal_code_four_digits": "Only four digits: go back and have the leading zero added. If the address is not in Germany, enter the country in the file",
+      "requiredDate": "The joining date is missing. Go back and choose one for all"
     },
     "done": {
       "title": "Import done",
@@ -3670,7 +3673,10 @@
       "skipped_other": "{{count}} already there or unchanged skipped.",
       "toMembers": "To the member list",
       "departments_one": "1 department membership added.",
-      "departments_other": "{{count}} department memberships added."
+      "departments_other": "{{count}} department memberships added.",
+      "contactsTitle": "Add contact data",
+      "contacts_one": "Contact data of {{count}} row was not taken over. This is how you add it:",
+      "contacts_other": "Contact data of {{count}} rows was not taken over. This is how you add it:"
     },
     "back": "Back",
     "next": "Next",
@@ -3739,7 +3745,7 @@
     "help": "Help on the import",
     "questions": {
       "title": "Answer the questions",
-      "intro": "This is what your file leaves open. Your answers apply to this import only and are not stored.",
+      "intro": "Your file leaves these points open. Your answers apply to this import only and are not stored.",
       "examples": "With yes it would look like this:",
       "example": "{{from}} → {{to}}",
       "yes": "Yes, add the zero",
@@ -3754,14 +3760,15 @@
         "phone": "Choose whether to add the zero."
       },
       "enable": {
-        "title": "Turn on these details now?",
+        "title": "Turn on these details with the import?",
         "titleForbidden": "These details are turned off",
         "text": "Your file holds details your club does not record so far:",
-        "retention": "Retention: deleted with the member. If you turn the detail off again, it is deleted for everyone at once.",
+        "retention": "Retention: these details are deleted with the member. If you turn one off again, it is deleted for everyone at once.",
         "yes": "Yes, turn them on for the whole club",
         "no": "No, import without these details",
-        "some": "“Next” turns them on. If you want only some of them, go back and choose “do not take over” for the others.",
-        "forbidden": "Only someone with the right “Set up the club” may turn them on, for example the administrators. You can go on without these details. Or choose “Later” and have them turned on first."
+        "some": "They are turned on only when you import. If you stop before, everything stays as it is. If you want only some of them, go back and choose “do not take over” for the others.",
+        "forbidden": "Only someone with the right “Set up the club” may turn them on, for example the administrators. You can go on without these details. Or choose “Later” and have them turned on first.",
+        "refused": "You may no longer turn them on. Nothing was imported or turned on."
       },
       "joinedOn": {
         "title": "Which joining date applies where there is none?",
@@ -3771,7 +3778,7 @@
       },
       "duplicates": {
         "title": "Are these the same people?",
-        "text": "These rows have the same name and the same joining date. If they are different people, give one of them its own date. If it is the same person, leave out the surplus rows. Without a choice they count as duplicates, and the import does not work.",
+        "text": "These rows have the same name and the same joining date. Each one shows in what it differs. If it is the same person, leave out the surplus rows. Without a choice they count as duplicates, and the import does not work.",
         "omitHint": "Rows left out are not merged: what stands only in them, such as a second department, does not come along.",
         "row": "Row {{line}}: {{name}}, joined {{date}}",
         "own": "Own joining date",
@@ -3780,13 +3787,17 @@
         "last": "At least one row per person stays.",
         "reset": "Clear the choice",
         "resetRow": "Clear the choice for row {{line}}",
-        "truncated": "Only the first 100 rows are shown. Solve them, then the next ones follow."
+        "truncated": "Only the first 100 rows are shown. Solve them, then the next ones follow.",
+        "textOwn": "If they are different people, give one of them its own date.",
+        "fixedDate": "If the joining date is in your file and they are different people, change one of the dates there and choose the file again.",
+        "detail": "{{field}}: {{value}}",
+        "same": "All other details taken over are the same."
       },
       "postalCode": {
         "title": "Postal codes: add the leading zero?",
         "text_one": "{{count}} German postal code has only four digits. Spreadsheet programs often drop the zero at the start.",
         "text_other": "{{count}} German postal codes have only four digits. Spreadsheet programs often drop the zero at the start.",
-        "no": "No, show them as errors"
+        "no": "No, I will correct the file"
       },
       "phone": {
         "title": "Phone numbers: add the leading zero?",
@@ -3794,6 +3805,13 @@
         "text_other": "{{count}} phone numbers start neither with 0 nor with +. Spreadsheet programs often drop the zero at the start.",
         "no": "No, take them over as they are in the file"
       }
+    },
+    "contactSteps": {
+      "enable": "Have the details turned on: Administration → Club → Member details.",
+      "export": "Export the member list with the identifier.",
+      "fill": "Add the details in the exported file. Leave the column “id” as it is.",
+      "import": "Import the file here again.",
+      "toExport": "To the export"
     }
   },
   "ai": {

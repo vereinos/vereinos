@@ -8,6 +8,7 @@
 import { ADMIN_PATH } from './admin';
 import { apiCall, apiGetOrNull } from './api';
 import { ApiError, parseRetryAfter } from './auth';
+import { RIGHT_CLUB_WRITE } from './club';
 
 const BASE = '/api/v1/club-import';
 
@@ -145,10 +146,16 @@ export interface DuplicateRow {
   group: number;
   name: string;
   joinedOn: string;
+  /** The date before the answers for single rows: of the rows with the same one, one has to stay. */
+  baseJoinedOn: string;
+  /** The cells in which the rows of the group differ, "" for an empty one. */
+  details: Partial<Record<Field, string>>;
   /** The date is the common one, so the row can get its own. */
   shared: boolean;
   /** Still a duplicate. */
   open: boolean;
+  /** Another row of the person stays that is not in the list. */
+  more: boolean;
 }
 
 /** A new row whose name the register has with another joining date. */
@@ -190,8 +197,13 @@ export interface Preview {
   omitted: number;
   /** Mapped details with a value in the file that the club has not turned on. */
   disabled: ContactField[];
+  /** Those of disabled the import turns on, as the answers say. */
+  enabling: ContactField[];
   /** Rows with contact data the import does not take. */
   withoutContacts: number;
+  /** Those of them whose person is in the register already, and their details that are turned off. */
+  existingContacts: number;
+  existingDisabled: ContactField[];
   /** null: nothing to ask. A question stays when it is answered. */
   questions: { joinedOn: Question | null; postalCode: Question | null; phone: Question | null };
   duplicates: DuplicateRow[];
@@ -222,6 +234,13 @@ function text(v: unknown): string {
 
 function records(v: unknown): Record<string, unknown>[] {
   return (Array.isArray(v) ? v : []).filter(isRecord);
+}
+
+function cells(v: unknown): Partial<Record<Field, string>> {
+  const out: Partial<Record<Field, string>> = {};
+  if (!isRecord(v)) return out;
+  for (const f of FIELDS) if (typeof v[f] === 'string') out[f] = v[f];
+  return out;
 }
 
 function question(v: unknown): Question | null {
@@ -272,7 +291,10 @@ export function parsePreview(v: unknown): Preview {
     sample: (Array.isArray(v.sample) ? v.sample : []).map(strings),
     omitted: count(v.omitted),
     disabled: strings(v.disabled).filter(isContactField),
+    enabling: strings(v.enabling).filter(isContactField),
     withoutContacts: count(v.without_contacts),
+    existingContacts: count(v.existing_contacts),
+    existingDisabled: strings(v.existing_disabled).filter(isContactField),
     questions: {
       joinedOn: question(questions.joined_on),
       postalCode: question(questions.postal_code),
@@ -283,8 +305,11 @@ export function parsePreview(v: unknown): Preview {
       group: count(d.group),
       name: text(d.name),
       joinedOn: text(d.joined_on),
+      baseJoinedOn: text(d.base_joined_on),
+      details: cells(d.details),
       shared: d.shared === true,
       open: d.open === true,
+      more: d.more === true,
     })),
     duplicatesTruncated: v.duplicates_truncated === true,
     checkPhones: records(v.check_phones).map((r) => ({ line: count(r.line), phone: text(r.phone) })),
@@ -307,8 +332,8 @@ export type RowAnswer = { joinedOn: string } | { omit: true };
 
 /** The answers to the questions; null is not answered. They live in this page only. */
 export interface Answers {
-  /** Turning on the details of Preview.disabled. */
-  enable: boolean | null;
+  /** The details the import turns on in the club; [] is no. */
+  enable: ContactField[] | null;
   /** YYYY-MM-DD for the rows without a joining date. */
   joinedOn: string;
   fillPostal: boolean | null;
@@ -334,6 +359,16 @@ export function questionsOf(p: Preview): QuestionKey[] {
   return keys;
 }
 
+/** Whether yes or no still fits: a yes is for the details that were named with the question. */
+export function enableAnswered(p: Preview, a: Answers): boolean {
+  return a.enable !== null && (a.enable.length === 0 || p.disabled.every((f) => a.enable!.includes(f)));
+}
+
+/** The details with values in the file that stay turned off. */
+export function staysOff(p: Preview): ContactField[] {
+  return p.disabled.filter((f) => !p.enabling.includes(f));
+}
+
 /** The lines that are still duplicates. */
 export function openLines(p: Preview): number[] {
   return p.duplicates.filter((d) => d.open).map((d) => d.line);
@@ -348,7 +383,7 @@ export function unanswered(p: Preview, a: Answers, canEnable: boolean): Question
   return questionsOf(p).filter((key) => {
     switch (key) {
       case 'enable':
-        return canEnable && a.enable === null;
+        return canEnable && !enableAnswered(p, a);
       case 'joined_on':
         return a.joinedOn === '';
       case 'duplicates':
@@ -363,19 +398,36 @@ export function unanswered(p: Preview, a: Answers, canEnable: boolean): Question
 
 /** Whether every other row of the person is left out already: one row has to stay. */
 export function isLastRow(p: Preview, a: Answers, row: DuplicateRow): boolean {
-  const base = (d: DuplicateRow) => (d.shared ? '' : d.joinedOn);
-  const omitted = (line: number) => {
-    const r = a.rows[line];
-    return r !== undefined && 'omit' in r;
-  };
-  const others = p.duplicates.filter((d) => d.group === row.group && base(d) === base(row) && d.line !== row.line);
-  return others.every((d) => omitted(d.line));
+  if (row.more) return false;
+  return !p.duplicates.some((d) => {
+    if (d.group !== row.group || d.line === row.line) return false;
+    const r = a.rows[d.line];
+    if (r && 'omit' in r) return false;
+    return d.baseJoinedOn === row.baseJoinedOn || (r !== undefined && r.joinedOn === row.baseJoinedOn);
+  });
+}
+
+/** Whether err is the refusal to turn on details: a refused leaving date names no right. */
+export function isEnableRefused(err: unknown): boolean {
+  return (
+    err instanceof ApiError &&
+    err.status === 403 &&
+    err.code === 'forbidden' &&
+    isRecord(err.body) &&
+    strings(err.body.rights).includes(RIGHT_CLUB_WRITE)
+  );
+}
+
+/** Whether another answer can solve errors of the preview. */
+export function answersCanHelp(p: Preview, a: Answers): boolean {
+  return (p.questions.postalCode !== null && a.fillPostal !== true) || openLines(p).length > 0;
 }
 
 /** The form field options; "" without an answer. */
 export function answersJson(a: Answers): string {
   const rows = Object.entries(a.rows).map(([line, r]) => [line, 'omit' in r ? { omit: true } : { joined_on: r.joinedOn }]);
   const out = {
+    ...(a.enable?.length && { enable: a.enable }),
     ...(a.joinedOn && { joined_on: a.joinedOn }),
     ...(a.fillPostal !== null && { fill_postal: a.fillPostal }),
     ...(a.fillPhone !== null && { fill_phone: a.fillPhone }),
@@ -420,6 +472,7 @@ async function send(path: string, form: FormData, signal?: AbortSignal, timeoutM
         typeof err.error === 'string' ? err.error : 'http',
         isRecord(err.fields) ? (err.fields as Record<string, string>) : {},
         parseRetryAfter(res.headers?.get('Retry-After')),
+        data,
       );
     }
     return data;

@@ -6,7 +6,7 @@ import { Button, buttonVariants } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
 import { FileStep } from '@/components/club-import/file-step';
 import { MappingStep } from '@/components/club-import/mapping-step';
-import { PreviewStep } from '@/components/club-import/preview-step';
+import { ContactSteps, PreviewStep } from '@/components/club-import/preview-step';
 import { questionId, QuestionsStep } from '@/components/club-import/questions-step';
 import { optionClass } from '@/components/club-import/styles';
 import { Forbidden } from '@/components/forbidden';
@@ -19,15 +19,18 @@ import { ApiError } from '@/lib/auth';
 import { useAuth } from '@/lib/auth-context';
 import { RIGHT_CLUB_WRITE } from '@/lib/club';
 import {
+  answersCanHelp,
   canImport as previewAllowsImport,
   defaultChoice,
   deleteWizard,
+  enableAnswered,
   FIELDS,
   fileProblem,
   getSuggestStatus,
   getWizard,
   hasRepeated,
   isContactField,
+  isEnableRefused,
   isWorkbook,
   missingFields,
   noAnswers,
@@ -55,7 +58,6 @@ import {
 } from '@/lib/club-import';
 import { grantsHave, useGrants } from '@/lib/grants-context';
 import { helpHref } from '@/lib/help';
-import { enableMemberFields } from '@/lib/member-fields';
 import { MEMBERS_PATH } from '@/lib/members';
 import { useApiError } from '@/lib/use-api-error';
 
@@ -112,7 +114,8 @@ function countryName(code: string, language: string, local: string): string {
  *    (suggested by the core) with the first rows; with the AI set up, a
  *    button asks it for a suggestion that only prefills,
  * 3. the questions the file leaves open, only if there are any; those an
- *    answer raises appear in the same step,
+ *    answer raises appear in the same step; details are turned on with the
+ *    import, not before,
  * 4. the preview with every error; "Import" only without errors, after a
  * fresh confirmation. Every step has Back/Next, "Later" (stores step,
  * separator, sheet index and mapping; the file must be chosen again and
@@ -151,7 +154,7 @@ export function AdminImportPage() {
   const [headerConfirmed, setHeaderConfirmed] = useState(false);
   const [aiFields, setAiFields] = useState<ReadonlySet<Field>>(new Set());
   const [suggesting, setSuggesting] = useState(false);
-  const ids = { ai: useId(), aiConfirmHint: useId() };
+  const ids = { ai: useId(), aiConfirmHint: useId(), contacts: useId() };
   const grants = useGrants();
   const [enableRefused, setEnableRefused] = useState(false);
   const canEnable = !enableRefused && (grants.state === 'error' || grantsHave(grants, RIGHT_CLUB_WRITE));
@@ -349,7 +352,8 @@ export function AdminImportPage() {
         showPreview(p, answers);
         goToStep(questionsOf(p).length > 0 ? STEP_QUESTIONS : STEP_PREVIEW);
       } catch (err) {
-        failed(err);
+        if (isEnableRefused(err)) refuseEnable();
+        else failed(err);
       }
     });
 
@@ -365,32 +369,17 @@ export function AdminImportPage() {
         setFocusOn({ key: open[0]! });
         return;
       }
-      let given = answers;
-      if (canEnable && answers.enable && preview.disabled.length > 0) {
-        try {
-          await enableMemberFields(preview.disabled);
-          // Done; should someone turn them off again, that is a new question.
-          given = { ...answers, enable: null };
-        } catch (err) {
-          if (err instanceof ApiError && err.status === 403 && err.code === 'forbidden') {
-            setEnableRefused(true);
-            setFocusOn({ key: 'enable' });
-          } else {
-            failed(err);
-          }
-          return;
-        }
-      }
       try {
-        const p = await previewImport(file, choice.sep, choice.sheet, choice.mapping, given);
+        const p = await previewImport(file, choice.sep, choice.sheet, choice.mapping, answers);
         const stale = answers.joinedOn !== previewDate;
         const asked = questionsOf(preview).filter((k) => k !== 'duplicates' || !stale);
         const seen = stale ? [] : preview.duplicates.map((d) => d.line);
         const fresh = questionsOf(p).filter((k) =>
-          k === 'duplicates' ? openLines(p).some((line) => !seen.includes(line)) : !asked.includes(k),
+          k === 'duplicates'
+            ? openLines(p).some((line) => !seen.includes(line))
+            : !asked.includes(k) || (k === 'enable' && canEnable && !enableAnswered(p, answers)),
         );
-        setAnswers(given);
-        showPreview(p, given);
+        showPreview(p, answers);
         if (fresh.length > 0) {
           setQuestionsNote(t('clubImport.questions.more', { count: fresh.length }));
           setFocusOn({ key: fresh[0]! });
@@ -398,9 +387,19 @@ export function AdminImportPage() {
           goToStep(STEP_PREVIEW);
         }
       } catch (err) {
-        failed(err);
+        if (isEnableRefused(err)) refuseEnable();
+        else failed(err);
       }
     });
+
+  /** The right to turn on details is gone: the question says so and the wizard goes on without them. */
+  function refuseEnable() {
+    setEnableRefused(true);
+    setAnswers((a) => ({ ...a, enable: null }));
+    goToStep(STEP_QUESTIONS);
+    setQuestionsNote(t('clubImport.questions.enable.refused'));
+    setFocusOn({ key: 'enable' });
+  }
 
   const doImport = () =>
     run(async () => {
@@ -409,6 +408,10 @@ export function AdminImportPage() {
         const r = await withReauth(() => runImport(file, choice.sep, choice.sheet, choice.mapping, answers, preview.digest));
         setResult(r);
       } catch (err) {
+        if (isEnableRefused(err)) {
+          refuseEnable();
+          return;
+        }
         failed(err);
         // The file or the register changed: show what holds now.
         if (err instanceof ApiError && (err.code === 'digest_mismatch' || err.code === 'invalid_rows')) {
@@ -524,6 +527,19 @@ export function AdminImportPage() {
           {result.skipped > 0 && ` ${t('clubImport.done.skipped', { count: result.skipped })}`}
           {result.departments > 0 && ` ${t('clubImport.done.departments', { count: result.departments })}`}
         </p>
+        {preview && preview.withoutContacts > 0 && (
+          <section
+            aria-labelledby={ids.contacts}
+            className="flex w-full flex-col gap-2 rounded-large bg-surface-container-high p-4"
+            data-import-done-contacts=""
+          >
+            <h2 id={ids.contacts} className="text-title-medium">
+              {t('clubImport.done.contactsTitle')}
+            </h2>
+            <p className="text-body-medium">{t('clubImport.done.contacts', { count: preview.withoutContacts })}</p>
+            <ContactSteps preview={preview} link />
+          </section>
+        )}
         <Link to={MEMBERS_PATH} className={cn(buttonVariants(), wrapButtonClass)}>
           {t('clubImport.done.toMembers')}
         </Link>
@@ -533,6 +549,11 @@ export function AdminImportPage() {
 
   const key = STEP_KEYS[step]!;
   const canImport = preview !== null && previewAllowsImport(preview);
+  // Another answer solves errors here; a new file would drop them all.
+  const backHelps = preview !== null && preview.invalid > 0 && answersCanHelp(preview, answers);
+  const worthAnotherFile =
+    preview !== null &&
+    (preview.nameWarnings.length > 0 || preview.checkPhones.length > 0 || preview.numberHint || preview.combinedAddress > 0);
   const asked = step > STEP_MAPPING && preview !== null && questionsOf(preview).length > 0;
   // Without questions there is one step less.
   const total = asked || step === STEP_QUESTIONS ? STEPS : STEPS - 1;
@@ -649,7 +670,7 @@ export function AdminImportPage() {
           />
         )}
 
-        {step === STEP_PREVIEW && preview && <PreviewStep preview={preview} />}
+        {step === STEP_PREVIEW && preview && <PreviewStep preview={preview} canEnable={canEnable} backHelps={backHelps} />}
 
         {step === STEP_QUESTIONS && (
           <p aria-live="polite" aria-atomic="true" className="text-body-medium empty:hidden" data-import-questions-note="">
@@ -665,7 +686,7 @@ export function AdminImportPage() {
         <div className="flex flex-col gap-3">
           <div className="flex max-w-full flex-wrap gap-2">
             {step > 0 && (
-              <Button type="button" variant="outline" className={wrapButtonClass} onClick={() => goToStep(step === STEP_PREVIEW && !asked ? STEP_MAPPING : step - 1)}>
+              <Button type="button" variant={step === STEP_PREVIEW && backHelps ? 'default' : 'outline'} className={wrapButtonClass} onClick={() => goToStep(step === STEP_PREVIEW && !asked ? STEP_MAPPING : step - 1)}>
                 {t('clubImport.back')}
               </Button>
             )}
@@ -680,9 +701,10 @@ export function AdminImportPage() {
                 {t('clubImport.import')}
               </Button>
             )}
-            {step === STEP_PREVIEW && !canImport && (
+            {step === STEP_PREVIEW && (!canImport || worthAnotherFile) && (
               <Button
                 type="button"
+                variant={canImport || backHelps ? 'outline' : 'default'}
                 className={wrapButtonClass}
                 onClick={() => {
                   setFile(null);

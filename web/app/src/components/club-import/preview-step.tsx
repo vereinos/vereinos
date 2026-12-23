@@ -7,7 +7,7 @@ import { buttonVariants } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
 import { wrapButtonClass } from '@/components/wrap-button';
 import { EXPORT_CONTACTS_PATH } from '@/lib/club-export';
-import { canImport, FIELDS, isContactField, type Field, type Preview } from '@/lib/club-import';
+import { canImport, FIELDS, isContactField, staysOff, type ContactField, type Field, type Preview } from '@/lib/club-import';
 import { formatDate } from '@/lib/members';
 import { cellClass, scrollClass } from './styles';
 
@@ -46,6 +46,7 @@ const FORM_CODES = ['invalid', 'invalid_chars', 'too_long', 'taken'];
 
 /** The text of a row error. */
 function codeText(t: TFunction, field: string, code: string): string {
+  if (field === 'joined_on' && code === 'required') return t('clubImport.code.requiredDate');
   if (FILE_CONTACT_CODES.includes(`${field}.${code}`)) return t(`clubImport.contactCode.${field}.${code}`);
   if (isContactField(field) && FORM_CODES.includes(code)) {
     return t(`memberFields.errors.${field}.${code}`, t('clubImport.code.unknown'));
@@ -96,7 +97,7 @@ function Table({ head, rows, labelledBy, name }: { head: string[]; rows: ReactNo
           {rows.map((row, i) => (
             <tr key={i} className="border-t border-outline-variant">
               {row.map((cell, j) => (
-                <td key={j} className={cn(cellClass, 'wrap-anywhere')}>
+                <td key={j} className={cellClass}>
                   {cell}
                 </td>
               ))}
@@ -108,14 +109,29 @@ function Table({ head, rows, labelledBy, name }: { head: string[]; rows: ReactNo
   );
 }
 
-/** What the import would do: numbers, everything worth a look, changes, errors. */
-export function PreviewStep({ preview }: { preview: Preview }) {
+/** The names of details as a list in the language of the page. */
+function useDetailList() {
+  const { t, i18n } = useTranslation();
+  const list = new Intl.ListFormat(i18n.language, { type: 'conjunction' });
+  return (fields: readonly ContactField[]) => list.format(fields.map((f) => t(`memberFields.label.${f}`)));
+}
+
+/**
+ * What the import would do: numbers, everything worth a look, changes,
+ * errors. backHelps says that another answer can solve errors.
+ */
+export function PreviewStep({ preview, canEnable, backHelps }: { preview: Preview; canEnable: boolean; backHelps: boolean }) {
   const { t } = useTranslation();
   const changesId = useId();
   const errorsId = useId();
   const line = t('clubImport.preview.line');
-  const field = t('clubImport.preview.field');
-  const value = (v: string) => (v === '' ? <span className="text-on-surface-variant">{t('clubImport.preview.empty')}</span> : v);
+  const details = useDetailList();
+  const value = (label: string, v: string) => (
+    <span className="block">
+      <span className="text-on-surface-variant">{label}: </span>
+      {v === '' ? <span className="text-on-surface-variant">{t('clubImport.preview.empty')}</span> : <span className="wrap-anywhere">{v}</span>}
+    </span>
+  );
   return (
     <>
       <section className="flex flex-col gap-2 rounded-large bg-surface-container-low p-4">
@@ -132,10 +148,15 @@ export function PreviewStep({ preview }: { preview: Preview }) {
         {preview.invalid === 0 && preview.new === 0 && preview.updated === 0 && preview.departments === 0 && (
           <p className="text-body-large">{t('clubImport.preview.nothing')}</p>
         )}
+        {preview.enabling.length > 0 && (
+          <p className="text-body-medium" data-import-enabling="">
+            {t('clubImport.preview.enabling', { fields: details(preview.enabling) })}
+          </p>
+        )}
         {canImport(preview) && <p className="text-body-medium text-on-surface-variant">{t('clubImport.preview.confirmHint')}</p>}
       </section>
       <NameWarnings preview={preview} />
-      <WithoutContacts preview={preview} />
+      <WithoutContacts preview={preview} canEnable={canEnable} />
       <CheckContacts preview={preview} />
       {preview.changes.length > 0 && (
         <section aria-labelledby={changesId} className="flex flex-col gap-2">
@@ -146,8 +167,15 @@ export function PreviewStep({ preview }: { preview: Preview }) {
           <Table
             name="changes"
             labelledBy={changesId}
-            head={[line, field, t('clubImport.preview.old'), t('clubImport.preview.new')]}
-            rows={preview.changes.map((c) => [c.line, fieldText(t, c.field), value(c.old), value(c.new)])}
+            head={[line, t('clubImport.preview.change')]}
+            rows={preview.changes.map((c) => [
+              c.line,
+              <div key="change" className="min-w-48">
+                <span className="block text-title-small">{fieldText(t, c.field)}</span>
+                {value(t('clubImport.preview.old'), c.old)}
+                {value(t('clubImport.preview.new'), c.new)}
+              </div>,
+            ])}
           />
           {preview.changesTruncated && <p className="text-body-medium">{t('clubImport.preview.changesTruncated')}</p>}
         </section>
@@ -158,6 +186,11 @@ export function PreviewStep({ preview }: { preview: Preview }) {
             {t('clubImport.preview.errorsTitle')}
           </h2>
           <p className="text-body-medium text-on-surface-variant">{t('clubImport.preview.errorsIntro')}</p>
+          {backHelps && (
+            <p className="text-body-medium" data-import-errors-back="">
+              {t('clubImport.preview.errorsBack')}
+            </p>
+          )}
           <Table
             name="errors"
             labelledBy={errorsId}
@@ -167,7 +200,7 @@ export function PreviewStep({ preview }: { preview: Preview }) {
               <div key="problem" className="min-w-48">
                 <span className="block text-title-small">{fieldText(t, e.field)}</span>
                 <span className="block">{codeText(t, e.field, e.code)}</span>
-                <span className="block text-on-surface-variant">{withoutTrailingEmpty(e.cells).join(' · ')}</span>
+                <span className="block wrap-anywhere text-on-surface-variant">{withoutTrailingEmpty(e.cells).join(' · ')}</span>
               </div>,
             ])}
           />
@@ -211,35 +244,57 @@ function NameWarnings({ preview }: { preview: Preview }) {
   );
 }
 
-/** Contact data that stays out, and the way to add it to people who are in the register. */
-function WithoutContacts({ preview }: { preview: Preview }) {
-  const { t, i18n } = useTranslation();
+/**
+ * How to add contact data later. The link leaves the wizard, which would
+ * drop the file and the answers, so only the page after the import has it.
+ */
+export function ContactSteps({ preview, link = false }: { preview: Preview; link?: boolean }) {
+  const { t } = useTranslation();
+  const enable = staysOff(preview).length > 0 || preview.existingDisabled.some((f) => !preview.enabling.includes(f));
+  return (
+    <>
+      <ol className="list-decimal pl-6 text-body-medium" data-import-contact-steps="">
+        {enable && <li>{t('clubImport.contactSteps.enable')}</li>}
+        <li>{t('clubImport.contactSteps.export')}</li>
+        <li>{t('clubImport.contactSteps.fill')}</li>
+        <li>{t('clubImport.contactSteps.import')}</li>
+      </ol>
+      {link && (
+        <Link to={EXPORT_CONTACTS_PATH} className={cn(buttonVariants({ variant: 'outline' }), wrapButtonClass, 'self-start')}>
+          {t('clubImport.contactSteps.toExport')}
+        </Link>
+      )}
+    </>
+  );
+}
+
+/** Contact data that stays out, the easiest way to still take it, and what follows after the import. */
+function WithoutContacts({ preview, canEnable }: { preview: Preview; canEnable: boolean }) {
+  const { t } = useTranslation();
+  const details = useDetailList();
   const id = useId();
   if (preview.withoutContacts === 0) return null;
-  const list = new Intl.ListFormat(i18n.language, { type: 'conjunction' });
+  const off = staysOff(preview);
+  // With nothing to import there is no page after it to show the steps.
+  const nothing = !canImport(preview) && preview.invalid === 0;
   return (
     <section aria-labelledby={id} className="flex flex-col gap-2 rounded-large bg-surface-container-high p-4" data-import-without-contacts="">
       <h2 id={id} className="text-title-medium">
         {t('clubImport.preview.contacts.title', { count: preview.withoutContacts })}
       </h2>
-      {preview.disabled.length > 0 && (
+      {off.length > 0 && (
         <p className="text-body-medium">
-          {t('clubImport.preview.contacts.disabled', {
-            count: preview.disabled.length,
-            fields: list.format(preview.disabled.map((f) => t(`memberFields.label.${f}`))),
-          })}
+          {t('clubImport.preview.contacts.disabled', { count: off.length, fields: details(off) })}{' '}
+          {t(canEnable ? 'clubImport.preview.contacts.turnOnBack' : 'clubImport.preview.contacts.turnOnLater')}
         </p>
       )}
-      <p className="text-body-medium">{t('clubImport.preview.contacts.existing')}</p>
-      <ol className="list-decimal pl-6 text-body-medium">
-        {preview.disabled.length > 0 && <li>{t('clubImport.preview.contacts.stepEnable')}</li>}
-        <li>{t('clubImport.preview.contacts.stepExport')}</li>
-        <li>{t('clubImport.preview.contacts.stepFill')}</li>
-        <li>{t('clubImport.preview.contacts.stepImport')}</li>
-      </ol>
-      <Link to={EXPORT_CONTACTS_PATH} className={cn(buttonVariants({ variant: 'outline' }), wrapButtonClass, 'self-start')}>
-        {t('clubImport.preview.contacts.toExport')}
-      </Link>
+      {preview.existingContacts > 0 && (
+        <p className="text-body-medium">{t('clubImport.preview.contacts.existing', { count: preview.existingContacts })}</p>
+      )}
+      <p className="text-body-medium">
+        {t('clubImport.preview.contacts.way')} {!nothing && t('clubImport.preview.contacts.after')}
+      </p>
+      {nothing && <ContactSteps preview={preview} />}
     </section>
   );
 }

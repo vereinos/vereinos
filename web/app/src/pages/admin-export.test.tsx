@@ -279,7 +279,7 @@ describe('export wizard', () => {
     await click(input(app.container, 'vos-export-column', 'id'));
     await click(button(app.container, 'Weiter'));
     expect(heading(app.container)).toBe('Format wählen und herunterladen');
-    expect(app.container.querySelector('[data-export-summary]')?.textContent).toBe('Spalten: Mitglieds-ID. Status aktiv, Format XLSX');
+    expect(app.container.querySelector('[data-export-summary]')?.textContent).toBe('Spalten: Kennung. Status aktiv, Format XLSX');
   });
 
   it('"Later" stores the choice, the desk shows the card and "Continue" opens step and choice again', async () => {
