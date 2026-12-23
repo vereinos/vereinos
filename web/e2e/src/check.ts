@@ -296,6 +296,17 @@ export class Vos {
     this.flush(name, shot);
   }
 
+  /**
+   * Only a screenshot, for another part of a step that check() has already
+   * checked as a whole. No axe: at any scroll position the fixed header may
+   * cover half a control, which axe reports as a target that is too small.
+   */
+  async look(name: string): Promise<void> {
+    const shot = this.shots.next(name);
+    await this.shoot(shot);
+    this.data.screenshots.push(shot);
+  }
+
   private baseOrigin(): string {
     return this.data.selftest ? env.selftestURL : baseURL();
   }
