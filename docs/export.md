@@ -14,7 +14,7 @@ Jede Datenart braucht das Recht, mit dem man dieselben Daten schon in der Oberfl
 | Rollen (`roles`) | `core.roles.read` | eine Rolle je Zeile, nach ID | XLSX, CSV, JSON | `export.roles` |
 | Rollenzuordnungen (`role_assignments`) | `core.roles.read` **und** `core.members.read` | eine Zuordnung je Zeile, nach Rollen-ID, Nachname, Vorname, Konto-ID | XLSX, CSV, JSON | `export.role_assignments` |
 | Abteilungen (`departments`) | `core.members.read` | eine Abteilung je Zeile, nach Pfad | XLSX, CSV, JSON | `export.departments` |
-| Abteilungszugehörigkeiten (`department_memberships`, Pfad `department-memberships`) | `core.members.read` | eine Zugehörigkeit je Zeile, nach Nachname, Vorname, Mitglieds-ID, Beginn; Filter `status` | XLSX, CSV, JSON | `export.department_memberships` |
+| Abteilungszugehörigkeiten (`department_memberships`, Pfad `department-memberships`) | `core.members.read` | eine Zugehörigkeit je Zeile, nach Nachname, Vorname, Kennung des Mitglieds, Beginn; Filter `status` | XLSX, CSV, JSON | `export.department_memberships` |
 | Gruppen (`groups`) | `core.groups.read` **und** `core.members.read` | eine Gruppe je Zeile, nach Name; Stand heute | XLSX, CSV, JSON | `export.groups` |
 | Gruppenmitglieder (`group_members`, Pfad `group-members`) | `core.groups.read` **und** `core.members.read` | ein Mitglied einer Gruppe je Zeile, Gruppen nach Name, darin nach Nachname, Vorname; Stand heute | XLSX, CSV, JSON | `export.group_members` |
 | Vereinstermine (`calendar`) | keines (aktives Konto) | ein Termin für alle je Zeile, nach Beginn, dann ID | XLSX, CSV, JSON, iCalendar | `export.calendar` |
@@ -109,7 +109,7 @@ Vorausgewählte Spalten sind **fett**.
 | `member_number`, `email`, `phone`, `street`, `postal_code`, `city`, `country` | Mitgliedsnummer und Kontaktdaten, leer (JSON: `null`) ohne Wert, Land als Kürzel. Nur, solange der Verein die Angabe [eingeschaltet](mitglieder.md) hat: Sonst nennt `GET /kinds` die Spalte nicht, und ein Download mit ihr antwortet `400` mit `columns: disabled`. Nie vorausgewählt. Der Assistent sagt vor dem Herunterladen, dass die Datei Kontaktdaten enthält und sicher aufbewahrt werden muss. Es genügt `core.members.read` für den ganzen Verein, das dieselben Angaben in der Mitgliederliste zeigt; das Geburtsdatum ist keine Spalte |
 | `departments` | Pfade der Abteilungen, in denen das Mitglied heute ist (`Fußball / Jugend`); in XLSX und CSV mit `; ` getrennt, in JSON als Array |
 | `groups` | Namen der Gruppen, in denen das Mitglied heute ist (von Hand und aus Regel, nach Name); in XLSX und CSV mit `; ` getrennt, in JSON als Array. Braucht zusätzlich `core.groups.read`: ohne das Recht nennt `GET /kinds` die Spalte nicht, und ein Download mit ihr antwortet `403` mit `rights`. Der Kern rechnet je Seite der Liste einmal (`groups.Service.GroupNamesOf`), nicht je Mitglied |
-| `id` | Mitglieds-ID (UUID) |
+| `id` | Kennung (UUID), für den erneuten Import |
 
 **Abteilungen** – der Baum aus [Abteilungen](abteilungen.md), ohne Personen. Manche Namen lassen dennoch Schlüsse zu (etwa „Rehasport“); der Hinweis im Assistenten sagt das.
 
@@ -126,7 +126,7 @@ Vorausgewählte Spalten sind **fett**.
 
 | Spalte | Inhalt |
 | --- | --- |
-| `member_id` | Mitglieds-ID |
+| `member_id` | Kennung des Mitglieds |
 | **`given_name`**, **`family_name`** | Name des Mitglieds |
 | `department` | Name der Abteilung |
 | **`path`** | Pfad der Abteilung |
@@ -153,7 +153,7 @@ Vorausgewählte Spalten sind **fett**.
 | `group_key` | Kurzschlüssel der Gruppe |
 | **`group`** | Name der Gruppe |
 | **`source`** | `manual` (von Hand) oder `rule` (aus Regel) |
-| `member_id` | Mitglieds-ID |
+| `member_id` | Kennung des Mitglieds |
 | **`given_name`**, **`family_name`** | Name des Mitglieds |
 | `added_at` | Zeitpunkt der Aufnahme in eine Gruppe von Hand (RFC 3339), leer (JSON: `null`) aus Regel |
 
@@ -166,7 +166,7 @@ Vorausgewählte Spalten sind **fett**.
 | `builtin` | `true` für eingebaute Rollen, sonst `false` |
 | **`rights`** | gespeicherte Rechte, sortiert; in XLSX und CSV mit Leerzeichen getrennt in einer Zelle, in JSON als Array |
 
-**Rollenzuordnungen** – die Namen kommen über das Konto (`accounts.member_id` → Mitglied). Ein Konto ohne Mitglied (etwa ein Admin-Konto) hat leere Namen und eine leere Mitglieds-ID.
+**Rollenzuordnungen** – die Namen kommen über das Konto (`accounts.member_id` → Mitglied). Ein Konto ohne Mitglied (etwa ein Admin-Konto) hat leere Namen und eine leere Kennung des Mitglieds.
 
 | Spalte | Inhalt |
 | --- | --- |
@@ -174,7 +174,7 @@ Vorausgewählte Spalten sind **fett**.
 | **`role_name`** | Name der Rolle |
 | **`given_name`** | Vorname des Mitglieds hinter dem Konto |
 | **`family_name`** | Nachname des Mitglieds hinter dem Konto |
-| `member_id` | Mitglieds-ID |
+| `member_id` | Kennung des Mitglieds |
 | `account_id` | Konto-ID |
 
 **Vereinstermine** – Zeiten in CSV und XLSX in der Vereinszeitzone `Europe/Berlin` als `2026-11-09 18:30`, ganztägig als Datum; `end` ist bei ganztägigen Terminen der **letzte Tag** (inklusiv), nicht der Tag danach wie im Kalender und in iCalendar.
