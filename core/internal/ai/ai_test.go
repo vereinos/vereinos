@@ -73,6 +73,31 @@ func TestRunTaskNotAllowed(t *testing.T) {
 	}
 }
 
+// The contact data of a member list leaves only as shapes: no name,
+// address or number, and every target field has a meaning.
+func TestImportMappingContacts(t *testing.T) {
+	f := newFixture(t, Options{})
+	fk := newFake(t, fixed(`{"given_name":"Vorname","family_name":"Nachname","email":"E-Mail","postal_code":"PLZ","street":"Wo"}`))
+	f.set(fk.URL+"/v1", "")
+	row := []string{"Quirinella", "Zwetschgenbaum", "quirinella.z@example.org", "+49 371 5550123", "Dahlienweg 17", "09119", "Dippoldiswalde", "Liechtenstein", "M-4711"}
+	got, err := f.svc.SuggestMapping(context.Background(), testActor, MappingInput{
+		Header: []string{"Vorname", "Nachname", "E-Mail", "Telefon", "Wo", "PLZ", "Ort", "Land", "Mitgliedsnummer"}, Rows: [][]string{row}, HeaderConfirmed: true})
+	if err != nil || got["postal_code"] != "PLZ" || got["street"] != "Wo" {
+		t.Fatalf("mapping %v, %v", got, err)
+	}
+	body := fk.lastBody()
+	for _, v := range append(row, "5550123", "Dahlienweg", "example.org", "4711") {
+		if strings.Contains(body, v) {
+			t.Errorf("request contains %q", v)
+		}
+	}
+	for _, field := range clubimport.Fields {
+		if fieldMeanings[field] == "" || !strings.Contains(body, fieldMeanings[field]) {
+			t.Errorf("request lacks the meaning of %s", field)
+		}
+	}
+}
+
 // Criterion 3 and 7: import.mapping against a fake gives the mapping;
 // neither request nor audit entry carry a sample value, and the call
 // writes exactly one audit entry.

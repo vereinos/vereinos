@@ -198,7 +198,8 @@ func (d Details) Get(name string) string {
 	return ""
 }
 
-func (d *Details) set(name, v string) {
+// Put sets the optional field name to v; an unknown name changes nothing.
+func (d *Details) Put(name, v string) {
 	if p := d.field(name); p != nil {
 		*p = v
 	}

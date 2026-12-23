@@ -25,7 +25,7 @@ const (
 	maxPart = 8 << 10
 	// maxBody leaves room for the other fields and the multipart framing
 	// around a file of vostable.MaxFileSize.
-	maxBody = vostable.MaxFileSize + 64<<10
+	maxBody = vostable.MaxFileSize + 96<<10
 )
 
 // Handler serves the API under Prefix. Every request needs Right; the
@@ -81,6 +81,7 @@ func (h *Handler) authorized(fresh bool, next action) http.HandlerFunc {
 type upload struct {
 	file            []byte
 	mapping         Mapping
+	answers         Answers
 	sep             rune
 	digest          string
 	headerConfirmed bool
@@ -90,7 +91,7 @@ type upload struct {
 
 // Optional form fields of preview and import, and of the suggestion.
 var (
-	tableFields   = []string{"mapping", "sep", "sheet", "digest"}
+	tableFields   = []string{"mapping", "sep", "sheet", "digest", "options"}
 	suggestFields = []string{"sep", "sheet", "header_confirmed"}
 )
 
@@ -100,7 +101,7 @@ var errUploadTooLarge = errors.New("clubimport: upload too large")
 // readUpload reads the multipart body part by part with MultipartReader,
 // so nothing goes to a temporary file as with ParseMultipartForm. Fields:
 // file (required) and those named in allowed, out of mapping (JSON object
-// field → header), sep, sheet (index from 0 as a decimal number), digest
+// field → header), options (Answers as JSON), sep, sheet (index from 0 as a decimal number), digest
 // and header_confirmed ("true" or ""); each at most once.
 func readUpload(w http.ResponseWriter, r *http.Request, allowed []string) (upload, error) {
 	var up upload
@@ -131,8 +132,11 @@ func readUpload(w http.ResponseWriter, r *http.Request, allowed []string) (uploa
 		}
 		seen[name] = true
 		limit := int64(maxPart)
-		if name == "file" {
+		switch name {
+		case "file":
 			limit = vostable.MaxFileSize
+		case "options":
+			limit = MaxOptions
 		}
 		data, err := io.ReadAll(io.LimitReader(part, limit+1))
 		if err != nil {
@@ -149,6 +153,10 @@ func readUpload(w http.ResponseWriter, r *http.Request, allowed []string) (uploa
 			up.file, hasFile = data, true
 		case "mapping":
 			if up.mapping, err = decodeMapping(data); err != nil {
+				return up, err
+			}
+		case "options":
+			if up.answers, err = decodeAnswers(data); err != nil {
 				return up, err
 			}
 		case "sep":
@@ -234,7 +242,7 @@ func readTable(w http.ResponseWriter, r *http.Request, allowed []string) (upload
 
 // input is the upload as Input, with what the principal of r may see.
 func (h *Handler) input(r *http.Request, up upload) (Input, error) {
-	in := Input{Mapping: up.mapping}
+	in := Input{Mapping: up.mapping, Answers: up.answers}
 	_, err := h.authz.Authorize(r, access.MembersBirthdate)
 	if errors.Is(err, access.ErrForbidden) {
 		in.BirthDateHidden = true

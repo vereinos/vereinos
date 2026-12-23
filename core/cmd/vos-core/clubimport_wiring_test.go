@@ -99,7 +99,7 @@ func TestClubImportWiring(t *testing.T) {
 	if len(got) != 1 || got[0]["url"] != clubimport.PagePath {
 		t.Fatalf("card: %v", got)
 	}
-	if step, _ := got[0]["step"].(map[string]any); step["done"] != float64(1) || step["total"] != float64(3) {
+	if step, _ := got[0]["step"].(map[string]any); step["done"] != float64(1) || step["total"] != float64(4) {
 		t.Fatalf("card step: %v", got[0])
 	}
 	// "Not now" deletes it.

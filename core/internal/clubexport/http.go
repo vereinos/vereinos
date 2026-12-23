@@ -141,10 +141,18 @@ func (h *Handler) allowed(r *http.Request, k Kind) (access.Principal, error) {
 }
 
 // columnsAllowed returns the columns of k the principal of r may choose:
-// those without ColumnRights and those whose rights it holds.
+// those without ColumnRights and those whose rights it holds, without the
+// disabled ones.
 func (h *Handler) columnsAllowed(r *http.Request, k Kind) ([]string, error) {
+	off, err := h.s.disabled(r.Context(), k)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]string, 0, len(k.Columns))
 	for _, c := range k.Columns {
+		if slices.Contains(off, c) {
+			continue
+		}
 		if rights := k.ColumnRights[c]; len(rights) > 0 {
 			if _, err := access.AuthorizeAll(h.authz, r, rights...); errors.Is(err, access.ErrForbidden) {
 				continue
@@ -158,7 +166,8 @@ func (h *Handler) columnsAllowed(r *http.Request, k Kind) ([]string, error) {
 }
 
 // parse is ParseRequest for the principal of r: a chosen column whose
-// ColumnRights it lacks is 403, naming every missing right.
+// ColumnRights it lacks is 403, naming every missing right; one of a field
+// that is turned off is CodeDisabled.
 func (h *Handler) parse(r *http.Request, k Kind) (Request, error) {
 	req, err := ParseRequest(k, r.URL.RawQuery)
 	if err != nil {
@@ -176,6 +185,13 @@ func (h *Handler) parse(r *http.Request, k Kind) (Request, error) {
 		if _, err := access.AuthorizeAll(h.authz, r, need...); err != nil {
 			return Request{}, err
 		}
+	}
+	off, err := h.s.disabled(r.Context(), k)
+	if err != nil {
+		return Request{}, err
+	}
+	if slices.ContainsFunc(req.Columns, func(c string) bool { return slices.Contains(off, c) }) {
+		return Request{}, &ValidationError{Fields: map[string]string{"columns": CodeDisabled}}
 	}
 	return req, nil
 }

@@ -73,7 +73,8 @@ func (noCalendar) Location(string) *time.Location                       { return
 
 // export returns the member list as the export writes it in format
 // (query value, e.g. "xlsx" or "csv&sep=%3B"), with every column but
-// groups, which needs core.groups.read and is not imported, and every
+// groups, which needs core.groups.read and is not imported, and the
+// optional fields that are turned off, and every
 // member.
 func (e *env) export(format string) string {
 	e.t.Helper()
@@ -86,7 +87,13 @@ func (e *env) export(format string) string {
 		e.t.Fatal(err)
 	}
 	kind, _ := clubexport.KindOf(clubexport.KindMembers)
-	cols := slices.DeleteFunc(slices.Clone(kind.Columns), func(c string) bool { return c == "groups" })
+	cfg, err := e.members.Fields(context.Background())
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	cols := slices.DeleteFunc(slices.Clone(kind.Columns), func(c string) bool {
+		return c == "groups" || slices.Contains(members.ImportOptional, c) && !cfg.Has(c)
+	})
 	r := httptest.NewRequest("GET", clubexport.Prefix+"/members?format="+format+"&status=all&columns="+strings.Join(cols, ","), nil)
 	r.Header.Set("X-Test-Account", admin)
 	r.Header.Set("X-Test-Fresh", "1")
@@ -453,11 +460,11 @@ func TestWizard(t *testing.T) {
 		status int
 		want   string
 	}{
-		{`{"step":3,"sep":"|","mapping":{}}`, 400, `{"error":"invalid","fields":{"sep":"unknown","step":"unknown"}}`},
+		{`{"step":4,"sep":"|","mapping":{}}`, 400, `{"error":"invalid","fields":{"sep":"unknown","step":"unknown"}}`},
 		{`{"step":0,"sep":"","sheet":64,"mapping":{}}`, 400, `{"error":"invalid","fields":{"sheet":"unknown"}}`},
 		{`{"step":0,"sep":"","sheet":-1,"mapping":{}}`, 400, `{"error":"invalid","fields":{"sheet":"unknown"}}`},
 		{`{"step":0,"sep":"","sheet":"Aktive","mapping":{}}`, 400, `{"error":"invalid_body"}`},
-		{`{"step":0,"sep":"","mapping":{"email":"E-Mail"}}`, 400, `{"error":"invalid","fields":{"mapping.mapping":"unknown"}}`},
+		{`{"step":0,"sep":"","mapping":{"birth_date":"Geburt"}}`, 400, `{"error":"invalid","fields":{"mapping.mapping":"unknown"}}`},
 		{`{"step":0,"sep":"","mapping":{"given_name":"A","family_name":"A"}}`, 400, `{"error":"invalid","fields":{"mapping.family_name":"repeated","mapping.given_name":"repeated"}}`},
 		{`{"step":0,"sep":"","mapping":{"given_name":"` + strings.Repeat("a", vostable.MaxHeader+1) + `"}}`, 400, `{"error":"invalid","fields":{"mapping.given_name":"invalid"}}`},
 		{`{"step":0,"sep":"","mapping":{},"file":"x"}`, 400, `{"error":"invalid_body"}`},

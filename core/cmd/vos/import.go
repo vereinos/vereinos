@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 	"unicode"
 )
 
@@ -22,7 +23,8 @@ const importPath = "/api/v1/club-import/members"
 // importFields are the target fields of the member import in the order of
 // the core (clubimport.Fields); maxImportFile is vostable.MaxFileSize,
 // maxImportSheets vostable.MaxSheets.
-var importFields = []string{"given_name", "family_name", "joined_on", "left_on", "status", "department", "fee_type", "id"}
+var importFields = []string{"given_name", "family_name", "joined_on", "left_on", "status", "department", "fee_type",
+	"member_number", "email", "phone", "street", "postal_code", "city", "country", "id"}
 
 const (
 	maxImportFile   = 2 << 20
@@ -30,8 +32,9 @@ const (
 )
 
 // importPreview is what vos reads of a preview. The cells of faulty rows,
-// the sample rows, the old and new values of changes and the names of the
-// sheets are not decoded: vos never shows cell contents or sheet names, so
+// the sample rows, the old and new values of changes, the examples of the
+// questions, the names and numbers in the lists of rows and the names of
+// the sheets are not decoded: vos never shows cell contents or sheet names, so
 // they cannot end up in the terminal's history. Of the sheets it counts
 // the entries only.
 type importPreview struct {
@@ -46,6 +49,7 @@ type importPreview struct {
 	Unchanged int               `json:"unchanged"`
 	Existing  int               `json:"existing"`
 	Invalid   int               `json:"invalid"`
+	Omitted   int               `json:"omitted"`
 	// Departments rows add a department membership.
 	Departments int `json:"departments"`
 	Errors      []struct {
@@ -58,15 +62,95 @@ type importPreview struct {
 		Line  int    `json:"line"`
 		Field string `json:"field"`
 	} `json:"changes"`
-	ChangesTruncated bool   `json:"changes_truncated"`
-	Digest           string `json:"digest"`
+	ChangesTruncated bool     `json:"changes_truncated"`
+	Disabled         []string `json:"disabled"`
+	WithoutContacts  int      `json:"without_contacts"`
+	Questions        struct {
+		JoinedOn   *importQuestion `json:"joined_on"`
+		PostalCode *importQuestion `json:"postal_code"`
+		Phone      *importQuestion `json:"phone"`
+	} `json:"questions"`
+	Duplicates []struct {
+		Line int  `json:"line"`
+		Open bool `json:"open"`
+	} `json:"duplicates"`
+	CheckPhones     []importLine `json:"check_phones"`
+	NameWarnings    []importLine `json:"name_warnings"`
+	NumberHint      bool         `json:"number_hint"`
+	CombinedAddress int          `json:"combined_address"`
+	// Lists are cut at 100 rows.
+	DuplicatesTruncated   bool   `json:"duplicates_truncated"`
+	CheckPhonesTruncated  bool   `json:"check_phones_truncated"`
+	NameWarningsTruncated bool   `json:"name_warnings_truncated"`
+	Digest                string `json:"digest"`
 }
 
-// mapFlags collects the repeatable --map field=Column.
-type mapFlags []string
+type importQuestion struct {
+	Count int `json:"count"`
+}
 
-func (m *mapFlags) String() string     { return strings.Join(*m, " ") }
-func (m *mapFlags) Set(v string) error { *m = append(*m, v); return nil }
+type importLine struct {
+	Line int `json:"line"`
+}
+
+// listFlag collects a repeatable flag.
+type listFlag []string
+
+func (l *listFlag) String() string     { return strings.Join(*l, " ") }
+func (l *listFlag) Set(v string) error { *l = append(*l, v); return nil }
+
+// importAnswers are the answers to the questions of the import
+// (clubimport.Answers).
+type importAnswers struct {
+	JoinedOn   string                     `json:"joined_on,omitempty"`
+	FillPostal bool                       `json:"fill_postal,omitempty"`
+	FillPhone  bool                       `json:"fill_phone,omitempty"`
+	Rows       map[string]importRowAnswer `json:"rows,omitempty"`
+}
+
+type importRowAnswer struct {
+	JoinedOn string `json:"joined_on,omitempty"`
+	Omit     bool   `json:"omit,omitempty"`
+}
+
+// addRows adds the values of --row-date (LINE=DATE) and --omit (LINE).
+func (a *importAnswers) addRows(dates, omit []string) error {
+	add := func(flag, line string, r importRowAnswer) error {
+		n, err := strconv.Atoi(line)
+		if err != nil || n < 1 {
+			return usagef("import: %s %q: want the number of a line", flag, line)
+		}
+		line = strconv.Itoa(n)
+		if _, twice := a.Rows[line]; twice {
+			return usagef("import: --row-date and --omit name line %s twice", line)
+		}
+		if a.Rows == nil {
+			a.Rows = map[string]importRowAnswer{}
+		}
+		a.Rows[line] = r
+		return nil
+	}
+	for _, v := range dates {
+		line, date, _ := strings.Cut(v, "=")
+		if !isImportDate(date) {
+			return usagef("import: --row-date %q: want LINE=YYYY-MM-DD", v)
+		}
+		if err := add("--row-date", line, importRowAnswer{JoinedOn: date}); err != nil {
+			return err
+		}
+	}
+	for _, line := range omit {
+		if err := add("--omit", line, importRowAnswer{Omit: true}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func isImportDate(v string) bool {
+	_, err := time.Parse(time.DateOnly, v)
+	return err == nil
+}
 
 // importMembers runs `vos import members`: the same preview and import as
 // the import wizard of the web interface. It shows the mapping, the
@@ -78,8 +162,14 @@ func (c *cli) importMembers(args []string) error {
 	file := set.String("file", "", "CSV, XLSX or ODS file")
 	sep := set.String("sep", "", "CSV only: , ; or tab")
 	sheet := set.Int("sheet", 1, "XLSX and ODS only: the number of the sheet, from 1")
-	var mapArgs mapFlags
+	var mapArgs, rowDates, omit listFlag
+	var answers importAnswers
 	set.Var(&mapArgs, "map", "field=Column, repeatable")
+	set.StringVar(&answers.JoinedOn, "joined-on", "", "YYYY-MM-DD: the joining date of rows without one")
+	set.BoolVar(&answers.FillPostal, "fill-postal", false, "add the leading zero to German postal codes of four digits")
+	set.BoolVar(&answers.FillPhone, "fill-phone", false, "add the leading zero to phone numbers that start neither with 0 nor +")
+	set.Var(&rowDates, "row-date", "LINE=YYYY-MM-DD: own joining date of a duplicate row, repeatable")
+	set.Var(&omit, "omit", "LINE: leave out a duplicate row, repeatable")
 	dryRun := set.Bool("dry-run", false, "stop after the preview")
 	pos, err := parse(set, args, 1)
 	if err != nil {
@@ -96,6 +186,15 @@ func (c *cli) importMembers(args []string) error {
 		return usagef(`import: unknown separator %q: want ",", ";" or tab`, *sep)
 	case given["sheet"] && (*sheet < 1 || *sheet > maxImportSheets):
 		return usagef("import: --sheet %d: want a number from 1 to %d", *sheet, maxImportSheets)
+	case given["joined-on"] && !isImportDate(answers.JoinedOn):
+		return usagef("import: --joined-on %q: want YYYY-MM-DD", answers.JoinedOn)
+	}
+	if err := answers.addRows(rowDates, omit); err != nil {
+		return err
+	}
+	options, err := json.Marshal(answers)
+	if err != nil {
+		return err
 	}
 	overrides := map[string]string{}
 	for _, m := range mapArgs {
@@ -141,6 +240,9 @@ func (c *cli) importMembers(args []string) error {
 			}
 			fields = append(fields, [2]string{"mapping", string(b)})
 		}
+		if string(options) != "{}" {
+			fields = append(fields, [2]string{"options", string(options)})
+		}
 		if digest != "" {
 			fields = append(fields, [2]string{"digest", digest})
 		}
@@ -183,6 +285,8 @@ func (c *cli) importMembers(args []string) error {
 
 	problems := len(p.Missing) > 0 || p.Invalid > 0
 	switch {
+	case problems && p.Questions.JoinedOn != nil && answers.JoinedOn == "":
+		return errors.New("nothing was imported; rows have no joining date: give one for all of them with --joined-on")
 	case *dryRun && problems:
 		return errors.New("the file cannot be imported like this; fix it or the mapping (--map)")
 	case *dryRun:
@@ -254,7 +358,7 @@ func (c *cli) printPreview(p *importPreview) {
 		if h := p.Mapping[f]; h != "" {
 			col = printable(h)
 		}
-		fmt.Fprintf(w, "  %-12s %s\n", f, col)
+		fmt.Fprintf(w, "  %-13s %s\n", f, col)
 	}
 	if len(p.Missing) > 0 {
 		missing := make([]string, len(p.Missing))
@@ -271,12 +375,16 @@ func (c *cli) printPreview(p *importPreview) {
 	}
 	fmt.Fprintf(w, "Rows: %d (%d new%s, %d changed, %d unchanged, %d already in the register, %d with errors)\n",
 		p.Rows, p.New, unknown, p.Updated, p.Unchanged, p.Existing, p.Invalid)
+	if p.Omitted > 0 {
+		fmt.Fprintf(w, "Rows left out (--omit): %d\n", p.Omitted)
+	}
 	if p.UnknownID > 0 {
 		fmt.Fprintln(w, "Rows with an id not in the register are created as new members with a new id; they may be people erased on request.")
 	}
 	if p.Departments > 0 {
 		fmt.Fprintf(w, "Department memberships to add: %d\n", p.Departments)
 	}
+	c.printNotes(p)
 	c.printChanges(p)
 	if len(p.Errors) == 0 {
 		return
@@ -287,11 +395,70 @@ func (c *cli) printPreview(p *importPreview) {
 		if e.Field != "" {
 			field = printable(e.Field)
 		}
-		fmt.Fprintf(w, "  line %-6d %-12s %s\n", e.Line, field, printable(e.Code))
+		fmt.Fprintf(w, "  line %-6d %-13s %s\n", e.Line, field, printable(e.Code))
 	}
 	if p.ErrorsTruncated {
 		fmt.Fprintf(w, "Only the first %d errors are listed.\n", len(p.Errors))
 	}
+}
+
+// printNotes says what the import asks or warns about, with counts and
+// lines, never with a value.
+func (c *cli) printNotes(p *importPreview) {
+	w := c.stderr
+	if len(p.Disabled) > 0 {
+		off := make([]string, len(p.Disabled))
+		for i, f := range p.Disabled {
+			off[i] = printable(f)
+		}
+		fmt.Fprintf(w, "Turned off in the club, so not imported: %s. An administrator turns them on in the web interface.\n", strings.Join(off, ", "))
+	}
+	if p.WithoutContacts > 0 {
+		fmt.Fprintf(w, "Rows whose contact data is not imported: %d. For people already in the register: export the members with their id (vos export members), fill in the data there and import that file.\n", p.WithoutContacts)
+	}
+	if q := p.Questions.JoinedOn; q != nil {
+		fmt.Fprintf(w, "Rows without a joining date: %d (--joined-on gives one for all)\n", q.Count)
+	}
+	if q := p.Questions.PostalCode; q != nil {
+		fmt.Fprintf(w, "German postal codes of four digits: %d (--fill-postal adds the leading zero)\n", q.Count)
+	}
+	if q := p.Questions.Phone; q != nil {
+		fmt.Fprintf(w, "Phone numbers without 0 or + at the start: %d (--fill-phone adds the leading zero)\n", q.Count)
+	}
+	var open []int
+	for _, d := range p.Duplicates {
+		if d.Open {
+			open = append(open, d.Line)
+		}
+	}
+	printLines(w, "Same name and joining date, --row-date or --omit solves it", open, p.DuplicatesTruncated)
+	printLines(w, "Phone numbers that start with 49, please check", linesOf(p.CheckPhones), p.CheckPhonesTruncated)
+	printLines(w, "Warning: the name is in the register with another joining date, these rows would add the person again", linesOf(p.NameWarnings), p.NameWarningsTruncated)
+	if p.NumberHint {
+		fmt.Fprintln(w, "The membership numbers are numbers in the spreadsheet: leading zeros may be missing.")
+	}
+	if p.CombinedAddress > 0 {
+		fmt.Fprintf(w, "Rows with postal code and place in one column: %d; the import does not split them.\n", p.CombinedAddress)
+	}
+}
+
+func linesOf(rows []importLine) []int {
+	out := make([]int, len(rows))
+	for i, r := range rows {
+		out[i] = r.Line
+	}
+	return out
+}
+
+func printLines(w io.Writer, text string, lines []int, truncated bool) {
+	if len(lines) == 0 {
+		return
+	}
+	more := ""
+	if truncated {
+		more = " and more"
+	}
+	fmt.Fprintf(w, "%s: line %s%s\n", text, strings.Trim(strings.ReplaceAll(fmt.Sprint(lines), " ", ", "), "[]"), more)
 }
 
 // printChanges lists the changed fields per line, never their values.
@@ -362,6 +529,8 @@ func importError(err error) error {
 			msg += " (line " + printable(line) + ")"
 		}
 		return errors.New(msg)
+	case ae.status == http.StatusBadRequest && ae.code == "invalid" && ae.fields["options"] != "":
+		return errors.New("--joined-on, --row-date and --omit do not fit the file: --row-date is for duplicate rows with the date of --joined-on, --omit for duplicate rows, and one row of each person stays")
 	case ae.status == http.StatusBadRequest && ae.code == "invalid" && len(ae.fields) > 0:
 		var parts []string
 		for _, f := range slices.Sorted(maps.Keys(ae.fields)) {

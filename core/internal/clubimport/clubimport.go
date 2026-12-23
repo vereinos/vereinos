@@ -9,7 +9,10 @@
 // import needs core.members.write, a freshly confirmed session and the
 // same digest, and creates all new members and changes all recognized
 // ones or none. A row is recognized only by the id of the register (the
-// column id of the export); name and joining date only skip a row. A row
+// column id of the export); name and joining date only skip a row. The
+// contact data (members.ImportOptional) comes along while its fields are
+// turned on; what the file leaves open the preview asks once for all rows,
+// and the answers go into the digest as well. A row
 // may name a department and a fee type: a new member, and a known one
 // never in that department, gets a membership from its joining date in
 // the same transaction, through the one write of package departments.
@@ -33,8 +36,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode"
-	"unicode/utf8"
 
 	"vereinos.org/vereinos/core/internal/access"
 	"vereinos.org/vereinos/core/internal/audit"
@@ -67,25 +68,6 @@ const (
 	MaxChanges = 100
 	// SampleRows is how many rows a preview shows as a sample.
 	SampleRows = 5
-)
-
-// Target fields.
-const (
-	FieldGivenName  = "given_name"
-	FieldFamilyName = "family_name"
-	FieldJoinedOn   = "joined_on"
-	FieldLeftOn     = "left_on"
-	FieldStatus     = "status"
-	FieldDepartment = "department"
-	FieldFeeType    = "fee_type"
-	FieldID         = "id"
-)
-
-// Fields are the target fields in the order of the UI; Required those
-// every import needs a column for.
-var (
-	Fields   = []string{FieldGivenName, FieldFamilyName, FieldJoinedOn, FieldLeftOn, FieldStatus, FieldDepartment, FieldFeeType, FieldID}
-	Required = []string{FieldGivenName, FieldFamilyName, FieldJoinedOn}
 )
 
 // Separators are the field separators a request may name; "" means
@@ -130,113 +112,10 @@ func (e *ValidationError) Error() string {
 	return fmt.Sprintf("clubimport: invalid input in %d field(s)", len(e.Fields))
 }
 
-// synonyms are the normalized column headers each field is suggested
-// for, in the order of Fields.
-var synonyms = map[string][]string{
-	FieldGivenName:  {"givenname", "vorname", "vornamen", "rufname", "firstname", "forename", "first"},
-	FieldFamilyName: {"familyname", "nachname", "familienname", "name", "zuname", "lastname", "surname", "last"},
-	FieldJoinedOn:   {"joinedon", "eintritt", "eintrittsdatum", "eintrittam", "beitritt", "beitrittsdatum", "mitgliedseit", "joined", "joindate", "membersince"},
-	FieldLeftOn:     {"lefton", "austritt", "austrittsdatum", "austrittam", "ausgetretenam", "left", "leavedate"},
-	FieldStatus:     {"status", "mitgliedsstatus"},
-	FieldDepartment: {"department", "abteilung", "sparte", "section"},
-	FieldFeeType:    {"feetype", "beitragsart", "beitragsgruppe", "tarif"},
-	FieldID:         {"id", "mitgliedsid", "memberid"},
-}
-
-// KnownHeader reports whether h is one of the headers Suggest knows for a
-// field.
-func KnownHeader(h string) bool {
-	n := normalize(h)
-	for _, f := range Fields {
-		if slices.Contains(synonyms[f], n) {
-			return true
-		}
-	}
-	return false
-}
-
-// normalize lowers a header and keeps only letters and digits.
-func normalize(h string) string {
-	var b strings.Builder
-	for _, r := range strings.ToLower(h) {
-		if unicode.IsLetter(r) || unicode.IsDigit(r) {
-			b.WriteRune(r)
-		}
-	}
-	return b.String()
-}
-
-// Mapping maps a target field to the header of its column. A field
-// without a column is not in it.
-type Mapping map[string]string
-
-// Suggest maps every field to the leftmost header that is one of its
-// synonyms and not yet taken. It is deterministic: the same header gives
-// the same mapping.
-func Suggest(header []string) Mapping {
-	m := Mapping{}
-	taken := make([]bool, len(header))
-	for _, f := range Fields {
-		for i, h := range header {
-			if !taken[i] && h != "" && slices.Contains(synonyms[f], normalize(h)) {
-				m[f] = h
-				taken[i] = true
-				break
-			}
-		}
-	}
-	return m
-}
-
-// check returns the codes per field of a mapping that names an unknown
-// field, a header of more than vostable.MaxHeader characters or one header twice.
-// With header it also needs every header to be one of the file.
-func (m Mapping) check(header []string) map[string]string {
-	fields := map[string]string{}
-	used := map[string]string{}
-	for f, h := range m {
-		switch {
-		case !slices.Contains(Fields, f):
-			fields["mapping"] = CodeUnknown
-		case h == "" || !utf8.ValidString(h) || utf8.RuneCountInString(h) > vostable.MaxHeader:
-			fields[f] = CodeInvalid
-		case header != nil && !slices.Contains(header, h):
-			fields[f] = CodeUnknown
-		case used[h] != "":
-			fields[f] = CodeRepeated
-			fields[used[h]] = CodeRepeated
-		default:
-			used[h] = f
-		}
-	}
-	return fields
-}
-
-// Missing returns the required fields without a column.
-func (m Mapping) Missing() []string {
-	var out []string
-	for _, f := range Required {
-		if m[f] == "" {
-			out = append(out, f)
-		}
-	}
-	return out
-}
-
-// mapped returns the fields of m in the order of Fields.
-func (m Mapping) mapped() []string {
-	var out []string
-	for _, f := range Fields {
-		if m[f] != "" {
-			out = append(out, f)
-		}
-	}
-	return out
-}
-
 // Register is the member register (members.Service).
 type Register interface {
 	CheckImport(im members.ImportMember) (members.ImportMember, map[string]string)
+	CheckImportOptional(field, v string) (string, string)
 	DiffImport(m members.Member, im members.ImportMember, mapped []string, cfg members.FieldConfig, birthDateHidden bool) (members.ImportUpdate, []string, map[string]string)
 	Fields(ctx context.Context) (members.FieldConfig, error)
 	ImportRegister(ctx context.Context) ([]members.Member, error)
@@ -340,13 +219,15 @@ type Preview struct {
 	// register does not have. Updated rows carry the id of a member and
 	// would change it, Unchanged ones match it already. Existing rows
 	// (without a known id) have the name and joining date of a member and
-	// would be skipped. Invalid ones have errors.
+	// would be skipped. Invalid ones have errors. Omitted rows are left
+	// out as the answers say; they count nowhere else.
 	New       int `json:"new"`
 	UnknownID int `json:"unknown_id"`
 	Updated   int `json:"updated"`
 	Unchanged int `json:"unchanged"`
 	Existing  int `json:"existing"`
 	Invalid   int `json:"invalid"`
+	Omitted   int `json:"omitted"`
 	// Departments rows without errors would add a department membership:
 	// new members, and known ones never in the department of the row.
 	Departments int `json:"departments"`
@@ -360,7 +241,29 @@ type Preview struct {
 	ChangesTruncated bool     `json:"changes_truncated"`
 	// Sample are the first SampleRows rows, cut like the cells of errors.
 	Sample [][]string `json:"sample"`
-	// Digest identifies mapping and rows; an import needs the same.
+	// Disabled are the mapped optional fields with a value in the file that
+	// the club has not turned on; the import leaves them out.
+	Disabled []string `json:"disabled"`
+	// WithoutContacts rows have contact data the import does not take: their
+	// person is in the register and the row has no id, or the field is
+	// turned off.
+	WithoutContacts int       `json:"without_contacts"`
+	Questions       Questions `json:"questions"`
+	// Duplicates, CheckPhones and NameWarnings hold at most MaxListed
+	// entries each; the flag behind tells whether there were more.
+	Duplicates            []DuplicateRow `json:"duplicates"`
+	DuplicatesTruncated   bool           `json:"duplicates_truncated"`
+	CheckPhones           []PhoneRow     `json:"check_phones"`
+	CheckPhonesTruncated  bool           `json:"check_phones_truncated"`
+	NameWarnings          []NameWarning  `json:"name_warnings"`
+	NameWarningsTruncated bool           `json:"name_warnings_truncated"`
+	// NumberHint: membership numbers come from number cells, so leading
+	// zeros may be missing.
+	NumberHint bool `json:"number_hint"`
+	// CombinedAddress rows have a postal code and a place in one cell; the
+	// import does not split them.
+	CombinedAddress int `json:"combined_address"`
+	// Digest identifies mapping, answers and rows; an import needs the same.
 	Digest string `json:"digest"`
 
 	members []members.ImportMember
@@ -369,13 +272,22 @@ type Preview struct {
 	// an updated or existing member.
 	joins       map[int]departments.NewMembership
 	updateJoins map[string]departments.NewMembership
+	// columns are the mapped fields without the disabled ones.
+	columns []string
 }
 
 // rowResult is what Analyze found out about one row.
 type rowResult struct {
-	r     vostable.Row
-	codes map[string]string
-	im    members.ImportMember
+	r vostable.Row
+	// values are the cells by field, for a recognized member with the
+	// values of the register in the empty ones it needs.
+	values map[string]string
+	codes  map[string]string
+	// shared: the joining date is Answers.JoinedOn; omit: the row is left
+	// out.
+	shared bool
+	omit   bool
+	im     members.ImportMember
 	// For a row with the id of a member: the member, the update and the
 	// fields it changes.
 	member  *members.Member
@@ -395,25 +307,28 @@ type rowResult struct {
 }
 
 // Input is what a preview and an import take besides the file. Mapping nil
-// means the suggestion. BirthDateHidden tells that the actor may not see
+// means the suggestion. Answers are those to the questions of the preview
+// before. BirthDateHidden tells that the actor may not see
 // the date of birth (access.MembersBirthdate).
 type Input struct {
 	Mapping         Mapping
+	Answers         Answers
 	BirthDateHidden bool
 }
 
-// Analyze checks the rows of t with mapping m, or with the suggestion
-// when m is nil.
+// Analyze checks the rows of t with the mapping of in, or with the
+// suggestion when it is nil.
 //
 // A row with the id of a member is an update of that member; a row
 // without an id or with an id the register does not have is new, or
 // existing if a member has its name and joining date after the updates.
+// An empty cell of an update changes nothing.
 func (s *Service) Analyze(ctx context.Context, t *vostable.Table, in Input) (*Preview, error) {
 	m := in.Mapping
 	if m == nil {
-		m = Suggest(t.Header)
+		m = Suggest(MemberTargets, t.Header)
 	}
-	fields := m.check(t.Header)
+	fields := m.check(MemberTargets, t.Header)
 	if s.structure == nil {
 		for _, f := range []string{FieldDepartment, FieldFeeType} {
 			if m[f] != "" {
@@ -432,23 +347,28 @@ func (s *Service) Analyze(ctx context.Context, t *vostable.Table, in Input) (*Pr
 	if sheets == nil {
 		sheets = []string{}
 	}
-	p := &Preview{Format: t.Format, Sheets: sheets, Sheet: t.Sheet, Sep: sep, Header: t.Header, Mapping: m, Missing: m.Missing(), Rows: len(t.Rows),
-		Errors: []RowError{}, Changes: []Change{}, Sample: [][]string{}}
-	if p.Missing == nil {
-		p.Missing = []string{}
-	}
+	p := &Preview{Format: t.Format, Sheets: sheets, Sheet: t.Sheet, Sep: sep, Header: t.Header, Mapping: m, Missing: m.missing(MemberTargets), Rows: len(t.Rows),
+		Errors: []RowError{}, Changes: []Change{}, Sample: [][]string{}, Disabled: []string{},
+		Duplicates: []DuplicateRow{}, CheckPhones: []PhoneRow{}, NameWarnings: []NameWarning{}}
 	for _, r := range t.Rows[:min(SampleRows, len(t.Rows))] {
 		p.Sample = append(p.Sample, cut(r.Cells))
+	}
+	cfg, err := s.members.Fields(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("clubimport: preview: %w", err)
 	}
 	col := map[string]int{}
 	for _, f := range Fields {
 		col[f] = slices.Index(t.Header, m[f])
 	}
-	mapped := m.mapped()
+	mapped := m.mapped(MemberTargets)
+	p.columns = slices.DeleteFunc(slices.Clone(mapped), func(f string) bool {
+		return slices.Contains(members.ImportOptional, f) && !cfg.Has(f)
+	})
 	digest := sha256.New()
-	// Mapping and values are length-prefixed by JSON, so no two inputs
-	// write the same bytes. Format and sheet bind an import to the sheet
-	// of the preview.
+	// Mapping, answers and values are length-prefixed by JSON, so no two
+	// inputs write the same bytes. Format and sheet bind an import to the
+	// sheet of the preview, Columns to the fields that were turned on.
 	enc := json.NewEncoder(digest)
 	_ = enc.Encode(struct {
 		V       int
@@ -456,17 +376,15 @@ func (s *Service) Analyze(ctx context.Context, t *vostable.Table, in Input) (*Pr
 		Sheet   int
 		Fields  []string
 		Headers []string
-	}{4, t.Format, t.Sheet, mapped, mappedHeaders(m)})
+		Columns []string
+		Answers Answers
+	}{5, t.Format, t.Sheet, mapped, mappedHeaders(m), p.columns, in.Answers})
 
 	if len(p.Missing) > 0 {
 		p.Digest = hex.EncodeToString(digest.Sum(nil))
 		return p, nil
 	}
 	register, err := s.members.ImportRegister(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("clubimport: preview: %w", err)
-	}
-	cfg, err := s.members.Fields(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("clubimport: preview: %w", err)
 	}
@@ -483,35 +401,34 @@ func (s *Service) Analyze(ctx context.Context, t *vostable.Table, in Input) (*Pr
 
 	results := make([]rowResult, 0, len(t.Rows))
 	seenIDs := map[string]bool{}
+	filled := map[string]bool{}
 	for _, r := range t.Rows {
 		values := make([]string, len(Fields))
-		byField := map[string]string{}
+		res := rowResult{r: r, values: map[string]string{}, codes: map[string]string{}}
 		for i, f := range Fields {
 			if m[f] != "" {
 				values[i] = strings.TrimSpace(undefuse(r.Cell(col[f])))
-				byField[f] = values[i]
+				res.values[f] = values[i]
+				filled[f] = filled[f] || values[i] != ""
 			}
 		}
 		_ = enc.Encode(values)
-		res := rowResult{r: r}
-		// checkRow checks the cells as they are, also for a recognized
-		// member whose row changes nothing: a leaving date whose retention
-		// has run out is retention_expired either way, because the
-		// register must not keep that person.
-		res.im, res.codes = s.checkRow(byField)
-		id := byField[FieldID]
+		id := res.values[FieldID]
 		switch {
 		case id == "":
 		case !members.ValidID(id):
-			if res.codes[FieldID] == "" {
-				res.codes[FieldID] = members.CodeInvalidID
-			}
+			res.codes[FieldID] = members.CodeInvalidID
 		case seenIDs[id]:
 			res.codes[""] = members.CodeDuplicateInFile
 		default:
 			seenIDs[id] = true
 			if mem, ok := byID[id]; ok {
 				res.member = &mem
+				for _, f := range []string{FieldGivenName, FieldFamilyName, FieldJoinedOn} {
+					if res.values[f] == "" {
+						res.values[f] = fieldValue(mem, f)
+					}
+				}
 				// A change of the register after the preview changes the
 				// digest.
 				_ = enc.Encode(registerValues(mem, m))
@@ -519,19 +436,43 @@ func (s *Service) Analyze(ctx context.Context, t *vostable.Table, in Input) (*Pr
 				res.unknownID = true
 			}
 		}
+		results = append(results, res)
+	}
+	for _, f := range members.ImportOptional {
+		if filled[f] && !cfg.Has(f) {
+			p.Disabled = append(p.Disabled, f)
+		}
+	}
+	if err := in.Answers.joinDates(p, results); err != nil {
+		return nil, err
+	}
+	results = slices.DeleteFunc(results, func(res rowResult) bool { return res.omit })
+	p.Omitted = len(t.Rows) - len(results)
+
+	contacts := contactRun{s: s, m: m, col: col, cfg: cfg, answers: in.Answers, p: p}
+	for i := range results {
+		res := &results[i]
+		// checkRow checks the cells as they are, also for a recognized
+		// member whose row changes nothing: a leaving date whose retention
+		// has run out is retention_expired either way, because the
+		// register must not keep that person.
+		var codes map[string]string
+		res.im, codes = s.checkRow(res.values)
+		// A cell that is too long is that, not also an invalid id.
+		maps.Copy(res.codes, codes)
 		leftOn := res.im.LeftOn
 		if res.member != nil {
+			contacts.check(res)
 			if len(res.codes) == 0 {
-				res.update, res.changed, res.codes = s.members.DiffImport(*res.member, res.im, mapped, cfg, in.BirthDateHidden)
-				if res.codes == nil {
-					res.codes = map[string]string{}
-				}
+				var codes map[string]string
+				res.update, res.changed, codes = s.members.DiffImport(*res.member, res.im, p.columns, cfg, in.BirthDateHidden)
+				maps.Copy(res.codes, codes)
 			}
-			if m[FieldLeftOn] == "" {
+			if leftOn == "" {
 				leftOn = res.member.LeftOn
 			}
 		}
-		if code := s.checkStatus(byField[FieldStatus], leftOn); code != "" && res.codes[FieldLeftOn] == "" && res.codes[FieldStatus] == "" {
+		if code := s.checkStatus(res.values[FieldStatus], leftOn); code != "" && res.codes[FieldLeftOn] == "" && res.codes[FieldStatus] == "" {
 			res.codes[FieldStatus] = code
 		}
 		if view != nil {
@@ -541,14 +482,29 @@ func (s *Service) Analyze(ctx context.Context, t *vostable.Table, in Input) (*Pr
 					res.codes[FieldJoinedOn] = members.CodeAfterDepartmentStart
 				}
 			}
-			resolveDepartment(view, byField, &res)
+			resolveDepartment(view, res.values, res)
 			// The ids, not the names: a renamed department changes no row.
 			_ = enc.Encode([]string{res.department, res.feeType})
 		}
-		results = append(results, res)
 	}
-	p.Digest = hex.EncodeToString(digest.Sum(nil))
 	s.matchKeys(register, results)
+	existing := make([]bool, len(results))
+	for i := range results {
+		// The person of an existing row keeps their contact data, so the row
+		// raises neither a question nor an error about it.
+		if existing[i] = results[i].existing; !existing[i] && results[i].member == nil {
+			contacts.check(&results[i])
+		}
+		if contacts.drops(&results[i]) {
+			p.WithoutContacts++
+		}
+	}
+	// A member with the name and date of a row changes what the import does
+	// with it.
+	_ = enc.Encode(existing)
+	p.Digest = hex.EncodeToString(digest.Sum(nil))
+	matchNumbers(register, results)
+	p.warnNames(register, results)
 	if view != nil {
 		planJoins(view, register, results)
 	}
@@ -594,7 +550,8 @@ func (s *Service) Analyze(ctx context.Context, t *vostable.Table, in Input) (*Pr
 // is CodeDuplicateInFile; an update that gives its member the key of
 // another member or of such a row is CodeDuplicateMember; a row without a
 // known id whose key a member has is existing, and ambiguous if more than
-// one member has it.
+// one member has it. A row counts as a duplicate, or as existing, also
+// with an error in another field.
 //
 // members.Import checks the same again in its transaction against the
 // register then, which may have changed since the preview; this copy
@@ -617,7 +574,7 @@ func (s *Service) matchKeys(register []members.Member, results []rowResult) {
 	rows := map[string]bool{}
 	for i := range results {
 		res := &results[i]
-		if res.member != nil || len(res.codes) > 0 {
+		if res.member != nil || !res.hasKey() {
 			continue
 		}
 		key := keyOf(res.im.GivenName, res.im.FamilyName, res.im.JoinedOn)
@@ -647,11 +604,22 @@ func (s *Service) matchKeys(register []members.Member, results []rowResult) {
 	}
 	for i := range results {
 		res := &results[i]
-		if res.member == nil && len(res.codes) == 0 {
+		if res.member == nil && res.hasKey() {
 			n := count[keyOf(res.im.GivenName, res.im.FamilyName, res.im.JoinedOn)]
 			res.existing, res.ambiguous = n > 0, n > 1
 		}
 	}
+}
+
+// hasKey reports whether name, joining date and id of the row are valid, so
+// it can be compared with other rows and members.
+func (r *rowResult) hasKey() bool {
+	for _, f := range []string{"", FieldGivenName, FieldFamilyName, FieldJoinedOn, FieldID} {
+		if r.codes[f] != "" {
+			return false
+		}
+	}
+	return r.im.GivenName != "" && r.im.FamilyName != "" && r.im.JoinedOn != ""
 }
 
 // resolveDepartment finds the department and fee type the cells of a row
@@ -765,11 +733,18 @@ func registerValues(mem members.Member, m Mapping) []string {
 			out = append(out, "")
 		}
 	}
+	for _, f := range members.ImportOptional {
+		if m[f] != "" || f == FieldCountry && m[FieldPostalCode] != "" {
+			out = append(out, mem.Details.Get(f))
+		} else {
+			out = append(out, "")
+		}
+	}
 	return out
 }
 
 func memberOf(im members.ImportMember) members.Member {
-	return members.Member{GivenName: im.GivenName, FamilyName: im.FamilyName, JoinedOn: im.JoinedOn, LeftOn: im.LeftOn}
+	return members.Member{GivenName: im.GivenName, FamilyName: im.FamilyName, JoinedOn: im.JoinedOn, LeftOn: im.LeftOn, Details: im.Details}
 }
 
 // fieldValue is the value of a target field of mem.
@@ -784,12 +759,12 @@ func fieldValue(mem members.Member, field string) string {
 	case FieldLeftOn:
 		return mem.LeftOn
 	}
-	return ""
+	return mem.Details.Get(field)
 }
 
 func mappedHeaders(m Mapping) []string {
 	var out []string
-	for _, f := range m.mapped() {
+	for _, f := range m.mapped(MemberTargets) {
 		out = append(out, m[f])
 	}
 	return out
@@ -822,7 +797,8 @@ func (p *Preview) addError(r vostable.Row, field, code string) {
 func (s *Service) checkRow(values map[string]string) (members.ImportMember, map[string]string) {
 	codes := map[string]string{}
 	for f, v := range values {
-		if vostable.RuneOffset(v, MaxCell) < len(v) {
+		// contactRun.check has the limits of the optional fields.
+		if !slices.Contains(members.ImportOptional, f) && vostable.RuneOffset(v, MaxCell) < len(v) {
 			codes[f] = CodeCellTooLong
 		}
 	}
@@ -933,7 +909,7 @@ func (s *Service) Import(ctx context.Context, by audit.Actor, t *vostable.Table,
 	if p.Invalid > 0 {
 		return Result{}, ErrInvalidRows
 	}
-	columns := strings.Join(p.Mapping.mapped(), ",")
+	columns := strings.Join(p.columns, ",")
 	rows := len(t.Rows)
 	joined := 0
 	summary := func(r members.ImportResult) audit.Entry {
@@ -945,6 +921,9 @@ func (s *Service) Import(ctx context.Context, by audit.Actor, t *vostable.Table,
 			"rows":          strconv.Itoa(rows),
 			"format":        t.Format,
 			"sheet":         strconv.Itoa(t.Sheet),
+		}
+		if p.Omitted > 0 {
+			details["count_omitted"] = strconv.Itoa(p.Omitted)
 		}
 		if p.Mapping[FieldDepartment] != "" {
 			details["count_departments"] = strconv.Itoa(joined)
@@ -989,7 +968,7 @@ func (s *Service) Import(ctx context.Context, by audit.Actor, t *vostable.Table,
 
 // Errors of Import.
 var (
-	ErrDigestMismatch    = errors.New("clubimport: file or mapping changed since the preview")
+	ErrDigestMismatch    = errors.New("clubimport: file, mapping, answers or register changed since the preview")
 	ErrMappingIncomplete = errors.New("clubimport: a required field has no column")
 	ErrInvalidRows       = errors.New("clubimport: rows with errors")
 )

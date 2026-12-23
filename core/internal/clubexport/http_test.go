@@ -116,7 +116,8 @@ func TestInvalidParameters(t *testing.T) {
 		{"columns=given_name", "format", CodeRequired},
 		{"format=xls&columns=given_name", "format", CodeUnknown},
 		{"format=csv&columns=rights", "columns", CodeUnknown},
-		{"format=csv&columns=email", "columns", CodeUnknown},
+		{"format=csv&columns=email", "columns", CodeDisabled},
+		{"format=csv&columns=birth_date", "columns", CodeUnknown},
 		{"format=csv", "columns", CodeRequired},
 		{"format=csv&columns=", "columns", CodeRequired},
 		{"format=csv&columns=given_name,,id", "columns", CodeEmpty},
@@ -303,7 +304,7 @@ func TestWizardAPI(t *testing.T) {
 
 	bad := []struct{ name, body, code string }{
 		{"unknown field", `{"kind":"members","step":1,"columns":[],"status":"all","format":"csv","sep":",","name":"Anna"}`, "invalid_body"},
-		{"unknown column", `{"kind":"members","step":1,"columns":["email"],"status":"all","format":"csv","sep":","}`, `"columns":"unknown"`},
+		{"unknown column", `{"kind":"members","step":1,"columns":["birth_date"],"status":"all","format":"csv","sep":","}`, `"columns":"unknown"`},
 		{"repeated column", `{"kind":"members","step":1,"columns":["id","id"],"status":"all","format":"csv","sep":","}`, `"columns":"duplicate"`},
 		{"unknown kind", `{"kind":"other","step":1,"columns":[],"status":"all","format":"csv","sep":","}`, `"kind":"unknown"`},
 		{"step too far", `{"kind":"members","step":3,"columns":[],"status":"all","format":"csv","sep":","}`, `"step":"unknown"`},

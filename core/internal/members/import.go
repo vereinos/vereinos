@@ -149,7 +149,7 @@ func (s *Service) CheckImport(im ImportMember) (ImportMember, map[string]string)
 			fields[f] = CodeInvalid
 			continue
 		}
-		im.Details.set(f, checkOptional(fields, f, im.Details.Get(f), s.today()))
+		im.Details.Put(f, checkOptional(fields, f, im.Details.Get(f), s.today()))
 	}
 	if len(fields) == 0 {
 		return im, nil
@@ -328,7 +328,7 @@ func (s *Service) applyUpdate(m Member, u ImportUpdate, cfg FieldConfig) (Member
 	}
 	for _, f := range ImportOptional {
 		if v := u.Changes.Optional[f]; v != "" && v != m.Details.Get(f) {
-			m.Details.set(f, v)
+			m.Details.Put(f, v)
 			changed = append(changed, f)
 		}
 	}
