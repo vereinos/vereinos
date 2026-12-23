@@ -1,8 +1,8 @@
 // The import of the member list (/api/v1/club-import, docs/import.md): a
 // wizard takes a CSV, XLSX or ODS file (one sheet of it), maps its columns to the fields of the register,
-// shows a preview with every error and every change of a member recognized by
+// asks once for all rows what the file leaves open, shows a preview with every error and every change of a member recognized by
 // its id, and imports after a fresh confirmation.
-// The file stays in the browser; "Later" keeps only step, separator, the
+// File and answers stay in the browser; "Later" keeps only step, separator, the
 // index of the sheet and mapping per account, so the desk can offer to
 // continue (source core.import).
 import { ADMIN_PATH } from './admin';
@@ -15,9 +15,26 @@ export const IMPORT_PATH = `${ADMIN_PATH}/import`;
 /** The desk source of the wizard; its card has "Not now". */
 export const IMPORT_SOURCE = 'core.import';
 
-export const FIELDS = ['given_name', 'family_name', 'joined_on', 'left_on', 'status', 'department', 'fee_type', 'id'] as const;
+/** The optional details of a member an import and an export know; the date of birth is not one. */
+export const CONTACT_FIELDS = ['member_number', 'email', 'phone', 'street', 'postal_code', 'city', 'country'] as const;
+export type ContactField = (typeof CONTACT_FIELDS)[number];
+
+export const FIELDS = [
+  'given_name',
+  'family_name',
+  'joined_on',
+  'left_on',
+  'status',
+  'department',
+  'fee_type',
+  ...CONTACT_FIELDS,
+  'id',
+] as const;
 export type Field = (typeof FIELDS)[number];
-export const REQUIRED: readonly Field[] = ['given_name', 'family_name', 'joined_on'];
+/** Without a joining date the wizard asks for one for all rows. */
+export const REQUIRED: readonly Field[] = ['given_name', 'family_name'];
+
+export const isContactField = (v: unknown): v is ContactField => CONTACT_FIELDS.includes(v as ContactField);
 
 /** "" lets the core take the separator the header holds most often. */
 export const SEPARATORS = ['', ';', ',', '\t'] as const;
@@ -28,8 +45,11 @@ export const MAX_FILE_SIZE = 2 * 1024 * 1024;
 export const MAX_HEADER = 100;
 export const MAX_SHEETS = 64;
 
-/** File, mapping, preview. */
-export const STEPS = 3;
+/** File, mapping, questions (only if there are any), preview. */
+export const STEPS = 4;
+export const STEP_MAPPING = 1;
+export const STEP_QUESTIONS = 2;
+export const STEP_PREVIEW = 3;
 
 export type Mapping = Partial<Record<Field, string>>;
 
@@ -112,6 +132,33 @@ export interface Change {
   new: string;
 }
 
+/** What the core asks once for all rows, with what yes would do to up to three values. */
+export interface Question {
+  count: number;
+  examples: { from: string; to: string }[];
+}
+
+/** A row whose name and joining date another row has too, or had before the answers. */
+export interface DuplicateRow {
+  line: number;
+  /** Rows of one group have the same name. */
+  group: number;
+  name: string;
+  joinedOn: string;
+  /** The date is the common one, so the row can get its own. */
+  shared: boolean;
+  /** Still a duplicate. */
+  open: boolean;
+}
+
+/** A new row whose name the register has with another joining date. */
+export interface NameWarning {
+  line: number;
+  name: string;
+  joinedOn: string;
+  registerJoinedOn: string;
+}
+
 export interface Preview {
   format: 'csv' | 'xlsx' | 'ods';
   /** The names of the sheets of a workbook, "" for a sheet without one; empty for CSV. */
@@ -139,6 +186,25 @@ export interface Preview {
   changes: Change[];
   changesTruncated: boolean;
   sample: string[][];
+  /** Rows left out because the person said so. */
+  omitted: number;
+  /** Mapped details with a value in the file that the club has not turned on. */
+  disabled: ContactField[];
+  /** Rows with contact data the import does not take. */
+  withoutContacts: number;
+  /** null: nothing to ask. A question stays when it is answered. */
+  questions: { joinedOn: Question | null; postalCode: Question | null; phone: Question | null };
+  duplicates: DuplicateRow[];
+  duplicatesTruncated: boolean;
+  /** Phone numbers that start with 49. */
+  checkPhones: { line: number; phone: string }[];
+  checkPhonesTruncated: boolean;
+  nameWarnings: NameWarning[];
+  nameWarningsTruncated: boolean;
+  /** Membership numbers come from number cells, so zeros may be missing. */
+  numberHint: boolean;
+  /** Rows with postal code and place in one cell. */
+  combinedAddress: number;
   digest: string;
 }
 
@@ -150,6 +216,19 @@ function count(v: unknown): number {
   return typeof v === 'number' && Number.isInteger(v) && v >= 0 ? v : 0;
 }
 
+function text(v: unknown): string {
+  return typeof v === 'string' ? v : '';
+}
+
+function records(v: unknown): Record<string, unknown>[] {
+  return (Array.isArray(v) ? v : []).filter(isRecord);
+}
+
+function question(v: unknown): Question | null {
+  if (!isRecord(v)) return null;
+  return { count: count(v.count), examples: records(v.examples).map((e) => ({ from: text(e.from), to: text(e.to) })) };
+}
+
 export function parsePreview(v: unknown): Preview {
   if (!isRecord(v) || typeof v.digest !== 'string') throw new ApiError(200, 'invalid_response');
   const mapping: Mapping = {};
@@ -159,6 +238,7 @@ export function parsePreview(v: unknown): Preview {
       if (typeof h === 'string' && h !== '') mapping[f] = h;
     }
   }
+  const questions = isRecord(v.questions) ? v.questions : {};
   return {
     format: v.format === 'xlsx' || v.format === 'ods' ? v.format : 'csv',
     sheets: strings(v.sheets),
@@ -190,8 +270,118 @@ export function parsePreview(v: unknown): Preview {
     })),
     changesTruncated: v.changes_truncated === true,
     sample: (Array.isArray(v.sample) ? v.sample : []).map(strings),
+    omitted: count(v.omitted),
+    disabled: strings(v.disabled).filter(isContactField),
+    withoutContacts: count(v.without_contacts),
+    questions: {
+      joinedOn: question(questions.joined_on),
+      postalCode: question(questions.postal_code),
+      phone: question(questions.phone),
+    },
+    duplicates: records(v.duplicates).map((d) => ({
+      line: count(d.line),
+      group: count(d.group),
+      name: text(d.name),
+      joinedOn: text(d.joined_on),
+      shared: d.shared === true,
+      open: d.open === true,
+    })),
+    duplicatesTruncated: v.duplicates_truncated === true,
+    checkPhones: records(v.check_phones).map((r) => ({ line: count(r.line), phone: text(r.phone) })),
+    checkPhonesTruncated: v.check_phones_truncated === true,
+    nameWarnings: records(v.name_warnings).map((w) => ({
+      line: count(w.line),
+      name: text(w.name),
+      joinedOn: text(w.joined_on),
+      registerJoinedOn: text(w.register_joined_on),
+    })),
+    nameWarningsTruncated: v.name_warnings_truncated === true,
+    numberHint: v.number_hint === true,
+    combinedAddress: count(v.combined_address),
     digest: v.digest,
   };
+}
+
+/** An own joining date ("" until it is entered) or leaving the row out. */
+export type RowAnswer = { joinedOn: string } | { omit: true };
+
+/** The answers to the questions; null is not answered. They live in this page only. */
+export interface Answers {
+  /** Turning on the details of Preview.disabled. */
+  enable: boolean | null;
+  /** YYYY-MM-DD for the rows without a joining date. */
+  joinedOn: string;
+  fillPostal: boolean | null;
+  fillPhone: boolean | null;
+  /** By line of the file. */
+  rows: Record<number, RowAnswer>;
+}
+
+export function noAnswers(): Answers {
+  return { enable: null, joinedOn: '', fillPostal: null, fillPhone: null, rows: {} };
+}
+
+export type QuestionKey = 'enable' | 'joined_on' | 'duplicates' | 'postal_code' | 'phone';
+
+/** The questions of a preview in the order the wizard asks them. */
+export function questionsOf(p: Preview): QuestionKey[] {
+  const keys: QuestionKey[] = [];
+  if (p.disabled.length > 0) keys.push('enable');
+  if (p.questions.joinedOn) keys.push('joined_on');
+  if (p.duplicates.length > 0) keys.push('duplicates');
+  if (p.questions.postalCode) keys.push('postal_code');
+  if (p.questions.phone) keys.push('phone');
+  return keys;
+}
+
+/** The lines that are still duplicates. */
+export function openLines(p: Preview): number[] {
+  return p.duplicates.filter((d) => d.open).map((d) => d.line);
+}
+
+/**
+ * The questions without an answer. Duplicate rows may stay as they are
+ * (then the preview lists them as errors), but not with a date that was
+ * chosen and never entered.
+ */
+export function unanswered(p: Preview, a: Answers, canEnable: boolean): QuestionKey[] {
+  return questionsOf(p).filter((key) => {
+    switch (key) {
+      case 'enable':
+        return canEnable && a.enable === null;
+      case 'joined_on':
+        return a.joinedOn === '';
+      case 'duplicates':
+        return Object.values(a.rows).some((r) => 'joinedOn' in r && r.joinedOn === '');
+      case 'postal_code':
+        return a.fillPostal === null;
+      case 'phone':
+        return a.fillPhone === null;
+    }
+  });
+}
+
+/** Whether every other row of the person is left out already: one row has to stay. */
+export function isLastRow(p: Preview, a: Answers, row: DuplicateRow): boolean {
+  const base = (d: DuplicateRow) => (d.shared ? '' : d.joinedOn);
+  const omitted = (line: number) => {
+    const r = a.rows[line];
+    return r !== undefined && 'omit' in r;
+  };
+  const others = p.duplicates.filter((d) => d.group === row.group && base(d) === base(row) && d.line !== row.line);
+  return others.every((d) => omitted(d.line));
+}
+
+/** The form field options; "" without an answer. */
+export function answersJson(a: Answers): string {
+  const rows = Object.entries(a.rows).map(([line, r]) => [line, 'omit' in r ? { omit: true } : { joined_on: r.joinedOn }]);
+  const out = {
+    ...(a.joinedOn && { joined_on: a.joinedOn }),
+    ...(a.fillPostal !== null && { fill_postal: a.fillPostal }),
+    ...(a.fillPhone !== null && { fill_phone: a.fillPhone }),
+    ...(rows.length > 0 && { rows: Object.fromEntries(rows) }),
+  };
+  return Object.keys(out).length > 0 ? JSON.stringify(out) : '';
 }
 
 const UPLOAD_TIMEOUT_MS = 60_000;
@@ -245,10 +435,11 @@ function readFields(form: FormData, file: File, sep: Separator, sheet: number) {
   else if (sep !== '') form.append('sep', sep);
 }
 
-function uploadForm(file: File, sep: Separator, sheet: number, mapping: Mapping | null, digest?: string): FormData {
+function uploadForm(file: File, sep: Separator, sheet: number, mapping: Mapping | null, options: string, digest?: string): FormData {
   const form = new FormData();
   readFields(form, file, sep, sheet);
   if (mapping) form.append('mapping', JSON.stringify(mapping));
+  if (options) form.append('options', options);
   if (digest) form.append('digest', digest);
   form.append('file', file, file.name);
   return form;
@@ -260,9 +451,9 @@ export async function previewImport(
   sep: Separator,
   sheet: number,
   mapping: Mapping | null,
-  signal?: AbortSignal,
+  answers: Answers = noAnswers(),
 ): Promise<Preview> {
-  return parsePreview(await send('/members/preview', uploadForm(file, sep, sheet, mapping), signal));
+  return parsePreview(await send('/members/preview', uploadForm(file, sep, sheet, mapping, answersJson(answers))));
 }
 
 export interface ImportResult {
@@ -280,8 +471,15 @@ export function canImport(p: Preview): boolean {
 }
 
 /** Imports what the preview with digest showed; 403 reauth_required without a fresh confirmation. */
-export async function runImport(file: File, sep: Separator, sheet: number, mapping: Mapping, digest: string): Promise<ImportResult> {
-  const data = await send('/members', uploadForm(file, sep, sheet, mapping, digest));
+export async function runImport(
+  file: File,
+  sep: Separator,
+  sheet: number,
+  mapping: Mapping,
+  answers: Answers,
+  digest: string,
+): Promise<ImportResult> {
+  const data = await send('/members', uploadForm(file, sep, sheet, mapping, answersJson(answers), digest));
   if (!isRecord(data)) throw new ApiError(200, 'invalid_response');
   return { created: count(data.created), updated: count(data.updated), skipped: count(data.skipped), departments: count(data.departments) };
 }

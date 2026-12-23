@@ -8,11 +8,14 @@
 import { ADMIN_PATH } from './admin';
 import { apiCall, apiGetOrNull } from './api';
 import { ApiError } from './auth';
+import { isContactField } from './club-import';
 import { RIGHT_MEMBERS_READ, RIGHT_ROLES_READ } from './roles';
 
 const BASE = '/api/v1/club-export';
 
 export const EXPORT_PATH = `${ADMIN_PATH}/export`;
+/** Opens the wizard with what is needed to add contact data in the file and import it again. */
+export const EXPORT_CONTACTS_PATH = `${EXPORT_PATH}?auswahl=kontaktdaten`;
 /** The desk source of the wizard; its card has "Not now". */
 export const EXPORT_SOURCE = 'core.export';
 
@@ -158,6 +161,17 @@ export function defaultChoice(language: string, spec?: KindSpec): ExportChoice {
   };
 }
 
+/** The member list with id, names, joining date and the contact data that is turned on (EXPORT_CONTACTS_PATH). */
+export function contactsChoice(language: string, spec: KindSpec): ExportChoice {
+  const columns = spec.columns.filter((c) => ['id', 'given_name', 'family_name', 'joined_on'].includes(c) || isContactField(c));
+  return { ...defaultChoice(language, spec), step: 1, columns };
+}
+
+/** The contact data in the file of a choice; a vCard holds names only. */
+export function contactColumns(c: ExportChoice, spec: KindSpec): string[] {
+  return spec.key === 'members' && c.format !== 'vcard' ? ordered(spec, c.columns).filter(isContactField) : [];
+}
+
 /** Another kind: its preselection, and XLSX if it lacks the format. */
 export function withKind(c: ExportChoice, spec: KindSpec): ExportChoice {
   if (spec.key === c.kind) return c;
@@ -193,9 +207,14 @@ export function parseChoice(v: unknown, kinds: readonly KindSpec[]): ExportChoic
   if (!isRecord(v) || !isString(v.kind)) return null;
   const spec = kinds.find((k) => k.key === v.kind);
   if (!spec) return null;
-  const { step, columns, status, format, sep } = v;
+  const { step, status, format, sep } = v;
+  // Contact data turned off since is no longer a column; the rest of the choice still holds.
+  const columns = isStrings(v.columns)
+    ? v.columns.filter((c) => spec.columns.includes(c) || !(spec.key === 'members' && isContactField(c)))
+    : v.columns;
   if (typeof step !== 'number' || !Number.isInteger(step) || step < 0 || step >= STEPS) return null;
-  if (!isStrings(columns) || !columns.every((c) => spec.columns.includes(c))) return null;
+  if (!isStrings(columns) || (columns.length === 0 && isStrings(v.columns) && v.columns.length > 0)) return null;
+  if (!columns.every((c) => spec.columns.includes(c))) return null;
   if (new Set(columns).size !== columns.length) return null;
   if (!STATUSES.includes(status as Status) || !spec.formats.includes(format as Format) || !SEPARATORS.includes(sep as Separator)) {
     return null;
