@@ -60,3 +60,4 @@ packaging/             Debian-Paket, systemd-Units, install.sh
 - Kleine Korrekturen ohne Fabrik: eigener Branch, `./scripts/check`, Pull Request auf GitHub (im Hauptcheckout: `factory/tools/land <Branch>`).
 - **Nie direkt auf `main` pushen**, kein `--force`, kein Bypass: nach `main` kommt alles per Pull Request. Branches pushen nur `factory/tools/merge-job` und `factory/tools/land` (nach ihren Prüfungen); sonst nie pushen ohne ausdrückliche Bitte.
 - Geheimnisse (Schlüssel, Passwörter, `.env`) nie lesen, ausgeben oder committen.
+- **Befehle einfach halten:** kurze Einzelbefehle statt langer Ketten mit Variablen. Veröffentlichende Befehle nie in eigene Skriptdateien verpacken.
