@@ -2,33 +2,36 @@
 
 Die einzige Übergabedatei: Eine neue Sitzung liest zuerst `docs/projektfuehrung.md`, dann diese Seite. Einzelheiten stehen im Backlog, nicht hier.
 
-## Stand 2026-12-18
+## Stand 2026-12-23
 
 ## Wo stehen wir
 
-- **Release 2026.12.5** ist das veröffentlichte Release (Latest auf GitHub); das Repo ist öffentlich.
-- **2026.12.6** ist aus Commit `d81078763` gebaut, **signiert** und als **Vorabversion** `v2026.12.6` auf GitHub (13 Dateien, Signatur und Prüfsummen von mir gegen das Etikett geprüft, bytegleich mit dem getesteten Paket). Das Etikett setzte ich auf Wunsch des Maintainers am 2026-12-18. Die Installationsbefehle in README und `docs/installation.md` bleiben bis Teil C bei 2026.12.5.
-- **Abnahme bestanden:** Update von 2026.12.5 (lokale VM) und Neuinstallation auf Hetzner (arm64, Debian 13, Domain `test.vereinos.org`): Einrichtung, Module, Gäste, Imkerei-Helfer, Backup und Wiederherstellung, Neustart, Terminal. Neu in `main` für 2026.12.6: Hinweis und gesperrte Knöpfe, solange das Zertifikat einer neuen Modul-Adresse fehlt (Job `modul-hinzufuegen-wartezeit-der-modul-ad-b74a`).
+- **Release 2026.12.5** ist „Latest“ auf GitHub. **2026.12.6** ist signiert und bleibt **Vorabversion** (Entscheidung 2026-12-21).
+- **Nächstes Release: „Umsteigen“.** Die Nummer bekommt es beim Erscheinen. `2026.12.7` bleibt für Sicherheitsupdates (`docs/versionen.md`).
+- Seit dem 18.12. gemergt: Fähigkeiten im Manifest (Baustein 1, `cb0a70b86`), Backup-Schlüssel im Browser, Versionsanzeige, „Öffnen“ auf der Karte gesperrt, Check auf GitHub in fünf Teilen (rund 6 statt 16 Minuten), wacklige Tests behoben (`e5b6768d4`), `parse5` angehoben.
 
 ## Was läuft
 
-Laufende Jobs stehen in `factory/backlog.md` als `- [~] … (job <id>)` und auf `factory/board.json` (Dashboard: `go run ./factory/serve`). Diese Seite wiederholt sie nicht.
+Laufende Jobs stehen in `factory/backlog.md` als `- [~] … (job <id>)` und auf `factory/board.json`. Geparkt: Worker-Sperre (der Zweck ist mit Baustein 1 erreicht, Rest im Backlog).
 
 ## Was ist offen
 
-- 2026.12.6 Teil C: Test mit `get.sh` auf einem frisch zurückgesetzten Hetzner-Server (Befehl für die Vorabversion zeigen, versionsfest) und Kern-Update im Browser von 2026.12.5 auf 2026.12.6. Danach „Latest“ setzen, `v2026.12.5` als überholt kennzeichnen, README und `docs/installation.md` auf 2026.12.6 (Pull Request), `packaging/catalog-floor` anheben (zwei Zeilen im Backlog).
-- Funde aus der Abnahme stehen im Backlog unter „Pflicht fürs nächste Release nach 2026.12.6“ (Backup-Schlüssel im Assistenten, Jetzt sichern im Browser, Kachel „Angaben zum Verein ändern“, Wartezeit des Zertifikats, Gäste-Voreinstellung, erster Zugang ohne Person, Imkerei-Freigabe, Chat-Name, Hilfeartikel Helfer).
-- Nach dem Release: Meilensteine und Issues (Texte vorher zeigen; Issue „Mehrere Vereine“ dabei), „Erklärt, warum“ in den Modulen, Rettungshunde und Archiv/E-Rechnung (nur Spezifikation).
-- „Nachträglich prüfen“ in `factory/backlog.md`: 27 offene Zeilen (Stand 2026-12-18).
+- **Mitgliederimport (Issue 36):** Kurz-Spec liegt zur Freigabe vor (`dist/kurz-spec-mitgliederimport.md`, nicht in Git). Kein Bau vor dem Ja.
+- Weitere Bausteine „Umsteigen“: Import-Dienst (37), UI-Paket (38, Kurz-Spec vorhanden, nichts veröffentlicht), Modul-Vorlage (39), Doku (40), Probelauf `rettungshunde` (41), Mailversand-Hinweis (42), Update-Hinweis (47), Horst-Probe (48). Je Baustein erst eine Kurz-Spec.
+- Backlog „Pflicht fürs nächste Release“: 19 offene Zeilen, davon 8 teilweise (Stand je Zeile dort).
+- **Abnahme vor dem Release:** `docs/abnahme-debian-vm.md`, Schritte 1–11, 12.1–12.5 und 13. Noch nichts davon für „Umsteigen“ gelaufen. 12.6 erst beim Schnittstellen-Release.
+- Vor dem Veröffentlichen von Modulen mit Vertrag 2: `packaging/catalog-floor` anheben; danach Fingerabdrücke der Module eintragen.
+- Nächster Sammeljob: wacklige Stellen (Nr. 1–4 zuerst), Folgen aus Baustein 1 und Teil 1.
+- „Nachträglich prüfen“ in `factory/backlog.md`: 30 offene Zeilen.
 - Ideen ohne Beschluss: `factory/ideen.md`; Entscheidungen fürs spätere Release: `factory/entscheidungen-spaeter.md`.
-- Nicht anfassen: die Docker-Anmeldung für ghcr.io auf dem Rechner des Maintainers ist veraltet (Token gelöscht); der Release-Bau läuft mit leerer `DOCKER_CONFIG` anonym.
+- Nicht anfassen: die Docker-Anmeldung für ghcr.io auf dem Rechner des Maintainers ist veraltet; der Release-Bau läuft mit leerer `DOCKER_CONFIG` anonym.
 
 ## Was entscheidet der Maintainer
 
-Offene Entscheidungen und Schritte, nummeriert:
-
-- E8 Nach bestandenem Teil C das GitHub-Release `v2026.12.5` als überholt kennzeichnen (Tag bleibt) und `v2026.12.6` zu „Latest“ machen.
-- E9 Hetzner-Server (`test.vereinos.org`) morgen zurücksetzen (Rebuild, Debian 13) für den Test mit `get.sh`.
+- E10 Kurz-Spec Mitgliederimport freigeben (fünf Fragen darin).
+- E11 Abschlusstexte für die Issues 32 und 33.
+- E12 Hetzner-Testserver für die Abnahme von „Umsteigen“ bereitstellen, wenn es so weit ist.
+- E8 (GitHub-Release `v2026.12.6` zu „Latest“) ist durch die Entscheidung vom 2026-12-21 erledigt, E9 (Server zurücksetzen) durch den bestandenen `get.sh`-Test.
 
 ## So aktualisieren
 
