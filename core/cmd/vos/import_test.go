@@ -203,7 +203,7 @@ func TestImportAnswers(t *testing.T) {
 		t.Fatalf("result = %+v", r)
 	}
 	for _, want := range []string{
-		"Rows left out (--omit): 1\n", "contact data is not imported: 2\n", "left out: line 4, 6 and more\n", "member list among them: 1. To add it, export them (vos export members --columns id,", "joining date: 4 (", "four digits: 5 (", "at the start: 6 (",
+		"Rows left out (--omit): 1\n", "contact data is not imported: 2\n", "left out: line 4, 6 and more\n", "member list among them: 1. To add it, export them (" + exportToEdit + "; ", "joining date: 4 (", "four digits: 5 (", "at the start: 6 (",
 		"solves it: line 2, 11\n", "please check: line 8\n", "still missing there (--omit), import, and only then add them in the browser: line 9, 10\n", "person again: line 12 and more\n", "leading zeros may be missing", "in one column: 3;",
 	} {
 		if !strings.Contains(r.stderr, want) {
@@ -267,7 +267,7 @@ func TestImportConfirmNames(t *testing.T) {
 		}
 		noContents(t, r)
 	}
-	if r := run("--dry-run"); r.code != 0 || !strings.Contains(r.stderr, "--confirm-names 7") || !strings.Contains(r.stderr, "vos export members --columns id,") {
+	if r := run("--dry-run"); r.code != 0 || !strings.Contains(r.stderr, "--confirm-names 7") || !strings.Contains(r.stderr, exportToEdit+"; ") {
 		t.Fatalf("dry run: %+v", r)
 	}
 	if r := run("--confirm-names", "7"); r.code != 0 {

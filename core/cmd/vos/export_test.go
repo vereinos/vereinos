@@ -105,6 +105,21 @@ func TestExportRequests(t *testing.T) {
 	}
 }
 
+// The import prints exportToEdit to be copied: it must run word for word,
+// also while the club has the contact columns turned off, as in testKinds.
+func TestExportToEditRuns(t *testing.T) {
+	configDir(t)
+	t.Chdir(t.TempDir())
+	f := newExportCore(t, testKinds, "id\r\n", nil)
+	r := runCLI(t, signIn(t, f.fakeCore), "", strings.Fields(exportToEdit)[1:]...)
+	if r.code != 0 {
+		t.Fatalf("result = %+v", r)
+	}
+	if _, err := os.Stat("members-export.csv"); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // Wrong usage stops before any request; what only the list of kinds tells
 // stops before the download.
 func TestExportUsage(t *testing.T) {

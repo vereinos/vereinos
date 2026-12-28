@@ -457,9 +457,13 @@ func (p *importPreview) stayOff() []string {
 	return off
 }
 
-// exportToEdit is the way to a file whose rows change members; the dots
-// stand for the columns to edit.
-const exportToEdit = "vos export members --columns id,given_name,family_name,joined_on,... --out members.csv"
+// exportToEdit is the way to a file whose rows change members. It runs as
+// printed: the contact columns exist only while the club has them turned
+// on, so editColumns tells to add them.
+const (
+	exportToEdit = "vos export members --columns id,given_name,family_name,joined_on --out members-export.csv"
+	editColumns  = "add the columns to edit to --columns, such as email"
+)
 
 // printNotes says what the import asks or warns about, with counts and
 // lines, never with a value.
@@ -476,7 +480,7 @@ func (c *cli) printNotes(p *importPreview) {
 		printLines(w, "Contact data left out", linesOf(p.ContactRows), p.ContactRowsTruncated)
 	}
 	if p.ExistingContacts > 0 {
-		fmt.Fprintf(w, "People already in the member list among them: %d. To add it, export them (%s), fill in the data there and import that file.\n", p.ExistingContacts, exportToEdit)
+		fmt.Fprintf(w, "People already in the member list among them: %d. To add it, export them (%s; %s), fill in the data there and import that file.\n", p.ExistingContacts, exportToEdit, editColumns)
 	}
 	if q := p.Questions.JoinedOn; q != nil {
 		fmt.Fprintf(w, "Rows without a joining date: %d (--joined-on gives one for all)\n", q.Count)
@@ -504,7 +508,7 @@ func (c *cli) printNotes(p *importPreview) {
 	printLines(w, "Phone numbers that start with 49, please check", linesOf(p.CheckPhones), p.CheckPhonesTruncated)
 	printLines(w, "Warning: the name is in the member list with another joining date, these rows would add the person again", linesOf(p.NameWarnings), p.NameWarningsTruncated)
 	if p.ConfirmNames > 0 {
-		fmt.Fprintf(w, "New rows whose name is in the member list: %d; the import wants --confirm-names %d. To change people of the member list instead, export them (%s), edit that file and import it.\n", p.ConfirmNames, p.ConfirmNames, exportToEdit)
+		fmt.Fprintf(w, "New rows whose name is in the member list: %d; the import wants --confirm-names %d. To change people of the member list instead, export them (%s; %s), edit that file and import it.\n", p.ConfirmNames, p.ConfirmNames, exportToEdit, editColumns)
 	}
 	if p.NumberHint {
 		fmt.Fprintln(w, "The membership numbers are numbers in the spreadsheet: leading zeros may be missing.")

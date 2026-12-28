@@ -416,7 +416,7 @@ export function ConfirmNames({
         <span className="min-w-0 py-2 break-words">{t('clubImport.confirmNames.label', { count })}</span>
       </label>
       {missing && (
-        <p id={`${confirmNamesId}-error`} className="px-3 text-body-small text-error">
+        <p id={`${confirmNamesId}-error`} className="mb-2 px-3 text-body-small text-error">
           {t('clubImport.confirmNames.required')}
         </p>
       )}

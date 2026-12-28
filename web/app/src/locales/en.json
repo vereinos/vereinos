@@ -3680,7 +3680,7 @@
       "disabled": "This detail is turned off in the club",
       "postal_code_four_digits": "Only four digits: go back and have the leading zero added. If the address is not in Germany, enter the country in the file",
       "requiredDate": "The joining date is missing. Go back and choose one for all",
-      "namesake_in_register": "The member list already has people with this name and joining date, but fewer than the file. Go back and leave out the rows of everyone who is still missing there. Finish the import and only then add them under Administration → People"
+      "namesake_in_register": "The member list already has people with this name and joining date, but fewer than the file. Go back and leave out the rows of everyone missing there. If several stay, choose “Are different people” again. Add the missing people under Administration → People after the import, or right away if there is nothing else to import"
     },
     "done": {
       "title": "Import done",

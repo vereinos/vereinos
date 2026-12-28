@@ -1510,7 +1510,7 @@ describe('different people of the same name in the import wizard', () => {
     expect(state.options.at(-1)?.rows).toEqual({ 2: { joined_on: '2021-01-01', distinct: true }, 3: { joined_on: '2021-01-01', distinct: true } });
   });
 
-  it('names both steps when only a part of them is in the register, and the way back', async () => {
+  it('names every step when only a part of them is in the register, and the way back', async () => {
     const { api } = contactApi(['phone', 'postal_code'], {
       questions: {},
       duplicates: duplicatesOf({ line: 2 }, { line: 3 }).map((d) => ({ ...d, open: false })),
@@ -1520,8 +1520,9 @@ describe('different people of the same name in the import wizard', () => {
     const app = await toQuestions(api);
     await next(app.container);
     const text = errorRows(app.container)[0]![2];
-    expect(text).toContain('lass die Zeilen aller Personen weg, die dort noch fehlen');
-    expect(text).toContain('Schließe den Import ab und leg sie erst danach unter Verwaltung → Personen an');
+    expect(text).toContain('lass die Zeilen aller weg, die dort fehlen');
+    expect(text).toContain('Bleiben mehrere, wähle wieder „Sind verschiedene Personen“');
+    expect(text).toContain('Leg die Fehlenden nach dem Import unter Verwaltung → Personen an, oder gleich, wenn sonst nichts zu importieren ist');
     expect(app.container.querySelector('[data-import-errors-back]')).toBeTruthy();
   });
 });

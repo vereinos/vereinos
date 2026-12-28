@@ -3680,7 +3680,7 @@
       "disabled": "Diese Angabe ist im Verein ausgeschaltet",
       "postal_code_four_digits": "Nur vier Ziffern: Geh zurück und lass die führende Null ergänzen. Liegt die Adresse nicht in Deutschland, trag das Land in der Datei ein",
       "requiredDate": "Das Eintrittsdatum fehlt. Geh zurück und wähle eines für alle",
-      "namesake_in_register": "In der Mitgliederliste stehen schon Personen mit diesem Namen und Eintritt, aber weniger als in der Datei. Geh zurück und lass die Zeilen aller Personen weg, die dort noch fehlen. Schließe den Import ab und leg sie erst danach unter Verwaltung → Personen an"
+      "namesake_in_register": "Die Mitgliederliste hat schon Personen mit diesem Namen und Eintritt, aber weniger als die Datei. Geh zurück und lass die Zeilen aller weg, die dort fehlen. Bleiben mehrere, wähle wieder „Sind verschiedene Personen“. Leg die Fehlenden nach dem Import unter Verwaltung → Personen an, oder gleich, wenn sonst nichts zu importieren ist"
     },
     "done": {
       "title": "Import abgeschlossen",
