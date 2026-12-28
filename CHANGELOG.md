@@ -34,6 +34,7 @@ Was sich an Kern (`core/`, `web/`), Paket (`packaging/`) und SDK (`sdk/`) für V
 
 #### Behoben
 
+- Die Monatsansicht des Kalenders zeigt unter dem heutigen Tag auch die Termine, die schon vorbei sind.
 - Ein Import, der den Eintritt eines Mitglieds vor sein Geburtsdatum legt, endet nicht mehr mit einem Serverfehler, sondern mit einem Fehler in der Zeile.
 
 #### Sicherheit
