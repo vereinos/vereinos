@@ -6,6 +6,7 @@ import { Button } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
 import { useDesktopOnly } from '@/components/desktop-only';
 import { Forbidden } from '@/components/forbidden';
+import { HelpLink } from '@/components/help-link';
 import { Hint } from '@/components/hint';
 import { PageHeading } from '@/components/page-heading';
 import { ReauthCancelled, useReauth } from '@/components/reauth-dialog';
@@ -26,6 +27,7 @@ import {
   type ConfirmRequest,
   type EndReason,
 } from '@/lib/terminal';
+import { helpHref } from '@/lib/help';
 import { useApiError } from '@/lib/use-api-error';
 import type { LeaveDirection } from '@/terminal/keys';
 import type { Size } from '@/terminal/size';
@@ -235,6 +237,7 @@ export function AdminTerminalPage() {
   return (
     <div className="flex min-w-0 flex-col gap-4" data-terminal-page={phase}>
       <PageHeading>{t('admin.terminal.title')}</PageHeading>
+      <HelpLink href={helpHref('terminal')}>{t('admin.terminal.help')}</HelpLink>
       {/* The notice already says why a phone is a poor fit; never both. */}
       {desktop.blocked && !live ? (
         desktop.notice

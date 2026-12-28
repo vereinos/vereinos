@@ -462,7 +462,7 @@ func (p *importPreview) stayOff() []string {
 // on, so editColumns tells to add them.
 const (
 	exportToEdit = "vos export members --columns id,given_name,family_name,joined_on --out members-export.csv"
-	editColumns  = "add the columns to edit to --columns, such as email"
+	editColumns  = "add the columns to edit to --columns, such as email if the club has it turned on"
 )
 
 // printNotes says what the import asks or warns about, with counts and

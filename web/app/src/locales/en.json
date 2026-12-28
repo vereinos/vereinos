@@ -533,7 +533,7 @@
   "accounts": {
     "list": {
       "title": "Other accounts",
-      "intro": "Guests and accounts that belong to no person, such as the first account from the setup.",
+      "intro": "Guests and accounts that belong to no person, such as the first account from the setup. A member invites guests under Profile and settings → My helpers. Here you can lock or delete them or give them an access report.",
       "loading": "Loading accounts …",
       "error": "The accounts could not be loaded. Please check the connection and try again.",
       "accountsTitle": "Accounts without a person",
@@ -1841,6 +1841,8 @@
       "title": "Club",
       "intro": "The basic settings of the club.",
       "wizard": "Language, name and colour, domain and security, step by step.",
+      "change": "Change club details",
+      "changeHint": "Name, colour and more. Opens the setup with your current details filled in. Nothing new is created by itself.",
       "domain": "Which records the domain needs and how the certificates are doing.",
       "mail": "The mailbox VereinOS sends email through, and a test email.",
       "ai": "Set up the AI service for suggestions in assistants and test the connection.",
@@ -1865,6 +1867,7 @@
     "terminal": {
       "title": "Terminal",
       "hint": "Run commands directly on the server, for experts.",
+      "help": "Help: The terminal and its commands",
       "warning": "The terminal is for experts. Commands take effect on the club at once, with your rights. If you do not understand something, do not type it.",
       "limitDuration": "A terminal runs for 60 minutes at most.",
       "limitIdle": "It ends after 15 minutes without input.",
@@ -2616,6 +2619,7 @@
     },
     "updates": {
       "none": "Everything is up to date.",
+      "tooNew": "Version {{version}} of {{name}} is available. It needs a newer version of VereinOS.",
       "putAside_one": "Put aside ({{count}})",
       "putAside_other": "Put aside ({{count}})",
       "putAsideIntro": "You put these updates aside with “Not now”.",
@@ -2646,8 +2650,8 @@
       "help": "Help: Add a module",
       "dialogTitle": "Add {{name}}",
       "locked": "While a task runs, no other module can be added.",
-      "tooNew": "{{id}} {{version}}: Needs a newer version of VereinOS.",
-      "tooNewFrom": "{{id}} {{version}} from {{publisher}}: Needs a newer version of VereinOS.",
+      "tooNew": "{{name}} {{version}}: Needs a newer version of VereinOS.",
+      "tooNewFrom": "{{name}} {{version}} from {{publisher}}: Needs a newer version of VereinOS.",
       "tooNewHint": "“Administration → System” shows whether there is an update for VereinOS. After the update you can add or update these modules.",
       "emptyTooNew": "There is no other module to add right now."
     },
@@ -2719,7 +2723,7 @@
       "roleNew": "New role “{{name}}”",
       "roleExtended": "More rights for the role “{{name}}”",
       "address": "The module may read postal addresses",
-      "duration": "This usually takes 1–2 minutes; you can leave the page meanwhile.",
+      "duration": "Adding usually takes 1–2 minutes; you can leave the page meanwhile.",
       "after": "Afterwards:",
       "afterSetup": "Configure settings, if the module needs any",
       "afterRoles": "Give the roles to people",

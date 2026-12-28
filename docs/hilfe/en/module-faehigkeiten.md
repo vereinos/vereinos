@@ -35,4 +35,4 @@ You confirm with your passkey. Every change is in the audit log.
 
 **Installed by hand:** if one of these modules was not installed from the VereinOS catalogue but by hand on the server, offline mode is off. It stays off until you allow it. The same applies if VereinOS cannot check where the module comes from. Only allow it if you know where the module comes from.
 
-**Version too new:** if a module needs a newer version of VereinOS, its card says so. The link there leads to the guide for the [core update](/hilfe/kern-update).
+**Version too new:** if a module needs a newer version of VereinOS, its card says so. The link there leads to the guide for the [update of VereinOS](/hilfe/kern-update#einzelner-server).

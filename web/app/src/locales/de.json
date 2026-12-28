@@ -533,7 +533,7 @@
   "accounts": {
     "list": {
       "title": "Weitere Zugänge",
-      "intro": "Gäste und Zugänge, die zu keiner Person gehören, zum Beispiel der erste Zugang aus der Einrichtung.",
+      "intro": "Gäste und Zugänge, die zu keiner Person gehören, zum Beispiel der erste Zugang aus der Einrichtung. Gäste lädt ein Mitglied unter Profil und Einstellungen → Meine Helfer ein. Hier kannst du sie sperren, löschen oder Auskunft geben.",
       "loading": "Zugänge werden geladen …",
       "error": "Die Zugänge konnten nicht geladen werden. Bitte prüfe die Verbindung und versuche es erneut.",
       "accountsTitle": "Zugänge ohne Person",
@@ -1841,6 +1841,8 @@
       "title": "Verein",
       "intro": "Die Grundeinstellungen des Vereins.",
       "wizard": "Sprache, Name und Farbe, Domain und Sicherheit, Schritt für Schritt.",
+      "change": "Angaben zum Verein ändern",
+      "changeHint": "Name, Farbe und mehr. Öffnet die Einrichtung mit euren bisherigen Angaben. Von selbst wird nichts neu angelegt.",
       "domain": "Welche Einträge die Domain braucht und wie es um die Zertifikate steht.",
       "mail": "Das Postfach, über das VereinOS E-Mails sendet, und eine Test-Mail.",
       "ai": "Den KI-Dienst für Vorschläge in Assistenten einrichten und die Verbindung testen.",
@@ -1865,6 +1867,7 @@
     "terminal": {
       "title": "Terminal",
       "hint": "Befehle direkt auf dem Server ausführen, für Fachleute.",
+      "help": "Hilfe: Das Terminal und seine Befehle",
       "warning": "Das Terminal ist für Fachleute. Befehle wirken sofort auf den Verein, mit deinen Rechten. Was du nicht verstehst, tippe nicht ein.",
       "limitDuration": "Ein Terminal läuft höchstens 60 Minuten.",
       "limitIdle": "Nach 15 Minuten ohne Eingabe endet es.",
@@ -2616,6 +2619,7 @@
     },
     "updates": {
       "none": "Alles ist aktuell.",
+      "tooNew": "Für {{name}} gibt es Version {{version}}. Sie braucht eine neuere Version von VereinOS.",
       "putAside_one": "Zurückgestellt ({{count}})",
       "putAside_other": "Zurückgestellt ({{count}})",
       "putAsideIntro": "Diese Updates hast du mit „Jetzt nicht“ zurückgestellt.",
@@ -2646,8 +2650,8 @@
       "help": "Hilfe: Modul hinzufügen",
       "dialogTitle": "{{name}} hinzufügen",
       "locked": "Während ein Vorgang läuft, lässt sich kein weiteres Modul hinzufügen.",
-      "tooNew": "{{id}} {{version}}: Braucht eine neuere Version von VereinOS.",
-      "tooNewFrom": "{{id}} {{version}} von {{publisher}}: Braucht eine neuere Version von VereinOS.",
+      "tooNew": "{{name}} {{version}}: Braucht eine neuere Version von VereinOS.",
+      "tooNewFrom": "{{name}} {{version}} von {{publisher}}: Braucht eine neuere Version von VereinOS.",
       "tooNewHint": "Unter „Verwaltung → System“ siehst du, ob es ein Update für VereinOS gibt. Nach dem Update kannst du diese Module hinzufügen oder aktualisieren.",
       "emptyTooNew": "Zurzeit gibt es kein weiteres Modul zum Hinzufügen."
     },
@@ -2719,7 +2723,7 @@
       "roleNew": "Neue Funktion „{{name}}“",
       "roleExtended": "Mehr Rechte für die Funktion „{{name}}“",
       "address": "Das Modul darf Anschriften lesen",
-      "duration": "Das dauert meist 1–2 Minuten, du kannst die Seite dabei verlassen.",
+      "duration": "Das Hinzufügen dauert meist 1–2 Minuten, du kannst die Seite dabei verlassen.",
       "after": "Danach:",
       "afterSetup": "Einstellungen vornehmen, falls das Modul welche braucht",
       "afterRoles": "Funktionen an Personen vergeben",

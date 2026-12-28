@@ -9416,7 +9416,28 @@
       "note": "",
       "backlog": null,
       "created": "2026-12-28T10:34:48Z",
-      "updated": "2026-12-28T12:37:40Z",
+      "updated": "2026-12-28T12:48:00Z",
+      "merge_commit": "5fce20252",
+      "migration": null
+    },
+    {
+      "id": "paket-1b-texte-hilfe-und-kleine-anzeigef-d3b2",
+      "title": "Paket 1b: Texte, Hilfe und kleine Anzeigefehler",
+      "status": "merged",
+      "round": 2,
+      "branch": "factory/paket-1b-texte-hilfe-und-kleine-anzeigef-d3b2",
+      "worktree": ".worktrees/paket-1b-texte-hilfe-und-kleine-anzeigef-d3b2",
+      "reviews": {
+        "code": "ok",
+        "security": "ok",
+        "ui": "ok",
+        "ux": "ok"
+      },
+      "decision": "merge",
+      "note": "",
+      "backlog": null,
+      "created": "2026-12-28T12:48:12Z",
+      "updated": "2026-12-28T15:16:25Z",
       "merge_commit": null,
       "migration": null
     }

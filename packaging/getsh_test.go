@@ -308,6 +308,7 @@ func TestGetSh(t *testing.T) {
 		anyExit                bool     // any exit code will do
 		env                    []string // added to the environment
 		output                 string   // part of the output
+		publicURL              string   // public_url of an installed vos-core
 	}{
 		{name: "no options", exit: 0, install: "--deb " + deb("amd64")},
 		{name: "proxy and yes passed on", args: []string{"-p", "-y"}, exit: 0,
@@ -325,6 +326,12 @@ func TestGetSh(t *testing.T) {
 			install: "--deb " + deb("arm64") + " --domain verein.example"},
 		{name: "no domain without terminal, --yes", args: []string{"--yes"}, exit: 0,
 			install: "--deb " + deb("amd64") + " --yes"},
+		{name: "update with a web address, --yes", args: []string{"--yes"}, exit: 0, publicURL: "https://verein.example",
+			install: "--deb " + deb("amd64") + " --yes"},
+		{name: "update without a web address, --yes", args: []string{"--yes"}, exit: 0, publicURL: "http://localhost:8300",
+			install: "--deb " + deb("amd64") + " --yes", output: "no domain yet"},
+		{name: "update without a web address, German", args: []string{"--yes"}, exit: 0, publicURL: "http://localhost:8300",
+			env: []string{"LC_ALL=", "LANG=de_DE.UTF-8"}, install: "--deb " + deb("amd64") + " --yes", output: "noch keine Domain"},
 		{name: "exit code of install.sh", args: []string{"--domain", "verein.example", "--yes"}, exit: 1,
 			install: "--deb " + deb("amd64") + " --domain verein.example --yes"},
 		{name: "ssh-keygen missing, installed with apt-get", args: []string{"--domain", "verein.example"}, noSSH: true, exit: 0,
@@ -434,6 +441,13 @@ func TestGetSh(t *testing.T) {
 			if tt.noCurl {
 				runPath = "PATH=" + strings.Join([]string{noCurlBin, extra, minimal, minimalSSH}, string(os.PathListSeparator))
 			}
+			if tt.publicURL != "" {
+				stub := "#!/bin/sh\n[ \"$*\" = 'config get public_url' ] && echo '" + tt.publicURL + "'\n"
+				if err := os.WriteFile(filepath.Join(extra, "vos-core"), []byte(stub), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				runPath = "PATH=" + extra + string(os.PathListSeparator) + strings.TrimPrefix(runPath, "PATH=")
+			}
 			aptFail := ""
 			if tt.aptFail {
 				aptFail = "1"
@@ -524,8 +538,8 @@ func TestGetSh(t *testing.T) {
 				t.Errorf("fingerprint %s of the release key not shown\noutput:\n%s", fingerprint, out)
 			}
 			// Without a terminal install.sh could not ask for the domain.
-			want := tt.exit == 0 && !strings.Contains(tt.install, "--domain")
-			if shown := strings.Contains(string(out), "run the same command again in a console"); shown != want {
+			want := tt.exit == 0 && !strings.Contains(tt.install, "--domain") && !strings.HasPrefix(tt.publicURL, "https:")
+			if shown := strings.Contains(string(out), "no domain yet") || strings.Contains(string(out), "noch keine Domain"); shown != want {
 				t.Errorf("hint on the domain shown %v, want %v\noutput:\n%s", shown, want, out)
 			}
 		})

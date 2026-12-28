@@ -20,23 +20,27 @@ export interface UpdateOffer {
 
 /**
  * The tab "Updates": each module with an update on offer and "View", which
- * opens the update dialog; the updates put aside with "Not now" folded
- * away below. On a phone the list stays and a sentence says where to update.
+ * opens the update dialog; a sentence per newer version that needs a newer
+ * VereinOS and once how to update it; the updates put aside with "Not now" folded away below. On a
+ * phone the list stays and a sentence says where to update.
  */
 export function ModuleUpdates({
   offers,
+  waiting,
   canAct,
   phone,
   jobRunning,
   onOpen,
 }: {
   offers: readonly UpdateOffer[];
+  /** Newer versions of installed modules that need a newer VereinOS first. */
+  waiting: readonly { module: ModuleInfo; version: string }[];
   canAct: boolean;
   phone: boolean;
   jobRunning: boolean;
   onOpen: (m: ModuleInfo) => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const due = offers.filter((o) => !o.putAside);
   const aside = offers.filter((o) => o.putAside);
   const list = (items: readonly UpdateOffer[]) => (
@@ -50,13 +54,28 @@ export function ModuleUpdates({
   );
   return (
     <>
-      {due.length === 0 ? (
+      {due.length > 0 && list(due)}
+      {waiting.length > 0 && (
+        <>
+          <ul className="flex flex-col gap-2">
+            {waiting.map((w) => (
+              <li
+                key={w.module.id}
+                className="rounded-medium bg-surface-container p-4 text-body-medium text-on-surface wrap-anywhere"
+                data-update-too-new={w.module.id}
+              >
+                {t('modules.updates.tooNew', { name: moduleName(w.module, i18n.language), version: w.version })}
+              </li>
+            ))}
+          </ul>
+          <HelpLink href={helpHref('kern-update', 'einzelner-server')}>{t('modules.tooNew.link')}</HelpLink>
+        </>
+      )}
+      {due.length === 0 && waiting.length === 0 && (
         <p className="flex items-center gap-2 text-body-large" data-updates-none="">
           <CircleCheck aria-hidden="true" className="size-5 shrink-0 text-primary" />
           {t('modules.updates.none')}
         </p>
-      ) : (
-        list(due)
       )}
       {phone && offers.length > 0 && (
         <p className="text-body-medium text-on-surface-variant" data-phone-note="">

@@ -11,6 +11,7 @@ import {
   permissionLabelKey,
   PUBLISHER_VEREINOS,
   type CatalogModule,
+  type ModuleInfo,
   type TooNewModule,
 } from '@/lib/modules';
 import { HelpLink } from './help-link';
@@ -44,6 +45,7 @@ export function availableModules(modules: readonly CatalogModule[], lang: string
  */
 export function ModuleCatalog({
   catalog,
+  installed = [],
   canAct,
   phone,
   jobRunning,
@@ -53,6 +55,8 @@ export function ModuleCatalog({
   onOrigin,
 }: {
   catalog: CatalogView;
+  /** The installed modules, for the names of their newer versions. */
+  installed?: readonly ModuleInfo[];
   /** The account may add modules here and now (right, supervisor, computer). */
   canAct: boolean;
   /** On a phone: "Add" waits for a computer. */
@@ -144,7 +148,7 @@ export function ModuleCatalog({
           ))}
         </ul>
       )}
-      <TooNewList modules={tooNew} />
+      <TooNewList modules={tooNew} installed={installed} />
       {canAct && jobRunning && available.length > 0 && (
         <p id={lockId} className="text-body-medium text-on-surface-variant" data-locked="job">
           {t('modules.catalog.locked')}
@@ -158,9 +162,15 @@ export function ModuleCatalog({
 /**
  * One line per entry of the catalog that needs a newer version of VereinOS,
  * naming the publisher unless it is VereinOS, and once what to do about it.
+ * The catalog sends only the ID; an installed module of the same publisher
+ * gives its name.
  */
-function TooNewList({ modules }: { modules: readonly TooNewModule[] }) {
-  const { t } = useTranslation();
+function TooNewList({ modules, installed }: { modules: readonly TooNewModule[]; installed: readonly ModuleInfo[] }) {
+  const { t, i18n } = useTranslation();
+  const nameOf = (m: TooNewModule) => {
+    const own = installed.find((i) => i.id === m.id && i.publisher === m.publisher);
+    return own ? moduleName(own, i18n.language) : m.id;
+  };
   if (modules.length === 0) return null;
   return (
     <div className="flex flex-col gap-1 text-body-medium text-on-surface-variant" data-too-new-list="">
@@ -168,12 +178,13 @@ function TooNewList({ modules }: { modules: readonly TooNewModule[] }) {
         {modules.map((m) => (
           <li key={`${m.publisher} ${m.id} ${m.version}`} className="wrap-anywhere" data-too-new={m.id}>
             {m.publisher === PUBLISHER_VEREINOS
-              ? t('modules.catalog.tooNew', { id: m.id, version: m.version })
-              : t('modules.catalog.tooNewFrom', { id: m.id, version: m.version, publisher: m.publisher })}
+              ? t('modules.catalog.tooNew', { name: nameOf(m), version: m.version })
+              : t('modules.catalog.tooNewFrom', { name: nameOf(m), version: m.version, publisher: m.publisher })}
           </li>
         ))}
       </ul>
       <p data-too-new-hint="">{t('modules.catalog.tooNewHint')}</p>
+      <HelpLink href={helpHref('kern-update', 'einzelner-server')}>{t('modules.tooNew.link')}</HelpLink>
     </div>
   );
 }

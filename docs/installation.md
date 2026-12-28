@@ -184,7 +184,7 @@ Warnungen (ohne Abbruch) gibt es bei weniger als 2 GB Arbeitsspeicher und bei ni
 - den Einmal-Code aus dem Journal von `vos-core` (es wartet darauf höchstens 30 Sekunden). Der Code steht nur auf dem Terminal und im Journal, in keiner Datei; das Skript schreibt kein eigenes Protokoll. Er gilt 60 Minuten und einmal; nach Ablauf gibt ein `sudo systemctl restart vos-core` einen neuen, solange es noch keine Administration gibt.
 - den Hinweis auf die Backups: später in Ruhe im Browser einrichten (Verwaltung → Backup, „Backup einrichten“); niemand muss einen langen Schlüssel von der Konsole abschreiben. Von Hand geht es weiter mit `sudo vos-core backup keygen` (siehe [Backup](backup.md#einmalig-schlüssel-einrichten)).
 
-Ein zweiter Lauf ändert nichts, was schon eingerichtet ist, fragt nicht noch einmal nach Domain und Webserver und zeigt die Angaben erneut.
+Ein zweiter Lauf ändert nichts, was schon eingerichtet ist, und fragt nicht noch einmal nach einer gesetzten Domain und dem Webserver. Ist VereinOS fertig eingerichtet und kommt keine neue Domain dazu, endet er kurz mit „Aktualisiert auf …“ oder „VereinOS … ist schon installiert“ (siehe [Update](#update)). Steht im Journal noch ein Einmal-Code, fragt das Skript mit `curl` den laufenden `vos-core` auf demselben Server, ob die Einrichtung schon fertig ist; einen verbrauchten Code zeigt es dann nicht mehr. Antwortet `vos-core` nicht, steht der Code da. Fehlt die Einrichtung noch oder ist die Domain neu, zeigt er die Angaben wie beim ersten Mal.
 
 **Ohne `install.sh`** (`apt-get install ./<paket>` von Hand) gibt `postinst` bei der ersten Installation selbst kurze „Next steps“ aus (Domain, Einmal-Code, Backups). Läuft dann der systemweite Docker-Daemon (`docker.service` oder `docker.socket` aktiv), warnt `postinst` auf stderr. Er läuft als root und wird nicht gebraucht; abschalten mit `sudo systemctl disable --now docker.socket docker.service`, aber nur, wenn `/var/lib/docker/containers` leer ist. Das Paket selbst ändert am Docker-Dienst nichts.
 
@@ -331,7 +331,22 @@ systemctl list-timers 'vos-*'             # nächstes und letztes Backup
 
 ## Update
 
-Ist eine Version mit `/usr/lib/vereinos/vos-upgrade` installiert, aktualisiert sich der Server auf Wunsch selbst, mit automatischem Rückweg: [Automatisch mit Rückweg](#automatisch-mit-rückweg). Von Hand geht es so, wie bei der Installation, in einem frischen Ordner je Version und nur nach Signatur und Prüfsumme; statt `install.sh` spielt `apt-get` das Paket ein:
+**Der kurze Weg.** Melde dich auf dem Server als `root` an, so wie bei der Installation, und tippe diese Zeile. Für `<neue Version>` setzt du die Nummer ein, die auf der [Seite der Veröffentlichungen](https://github.com/vereinos/vereinos/releases) oben steht, zum Beispiel `2026.12.5`:
+
+```sh
+curl -fsSL https://github.com/vereinos/vereinos/releases/download/v<neue Version>/get.sh | sh
+```
+
+Das Skript prüft Signatur und Prüfsummen, sichert vorher (wenn Backups eingerichtet sind) und spielt die neue Version ein. Das dauert einige Minuten. Am Ende steht auf einem deutschen Server:
+
+```
+Aktualisiert auf <neue Version>.
+Öffne VereinOS wie gewohnt im Browser: https://verein.example
+```
+
+Auf einem englischen Server steht dort `Updated to <neue Version>.` Ohne Domain fehlt die Adresse. War die Version schon da, heißt es „VereinOS … ist schon installiert.“ Steht dort „vos-core läuft nicht“, zeigt `sudo journalctl -u vos-core` den Grund. Prüfe zum Schluss im Browser unter **Verwaltung → Verein** die Version.
+
+**Ausführlich.** Ist eine Version mit `/usr/lib/vereinos/vos-upgrade` installiert, aktualisiert sich der Server auf Wunsch selbst, mit automatischem Rückweg: [Automatisch mit Rückweg](#automatisch-mit-rückweg). Von Hand geht es so, wie bei der Installation, in einem frischen Ordner je Version und nur nach Signatur und Prüfsumme; statt `install.sh` spielt `apt-get` das Paket ein:
 
 ```sh
 v=<neue version>

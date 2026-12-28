@@ -282,8 +282,12 @@ if [ -n "$domain" ] && $proxy; then
 elif [ -n "$busy" ]; then
 	who=${prog:-$(msg "another program" "ein anderes Programm")}
 	if [ -z "$domain" ]; then
-		say "Note: port $busy is used by $who. Without a web address this does not matter: VereinOS listens on this server only (127.0.0.1:8300)." \
-			"Hinweis: Port $busy benutzt schon $who. Ohne Internetadresse macht das nichts: VereinOS lauscht dann nur auf diesem Server (127.0.0.1:8300)."
+		# An update with --yes leaves the address and the web server as they are.
+		case $(core_get public_url) in https://*) ;; *)
+			say "Note: port $busy is used by $who. Without a web address this does not matter: VereinOS listens on this server only (127.0.0.1:8300)." \
+				"Hinweis: Port $busy benutzt schon $who. Ohne Internetadresse macht das nichts: VereinOS lauscht dann nur auf diesem Server (127.0.0.1:8300)."
+			;;
+		esac
 	elif [ "$(core_get public_url)" = "https://$domain" ] && [ "$(core_get tls)" = off ] && [ "$(core_get trusted_proxies)" = "127.0.0.1,::1" ]; then
 		proxy_mode=true
 	else
@@ -362,6 +366,8 @@ stepfail() {
 	printf 'install.sh: %s\n' "$(msg "$1" "$2")" >&2
 	exit 1
 }
+# The version before, empty on the first installation.
+old_version=$(dpkg-query -W -f='${Status} ${Version}' vereinos 2>/dev/null | sed -n 's/^[a-z]* ok installed //p')
 apt-get update -q >/dev/null 3<&- ||
 	stepfail "apt-get update failed: check that the server reaches the internet (ping -c 1 deb.debian.org), then run the command again." \
 		"apt-get update ist fehlgeschlagen: Prüfe, ob der Server ins Internet kommt (ping -c 1 deb.debian.org), dann starte den Befehl noch einmal."
@@ -555,6 +561,74 @@ check_dns() {
 	return $result
 }
 
+# find_code: the one-time code of the setup into code; empty when there is an
+# administrator already or vos-core does not start.
+# The code is in the journal of the current run of vos-core only.
+find_code() {
+	code=""
+	i=0
+	while [ $i -lt $CODE_WAIT ]; do
+		invocation=$(systemctl show -p InvocationID --value vos-core.service 2>/dev/null || true)
+		if [ -n "$invocation" ]; then
+			code=$(journalctl -q -o cat "_SYSTEMD_INVOCATION_ID=$invocation" 2>/dev/null |
+				sed -n 's/.*no administrator account yet.* code=\([^ ]*\).*/\1/p' | tail -n 1)
+			[ -n "$code" ] && break
+			# Started without a code: there is an administrator already.
+			journalctl -q -o cat "_SYSTEMD_INVOCATION_ID=$invocation" 2>/dev/null | grep -q 'vos-core listening' && break
+		fi
+		sleep 1
+		i=$((i + 1))
+	done
+}
+
+# setup_done: vos-core says that there is an administrator. The journal alone
+# cannot tell: without a restart since the setup (same version once more) it
+# still shows the used code. Asks this server only, with the public status of
+# the sign-in page; -k: the certificate may be missing or be for the domain
+# only. Fails when there is no answer, then the code is shown.
+setup_done() {
+	command -v curl >/dev/null 2>&1 || return 1
+	host=$(core_get public_url)
+	host=${host#*://}
+	case $(core_get tls) in
+	off | "") scheme=http addr=$(core_get addr) ;;
+	*) scheme=https addr=$(core_get tls_https_addr) ;;
+	esac
+	curl -q -fsk --noproxy '*' --max-time 5 --connect-to "::127.0.0.1:${addr##*:}" \
+		"$scheme://${host%%/*}/api/v1/auth/status" 2>/dev/null | grep -q '"setup_required":false'
+}
+
+# An update of a server that is set up: no DNS records, tunnel or next steps,
+# they are done. With a new web address or an open setup it goes on as after
+# the first installation.
+code=""
+updated=false
+if [ -n "$old_version" ] && ! $changed; then
+	updated=true
+	find_code
+	if [ -n "$code" ] && setup_done; then code=""; fi
+fi
+if $updated && [ -z "$code" ]; then
+	echo
+	if ! systemctl -q is-active vos-core.service 2>/dev/null; then
+		say "VereinOS $deb_version is installed, but vos-core is not running. The reason shows: sudo journalctl -u vos-core" \
+			"VereinOS $deb_version ist installiert, aber vos-core läuft nicht. Den Grund zeigt: sudo journalctl -u vos-core"
+		exit 0
+	fi
+	if [ "$old_version" = "$deb_version" ]; then
+		say "VereinOS $deb_version is installed already." "VereinOS $deb_version ist schon installiert."
+	else
+		say "Updated to $deb_version." "Aktualisiert auf $deb_version."
+	fi
+	# Only shown: an update sets no address by itself.
+	address=$(core_get public_url)
+	case $address in
+	https://*) say "Open VereinOS in the browser as usual: $(shown "$address")" "Öffne VereinOS wie gewohnt im Browser: $(shown "$address")" ;;
+	*) say "Open VereinOS in the browser as usual." "Öffne VereinOS wie gewohnt im Browser." ;;
+	esac
+	exit 0
+fi
+
 dns=0
 if [ -n "$domain" ]; then
 	echo
@@ -626,21 +700,7 @@ else
 		"unter deiner Domain nicht. Für den Dauerbetrieb richte zuerst die Domain ein."
 fi
 
-# The code is in the journal of the current run of vos-core only.
-code=""
-i=0
-while [ $i -lt $CODE_WAIT ]; do
-	invocation=$(systemctl show -p InvocationID --value vos-core.service 2>/dev/null || true)
-	if [ -n "$invocation" ]; then
-		code=$(journalctl -q -o cat "_SYSTEMD_INVOCATION_ID=$invocation" 2>/dev/null |
-			sed -n 's/.*no administrator account yet.* code=\([^ ]*\).*/\1/p' | tail -n 1)
-		[ -n "$code" ] && break
-		# Started without a code: there is an administrator already.
-		journalctl -q -o cat "_SYSTEMD_INVOCATION_ID=$invocation" 2>/dev/null | grep -q 'vos-core listening' && break
-	fi
-	sleep 1
-	i=$((i + 1))
-done
+$updated || find_code
 
 echo
 say "Next steps:" "Nächste Schritte:"

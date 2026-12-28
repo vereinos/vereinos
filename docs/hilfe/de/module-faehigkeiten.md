@@ -35,4 +35,4 @@ Du bestätigst mit deinem Passkey. Jede Änderung steht im Prüfprotokoll.
 
 **Von Hand installiert:** Wurde eines dieser Module nicht aus dem Katalog von VereinOS installiert, sondern von Hand am Server, ist der Offline-Betrieb aus. Er bleibt aus, bis du ihn erlaubst. Dasselbe gilt, wenn VereinOS nicht prüfen kann, woher das Modul stammt. Erlaube ihn nur, wenn du weißt, woher das Modul kommt.
 
-**Zu neue Version:** Braucht ein Modul eine neuere Version von VereinOS, steht das auf seiner Karte. Der Link dort führt zur Anleitung für das [Kern-Update](/hilfe/kern-update).
+**Zu neue Version:** Braucht ein Modul eine neuere Version von VereinOS, steht das auf seiner Karte. Der Link dort führt zur Anleitung zum [Update von VereinOS](/hilfe/kern-update#einzelner-server).

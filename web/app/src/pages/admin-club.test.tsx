@@ -1,5 +1,6 @@
 import { act } from 'react';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { CLUB_WIZARD_PATH } from '@/lib/club';
 import { flush, jsonResponse, renderApp, stubApi, warmUp } from '@/test/render';
 
 const PATH = '/verwaltung/verein';
@@ -52,5 +53,24 @@ describe('the version of the core on the club page', () => {
     expect(app.container.querySelector('nav [data-core-version]')!.textContent).toBe('VereinOS 2026.12.6');
     expect(row(app.container)!.querySelector('dd')!.textContent).toBe('VereinOS 2026.12.6');
     expect(healthCalls(mock)).toBe(1);
+  });
+});
+
+describe('the tile of the setup wizard', () => {
+  it.each([
+    ['de', 'done', 'Angaben zum Verein ändern', 'Von selbst wird nichts neu angelegt.'],
+    ['en', 'done', 'Change club details', 'Nothing new is created by itself.'],
+    ['de', 'open', 'Verein einrichten', 'Schritt für Schritt.'],
+    ['de', 'later', 'Verein einrichten', 'Schritt für Schritt.'],
+    ['de', 'dismissed', 'Verein einrichten', 'Schritt für Schritt.'],
+    ['en', 'open', 'Set up the club', 'step by step.'],
+  ] as const)('%s, wizard %s: "%s"', async (language, state, label, hint) => {
+    stubApi({ routes: { ...CLUB, 'GET /api/v1/club/wizard': () => jsonResponse({ state, step: 0 }) } });
+    const app = await renderApp({ path: PATH, settings: { scheme: 'system', language } });
+    await flush();
+    const tiles = app.container.querySelectorAll(`main a[href="${CLUB_WIZARD_PATH}"]`);
+    expect(tiles).toHaveLength(1);
+    expect(tiles[0]!.textContent).toContain(label);
+    expect(tiles[0]!.textContent).toContain(hint);
   });
 });

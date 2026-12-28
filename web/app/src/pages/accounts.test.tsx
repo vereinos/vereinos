@@ -35,6 +35,16 @@ function section(root: Element, title: string): HTMLElement {
 }
 
 describe('other accounts', () => {
+  it.each([
+    ['de', 'Gäste lädt ein Mitglied unter Profil und Einstellungen → Meine Helfer ein.'],
+    ['en', 'A member invites guests under Profile and settings → My helpers.'],
+  ] as const)('says where guests come from (%s)', async (language, text) => {
+    stub();
+    const app = await renderMembersApp({ path: '/verwaltung/konten', language });
+    await flush();
+    expect(app.container.querySelector('main')?.textContent).toContain(text);
+  });
+
   it('is a tab of "Personen" and lists only guests and accounts without a person, without invitations', async () => {
     const mock = stub();
     const app = await renderMembersApp({ path: '/verwaltung' });

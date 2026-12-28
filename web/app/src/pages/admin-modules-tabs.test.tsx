@@ -217,6 +217,61 @@ describe('tabs of the module page', () => {
     expect(norm(details.textContent)).toContain('Darf ins Internet und ins eigene Netz');
   });
 
+  describe('newer versions that need a newer VereinOS', () => {
+    const upToDate = { modules: [entry('imkerei')] };
+    const showUpdates = async (tooNew: unknown[], { language = 'de' as 'de' | 'en', body = upToDate as object, installed = IMKEREI as object } = {}) => {
+      stubApi({
+        routes: {
+          [OVERVIEW]: () => jsonResponse({ supervisor: 'ok', modules: [installed].flat() }),
+          [CATALOG]: () => jsonResponse({ ...body, too_new: tooNew }),
+          [JOBS]: () => jsonResponse({ jobs: [] }),
+        },
+      });
+      await open(`${PATH}?tab=updates`, language);
+      return [...main().querySelectorAll('[data-update-too-new]')];
+    };
+    const newer = { id: 'imkerei', version: '2027.4.0', publisher: 'vereinos' };
+
+    it.each([
+      ['de', 'Für Imkerei gibt es Version 2027.4.0. Sie braucht eine neuere Version von VereinOS.', 'So aktualisierst du VereinOS'],
+      ['en', 'Version 2027.4.0 of Beekeeping is available. It needs a newer version of VereinOS.', 'How to update VereinOS'],
+    ] as const)('names an installed module with the way to update VereinOS (%s)', async (language, text, link) => {
+      const named = { modules: [entry('imkerei', { name: { de: 'Imkerei', en: 'Beekeeping' } })] };
+      const rows = await showUpdates([{ ...newer, version: '2027.1.0' }, newer], { language, body: named });
+      expect(rows).toHaveLength(1);
+      expect(rows[0]!.textContent).toBe(text);
+      expect(main().querySelector('a[href="/hilfe/kern-update#einzelner-server"]')?.textContent).toContain(link);
+      expect(main().querySelector('[data-updates-none]')).toBeNull();
+      expect(tabs()[2]!.querySelector('[data-updates-badge]')).toBeNull();
+    });
+
+    it.each([
+      ['a module that is not installed', { ...newer, id: 'zukunft' }],
+      ['another publisher', { ...newer, publisher: 'acme' }],
+      ['the installed version', { ...newer, version: IMKEREI.version }],
+      ['an older version', { ...newer, version: '2026.9.0' }],
+    ])('says nothing about %s', async (_, m) => {
+      expect(await showUpdates([m])).toHaveLength(0);
+      expect(main().querySelector('[data-updates-none]')?.textContent).toBe('Alles ist aktuell.');
+    });
+
+    it('says nothing about a module without a publisher', async () => {
+      const byHand = { ...IMKEREI, publisher: '' };
+      expect(await showUpdates([{ ...newer, publisher: '' }], { installed: byHand })).toHaveLength(0);
+    });
+
+    it('links once to the way to update VereinOS below several modules', async () => {
+      const chat = { ...IMKEREI, id: 'chat' };
+      expect(await showUpdates([newer, { ...newer, id: 'chat' }], { installed: [IMKEREI, chat] })).toHaveLength(2);
+      expect(main().querySelectorAll('a[href="/hilfe/kern-update#einzelner-server"]')).toHaveLength(1);
+    });
+
+    it('stands next to an update that can be installed now', async () => {
+      expect(await showUpdates([newer], { body: CATALOG_BODY })).toHaveLength(1);
+      expect(main().querySelector('[data-update-item="imkerei"]')).not.toBeNull();
+    });
+  });
+
   it('lets a phone read the catalog and the updates, with a short sentence instead of the buttons', async () => {
     setDevice(PHONE);
     const mock = setup();
