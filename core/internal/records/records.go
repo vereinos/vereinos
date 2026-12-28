@@ -648,8 +648,8 @@ var Core = &Doc{
 			},
 			RetentionDays: days(0),
 			Recipients: Text{
-				De: "Nur installierte Module mit der Berechtigung „Mitgliederregister lesen“ (core.register.read) oder „Abteilungszugehörigkeiten lesen“ (core.memberships.read). Ein Modul mit einer Import-Liste, in der Mitglieder vorkommen, erhält davon nur das Pseudonym.",
-				En: "Only installed modules with the permission \"read the member register\" (core.register.read) or \"read department memberships\" (core.memberships.read). A module with an import list that names members receives only the pseudonym of these.",
+				De: "Installierte Module mit der Berechtigung „Mitgliederregister lesen“ (core.register.read) oder „Abteilungszugehörigkeiten lesen“ (core.memberships.read). Außerdem Module mit einer Import-Liste, in der Mitglieder vorkommen: Beim Import erhalten sie für die Mitglieder in der eingelesenen Tabelle nur das Pseudonym, keine anderen Angaben aus dem Register.",
+				En: "Installed modules with the permission \"read the member register\" (core.register.read) or \"read department memberships\" (core.memberships.read). Also modules with an import list that names members: during the import they receive only the pseudonym for the members in the imported table, nothing else from the register.",
 			},
 			RecipientCategories:   []string{CategoryInternal},
 			ThirdCountryTransfers: []Transfer{},
