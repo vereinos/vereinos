@@ -1,0 +1,24 @@
+#!/bin/sh
+# Tests the core database where only the data directory is writable, as for a
+# vos-core with --read-only and no /tmp (scripts/browsercheck --core): SQLite
+# must find a place for its temporary files there (core/internal/store).
+# Builds the test program and runs TestReadOnlyRoot in a container, not as
+# root. Part of scripts/check; without Docker it is skipped.
+# Usage: scripts/readonlycheck
+set -eu
+cd "$(dirname "$0")/.."
+if ! command -v docker >/dev/null 2>&1 || ! docker info >/dev/null 2>&1; then
+  echo "→ database on a read-only system: übersprungen (kein Docker)"
+  exit 0
+fi
+echo "→ database on a read-only system (Docker)"
+# The same image as in scripts/go-run; it is there already, any Linux would do.
+GO_IMAGE=golang:1-alpine@sha256:d530cf60723abf1ffae0cd16bb546b379ec0550d2f3815e5b16ed69dbc00fba4
+mkdir -p .cache
+# Static, for the container and not for this system.
+GOOS=linux CGO_ENABLED=0 ./scripts/go-run go test -c -o .cache/store-readonly.test ./core/internal/store
+MSYS_NO_PATHCONV=1 docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
+  --user 65532:65532 --tmpfs /data:uid=65532,gid=65532,mode=0700 -w / \
+  -v "$(pwd -W 2>/dev/null || pwd)/.cache/store-readonly.test:/store.test:ro" \
+  -e VOS_TEST_READONLY_DATA=/data \
+  "$GO_IMAGE" /store.test -test.run '^TestReadOnlyRoot$' -test.v
