@@ -581,6 +581,23 @@ find_code() {
 	done
 }
 
+# setup_done: vos-core says that there is an administrator. The journal alone
+# cannot tell: without a restart since the setup (same version once more) it
+# still shows the used code. Asks this server only, with the public status of
+# the sign-in page; -k: the certificate may be missing or be for the domain
+# only. Fails when there is no answer, then the code is shown.
+setup_done() {
+	command -v curl >/dev/null 2>&1 || return 1
+	host=$(core_get public_url)
+	host=${host#*://}
+	case $(core_get tls) in
+	off | "") scheme=http addr=$(core_get addr) ;;
+	*) scheme=https addr=$(core_get tls_https_addr) ;;
+	esac
+	curl -q -fsk --noproxy '*' --max-time 5 --connect-to "::127.0.0.1:${addr##*:}" \
+		"$scheme://${host%%/*}/api/v1/auth/status" 2>/dev/null | grep -q '"setup_required":false'
+}
+
 # An update of a server that is set up: no DNS records, tunnel or next steps,
 # they are done. With a new web address or an open setup it goes on as after
 # the first installation.
@@ -589,6 +606,7 @@ updated=false
 if [ -n "$old_version" ] && ! $changed; then
 	updated=true
 	find_code
+	if [ -n "$code" ] && setup_done; then code=""; fi
 fi
 if $updated && [ -z "$code" ]; then
 	echo

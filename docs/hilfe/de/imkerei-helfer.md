@@ -8,7 +8,7 @@ Die Verwaltung lässt Gäste zu und erlaubt den Imkerinnen und Imkern, Helfer ei
 
 ## Teil 2: Helfer einladen {#einladen}
 
-1. Öffne **Profil und Einstellungen → Meine Helfer** und tippe auf **Helfer einladen**.
+1. Öffne **Profil und Einstellungen → Meine Helfer** und tippe auf **Helfer einladen**. Folge dem Assistenten bis **Link erstellen** und bestätige mit deinem Passkey.
 2. Schick der Person den Link, etwa per WhatsApp oder SMS.
 3. Sie öffnet ihn, gibt ihren Namen ein und tippt auf **Annehmen**. Danach steht sie bei dir unter **Meine Helfer**.
 

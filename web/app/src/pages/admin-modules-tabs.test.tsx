@@ -222,7 +222,7 @@ describe('tabs of the module page', () => {
     const showUpdates = async (tooNew: unknown[], { language = 'de' as 'de' | 'en', body = upToDate as object, installed = IMKEREI as object } = {}) => {
       stubApi({
         routes: {
-          [OVERVIEW]: () => jsonResponse({ supervisor: 'ok', modules: [installed] }),
+          [OVERVIEW]: () => jsonResponse({ supervisor: 'ok', modules: [installed].flat() }),
           [CATALOG]: () => jsonResponse({ ...body, too_new: tooNew }),
           [JOBS]: () => jsonResponse({ jobs: [] }),
         },
@@ -239,8 +239,8 @@ describe('tabs of the module page', () => {
       const named = { modules: [entry('imkerei', { name: { de: 'Imkerei', en: 'Beekeeping' } })] };
       const rows = await showUpdates([{ ...newer, version: '2027.1.0' }, newer], { language, body: named });
       expect(rows).toHaveLength(1);
-      expect(rows[0]!.querySelector('p')?.textContent).toBe(text);
-      expect(rows[0]!.querySelector('a[href="/hilfe/kern-update#einzelner-server"]')?.textContent).toContain(link);
+      expect(rows[0]!.textContent).toBe(text);
+      expect(main().querySelector('a[href="/hilfe/kern-update#einzelner-server"]')?.textContent).toContain(link);
       expect(main().querySelector('[data-updates-none]')).toBeNull();
       expect(tabs()[2]!.querySelector('[data-updates-badge]')).toBeNull();
     });
@@ -258,6 +258,12 @@ describe('tabs of the module page', () => {
     it('says nothing about a module without a publisher', async () => {
       const byHand = { ...IMKEREI, publisher: '' };
       expect(await showUpdates([{ ...newer, publisher: '' }], { installed: byHand })).toHaveLength(0);
+    });
+
+    it('links once to the way to update VereinOS below several modules', async () => {
+      const chat = { ...IMKEREI, id: 'chat' };
+      expect(await showUpdates([newer, { ...newer, id: 'chat' }], { installed: [IMKEREI, chat] })).toHaveLength(2);
+      expect(main().querySelectorAll('a[href="/hilfe/kern-update#einzelner-server"]')).toHaveLength(1);
     });
 
     it('stands next to an update that can be installed now', async () => {

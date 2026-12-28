@@ -31,10 +31,10 @@ const TOO_NEW = [
   { id: 'funk', version: '2027.4.1', publisher: 'vereinos' },
 ];
 
-async function open(language: 'de' | 'en', tooNew?: unknown, { modules = [chat], query = '' } = {}) {
+async function open(language: 'de' | 'en', tooNew?: unknown, { modules = [chat], query = '', installed = [] as object[] } = {}) {
   stubApi({
     routes: {
-      'GET /api/v1/modules': () => jsonResponse({ supervisor: 'ok', modules: [] }),
+      'GET /api/v1/modules': () => jsonResponse({ supervisor: 'ok', modules: installed }),
       'GET /api/v1/modules/jobs': () => jsonResponse({ jobs: [] }),
       'GET /api/v1/modules/catalog': () => jsonResponse({ modules, ...(tooNew === undefined ? {} : { too_new: tooNew }) }),
     },
@@ -74,6 +74,29 @@ describe('catalog entries that need a newer VereinOS', () => {
       '“Administration → System” shows whether there is an update for VereinOS. After the update you can add or update these modules.',
     );
     expect(updateLink(main)).toContain('How to update VereinOS');
+  });
+
+  it.each([
+    ['de', 'Imkerei 2027.4.0: Braucht eine neuere Version von VereinOS.'],
+    ['en', 'Beekeeping 2027.4.0: Needs a newer version of VereinOS.'],
+  ] as const)('name an installed module, but not one of another publisher (%s)', async (language, line) => {
+    const imkerei = {
+      id: 'imkerei',
+      name: { de: 'Imkerei', en: 'Beekeeping' },
+      version: '2026.12.1',
+      managed: true,
+      publisher: 'vereinos',
+      installed_at: '2026-10-23T10:00:00Z',
+      state: 'running',
+      sign_in: true,
+      url: null,
+      disturbed: false,
+      resources: { memory_limit_mb: 384, cpu_limit: 1, memory_used_bytes: 0, cpu_percent: 0 },
+    };
+    const tooNew = ['vereinos', 'acme'].map((publisher) => ({ id: 'imkerei', version: '2027.4.0', publisher }));
+    const main = await open(language, tooNew, { installed: [imkerei] });
+    expect(lines(main)[0]).toBe(line);
+    expect(lines(main)[1]).toMatch(/^imkerei 2027\.4\.0 (von|from) acme:/);
   });
 
   it('do not let "all installed" stand above them', async () => {

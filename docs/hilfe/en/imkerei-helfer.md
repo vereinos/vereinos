@@ -8,7 +8,7 @@ The administration allows guests and lets the beekeepers invite helpers. This is
 
 ## Part 2: Inviting a helper {#einladen}
 
-1. Open **Profile and settings → My helpers** and tap **Invite a helper**.
+1. Open **Profile and settings → My helpers** and tap **Invite a helper**. Follow the assistant to **Create link** and confirm with your passkey.
 2. Send the link to the person, for example by WhatsApp or text message.
 3. They open it, enter their name and tap **Accept**. After that they are listed under your **My helpers**.
 

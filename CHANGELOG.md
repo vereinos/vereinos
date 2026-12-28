@@ -27,7 +27,7 @@ Was sich an Kern (`core/`, `web/`), Paket (`packaging/`) und SDK (`sdk/`) für V
 - Der Supervisor speichert, woher eine Modul-Version stammt (Katalog, von Hand, nicht geprüft). Ein von Hand installiertes Modul gilt damit bei keiner Kennung mehr als Modul des Projekts ([Herkunft](docs/supervisor.md#herkunft)). Was für ein Modul aus dem Katalog erlaubt war, nimmt der Kern zurück, wenn es von Hand ersetzt wird ([Wechsel der Herkunft](docs/modul-faehigkeiten.md#wechsel-der-herkunft)).
 - Module dürfen Web Worker ihrer eigenen Adresse nutzen. Service Worker und WebAssembly gibt es nur noch als erlaubte Fähigkeit; die feste Liste von vier Modulen entfällt. Ein von Hand installiertes Modul mit einer dieser Kennungen bekommt den Offline-Betrieb nicht mehr ohne Zustimmung.
 - Import der Mitgliederliste: Eine leere Zelle ändert bei einem vorhandenen Mitglied nichts mehr, auch nicht beim Austritt. Das Eintrittsdatum ist keine Pflichtspalte mehr.
-- `get.sh` und `install.sh` enden bei einem Update kurz mit „Aktualisiert auf …“ und der Adresse, statt die Hinweise der ersten Installation zu wiederholen ([Update](docs/installation.md#update)).
+- `get.sh` und `install.sh` enden bei einem Update kurz mit „Aktualisiert auf …“ und der Adresse, statt die Hinweise der ersten Installation zu wiederholen; einen schon verbrauchten Einmal-Code zeigen sie nicht mehr ([Update](docs/installation.md#update)).
 - Nach der Einrichtung heißt die Kachel „Verein einrichten“ „Angaben zum Verein ändern“.
 - Das Zurücksetzen eines Moduls auf die Vorversion heißt jetzt Notausgang und sagt deutlicher, dass alle Einträge seit dem Update verloren gehen.
 

@@ -51,10 +51,12 @@ test('Modul braucht neuere Version', async ({ page, vos }) => {
   const help = '/hilfe/kern-update#einzelner-server';
   await page.goto('/verwaltung/module?tab=add');
   await expect(page.locator(`[data-too-new-list] a[href="${help}"]`)).toBeVisible();
+  await expect(page.locator('[data-too-new="imkerei"]')).toContainText('Imkerei 2027.4.0');
   await vos.check('Hinzufügen');
   await page.goto('/verwaltung/module?tab=updates');
   const row = page.locator('[data-update-too-new="imkerei"]');
   await expect(row).toContainText(t('modules.updates.tooNew', { name: 'Imkerei', version: '2027.4.0' }));
+  await expect(page.locator(`main a[href="${help}"]`)).toHaveCount(1);
   await expect(page.locator('[data-updates-none]')).toHaveCount(0);
   await vos.check('Updates');
   await page.goto(help);

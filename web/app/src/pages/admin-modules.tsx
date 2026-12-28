@@ -71,13 +71,13 @@ import {
   MODULES_PATH,
   openRoleHints,
   removeModule,
-  tooNewUpdates,
   rollbackModule,
   roleHintChoices,
   roleHintLanguage,
   RIGHT_MODULES_MANAGE,
   startModule,
   stopModule,
+  tooNewUpdates,
   updateModule,
   type CatalogModule,
   type TooNewModule,
@@ -1198,6 +1198,7 @@ export function AdminModulesPage() {
               {tab === 'add' && (
                 <ModuleCatalog
                   catalog={catalogView}
+                  installed={modules}
                   canAct={canAct}
                   phone={phone}
                   jobRunning={jobRunning}

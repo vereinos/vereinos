@@ -12,9 +12,9 @@ Das Recht zum Einladen steckt in keiner fertigen Funktion. Die Administration le
 
 1. Schalte unter **Verwaltung → Verein** den Schalter **Gäste zulassen** ein.
 2. Wähle unter **Verwaltung → Funktionen** den Knopf **Eigene Funktion anlegen** und gib ihr einen Namen, etwa „Helfer einladen“.
-3. Kreuze im Schritt **Rechte** im Bereich **Verein (Kern)** das Recht **Gäste und Helfer einladen** an. Mehr braucht es nicht.
+3. Klappe im Schritt **Rechte** den Bereich **Verein (Kern)** auf und kreuze **Gäste und Helfer einladen** an. Mehr braucht es nicht.
 4. Geh weiter zur **Zusammenfassung** und wähle **Speichern**.
-5. Gib die Funktion weiter. **Für eine ganze Gruppe**, etwa alle Imker: Öffne die Funktion mit **Rechte bearbeiten**, klappe im Schritt **Rechte** den Bereich **Gruppen** auf und wähle **Gruppe hinzufügen**. **Für einzelne Personen:** Wähle auf der Seite der Person **Funktion vergeben**.
+5. Gib die Funktion weiter. **Für eine ganze Gruppe**, etwa alle Imker: Öffne die Funktion mit **Funktion anpassen** und klappe im Schritt **Rechte** den Bereich **Gruppen** auf. Wähle **Gruppe hinzufügen**, dann die Gruppe und **Verbinden**; das gilt sofort. Gibt es noch keine passende Gruppe, lege sie zuerst unter **Verwaltung → Struktur → Gruppen** an. **Für einzelne Personen:** Wähle auf der Seite der Person **Funktion vergeben**.
 
 Danach sehen diese Mitglieder unter **Meine Helfer** den Knopf **Helfer einladen**. Einladen kann nur, wessen Zugang zu einem Mitglied gehört. Mehr zu Funktionen steht unter [Funktionen und Rechte](/hilfe/rollen#anlegen).
 
@@ -44,7 +44,7 @@ Als Gast erreichst du **Mein Gastzugang** über den Knopf **Abmelden** oben rech
 
 ## Auskunft und Löschung durch die Verwaltung {#verwaltung}
 
-Gäste lädt immer ein Mitglied unter **Profil und Einstellungen → Meine Helfer** ein; die Verwaltung legt sie nicht selbst an. Unter **Weitere Zugänge** kann sie Gäste sperren, löschen oder ihnen Auskunft geben. Kommt ein Gast nicht mehr an **Meine Daten**, etwa weil sein Zugang in der Frist von 7 Tagen gesperrt ist oder er sein Handy verloren hat, hilft die Verwaltung. Unter **Verwaltung → Personen → Weitere Zugänge** (siehe [Personen](/hilfe/personen#weitere-zugaenge)) steht beim Gast **Auskunft**; mit dem Recht für Datenschutzanfragen forderst du dort die Auskunft an, bestätigst mit deinem Passkey und lädst die ZIP-Datei herunter. Gib sie dem Gast auf sicherem Weg, zum Beispiel persönlich; nach 24 Stunden löscht VereinOS sie von selbst. **Löschen** beim Gast (mit dem Recht, Zugänge zu löschen) löscht den Zugang endgültig: Seine Anmeldungen und Passkeys sind weg, die Zusammenarbeit mit allen Gastgebern endet und die Module löschen seine Daten. Brauchst du vorher eine Auskunft, erzeuge sie zuerst.
+Gäste lädt immer ein Mitglied unter **Profil und Einstellungen → Meine Helfer** ein; die Verwaltung legt sie nicht selbst an, kann sie aber sperren und löschen und ihnen Auskunft geben. Kommt ein Gast nicht mehr an **Meine Daten**, etwa weil sein Zugang in der Frist von 7 Tagen gesperrt ist oder er sein Handy verloren hat, hilft die Verwaltung. Unter **Verwaltung → Personen → Weitere Zugänge** (siehe [Personen](/hilfe/personen#weitere-zugaenge)) steht beim Gast **Auskunft**; mit dem Recht für Datenschutzanfragen forderst du dort die Auskunft an, bestätigst mit deinem Passkey und lädst die ZIP-Datei herunter. Gib sie dem Gast auf sicherem Weg, zum Beispiel persönlich; nach 24 Stunden löscht VereinOS sie von selbst. **Löschen** beim Gast (mit dem Recht, Zugänge zu löschen) löscht den Zugang endgültig: Seine Anmeldungen und Passkeys sind weg, die Zusammenarbeit mit allen Gastgebern endet und die Module löschen seine Daten. Brauchst du vorher eine Auskunft, erzeuge sie zuerst.
 
 ## Datenschutz {#datenschutz}
 

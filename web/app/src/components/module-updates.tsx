@@ -21,7 +21,7 @@ export interface UpdateOffer {
 /**
  * The tab "Updates": each module with an update on offer and "View", which
  * opens the update dialog; a sentence per newer version that needs a newer
- * VereinOS; the updates put aside with "Not now" folded away below. On a
+ * VereinOS and once how to update it; the updates put aside with "Not now" folded away below. On a
  * phone the list stays and a sentence says where to update.
  */
 export function ModuleUpdates({
@@ -56,16 +56,20 @@ export function ModuleUpdates({
     <>
       {due.length > 0 && list(due)}
       {waiting.length > 0 && (
-        <ul className="flex flex-col gap-2">
-          {waiting.map((w) => (
-            <li key={w.module.id} className="rounded-medium bg-surface-container p-4 text-on-surface" data-update-too-new={w.module.id}>
-              <p className="text-body-medium wrap-anywhere">
+        <>
+          <ul className="flex flex-col gap-2">
+            {waiting.map((w) => (
+              <li
+                key={w.module.id}
+                className="rounded-medium bg-surface-container p-4 text-body-medium text-on-surface wrap-anywhere"
+                data-update-too-new={w.module.id}
+              >
                 {t('modules.updates.tooNew', { name: moduleName(w.module, i18n.language), version: w.version })}
-              </p>
-              <HelpLink href={helpHref('kern-update', 'einzelner-server')}>{t('modules.tooNew.link')}</HelpLink>
-            </li>
-          ))}
-        </ul>
+              </li>
+            ))}
+          </ul>
+          <HelpLink href={helpHref('kern-update', 'einzelner-server')}>{t('modules.tooNew.link')}</HelpLink>
+        </>
       )}
       {due.length === 0 && waiting.length === 0 && (
         <p className="flex items-center gap-2 text-body-large" data-updates-none="">

@@ -53,7 +53,7 @@ f=$VOS_TEST_STATE/$3
 case $2 in
 get)
 	if [ -f "$f" ]; then cat "$f"
-	else case $3 in public_url) echo http://localhost:8300 ;; tls) echo off ;; *) echo ;; esac
+	else case $3 in public_url) echo http://localhost:8300 ;; tls) echo off ;; addr) echo 127.0.0.1:8300 ;; tls_https_addr) echo :443 ;; *) echo ;; esac
 	fi ;;
 set) printf '%s\n' "$4" >"$f" ;;
 esac`,
@@ -64,6 +64,11 @@ esac`,
 	"journalctl": `[ -z "${VOS_TEST_CORE_DOWN:-}" ] || exit 0
 [ -z "${VOS_TEST_SET_UP:-}" ] || { echo 'level=INFO msg="vos-core listening"'; exit 0; }
 echo 'level=INFO msg="vos-core: no administrator account yet, open /einrichten" code=ABCD-EFGH'`,
+	// curl is the status of the sign-in of the running vos-core; without
+	// VOS_TEST_STATUS it does not answer.
+	"curl": `echo "curl $*" >>"$VOS_TEST_LOG"
+[ -n "${VOS_TEST_STATUS:-}" ] || exit 7
+echo "$VOS_TEST_STATUS"`,
 	// getent answers from VOS_TEST_DNS (the domain) and VOS_TEST_DNS_WILD
 	// (any name below it); rounds of the check are separated by |.
 	"getent": `echo "getent $*" >>"$VOS_TEST_LOG"
@@ -421,6 +426,63 @@ func TestInstallShUpdate(t *testing.T) {
 				t.Errorf("config set %q, want %q", r.configSets(), tc.sets)
 			}
 			wantIn(t, r.out, tc.want, tc.not)
+		})
+	}
+}
+
+// TestInstallShUsedCode runs the installed version once more on a server
+// where vos-core has not restarted since the setup: its journal still shows
+// the used one-time code, so the running vos-core decides.
+func TestInstallShUsedCode(t *testing.T) {
+	needSh(t)
+	const (
+		done  = `VOS_TEST_STATUS={"setup_required":false,"public_origin":"https://verein.example","authenticated":false}`
+		open  = `VOS_TEST_STATUS={"setup_required":true,"public_origin":"https://verein.example","authenticated":false}`
+		https = "--connect-to ::127.0.0.1:443 https://verein.example/api/v1/auth/status"
+	)
+	acme := map[string]string{"public_url": "https://verein.example", "tls": "acme"}
+	nginx := map[string]string{"public_url": "https://verein.example", "tls": "off", "trusted_proxies": "127.0.0.1,::1"}
+	local := map[string]string{"public_url": "http://localhost:8300"}
+	german := []string{"LC_ALL=", "LANG=de_DE.UTF-8"}
+	long := []string{"ABCD-EFGH", "one-time code", "Einmal-Code", "ssh -L", "DNS records", "DNS-Einträge", "Next steps:", "Nächste Schritte:"}
+	code := []string{"Enter this one-time code (valid 60 minutes, once): ABCD-EFGH", "Next steps:"}
+	for _, tc := range []struct {
+		name      string
+		config    map[string]string
+		env       []string
+		asks      string // end of the call of curl
+		want, not []string
+	}{
+		{name: "used", config: acme, env: []string{done}, asks: https,
+			want: []string{"VereinOS 2026.12.5 is installed already.\nOpen VereinOS in the browser as usual: https://verein.example\n"}, not: long},
+		{name: "used, German", config: acme, env: append([]string{done}, german...), asks: https,
+			want: []string{"VereinOS 2026.12.5 ist schon installiert.\nÖffne VereinOS wie gewohnt im Browser: https://verein.example\n"}, not: long},
+		{name: "used, behind nginx", config: nginx, env: []string{done}, asks: "--connect-to ::127.0.0.1:8300 http://verein.example/api/v1/auth/status",
+			want: []string{"VereinOS 2026.12.5 is installed already."}, not: long},
+		{name: "used, no address", config: local, env: []string{done}, asks: "--connect-to ::127.0.0.1:8300 http://localhost:8300/api/v1/auth/status",
+			want: []string{"VereinOS 2026.12.5 is installed already.\nOpen VereinOS in the browser as usual.\n"}, not: long},
+		{name: "still open", config: acme, env: []string{open}, asks: https, want: code, not: []string{"installed already"}},
+		{name: "no answer", config: acme, asks: https, want: code, not: []string{"installed already"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := runInstallSh(t, installRun{args: []string{"--yes"}, config: tc.config, installed: "2026.12.5", env: tc.env})
+			if r.code != 0 {
+				t.Fatalf("exit %d\n%s", r.code, r.out)
+			}
+			wantIn(t, r.out, tc.want, tc.not)
+			if sets := r.configSets(); len(sets) != 0 {
+				t.Errorf("config set %q", sets)
+			}
+			asked := false
+			for _, c := range r.calls {
+				asked = asked || strings.HasPrefix(c, "curl ") && strings.HasSuffix(c, tc.asks)
+				if strings.HasPrefix(c, "systemctl ") && strings.Contains(c, "restart") {
+					t.Errorf("restarts a service: %s", c)
+				}
+			}
+			if !asked {
+				t.Errorf("no curl call ends with %q: %q", tc.asks, r.calls)
+			}
 		})
 	}
 }
