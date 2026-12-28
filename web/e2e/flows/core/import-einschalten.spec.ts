@@ -109,12 +109,12 @@ test('Import schaltet Angaben ein', async ({ page, vos }) => {
     await expectListLast(page);
     await vos.check('Hundert Namen Vorschau');
     await lookAt('Hundert Namen Vorschau Hinweis', '[data-import-without-contacts]', 'start');
-    await lookAt('Hundert Namen Vorschau Liste', '[data-import-contact-rows]', 'start');
+    await lookAt('Hundert Namen Vorschau Liste', '#vos-import-contact-rows', 'start');
     const hundredDone = page.locator('[data-import-done-contacts]');
     await withFreshConfirmation(page, () => page.getByRole('button', { name: t('clubImport.import'), exact: true }).click(), hundredDone);
     await expectListLast(page);
     await vos.check('Hundert Namen Ergebnis');
-    await lookAt('Hundert Namen Ergebnis Liste', '[data-import-contact-rows]', 'start');
+    await lookAt('Hundert Namen Ergebnis Liste', '#vos-import-contact-rows', 'start');
     expect(await turnedOn(page), 'after an import without the details').toEqual([]);
 
     // Imported: the details are on and the new person has theirs.
