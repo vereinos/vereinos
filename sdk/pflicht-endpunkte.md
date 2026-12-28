@@ -378,7 +378,7 @@ Ein Modul kann Listen anbieten, die der Verein aus einer Tabelle übernimmt (CSV
     "name": { "de": "Hunde", "en": "Dogs" },
     "right": "hunde.pflegen",
     "fields": [
-      { "key": "chip", "name": { "de": "Chipnummer", "en": "Chip number" }, "type": "text", "required": true, "max_length": 15, "headers": ["Chip", "Chip-Nr."] },
+      { "key": "chip", "name": { "de": "Chipnummer", "en": "Chip number" }, "description": { "de": "Die 15 Ziffern aus dem Heimtierausweis.", "en": "The 15 digits in the pet passport." }, "type": "text", "required": true, "max_length": 15, "headers": ["Chip", "Chip-Nr."] },
       { "key": "born", "name": { "de": "Wurftag", "en": "Date of birth" }, "type": "date" },
       { "key": "handler", "name": { "de": "Hundeführer", "en": "Handler" }, "type": "member", "required": true, "headers": ["Hundeführer"], "number_headers": ["Mitgliedsnummer"] }
     ],
@@ -390,7 +390,8 @@ Ein Modul kann Listen anbieten, die der Verein aus einer Tabelle übernimmt (CSV
 | Feld | Inhalt |
 | --- | --- |
 | `kind`, `key` | Kennung der Liste (höchstens 10 je Modul) und des Feldes (1–30 je Liste): `^[a-z][a-z0-9_]{0,31}$`, eindeutig |
-| `name`, `description` | Texte in `de` und `en`: `name` 1–60 Zeichen, `description` (optional, nur bei der Liste) höchstens 200 |
+| `name` | bei Liste und Feld, `de` und `en` mit je 1–60 Zeichen. Zwei Listen des Moduls heißen in keiner Sprache gleich. Aus den Namen der Felder entsteht die Vorlage für die Tabelle; darum darf ein Feldname, egal in welcher Sprache, weder Name noch Spaltenname (`headers`, `number_headers`) eines anderen Felds der Liste sein. Die eigenen `headers` dürfen ihn wiederholen, die eigenen `number_headers` nicht. Groß- und Kleinschreibung und Leerzeichen am Rand zählen nicht. |
+| `description` (optional) | bei Liste und Feld, `de` und `en` mit je 1–200 Zeichen, ohne Zeilenumbruch. Beim Feld ist es ein kurzer Hilfetext für die Person, die importiert: was hineingehört und wo es steht. |
 | `right` | das Recht aus `provides.rights`, das ein Import dieser Liste braucht |
 | `after` (optional) | Listen dieses Moduls, die vorher importiert werden sollen, ohne Kreis |
 | `type` | `text`, `date` oder `member` |
@@ -427,15 +428,15 @@ POST /vos/import/{kind}/save?subject=…    legt alle Zeilen an oder keine
 ```json
 { "contract": "vos-import-check.v1", "module": "hunde", "kind": "dogs",
   "new": 40, "existing": [7, 9], "failed": 1,
-  "errors": [{ "row": 12, "column": "chip", "message": { "de": "Diese Chipnummer ist zu kurz.", "en": "This chip number is too short." } }],
+  "errors": [{ "row": 12, "column": "chip", "message": { "de": "Die Chipnummer braucht 15 Ziffern. Bitte in der Tabelle ergänzen.", "en": "The chip number needs 15 digits. Please complete it in the table." } }],
   "state": null }
 ```
 
 - Jede Zeile zählt genau einmal: `new` + Länge von `existing` + `failed` = Zahl der Zeilen. `errors` nennt höchstens 500 Fehler, `column` ist `null`, wenn der Fehler die ganze Zeile betrifft. Eine Zeile darf mehrere Fehler haben und zählt in `failed` einmal.
-- `message` hat 1–200 Zeichen je Sprache, ohne Steuer- und Formatzeichen, und nennt **nie das Pseudonym** eines Mitglieds.
+- `message` hat 1–200 Zeichen je Sprache, ohne Steuer- und Formatzeichen, und nennt **nie das Pseudonym** eines Mitglieds. Sie sagt in Alltagssprache, was in der Tabelle zu ändern ist, mit dem `name` des Felds statt seinem `key`; lesen werden sie Menschen aus Kasse und Vorstand.
 - `state` (`^[A-Za-z0-9_-]{16,128}$`) ist ein Fingerabdruck über die Zeilen und den Stand des Moduls, den nur das Modul versteht. Er ist genau dann `null`, wenn `failed` größer als 0 ist: Mit Fehlern gibt es kein Speichern.
 
-**Antwort auf `save`** (`vos-import-save.v1`, höchstens 64 KiB): `{"contract":"vos-import-save.v1","module":"hunde","kind":"dogs","status":"saved","created":40,"existing":2}`. Bei `saved` ergeben `created` und `existing` zusammen alle Zeilen. Passt `state` nicht mehr, ist die Antwort `"status":"changed"` mit zweimal 0, und nichts ist gespeichert.
+**Antwort auf `save`** (`vos-import-save.v1`, höchstens 64 KiB): `{"contract":"vos-import-save.v1","module":"hunde","kind":"dogs","status":"saved","created":40,"existing":2}`. Bei `saved` ergeben `created` und `existing` zusammen alle Zeilen. Passt `state` nicht mehr, ist die Antwort `"status":"changed"` mit zweimal 0, und nichts ist gespeichert. Findet `save` einen Zeilenfehler, ist die Antwort ebenfalls `changed`; die Fehler zeigt das nächste `check`.
 
 **Pflichten des Moduls:**
 

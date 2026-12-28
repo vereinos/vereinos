@@ -8,7 +8,7 @@ Erscheint mit dem Umsteige-Release des Kerns (Nummer beim Erscheinen).
 
 ### Geändert
 
-- Neuer Stand des SDK: Das Modul liest bei Aufrufen des Kerns einen Inhalt nur noch, wenn das Aufruf-Token ihn schützt. Für Vereine ändert sich nichts; das Modul bleibt bei Vertrag 1.
+- Für Vereine ändert sich nichts. Technisch: Das Modul nutzt den neuen Stand des SDK und liest bei Aufrufen des Kerns einen Inhalt nur noch, wenn das Aufruf-Token ihn schützt. Es bleibt bei Vertrag 1.
 
 ## 2026.12.0
 

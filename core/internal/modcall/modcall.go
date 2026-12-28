@@ -6,7 +6,8 @@
 //
 // The ingress proxy keeps /vos/* away from the outside; the token is the
 // second, independent barrier. Neither token nor request target (it may
-// carry a subject) nor a body ever reaches a log or an error message.
+// carry a subject) nor a body ever reaches a log or an error message; a
+// call with a body therefore fails with fixed texts only (bodyCallError).
 package modcall
 
 import (
@@ -100,6 +101,11 @@ var (
 	// ErrBodyTooLarge means Request.Body is longer than MaxRequestBody; it
 	// was not sent.
 	ErrBodyTooLarge = errors.New("modcall: the body of the call is too large")
+	// ErrNoConnection, ErrConnectionLost and ErrInvalidAnswer stand for
+	// the transport errors of a call with a body (bodyCallError).
+	ErrNoConnection   = errors.New("no connection to the module")
+	ErrConnectionLost = errors.New("the connection to the module broke off")
+	ErrInvalidAnswer  = errors.New("the module did not answer with valid HTTP")
 )
 
 // Signer issues call tokens (oidc.CallSigner), bound to body unless it is
@@ -238,15 +244,21 @@ func (c *Client) do(ctx context.Context, req Request) (res *Response, connected 
 		Transport:     tr,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
+	transportErr := func(err error) error {
+		if req.Body != nil {
+			return bodyCallError(err, dialed.Load())
+		}
+		return withoutURL(err)
+	}
 	start := time.Now()
 	resp, err := hc.Do(hr)
 	if err != nil {
-		return fail(withoutURL(err))
+		return fail(transportErr(err))
 	}
 	defer resp.Body.Close()
 	body, err := io.ReadAll(io.LimitReader(resp.Body, req.MaxBody+1))
 	if err != nil {
-		return fail(withoutURL(err))
+		return fail(transportErr(err))
 	}
 	if int64(len(body)) > req.MaxBody {
 		return fail(ErrTooLarge)
@@ -294,6 +306,25 @@ func (c *Client) transport(up ingress.Upstream, header time.Duration, dialed *at
 		MaxResponseHeaderBytes: 64 << 10,
 		DisableKeepAlives:      true,
 	}
+}
+
+// bodyCallError maps a transport error of a call with a body to a fixed
+// one. net/http quotes what it could not parse, and a broken module may
+// send back the rows it got; so nothing of err is kept.
+func bodyCallError(err error, connected bool) error {
+	var ne net.Error
+	var oe *net.OpError
+	switch {
+	case errors.Is(err, context.Canceled):
+		return context.Canceled
+	case errors.Is(err, context.DeadlineExceeded), errors.As(err, &ne) && ne.Timeout():
+		return context.DeadlineExceeded
+	case !connected:
+		return ErrNoConnection
+	case errors.Is(err, io.EOF), errors.Is(err, io.ErrUnexpectedEOF), errors.As(err, &oe):
+		return ErrConnectionLost
+	}
+	return ErrInvalidAnswer
 }
 
 // withoutURL drops the URL from a transport error: its query may hold a

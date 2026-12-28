@@ -266,7 +266,7 @@
         },
         "imports": {
           "type": "array",
-          "description": "Lists the import service of the core may fill in the module (POST /vos/import/{kind}/check and /save, sdk/pflicht-endpunkte.md). Needs \"contract\": 3. Kinds and field keys must be unique, right must be listed in provides.rights, after must name other lists of the module without a cycle, unique must name required fields, and a column name may appear once per list, whatever its case; the core checks that (vos module validate). No list for missions or for data of a missing person.",
+          "description": "Lists the import service of the core may fill in the module (POST /vos/import/{kind}/check and /save, sdk/pflicht-endpunkte.md). Needs \"contract\": 3. Kinds and field keys must be unique, right must be listed in provides.rights, after must name other lists of the module without a cycle, unique must name required fields, a column name may appear once per list, and names must be distinct: no two lists share a name in one language, and the name of a field, in either language, must not be the name or a column name of another field of the list, nor one of its own number_headers. Upper and lower case count as the same; the core checks that (vos module validate). No list for missions or for data of a missing person.",
           "minItems": 1,
           "maxItems": 10,
           "items": {
@@ -276,15 +276,7 @@
             "properties": {
               "kind": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,31}$" },
               "name": { "$ref": "#/$defs/importName" },
-              "description": {
-                "type": "object",
-                "additionalProperties": false,
-                "required": ["de", "en"],
-                "properties": {
-                  "de": { "$ref": "#/$defs/text", "maxLength": 200 },
-                  "en": { "$ref": "#/$defs/text", "maxLength": 200 }
-                }
-              },
+              "description": { "$ref": "#/$defs/importDescription" },
               "right": { "type": "string", "description": "A right of provides.rights; an import needs it." },
               "after": { "type": "array", "minItems": 1, "maxItems": 9, "uniqueItems": true, "items": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,31}$" }, "description": "Lists of the module that should be imported before this one." },
               "fields": {
@@ -298,6 +290,7 @@
                   "properties": {
                     "key": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,31}$" },
                     "name": { "$ref": "#/$defs/importName" },
+                    "description": { "$ref": "#/$defs/importDescription", "description": "Short help for the importing person: what belongs in the field, 1–200 characters per language." },
                     "type": { "enum": ["text", "date", "member"], "description": "member: the core finds the member by number or name and sends its pseudonym for this module." },
                     "required": { "type": "boolean" },
                     "max_length": { "type": "integer", "minimum": 1, "maximum": 1000, "description": "Most characters of a text, 200 if absent." },
@@ -504,6 +497,15 @@
       "properties": {
         "de": { "$ref": "#/$defs/text", "maxLength": 60 },
         "en": { "$ref": "#/$defs/text", "maxLength": 60 }
+      }
+    },
+    "importDescription": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["de", "en"],
+      "properties": {
+        "de": { "$ref": "#/$defs/text", "maxLength": 200 },
+        "en": { "$ref": "#/$defs/text", "maxLength": 200 }
       }
     },
     "importHeaders": { "type": "array", "minItems": 1, "maxItems": 10, "uniqueItems": true, "items": { "$ref": "#/$defs/text", "maxLength": 100 } }

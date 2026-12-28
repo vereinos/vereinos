@@ -57,10 +57,12 @@ type ImportKind struct {
 
 // ImportField is one field of an import list.
 type ImportField struct {
-	Key      string            `json:"key"`
-	Name     map[string]string `json:"name"`
-	Type     string            `json:"type"`
-	Required bool              `json:"required,omitempty"`
+	Key  string            `json:"key"`
+	Name map[string]string `json:"name"`
+	// Description helps the importing person: what belongs in the field.
+	Description map[string]string `json:"description,omitempty"`
+	Type        string            `json:"type"`
+	Required    bool              `json:"required,omitempty"`
 	// MaxLength is only for ImportText; read it with TextLimit.
 	MaxLength *int `json:"max_length,omitempty"`
 	// Headers are usual column names, for ImportMember those of the name.
@@ -113,6 +115,7 @@ func (m *Manifest) validateImports(fail func(format string, args ...any)) {
 		fail("provides.imports: 1–%d lists, got %d", MaxImportKinds, len(kinds))
 	}
 	seen := make(map[string]bool, len(kinds))
+	names := map[[2]string]bool{}
 	for _, k := range kinds {
 		at := fmt.Sprintf("provides.imports: list %q", k.Kind)
 		switch {
@@ -123,6 +126,13 @@ func (m *Manifest) validateImports(fail func(format string, args ...any)) {
 		}
 		seen[k.Kind] = true
 		validateImportText(fail, at, "name", k.Name, maxImportNameLen)
+		for _, lang := range []string{"de", "en"} {
+			key := [2]string{lang, columnKey(k.Name[lang])}
+			if key[1] != "" && names[key] {
+				fail("%s: the name %q in %q is used by two lists (upper and lower case count as the same)", at, k.Name[lang], lang)
+			}
+			names[key] = true
+		}
 		if k.Description != nil {
 			validateImportText(fail, at, "description", k.Description, maxImportDescriptionLen)
 		}
@@ -132,6 +142,44 @@ func (m *Manifest) validateImports(fail func(format string, args ...any)) {
 		validateImportFields(fail, at, k)
 	}
 	m.validateImportOrder(fail)
+}
+
+// columnKey is how column names are compared: without the spaces around
+// them and whatever their case.
+func columnKey(name string) string { return strings.ToLower(strings.TrimSpace(name)) }
+
+// validateImportColumns makes sure every column of a file can belong to
+// one field only: the names of the fields are the columns of the template,
+// so no field may have the name of another one, in either language, as its
+// name or among its column names. headers may repeat the field's own name;
+// number_headers may not, there it means the name of the member.
+func validateImportColumns(fail func(format string, args ...any), at string, fields []ImportField) {
+	owner := map[string]int{}
+	for i, f := range fields {
+		for _, lang := range []string{"de", "en"} {
+			key := columnKey(f.Name[lang])
+			if key == "" {
+				continue
+			}
+			if o, taken := owner[key]; taken && o != i {
+				fail("%s: field %q: the name %q is also the name of field %q (upper and lower case count as the same)", at, f.Key, f.Name[lang], fields[o].Key)
+				continue
+			}
+			owner[key] = i
+		}
+	}
+	for i, f := range fields {
+		for _, h := range f.Headers {
+			if o, taken := owner[columnKey(h)]; taken && o != i {
+				fail("%s: field %q: headers: column name %q is the name of field %q", at, f.Key, h, fields[o].Key)
+			}
+		}
+		for _, h := range f.NumberHeaders {
+			if o, taken := owner[columnKey(h)]; taken {
+				fail("%s: field %q: number_headers: column name %q is the name of field %q", at, f.Key, h, fields[o].Key)
+			}
+		}
+	}
 }
 
 func validateImportFields(fail func(format string, args ...any), at string, k ImportKind) {
@@ -151,7 +199,7 @@ func validateImportFields(fail func(format string, args ...any), at string, k Im
 			if !validLabel(h, maxImportHeaderLen) {
 				fail("%s: %s: a column name must have 1–%d characters, not only spaces, and no control or format characters", at, field, maxImportHeaderLen)
 			}
-			key := strings.ToLower(strings.TrimSpace(h))
+			key := columnKey(h)
 			if headers[key] {
 				fail("%s: %s: column name %q is used twice in the list (upper and lower case count as the same)", at, field, h)
 			}
@@ -169,6 +217,9 @@ func validateImportFields(fail func(format string, args ...any), at string, k Im
 		}
 		required[f.Key] = f.Required
 		validateImportText(fail, at, "name", f.Name, maxImportNameLen)
+		if f.Description != nil {
+			validateImportText(fail, at, "description", f.Description, maxImportDescriptionLen)
+		}
 		switch f.Type {
 		case ImportText, ImportDate, ImportMember:
 		default:
@@ -187,6 +238,7 @@ func validateImportFields(fail func(format string, args ...any), at string, k Im
 		checkHeaders(at, "headers", f.Headers)
 		checkHeaders(at, "number_headers", f.NumberHeaders)
 	}
+	validateImportColumns(fail, at, k.Fields)
 	if len(k.Unique) == 0 || len(k.Unique) > MaxImportUnique {
 		fail("%s: unique: 1–%d fields, got %d", at, MaxImportUnique, len(k.Unique))
 	}

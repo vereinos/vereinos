@@ -22,7 +22,7 @@ const withImports = `{
       "description": {"de": "Alle Hunde der Staffel.", "en": "All dogs of the squad."},
       "right": "hunde.pflegen",
       "fields": [
-        {"key": "chip", "name": {"de": "Chipnummer", "en": "Chip number"}, "type": "text", "required": true, "max_length": 15, "headers": ["Chip", "Chip-Nr."]},
+        {"key": "chip", "name": {"de": "Chipnummer", "en": "Chip number"}, "description": {"de": "Die 15 Ziffern aus dem Heimtierausweis.", "en": "The 15 digits in the pet passport."}, "type": "text", "required": true, "max_length": 15, "headers": ["Chip", "Chip-Nr."]},
         {"key": "born", "name": {"de": "Wurftag", "en": "Date of birth"}, "type": "date"},
         {"key": "handler", "name": {"de": "Hundeführer", "en": "Handler"}, "type": "member", "required": true, "headers": ["Name"], "number_headers": ["Mitgliedsnummer"]}
       ],
@@ -51,8 +51,8 @@ func repeat(n int, format string) string {
 // importCases are manifests built from withImports. wantErr empty means
 // the core accepts them; schemaOK tells whether sdk/module.schema.json
 // does. The schema cannot compare values of different places: right with
-// provides.rights, after and unique with other keys, a key or column name
-// used twice, a cycle. It refuses null, which the core reads as absent.
+// provides.rights, after and unique with other keys, a key, name or column
+// name used twice, a cycle. It refuses null, which the core reads as absent.
 var importCases = []struct {
 	name, from, to, wantErr string
 	schemaOK                bool
@@ -90,6 +90,14 @@ var importCases = []struct {
 	{"invalid key", `"key": "born"`, `"key": "born-on"`, `field "born-on": 1–32 characters`, false},
 	{"duplicate key", `"key": "born"`, `"key": "chip"`, `field "chip" is listed twice`, true},
 	{"field name without en", `, "en": "Date of birth"`, ``, `field "born": a name in "en" is required`, false},
+	{"field without description", `"description": {"de": "Die 15 Ziffern aus dem Heimtierausweis.", "en": "The 15 digits in the pet passport."}, `, ``, "", true},
+	{"longest field description", `The 15 digits in the pet passport.`, strings.Repeat("ä", 200), "", true},
+	{"long field description", `The 15 digits in the pet passport.`, strings.Repeat("x", 201), `field "chip": the description in "en" must have 1–200 characters`, false},
+	{"field description without de", `"de": "Die 15 Ziffern aus dem Heimtierausweis.", `, ``, `field "chip": a description in "de" is required`, false},
+	{"field description in another language", `The 15 digits in the pet passport."`, `The 15 digits.", "fr": "Les 15 chiffres."`, `description in "fr": only de and en`, false},
+	{"empty field description", `The 15 digits in the pet passport.`, ` `, `field "chip": the description in "en" must have 1–200 characters`, false},
+	{"control character in a field description", `The 15 digits in the pet passport.`, `a\nb`, `no control or format characters`, false},
+	{"field description as text", `{"de": "Die 15 Ziffern aus dem Heimtierausweis.", "en": "The 15 digits in the pet passport."}`, `"15 digits"`, `cannot unmarshal`, false},
 	{"unknown type", `"type": "date"`, `"type": "number"`, `unknown type "number"`, false},
 	{"no type", `, "type": "date"`, ``, `unknown type ""`, false},
 	{"max_length 0", `"max_length": 15`, `"max_length": 0`, `max_length 0: must be 1–1000`, false},
@@ -108,6 +116,18 @@ var importCases = []struct {
 	{"column name twice", `["Name"]`, `["Name", "NAME"]`, `column name "NAME" is used twice`, true},
 	{"column name in two fields", `["Name"]`, `["chip"]`, `column name "chip" is used twice`, true},
 	{"column name for name and number", `["Mitgliedsnummer"]`, `["name"]`, `column name "name" is used twice`, true},
+
+	{"two lists of one name", `{"de": "Nachweise", "en"`, `{"de": " hunde ", "en"`, `list "certificates": the name " hunde " in "de" is used by two lists`, true},
+	{"one list name in two languages", `{"de": "Nachweise", "en"`, `{"de": "Dogs", "en"`, "", true},
+	{"field name twice in de", `"de": "Wurftag"`, `"de": "CHIPNUMMER "`, `field "born": the name "CHIPNUMMER " is also the name of field "chip"`, true},
+	{"field name twice in en", `"en": "Date of birth"`, `"en": "chip number"`, `field "born": the name "chip number" is also the name of field "chip"`, true},
+	{"field name of another field in the other language", `"de": "Wurftag"`, `"de": "Handler"`, `field "handler": the name "Handler" is also the name of field "born"`, true},
+	{"one field name in both languages", `"en": "Date of birth"`, `"en": "Wurftag"`, "", true},
+	{"column name is the name of an earlier field", `["Name"]`, `["wurftag"]`, `field "handler": headers: column name "wurftag" is the name of field "born"`, true},
+	{"column name is the name of a later field", `["Chip", "Chip-Nr."]`, `["Handler"]`, `field "chip": headers: column name "Handler" is the name of field "handler"`, true},
+	{"column name is the own name", `["Name"]`, `["Hundeführer", "handler"]`, "", true},
+	{"column name of the number is the name of a field", `["Mitgliedsnummer"]`, `["Chipnummer"]`, `field "handler": number_headers: column name "Chipnummer" is the name of field "chip"`, true},
+	{"column name of the number is the own name", `["Mitgliedsnummer"]`, `["Hundeführer"]`, `field "handler": number_headers: column name "Hundeführer" is the name of field "handler"`, true},
 
 	{"no unique", `"unique": ["chip"]`, `"unique": []`, `unique: 1–3 fields, got 0`, false},
 	{"unique missing", `],
@@ -142,7 +162,7 @@ func TestImports(t *testing.T) {
 // The numbers of lists, whose text would be long in a case above.
 func TestImportKindCount(t *testing.T) {
 	list := func(i int) string {
-		return fmt.Sprintf(`{"kind": "k%d", "name": {"de": "K", "en": "K"}, "right": "hunde.lesen", "fields": [{"key": "a", "name": {"de": "A", "en": "A"}, "type": "text", "required": true}], "unique": ["a"]}`, i)
+		return fmt.Sprintf(`{"kind": "k%[1]d", "name": {"de": "K%[1]d", "en": "K%[1]d"}, "right": "hunde.lesen", "fields": [{"key": "a", "name": {"de": "A", "en": "A"}, "type": "text", "required": true}], "unique": ["a"]}`, i)
 	}
 	for n, ok := range map[int]bool{0: false, 1: true, 10: true, 11: false} {
 		lists := make([]string, n)
@@ -169,7 +189,7 @@ func TestImportHelpers(t *testing.T) {
 		t.Fatal(err)
 	}
 	k, ok := m.ImportKind("dogs")
-	if !ok || k.Right != "hunde.pflegen" || !k.HasMemberField() || k.Fields[0].TextLimit() != 15 {
+	if !ok || k.Fields[0].Description["en"] != "The 15 digits in the pet passport." || k.Right != "hunde.pflegen" || !k.HasMemberField() || k.Fields[0].TextLimit() != 15 {
 		t.Fatalf("dogs = %+v, %v", k, ok)
 	}
 	c, ok := m.ImportKind("certificates")

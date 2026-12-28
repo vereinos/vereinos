@@ -1,6 +1,7 @@
 package modcall
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -96,7 +97,8 @@ func TestImportSave(t *testing.T) {
 		name   string
 		h      func(http.ResponseWriter, *http.Request, []byte)
 		cancel time.Duration
-		want   ImportSaveResult
+		// want.Err, if set, is what the error must be.
+		want ImportSaveResult
 	}{
 		{"saved", reply(200, saveAnswer("saved", 1, 1)), 0, ImportSaveResult{Outcome: ImportSaved, Created: 1, Existing: 1}},
 		{"saved, headers after the limit of other calls", func(w http.ResponseWriter, r *http.Request, b []byte) {
@@ -104,14 +106,14 @@ func TestImportSave(t *testing.T) {
 			reply(200, saveAnswer("saved", 2, 0))(w, r, b)
 		}, 0, ImportSaveResult{Outcome: ImportSaved, Created: 2}},
 		{"changed", reply(200, saveAnswer("changed", 0, 0)), 0, ImportSaveResult{Outcome: ImportChanged}},
-		{"timeout before the headers", hang, 0, ImportSaveResult{Outcome: ImportUnclear}},
+		{"timeout before the headers", hang, 0, ImportSaveResult{Outcome: ImportUnclear, Err: context.DeadlineExceeded}},
 		{"timeout in the body", func(w http.ResponseWriter, r *http.Request, b []byte) {
 			_, _ = io.WriteString(w, "{")
 			w.(http.Flusher).Flush()
 			hang(w, r, b)
-		}, 0, ImportSaveResult{Outcome: ImportUnclear}},
-		{"cancelled by the caller", hang, 100 * time.Millisecond, ImportSaveResult{Outcome: ImportUnclear}},
-		{"connection closed", abort, 0, ImportSaveResult{Outcome: ImportUnclear}},
+		}, 0, ImportSaveResult{Outcome: ImportUnclear, Err: context.DeadlineExceeded}},
+		{"cancelled by the caller", hang, 100 * time.Millisecond, ImportSaveResult{Outcome: ImportUnclear, Err: context.Canceled}},
+		{"connection closed", abort, 0, ImportSaveResult{Outcome: ImportUnclear, Err: ErrConnectionLost}},
 		{"400", reply(400, `{"error":"invalid"}`), 0, ImportSaveResult{Outcome: ImportUnclear}},
 		{"401", reply(401, RejectBody), 0, ImportSaveResult{Outcome: ImportUnclear}},
 		{"403", reply(403, `{"error":"forbidden"}`), 0, ImportSaveResult{Outcome: ImportUnclear}},
@@ -132,8 +134,9 @@ func TestImportSave(t *testing.T) {
 			ctx := t.Context()
 			if tc.cancel > 0 {
 				var stop context.CancelFunc
-				ctx, stop = context.WithTimeout(ctx, tc.cancel)
+				ctx, stop = context.WithCancel(ctx)
 				defer stop()
+				time.AfterFunc(tc.cancel, stop)
 			}
 			got := c.ImportSave(ctx, importCall(up, true))
 			if got.Outcome != tc.want.Outcome || got.Created != tc.want.Created || got.Existing != tc.want.Existing {
@@ -142,6 +145,9 @@ func TestImportSave(t *testing.T) {
 			if (got.Err != nil) != (got.Outcome == ImportUnclear) {
 				t.Fatalf("%s with error %v", got.Outcome, got.Err)
 			}
+			if tc.want.Err != nil && !errors.Is(got.Err, tc.want.Err) {
+				t.Fatalf("error %v, want %v", got.Err, tc.want.Err)
+			}
 			if got.Err != nil {
 				noSecret(t, "error", got.Err.Error())
 			}
@@ -149,6 +155,61 @@ func TestImportSave(t *testing.T) {
 			if n := requests.Load(); n != 1 {
 				t.Fatalf("the module saw %d requests, want 1", n)
 			}
+		})
+	}
+}
+
+// A broken module that sends back the rows it got instead of HTTP: net/http
+// quotes what it cannot parse, the error and the log must not.
+func TestImportNotHTTP(t *testing.T) {
+	s := &signer{key: newTestKey(t, "k1")}
+	var logs bytes.Buffer
+	c := New(s, Options{ImportTimeout: 5 * time.Second, Logger: slog.New(slog.NewTextHandler(&logs, &slog.HandlerOptions{Level: slog.LevelDebug}))})
+	for name, tc := range map[string]struct {
+		before string
+		want   error
+	}{
+		"no HTTP":            {"", ErrInvalidAnswer},
+		"rows as status":     {"HTTP/1.1 ", ErrInvalidAnswer},
+		"rows as header":     {"HTTP/1.1 200 OK\r\n", ErrInvalidAnswer},
+		"rows as length":     {"HTTP/1.1 200 OK\r\nContent-Length: ", ErrInvalidAnswer},
+		"rows as chunk size": {"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n", ErrInvalidAnswer},
+		"answer cut off":     {"HTTP/1.1 200 OK\r\nContent-Length: 9999\r\n\r\n", ErrConnectionLost},
+	} {
+		t.Run(name, func(t *testing.T) {
+			logs.Reset()
+			l, err := net.Listen("tcp", "127.0.0.1:0")
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer l.Close()
+			go func() {
+				for {
+					conn, err := l.Accept()
+					if err != nil {
+						return
+					}
+					if r, err := http.ReadRequest(bufio.NewReader(conn)); err == nil {
+						_, _ = io.Copy(io.Discard, r.Body)
+						_, _ = io.WriteString(conn, tc.before+secretCell+" "+secretSubject+"\r\n\r\n")
+					}
+					conn.Close()
+				}
+			}()
+			up := "http://" + l.Addr().String()
+			_, checkErr := c.ImportCheck(t.Context(), importCall(up, false))
+			save := c.ImportSave(t.Context(), importCall(up, true))
+			if save.Outcome != ImportUnclear {
+				t.Errorf("save: %s", save.Outcome)
+			}
+			for step, err := range map[string]error{"check": checkErr, "save": save.Err} {
+				if !errors.Is(err, tc.want) {
+					t.Errorf("%s: error %v, want %v", step, err, tc.want)
+					continue
+				}
+				noSecret(t, step, err.Error())
+			}
+			noSecret(t, "log", logs.String())
 		})
 	}
 }
@@ -176,17 +237,21 @@ func TestImportSaveNotSent(t *testing.T) {
 	for name, tc := range map[string]struct {
 		ctx  context.Context
 		call ImportCall
+		want error
 	}{
-		"nobody listens":            {t.Context(), importCall(closed, true)},
-		"no socket":                 {t.Context(), importCall("unix:"+filepath.Join(t.TempDir(), "m.sock"), true)},
-		"cancelled before the call": {gone, importCall(up, true)},
-		"no state":                  {t.Context(), noState},
-		"more than 4 MiB":           {t.Context(), large},
+		"nobody listens":            {t.Context(), importCall(closed, true), ErrNoConnection},
+		"no socket":                 {t.Context(), importCall("unix:"+filepath.Join(t.TempDir(), "m.sock"), true), ErrNoConnection},
+		"cancelled before the call": {gone, importCall(up, true), context.Canceled},
+		"no state":                  {t.Context(), noState, nil},
+		"more than 4 MiB":           {t.Context(), large, nil},
 	} {
 		got := c.ImportSave(tc.ctx, tc.call)
 		if got.Outcome != ImportNotSent || got.Err == nil {
 			t.Errorf("%s: %+v", name, got)
 			continue
+		}
+		if tc.want != nil && !errors.Is(got.Err, tc.want) {
+			t.Errorf("%s: error %v, want %v", name, got.Err, tc.want)
 		}
 		noSecret(t, name, got.Err.Error())
 	}
