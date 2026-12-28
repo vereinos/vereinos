@@ -1,6 +1,6 @@
 # Beekeeping
 
-Beekeeping is a module of VereinOS for members of the club who keep bees. This page tells you what you need to know to work with it.
+Beekeeping is a module of VereinOS for members of the club who keep bees. This page tells you what you need to know to work with it. How to get help is shown in [Helpers in beekeeping, step by step](/hilfe/imkerei-helfer).
 
 ## Tasks {#aufgaben}
 

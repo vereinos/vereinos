@@ -47,6 +47,7 @@ Claude bereitet vor und fragt. Ausgeführt wird nur nach einem Ja des Maintainer
 
 ## Feste Regeln
 
+- **Horst:** Jede Entscheidung misst sich an Horst. Horst ist eine erfundene Figur: Lehrer, ehrenamtlich Vorsitzender seines Vereins, ohne IT-Kenntnisse. VereinOS will ihm Arbeit abnehmen, nicht machen. Jede Spec enthält deshalb eine **Horst-Probe** mit drei Fragen: Was will Horst tun? Schafft er es ohne Hilfe? Was nehmen wir ihm ab?
 - Stabilität vor Sicherheit vor Geschwindigkeit vor Ressourcen vor Datensparsamkeit ([`architektur.md`](architektur.md)).
 - **Release-Zyklus:** Kern-Releases etwa zweimal im Jahr, benannt nach Inhalt („Umsteigen“, „Schnittstellenmanagement“), Nummer `YYYY.M.0` nach dem Monat des Erscheinens ([`versionen.md`](versionen.md)). Zwischen zwei Releases keine neuen Kern-Funktionen. Ausnahme: Sicherheitsupdates, die nur die Lücke beheben. Module dürfen jederzeit neue Versionen bekommen. Ausnahmen: `2026.12.6` mit den Änderungen, die später schwer durchzusetzen wären (Entscheidung vom 2026-12-16), und „Umsteigen“, das voraussichtlich im März 2027 erscheint (Entscheidung vom 2026-12-21).
 - **Erklärt, warum:** Wo VereinOS bewusst etwas nicht kann oder eng regelt, steht der Grund an Ort und Stelle: kurz am Info-Symbol, ausführlich in der Hilfe ([`erklaert-warum.md`](erklaert-warum.md)). Pflicht für die Stufen 1 und 2, Empfehlung für Stufe 3.

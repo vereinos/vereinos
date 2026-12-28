@@ -19,11 +19,16 @@ import (
 // installStubs are the programs install.sh calls, as shell scripts. Each
 // logs its call into $VOS_TEST_LOG where the tests need it.
 var installStubs = map[string]string{
-	"id":          `[ "$1" = -u ] && echo 0`,
-	"dpkg":        `echo amd64`,
-	"dpkg-deb":    `case $3 in Package) echo vereinos ;; Architecture) echo amd64 ;; Version) echo 2026.12.5 ;; esac`,
-	"stat":        `echo cgroup2fs`,
-	"dpkg-query":  `[ -n "${VOS_TEST_NO_DOCKER_IO:-}" ] || printf 'install ok installed'`,
+	"id":       `[ "$1" = -u ] && echo 0`,
+	"dpkg":     `echo amd64`,
+	"dpkg-deb": `case $3 in Package) echo vereinos ;; Architecture) echo amd64 ;; Version) echo 2026.12.5 ;; esac`,
+	"stat":     `echo cgroup2fs`,
+	"dpkg-query": `for p; do :; done
+if [ "$p" = vereinos ]; then
+	[ -n "${VOS_TEST_INSTALLED:-}" ] || exit 1
+	printf 'install ok installed %s' "$VOS_TEST_INSTALLED"
+elif [ -z "${VOS_TEST_NO_DOCKER_IO:-}" ]; then printf 'install ok installed'
+fi`,
 	"docker":      `[ "$1" != ps ] || printf '%s' "${VOS_TEST_DOCKER_PS:-}"`,
 	"timedatectl": `echo yes`,
 	"sleep":       `exit 0`,
@@ -36,6 +41,7 @@ var installStubs = map[string]string{
 esac`,
 	"systemctl": `echo "systemctl $*" >>"$VOS_TEST_LOG"
 case $* in
+"-q is-active vos-core"*) [ -z "${VOS_TEST_CORE_DOWN:-}" ] ;;
 "-q is-enabled"* | "-q is-active"*) [ -n "${VOS_TEST_DOCKER:-}" ] ;;
 show*) echo inv1 ;;
 esac`,
@@ -55,7 +61,9 @@ esac`,
 case "$*" in
 "-o -4 addr show scope global") echo '2: eth0    inet 203.0.113.7/24 brd 203.0.113.255 scope global eth0\       valid_lft forever preferred_lft forever' ;;
 esac`,
-	"journalctl": `echo 'level=INFO msg="vos-core: no administrator account yet, open /einrichten" code=ABCD-EFGH'`,
+	"journalctl": `[ -z "${VOS_TEST_CORE_DOWN:-}" ] || exit 0
+[ -z "${VOS_TEST_SET_UP:-}" ] || { echo 'level=INFO msg="vos-core listening"'; exit 0; }
+echo 'level=INFO msg="vos-core: no administrator account yet, open /einrichten" code=ABCD-EFGH'`,
 	// getent answers from VOS_TEST_DNS (the domain) and VOS_TEST_DNS_WILD
 	// (any name below it); rounds of the check are separated by |.
 	"getent": `echo "getent $*" >>"$VOS_TEST_LOG"
@@ -96,6 +104,9 @@ type installRun struct {
 	dockerPS   string            // containers docker ps -aq shows
 	config     map[string]string // vos-core is installed with these values
 	noIP       bool              // no public address on the interfaces
+	installed  string            // version of the package vereinos before the run
+	setUp      bool              // there is an administrator: no one-time code
+	coreDown   bool              // vos-core does not run after the installation
 }
 
 type installResult struct {
@@ -205,6 +216,13 @@ func prepareInstallSh(t *testing.T, run installRun) (script string, env []string
 	env = append(env, "VOS_TEST_DOCKER_PS="+run.dockerPS)
 	if run.noIP {
 		env = append(env, "VOS_TEST_NOIP=1")
+	}
+	env = append(env, "VOS_TEST_INSTALLED="+run.installed)
+	if run.setUp {
+		env = append(env, "VOS_TEST_SET_UP=1")
+	}
+	if run.coreDown {
+		env = append(env, "VOS_TEST_CORE_DOWN=1")
 	}
 	env = append(env, run.env...)
 	return script, env, deb
@@ -344,6 +362,67 @@ func TestInstallShSecondRunURL(t *testing.T) {
 		t.Fatalf("exit %d\n%s", r.code, r.out)
 	}
 	wantIn(t, r.out, []string{domainQuestion}, []string{"is not a domain"})
+}
+
+// TestInstallShUpdate checks the end of a run on a server that has VereinOS
+// already: short when it is set up and gets no new address, else as after the
+// first installation.
+func TestInstallShUpdate(t *testing.T) {
+	needSh(t)
+	german := []string{"LC_ALL=", "LANG=de_DE.UTF-8"}
+	withAddress := map[string]string{"public_url": "https://verein.example", "tls": "acme"}
+	behindNginx := map[string]string{"public_url": "https://verein.example", "tls": "off", "trusted_proxies": "127.0.0.1,::1"}
+	local := map[string]string{"public_url": "http://localhost:8300"}
+	// Only for the first installation, or for the setup of an address.
+	long := []string{noDomain, "Without a web address", "ssh -L", "No one-time code", "one-time code", "DNS records", dnsQuestion, "Next steps:",
+		"Noch keine Internetadresse", "Ohne Internetadresse", "Einmal-Code", "DNS-Einträge", "Nächste Schritte:"}
+	for _, tc := range []struct {
+		name      string
+		run       installRun
+		sets      []string
+		want, not []string
+	}{
+		{name: "address, --yes", run: installRun{args: []string{"--yes"}, config: withAddress, installed: "2026.12.4", setUp: true},
+			want: []string{"Updated to 2026.12.5.\nOpen VereinOS in the browser as usual: https://verein.example\n"}, not: long},
+		{name: "address, --yes, German", run: installRun{args: []string{"--yes"}, config: withAddress, installed: "2026.12.4", setUp: true, env: german},
+			want: []string{"Aktualisiert auf 2026.12.5.\nÖffne VereinOS wie gewohnt im Browser: https://verein.example\n"}, not: long},
+		{name: "address, console", run: installRun{answers: ptr(""), config: withAddress, installed: "2026.12.4", setUp: true},
+			want: []string{"Updated to 2026.12.5.\nOpen VereinOS in the browser as usual: https://verein.example\n"}, not: long},
+		{name: "same address with --domain", run: installRun{args: []string{"--domain", "verein.example"}, config: withAddress, installed: "2026.12.4", setUp: true},
+			want: []string{"Updated to 2026.12.5."}, not: long},
+		{name: "behind nginx, --yes", run: installRun{args: []string{"--yes"}, ss443: nginxOn443, config: behindNginx, installed: "2026.12.4", setUp: true},
+			want: []string{"Updated to 2026.12.5."}, not: long},
+		{name: "same version", run: installRun{args: []string{"--yes"}, config: withAddress, installed: "2026.12.5", setUp: true},
+			want: []string{"VereinOS 2026.12.5 is installed already.\nOpen VereinOS"}, not: append([]string{"Updated to"}, long...)},
+		{name: "same version, German", run: installRun{args: []string{"--yes"}, config: withAddress, installed: "2026.12.5", setUp: true, env: german},
+			want: []string{"VereinOS 2026.12.5 ist schon installiert.\n"}, not: append([]string{"Aktualisiert"}, long...)},
+		{name: "no address", run: installRun{args: []string{"--yes"}, config: local, installed: "2026.12.4", setUp: true},
+			want: []string{"Updated to 2026.12.5.\nOpen VereinOS in the browser as usual.\n"}, not: append([]string{"localhost"}, long...)},
+		{name: "no address, German", run: installRun{args: []string{"--yes"}, config: local, installed: "2026.12.4", setUp: true, env: german},
+			want: []string{"Aktualisiert auf 2026.12.5.\nÖffne VereinOS wie gewohnt im Browser.\n"}, not: append([]string{"localhost"}, long...)},
+		{name: "new address", run: installRun{args: []string{"--domain", "verein.example"}, config: local, installed: "2026.12.4", setUp: true},
+			sets: []string{"vos-core config set public_url https://verein.example", "vos-core config set tls acme"},
+			want: []string{"DNS records at your domain provider", "Next steps:"}, not: []string{"Updated to"}},
+		{name: "not set up yet", run: installRun{args: []string{"--yes"}, config: withAddress, installed: "2026.12.4"},
+			want: []string{"Enter this one-time code (valid 60 minutes, once): ABCD-EFGH"}, not: []string{"Updated to"}},
+		{name: "not set up yet, German", run: installRun{args: []string{"--yes"}, config: local, installed: "2026.12.4", env: german},
+			want: []string{"Gib diesen Einmal-Code ein (60 Minuten gültig, einmal): ABCD-EFGH"}, not: []string{"Aktualisiert auf"}},
+		{name: "vos-core down", run: installRun{args: []string{"--yes"}, config: withAddress, installed: "2026.12.4", setUp: true, coreDown: true},
+			want: []string{"vos-core is not running. The reason shows: sudo journalctl -u vos-core"}, not: append([]string{"Updated to", "as usual"}, long...)},
+		{name: "vos-core down, German", run: installRun{args: []string{"--yes"}, config: withAddress, installed: "2026.12.5", setUp: true, coreDown: true, env: german},
+			want: []string{"vos-core läuft nicht. Den Grund zeigt: sudo journalctl -u vos-core"}, not: append([]string{"Aktualisiert auf", "schon installiert", "wie gewohnt"}, long...)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := runInstallSh(t, tc.run)
+			if r.code != 0 {
+				t.Fatalf("exit %d\n%s", r.code, r.out)
+			}
+			if !slices.Equal(r.configSets(), tc.sets) {
+				t.Errorf("config set %q, want %q", r.configSets(), tc.sets)
+			}
+			wantIn(t, r.out, tc.want, tc.not)
+		})
+	}
 }
 
 // TestInstallShNoTerminal runs install.sh with the real /dev/tty but no

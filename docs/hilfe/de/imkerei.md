@@ -1,6 +1,6 @@
 # Imkerei
 
-Die Imkerei ist ein Modul von VereinOS für Bienenhalterinnen und -halter im Verein. Hier steht, was du für die Arbeit damit wissen musst.
+Die Imkerei ist ein Modul von VereinOS für Bienenhalterinnen und -halter im Verein. Hier steht, was du für die Arbeit damit wissen musst. Wie du dir helfen lässt, zeigt [Helfer in der Imkerei, Schritt für Schritt](/hilfe/imkerei-helfer).
 
 ## Aufgaben {#aufgaben}
 

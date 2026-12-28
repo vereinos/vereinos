@@ -45,6 +45,7 @@ async function open(language: 'de' | 'en', tooNew?: unknown, { modules = [chat],
   return document.querySelector('main')!;
 }
 
+const updateLink = (main: Element) => main.querySelector('[data-too-new-list] a[href="/hilfe/kern-update#einzelner-server"]')?.textContent;
 const lines = (main: Element) => [...main.querySelectorAll('[data-too-new]')].map((li) => li.textContent);
 
 describe('catalog entries that need a newer VereinOS', () => {
@@ -57,6 +58,7 @@ describe('catalog entries that need a newer VereinOS', () => {
     expect(main.querySelector('[data-too-new-hint]')?.textContent).toBe(
       'Unter „Verwaltung → System“ siehst du, ob es ein Update für VereinOS gibt. Nach dem Update kannst du diese Module hinzufügen oder aktualisieren.',
     );
+    expect(updateLink(main)).toContain('So aktualisierst du VereinOS');
     expect(main.querySelector('[data-catalog="chat"]')).not.toBeNull();
     expect(main.querySelector('[data-catalog="zukunft"]')).toBeNull();
     expect(main.querySelector('[data-add="zukunft"]')).toBeNull();
@@ -71,6 +73,7 @@ describe('catalog entries that need a newer VereinOS', () => {
     expect(main.querySelector('[data-too-new-hint]')?.textContent).toBe(
       '“Administration → System” shows whether there is an update for VereinOS. After the update you can add or update these modules.',
     );
+    expect(updateLink(main)).toContain('How to update VereinOS');
   });
 
   it('do not let "all installed" stand above them', async () => {
@@ -90,9 +93,10 @@ describe('catalog entries that need a newer VereinOS', () => {
     expect(lines(main)).toEqual(['zukunft 2027.4.0 von acme: Braucht eine neuere Version von VereinOS.']);
   });
 
-  it('are not there with an older core, which sends none', async () => {
-    const main = await open('de');
+  it.each(['de', 'en'] as const)('are not there with an older core, which sends none (%s)', async (language) => {
+    const main = await open(language);
     expect(main.querySelector('[data-too-new-list]')).toBeNull();
+    expect(main.querySelector('a[href^="/hilfe/kern-update"]')).toBeNull();
     expect(main.querySelector('[data-catalog="chat"]')).not.toBeNull();
   });
 });

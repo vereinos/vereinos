@@ -174,6 +174,7 @@ function TooNewList({ modules }: { modules: readonly TooNewModule[] }) {
         ))}
       </ul>
       <p data-too-new-hint="">{t('modules.catalog.tooNewHint')}</p>
+      <HelpLink href={helpHref('kern-update', 'einzelner-server')}>{t('modules.tooNew.link')}</HelpLink>
     </div>
   );
 }

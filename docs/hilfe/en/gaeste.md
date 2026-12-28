@@ -4,7 +4,19 @@ As a member you can invite people who help you in modules such as the beekeeping
 
 ## Inviting {#einladen}
 
-Under **Profile and settings → My helpers** tap **Invite a helper**. The assistant briefly explains what a guest sees and asks for a note only for you, such as “brother-in-law Tom”. Then you confirm with your passkey that it is you and get a link. The button is missing while the administration has not allowed guests or you lack the right “Invite guests and helpers”. The administration allows guests under **Administration → Club → Allow guests**; if you have that right yourself, **My helpers** takes you there with **Allow guests**.
+Under **Profile and settings → My helpers** tap **Invite a helper**. The assistant briefly explains what a guest sees and asks for a note only for you, such as “brother-in-law Tom”. Then you confirm with your passkey that it is you and get a link. The button is missing while the administration has not allowed guests or you lack the right “Invite guests and helpers”. The administration allows guests under **Administration → Club → Allow guests**; if you have that right yourself, **My helpers** takes you there with **Allow guests**. The whole way for beekeeping is shown in [Helpers in beekeeping](/hilfe/imkerei-helfer).
+
+## Allowing members to invite {#erlauben}
+
+No ready-made role contains the right to invite. The administration creates a role of your own for it once, on a computer:
+
+1. Under **Administration → Club**, switch on **Allow guests**.
+2. Under **Administration → Roles**, choose **Create your own role** and give it a name, such as “Invite helpers”.
+3. In the step **Rights**, tick the right **Invite guests and helpers** in the area **Club (core)**. Nothing else is needed.
+4. Go on to the **Summary** and choose **Save**.
+5. Pass the role on. **For a whole group**, such as all beekeepers: open the role with **Edit rights**, unfold the section **Groups** in the step **Rights** and choose **Add group**. **For single people:** choose **Give role** on the page of the person.
+
+These members then see the button **Invite a helper** under **My helpers**. Only someone whose account belongs to a member can invite. More on roles is under [Roles and rights](/hilfe/rollen#anlegen).
 
 ## Sharing the link {#teilen}
 
@@ -32,7 +44,7 @@ As a guest you reach **My guest access** with the button **Sign out** at the top
 
 ## Access report and erasure by the administration {#verwaltung}
 
-If a guest can no longer reach **My data**, for example because the account is locked in its 7 days or the phone is lost, the administration helps. Under **Administration → People → Other accounts** (see [People](/hilfe/personen#weitere-zugaenge)) the guest has **Access report**; with the right to handle data protection requests you request the report there, confirm with your passkey and download the ZIP file. Pass it to the guest in a secure way, for example in person; VereinOS deletes it by itself after 24 hours. **Delete** at the guest (with the right to delete accounts) deletes the account permanently: its sign-ins and passkeys are gone, the collaboration with all hosts ends and the modules delete its data. If you need an access report, create it first.
+Guests are always invited by a member under **Profile and settings → My helpers**; the administration does not create them itself. Under **Other accounts** it can lock or delete guests or give them an access report. If a guest can no longer reach **My data**, for example because the account is locked in its 7 days or the phone is lost, the administration helps. Under **Administration → People → Other accounts** (see [People](/hilfe/personen#weitere-zugaenge)) the guest has **Access report**; with the right to handle data protection requests you request the report there, confirm with your passkey and download the ZIP file. Pass it to the guest in a secure way, for example in person; VereinOS deletes it by itself after 24 hours. **Delete** at the guest (with the right to delete accounts) deletes the account permanently: its sign-ins and passkeys are gone, the collaboration with all hosts ends and the modules delete its data. If you need an access report, create it first.
 
 ## Privacy {#datenschutz}
 

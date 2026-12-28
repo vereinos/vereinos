@@ -799,6 +799,23 @@ export function toTooNew(body: unknown): TooNewModule[] {
   });
 }
 
+/**
+ * For each installed module the newest version in "too_new" from the
+ * publisher the module comes from, if it is newer than the installed one.
+ * Nothing for a module bound to no publisher (installed by hand).
+ */
+export function tooNewUpdates(modules: readonly ModuleInfo[], tooNew: readonly TooNewModule[]): { module: ModuleInfo; version: string }[] {
+  const newer = (a: string, b: string) => a.localeCompare(b, 'en', { numeric: true }) > 0;
+  return modules.flatMap((module) => {
+    if (!module.publisher) return [];
+    let version = module.version;
+    for (const n of tooNew) {
+      if (n.id === module.id && n.publisher === module.publisher && newer(n.version, version)) version = n.version;
+    }
+    return version === module.version ? [] : [{ module, version }];
+  });
+}
+
 export function toJob(v: unknown): ModuleJob {
   const j = (v ?? {}) as Record<string, unknown>;
   if (

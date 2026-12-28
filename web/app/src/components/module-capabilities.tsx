@@ -371,7 +371,7 @@ export function TooNewHint() {
   return (
     <p className="flex flex-wrap items-center gap-x-2 text-body-medium" data-too-new="">
       <span>{t('modules.tooNew.text')}</span>
-      <HelpLink href={helpHref('kern-update')}>{t('modules.tooNew.link')}</HelpLink>
+      <HelpLink href={helpHref('kern-update', 'einzelner-server')}>{t('modules.tooNew.link')}</HelpLink>
     </p>
   );
 }

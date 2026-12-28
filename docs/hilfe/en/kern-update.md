@@ -1,10 +1,21 @@
 # Updating the core
 
-If a transport needs a newer core, the core comes first. This page explains how the core update runs and what happens if it fails. The transport itself is described under [Transport](/hilfe/transport).
+The **core** is VereinOS itself, without the modules. This page explains how it gets a new version. Most clubs have a single server: then the first section is enough. If you also have a test installation and take over versions with a [transport](/hilfe/transport), the rest of the page applies.
+
+## A single server {#einzelner-server}
+
+If a module says “Needs a newer version of VereinOS”, VereinOS comes first, then the module. The person looking after your server installs the update. This is how to go about it:
+
+1. **Look it up:** under **Administration → System**, **VereinOS update** says whether there is a new version. If it says that the search is not set up yet, the person in step 3 can look it up.
+2. **Check the backup:** **Administration → Backup** says when the last backup was made. If there are no backups yet, set them up first, see [Backups](/hilfe/backup#einrichten).
+3. **Ask for the update:** send this link to the person looking after your server: [Update guide](https://github.com/vereinos/vereinos/blob/main/docs/installation.md#update) (in German). Agree on a time, because VereinOS cannot be reached for a few minutes meanwhile.
+4. **Check:** afterwards **Administration → Club** shows the new number at **Version**. Now you can add or update the module under **Administration → Modules**.
+
+Your data and settings stay as they are. You do not know who looks after the server? Ask the person who set up VereinOS for your club.
 
 ## How it runs {#ablauf}
 
-Only the new VereinOS package brings the new module versions. That is why the core comes first, and you transport the modules afterwards in a second run. The section **Core update** in the plan names “from → to” and the source the server downloads the signed packages from. **Update the core** asks for your passkey (or the code of your authenticator app), as for the release.
+If a transport needs a newer core, the plan says so. Only the new VereinOS package brings the new module versions. That is why the core comes first, and you transport the modules afterwards in a second run. The section **Core update** in the plan names “from → to” and the source the server downloads the signed packages from. **Update the core** asks for your passkey (or the code of your authenticator app), as for the release.
 
 Then the server works on its own: it downloads the packages of the new and of the installed version, checks their signature, makes a backup, copies the database of the core, installs the new package and restarts the core. The core cannot be reached for a few minutes meanwhile. The page shows **The core is restarting …** and keeps asking; only after 10 minutes without an answer does it report an error, then asks every 30 seconds only and offers **Check again**. You can close the page, the update continues. If the plan shows a warning about the backup, the key for backups is missing ([Create the key](/hilfe/backup#schluessel)): the update then runs without a backup first, but the way back is there all the same.
 

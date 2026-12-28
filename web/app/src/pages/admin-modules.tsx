@@ -71,6 +71,7 @@ import {
   MODULES_PATH,
   openRoleHints,
   removeModule,
+  tooNewUpdates,
   rollbackModule,
   roleHintChoices,
   roleHintLanguage,
@@ -1208,7 +1209,7 @@ export function AdminModulesPage() {
               )}
               {tab === 'updates' &&
                 (catalogView.state === 'ready' ? (
-                  <ModuleUpdates offers={offers} canAct={canAct} phone={phone} jobRunning={jobRunning} onOpen={openUpdate} />
+                  <ModuleUpdates offers={offers} waiting={tooNewUpdates(modules, tooNew)} canAct={canAct} phone={phone} jobRunning={jobRunning} onOpen={openUpdate} />
                 ) : (
                   <ModuleCatalog catalog={catalogView} canAct={false} phone={false} jobRunning={false} onAdd={openWizard} onReload={reloadCatalog} />
                 ))}

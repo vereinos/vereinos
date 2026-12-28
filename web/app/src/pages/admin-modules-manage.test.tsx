@@ -266,7 +266,7 @@ describe('installing a module', () => {
     expect(dialog.querySelector('[data-wizard-step]')?.textContent).toBe('Schritt 2 von 2');
     expect(document.activeElement).toBe(dialog.querySelector('[data-wizard-heading="summary"]'));
     expect(norm(dialog.querySelector('[data-wizard-summary]')?.textContent)).toContain(
-      'Das dauert meist 1–2 Minuten, du kannst die Seite dabei verlassen.',
+      'Das Hinzufügen dauert meist 1–2 Minuten, du kannst die Seite dabei verlassen.',
     );
     await click(dialog.querySelector('[data-install]'));
     await flush();

@@ -8,6 +8,7 @@ import { allowedDestinations } from '@/components/navigation';
 import { AI_PATH, RIGHT_AI_MANAGE } from '@/lib/ai';
 import { PageHeading } from '@/components/page-heading';
 import { CLUB_WIZARD_PATH, getClub, GUESTS_ANCHOR, RIGHT_CLUB_WRITE, saveGuestsEnabled } from '@/lib/club';
+import { useClubWizard } from '@/lib/club-wizard-context';
 import { useCoreVersion } from '@/lib/core-version';
 import { DOMAIN_PATH, RIGHT_SYSTEM_READ } from '@/lib/domain';
 import { useGrants } from '@/lib/grants-context';
@@ -52,7 +53,12 @@ export function AdminClubPage() {
   const grants = useGrants();
   // The guard let the page open with one of the rights. If the rights could
   // not be loaded, all links show, and the pages behind them ask the API.
-  const areas = grants.state === 'ready' ? allowedDestinations(CLUB_AREAS, grants) : CLUB_AREAS;
+  const allowed = grants.state === 'ready' ? allowedDestinations(CLUB_AREAS, grants) : CLUB_AREAS;
+  // Once set up, the tile says that it changes the details instead of starting over.
+  const setUp = useClubWizard().wizard?.state === 'done';
+  const areas = allowed.map((a) =>
+    setUp && a.to === CLUB_WIZARD_PATH ? { ...a, label: 'admin.club.change', hint: 'admin.club.changeHint' } : a,
+  );
   // Only the switch for guests waits for a computer; the other areas stay open.
   const desktop = useDesktopOnly('club');
   const guests = grants.state === 'ready' && hasRight(grants.grants, RIGHT_CLUB_WRITE);

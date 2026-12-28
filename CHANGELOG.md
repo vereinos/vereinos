@@ -19,12 +19,16 @@ Was sich an Kern (`core/`, `web/`), Paket (`packaging/`) und SDK (`sdk/`) für V
 - Der Export der Mitgliederliste bietet dieselben Angaben als Spalten an, nie vorausgewählt und mit Hinweis vor dem Herunterladen. Wer sie in der Datei ergänzt und wieder importiert, trägt sie bei vorhandenen Mitgliedern nach ([Export](docs/export.md#spalten)).
 - Hilfeseite „Mitglieder importieren“.
 - Die Modulliste nennt ein installiertes Modul, das eine neuere Version von VereinOS braucht, auf Deutsch mit Link zur Anleitung.
+- Hilfeseiten „Helfer in der Imkerei, Schritt für Schritt“ und „Terminal“; neue Abschnitte zum Update eines einzelnen Servers und dazu, wie Mitglieder Gäste einladen dürfen.
+- Der Reiter „Updates“ unter Verwaltung → Module nennt auch neuere Versionen, für die VereinOS zuerst ein Update braucht.
 
 #### Geändert
 
 - Der Supervisor speichert, woher eine Modul-Version stammt (Katalog, von Hand, nicht geprüft). Ein von Hand installiertes Modul gilt damit bei keiner Kennung mehr als Modul des Projekts ([Herkunft](docs/supervisor.md#herkunft)). Was für ein Modul aus dem Katalog erlaubt war, nimmt der Kern zurück, wenn es von Hand ersetzt wird ([Wechsel der Herkunft](docs/modul-faehigkeiten.md#wechsel-der-herkunft)).
 - Module dürfen Web Worker ihrer eigenen Adresse nutzen. Service Worker und WebAssembly gibt es nur noch als erlaubte Fähigkeit; die feste Liste von vier Modulen entfällt. Ein von Hand installiertes Modul mit einer dieser Kennungen bekommt den Offline-Betrieb nicht mehr ohne Zustimmung.
 - Import der Mitgliederliste: Eine leere Zelle ändert bei einem vorhandenen Mitglied nichts mehr, auch nicht beim Austritt. Das Eintrittsdatum ist keine Pflichtspalte mehr.
+- `get.sh` und `install.sh` enden bei einem Update kurz mit „Aktualisiert auf …“ und der Adresse, statt die Hinweise der ersten Installation zu wiederholen ([Update](docs/installation.md#update)).
+- Nach der Einrichtung heißt die Kachel „Verein einrichten“ „Angaben zum Verein ändern“.
 - Das Zurücksetzen eines Moduls auf die Vorversion heißt jetzt Notausgang und sagt deutlicher, dass alle Einträge seit dem Update verloren gehen.
 
 #### Behoben

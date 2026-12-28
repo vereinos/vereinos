@@ -265,6 +265,6 @@ describe('TooNewHint', () => {
   it('says it in plain words with the way to the core update', async () => {
     const r = await render(wrap(<TooNewHint />));
     expect(r.text()).toContain('Dieses Modul braucht eine neuere Version von VereinOS.');
-    expect(r.container.querySelector('a[href="/hilfe/kern-update"]')?.textContent).toContain('So aktualisierst du VereinOS');
+    expect(r.container.querySelector('a[href="/hilfe/kern-update#einzelner-server"]')?.textContent).toContain('So aktualisierst du VereinOS');
   });
 });

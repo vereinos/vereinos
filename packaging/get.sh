@@ -106,6 +106,9 @@ check_sum() {
 			"$1 passt nicht zu seiner Zeile in SHA256SUMS (oder hat keine): nicht installieren. $(not_your_fault)")"
 }
 
+# has_address: VereinOS has a web address (https) already.
+has_address() { env -u VOS_CONFIG vos-core config get public_url 2>/dev/null | grep -q '^https:'; }
+
 main() {
 	printf '%s\n' "$VOS_VERSION" | grep -Eq '^20[0-9]{2}\.([1-9]|1[0-2])\.(0|[1-9][0-9]*)$' ||
 		fail "$(msg "not a release build of get.sh; download get.sh from a release" "kein Release-Build von get.sh; lade get.sh aus einem Release")"
@@ -213,8 +216,9 @@ main() {
 	# With curl | sh stdin is the pipe; install.sh asks on /dev/tty itself.
 	rc=0
 	sh install.sh "$@" </dev/null || rc=$?
-	# Without a terminal, or with -y, install.sh did not ask for the domain.
-	if [ "$rc" -eq 0 ] && [ -z "$domain" ] && { [ -n "$yes" ] || ! have_tty; }; then
+	# Without a terminal, or with -y, install.sh did not ask for the domain;
+	# after an update there may be one already.
+	if [ "$rc" -eq 0 ] && ! has_address && [ -z "$domain" ] && { [ -n "$yes" ] || ! have_tty; }; then
 		say "get.sh: no domain yet. Set it up later in the administration, or run the same command again in a console without -y: it asks for the web address." \
 			"get.sh: noch keine Domain. Richte sie später in der Verwaltung ein, oder starte denselben Befehl noch einmal in einer Konsole ohne -y: er fragt nach der Internetadresse."
 	fi

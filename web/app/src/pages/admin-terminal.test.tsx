@@ -175,6 +175,11 @@ describe('the terminal on a phone', () => {
 });
 
 describe('the terminal page', () => {
+  it('links its help before the session opens', async () => {
+    const { app } = await openPage();
+    expect(app.container.querySelector('main a[href="/hilfe/terminal"]')?.textContent).toContain(T.help);
+  });
+
   it('runs intro → checking → connecting → connected → ended', async () => {
     let answer: (r: Response) => void = () => {};
     const { app } = await openPage(() => new Promise<Response>((resolve) => (answer = resolve)));
