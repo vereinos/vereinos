@@ -97,6 +97,18 @@ func (k Key) CallToken(t testing.TB, issuer, module, method, target string, now 
 	})
 }
 
+// CallTokenBody is CallToken for a request with body: the token is bound
+// to it by the claim vos_body_sha256.
+func (k Key) CallTokenBody(t testing.TB, issuer, module, method, target string, body []byte, now time.Time) string {
+	t.Helper()
+	sum := sha256.Sum256(body)
+	return k.Sign(t, map[string]any{"alg": "ES256", "typ": "vos-call+jwt", "kid": k.Kid}, map[string]any{
+		"iss": issuer, "aud": module, "iat": now.Unix(), "exp": now.Unix() + 60,
+		"jti": "AAECAwQFBgcICQoLDA0ODw", "htm": method, "vos_path": target,
+		"vos_body_sha256": b64.EncodeToString(sum[:]),
+	})
+}
+
 // IDHeader is the header of an ID token of the core.
 func (k Key) IDHeader() map[string]any {
 	return map[string]any{"alg": "ES256", "typ": "JWT", "kid": k.Kid}

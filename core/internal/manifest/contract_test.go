@@ -21,7 +21,8 @@ func TestContract(t *testing.T) {
 		{name: "1 with spaces", raw: withContract(`"contract" :  1 `), want: 1},
 		{name: "2", raw: withContract(`"contract": 2`), want: 2},
 		{name: "2 with capabilities", raw: withContract(`"contract": 2, "capabilities": ["offline"]`), want: 2},
-		{name: "3", raw: withContract(`"contract": 3`), tooNew: true},
+		{name: "3", raw: withContract(`"contract": 3`), want: 3},
+		{name: "4", raw: withContract(`"contract": 4`), tooNew: true},
 		{name: "99", raw: withContract(`"contract": 99`), tooNew: true},
 		{name: "beyond int", raw: withContract(`"contract": 99999999999999999999999`), tooNew: true},
 		{name: "99 with unknown field", raw: withContract(`"contract": 99, "connections": [{"kind": "http"}]`), tooNew: true},
@@ -51,7 +52,7 @@ func TestContract(t *testing.T) {
 					if !errors.Is(err, ErrContractTooNew) || strings.Contains(err.Error(), "unknown field") {
 						t.Fatalf("%s: want ErrContractTooNew, got %v", parse.name, err)
 					}
-					if !strings.Contains(err.Error(), "needs a newer VereinOS (contract ") || !strings.Contains(err.Error(), "this core knows 2)") {
+					if !strings.Contains(err.Error(), "needs a newer VereinOS (contract ") || !strings.Contains(err.Error(), "this core knows 3)") {
 						t.Fatalf("%s: message %q", parse.name, err)
 					}
 				case tc.invalid:

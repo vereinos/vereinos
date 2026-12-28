@@ -1,15 +1,16 @@
 // Package modcall calls the endpoints /vos/* of a module (health, export,
-// erase, records, club export, MCP tools, setup) at its registered upstream,
+// erase, records, club export, MCP tools, setup, import) at its registered upstream,
 // each request with a fresh call token of the core
 // (sdk/pflicht-endpunkte.md). Verify
 // is the Go reference of the check the module does.
 //
 // The ingress proxy keeps /vos/* away from the outside; the token is the
 // second, independent barrier. Neither token nor request target (it may
-// carry a subject) ever reaches a log or an error message.
+// carry a subject) nor a body ever reaches a log or an error message.
 package modcall
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -19,6 +20,7 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"vereinos.org/vereinos/core/internal/ingress"
@@ -95,11 +97,15 @@ var (
 	// ErrInvalidTarget means the request target is not below /vos/ or
 	// would not go out byte for byte as given.
 	ErrInvalidTarget = errors.New("modcall: invalid request target")
+	// ErrBodyTooLarge means Request.Body is longer than MaxRequestBody; it
+	// was not sent.
+	ErrBodyTooLarge = errors.New("modcall: the body of the call is too large")
 )
 
-// Signer issues call tokens (oidc.CallSigner).
+// Signer issues call tokens (oidc.CallSigner), bound to body unless it is
+// nil.
 type Signer interface {
-	CallToken(moduleID, method, target string) (string, error)
+	CallToken(moduleID, method, target string, body []byte) (string, error)
 }
 
 // Options configures New. Zero durations take the package defaults; tests
@@ -108,6 +114,8 @@ type Options struct {
 	DialTimeout           time.Duration
 	ResponseHeaderTimeout time.Duration
 	TotalTimeout          time.Duration
+	// ImportTimeout is the limit of ImportCheck and ImportSave.
+	ImportTimeout time.Duration
 	// Logger gets one debug line per call: module, method, status and
 	// duration. nil discards them.
 	Logger *slog.Logger
@@ -115,9 +123,9 @@ type Options struct {
 
 // Client calls module endpoints. It is safe for concurrent use.
 type Client struct {
-	signer              Signer
-	dial, header, total time.Duration
-	log                 *slog.Logger
+	signer                         Signer
+	dial, header, total, importing time.Duration
+	log                            *slog.Logger
 }
 
 // New returns a Client that signs with signer.
@@ -127,11 +135,12 @@ func New(signer Signer, opts Options) *Client {
 		logger = slog.New(slog.DiscardHandler)
 	}
 	return &Client{
-		signer: signer,
-		dial:   orDefault(opts.DialTimeout, DialTimeout),
-		header: orDefault(opts.ResponseHeaderTimeout, ResponseHeaderTimeout),
-		total:  orDefault(opts.TotalTimeout, TotalTimeout),
-		log:    logger,
+		signer:    signer,
+		dial:      orDefault(opts.DialTimeout, DialTimeout),
+		header:    orDefault(opts.ResponseHeaderTimeout, ResponseHeaderTimeout),
+		total:     orDefault(opts.TotalTimeout, TotalTimeout),
+		importing: orDefault(opts.ImportTimeout, ImportTimeout),
+		log:       logger,
 	}
 }
 
@@ -154,6 +163,12 @@ type Request struct {
 	// MaxBody is the largest answer accepted; longer ones fail with
 	// ErrTooLarge.
 	MaxBody int64
+	// Body, if not nil, goes out as application/json, byte for byte as the
+	// token is bound to it; at most MaxRequestBody bytes.
+	Body []byte
+	// Timeout, if set, replaces the limits for the whole call and for the
+	// response headers.
+	Timeout time.Duration
 }
 
 // Response is the answer of the module. Redirects are not followed; a 3xx
@@ -172,9 +187,20 @@ func (c *Client) Health(ctx context.Context, module, upstream string) (*Response
 
 // Do sends req with a new call token in Authorization and no cookies.
 func (c *Client) Do(ctx context.Context, req Request) (*Response, error) {
-	fail := func(err error) (*Response, error) {
+	res, _, err := c.do(ctx, req)
+	return res, err
+}
+
+// do is Do; connected tells whether a connection to the module came
+// about, so whether it may have seen the request.
+func (c *Client) do(ctx context.Context, req Request) (res *Response, connected bool, err error) {
+	var dialed atomic.Bool
+	fail := func(err error) (*Response, bool, error) {
 		c.log.DebugContext(ctx, "modcall: call failed", "module", req.Module, "method", req.Method, "err", err)
-		return nil, fmt.Errorf("modcall: %s %s: %w", req.Module, req.Method, err)
+		return nil, dialed.Load(), fmt.Errorf("modcall: %s %s: %w", req.Module, req.Method, err)
+	}
+	if len(req.Body) > MaxRequestBody {
+		return fail(ErrBodyTooLarge)
 	}
 	up, err := ingress.ParseUpstream(req.Upstream)
 	if err != nil {
@@ -184,20 +210,29 @@ func (c *Client) Do(ctx context.Context, req Request) (*Response, error) {
 	if err != nil {
 		return fail(err)
 	}
-	token, err := c.signer.CallToken(req.Module, req.Method, req.Target)
+	token, err := c.signer.CallToken(req.Module, req.Method, req.Target, req.Body)
 	if err != nil {
 		return fail(err)
 	}
-	ctx, cancel := context.WithTimeout(ctx, c.total)
+	ctx, cancel := context.WithTimeout(ctx, orDefault(req.Timeout, c.total))
 	defer cancel()
-	hr, err := http.NewRequestWithContext(ctx, req.Method, u.String(), nil)
+	var reqBody io.Reader
+	if req.Body != nil {
+		reqBody = bytes.NewReader(req.Body)
+	}
+	hr, err := http.NewRequestWithContext(ctx, req.Method, u.String(), reqBody)
 	if err != nil {
 		return fail(errors.New("invalid method"))
 	}
 	hr.URL = u
 	hr.Header.Set("Authorization", "Bearer "+token)
+	if req.Body != nil {
+		hr.Header.Set("Content-Type", "application/json")
+		// Without GetBody net/http cannot send the body a second time.
+		hr.GetBody = nil
+	}
 
-	tr := c.transport(up)
+	tr := c.transport(up, orDefault(req.Timeout, c.header), &dialed)
 	defer tr.CloseIdleConnections()
 	hc := &http.Client{
 		Transport:     tr,
@@ -218,7 +253,7 @@ func (c *Client) Do(ctx context.Context, req Request) (*Response, error) {
 	}
 	d := time.Since(start)
 	c.log.DebugContext(ctx, "modcall: call", "module", req.Module, "method", req.Method, "status", resp.StatusCode, "duration", d)
-	return &Response{Status: resp.StatusCode, Header: resp.Header, Body: body, Duration: d}, nil
+	return &Response{Status: resp.StatusCode, Header: resp.Header, Body: body, Duration: d}, true, nil
 }
 
 // targetURL puts target on the upstream and makes sure it goes out byte
@@ -239,18 +274,23 @@ func targetURL(up ingress.Upstream, target string) (*url.URL, error) {
 	return &u, nil
 }
 
-func (c *Client) transport(up ingress.Upstream) *http.Transport {
+// transport dials up and sets dialed once a connection stands.
+func (c *Client) transport(up ingress.Upstream, header time.Duration, dialed *atomic.Bool) *http.Transport {
 	d := &net.Dialer{Timeout: c.dial}
 	return &http.Transport{
 		// Never an HTTP proxy from the environment: modules are internal.
 		Proxy: nil,
 		DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
 			if up.Socket != "" {
-				return d.DialContext(ctx, "unix", up.Socket)
+				network, addr = "unix", up.Socket
 			}
-			return d.DialContext(ctx, network, addr)
+			conn, err := d.DialContext(ctx, network, addr)
+			if err == nil {
+				dialed.Store(true)
+			}
+			return conn, err
 		},
-		ResponseHeaderTimeout:  c.header,
+		ResponseHeaderTimeout:  header,
 		MaxResponseHeaderBytes: 64 << 10,
 		DisableKeepAlives:      true,
 	}

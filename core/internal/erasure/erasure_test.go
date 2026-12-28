@@ -65,7 +65,7 @@ func (subjects) MemberPseudonym(moduleID, memberID string) string {
 // wiring test of vos-core does).
 type noSigner struct{}
 
-func (noSigner) CallToken(string, string, string) (string, error) { return "token", nil }
+func (noSigner) CallToken(string, string, string, []byte) (string, error) { return "token", nil }
 
 // module is a test module: it answers /vos/erase as told and counts calls.
 type module struct {

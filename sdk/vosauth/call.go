@@ -1,7 +1,9 @@
 package vosauth
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"io"
@@ -24,6 +26,10 @@ const (
 	RejectBody = "unauthorized\n"
 	// maxSafeInt is 2^53 − 1 (Number.MAX_SAFE_INTEGER).
 	maxSafeInt = 1<<53 - 1
+	// MaxCallBody is the largest body of a call.
+	MaxCallBody = 4 << 20
+	// bodyHashLen is the length of a SHA-256 in base64url without padding.
+	bodyHashLen = 43
 )
 
 // ErrInvalidToken wraps every reason a token is refused. The reason is for
@@ -36,11 +42,17 @@ func invalid(reason string) error { return fmt.Errorf("%w: %s", ErrInvalidToken,
 type CallClaims struct {
 	Iss, Aud, Jti, Htm, VosPath string
 	Iat, Exp                    int64
+	// BodySHA256 is empty for a call without a body.
+	BodySHA256 string
 }
 
-// VerifyCall checks the call token of r by steps 1 to 5 of
+// VerifyCall checks the call token of r by steps 1 to 6 of
 // sdk/pflicht-endpunkte.md, in their order: keys only from keys, iss =
 // issuer, aud = moduleID, now as current time.
+//
+// When it succeeds, r.Body holds exactly the bytes the token is bound to,
+// and nothing (http.NoBody) if the token has no vos_body_sha256: an
+// unprotected body never reaches the handler.
 func VerifyCall(r *http.Request, keys Keys, issuer, moduleID string, now time.Time) (CallClaims, error) {
 	// 1. Bearer token, alg, typ, kid.
 	values := r.Header.Values("Authorization")
@@ -118,7 +130,56 @@ func VerifyCall(r *http.Request, keys Keys, issuer, moduleID string, now time.Ti
 	if c.VosPath != target {
 		return CallClaims{}, invalid("wrong path")
 	}
+
+	// 6. The body, read only now that the caller is known.
+	if _, bound := t.claims["vos_body_sha256"]; !bound {
+		setBody(r, nil)
+		return c, nil
+	}
+	hash, ok := stringMember(t.claims, "vos_body_sha256")
+	if !ok || len(hash) != bodyHashLen {
+		return CallClaims{}, invalid("vos_body_sha256 is not a SHA-256 in base64url")
+	}
+	want, err := b64.DecodeString(hash)
+	if err != nil || len(want) != sha256.Size {
+		return CallClaims{}, invalid("vos_body_sha256 is not a SHA-256 in base64url")
+	}
+	body, err := readBody(r)
+	if err != nil {
+		return CallClaims{}, invalid("body: " + err.Error())
+	}
+	if got := sha256.Sum256(body); !bytes.Equal(got[:], want) {
+		return CallClaims{}, invalid("body does not match vos_body_sha256")
+	}
+	setBody(r, body)
+	c.BodySHA256 = hash
 	return c, nil
+}
+
+// readBody reads at most MaxCallBody bytes of the body of r.
+func readBody(r *http.Request) ([]byte, error) {
+	if r.ContentLength > MaxCallBody {
+		return nil, errors.New("too large")
+	}
+	if r.Body == nil {
+		return nil, nil
+	}
+	body, err := io.ReadAll(io.LimitReader(r.Body, MaxCallBody+1))
+	if err != nil {
+		return nil, errors.New("not readable")
+	}
+	if len(body) > MaxCallBody {
+		return nil, errors.New("too large")
+	}
+	return body, nil
+}
+
+// setBody makes body all a handler can read of r.
+func setBody(r *http.Request, body []byte) {
+	r.Body, r.ContentLength, r.TransferEncoding = http.NoBody, int64(len(body)), nil
+	if len(body) > 0 {
+		r.Body = io.NopCloser(bytes.NewReader(body))
+	}
 }
 
 // Reject writes the one answer to a refused call: 401 with
@@ -134,6 +195,7 @@ func Reject(w http.ResponseWriter) {
 
 // CallGuard lets a request through to next only with a valid call token
 // and answers every other one with Reject, before next can touch data.
+// next reads the body only if the token is bound to it (VerifyCall).
 // keys == nil (the module does not know its issuer) refuses everything,
 // and so does a guard with neither or both of Issuer and IssuerFrom.
 type CallGuard struct {

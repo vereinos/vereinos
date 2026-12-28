@@ -1,9 +1,9 @@
 // Package vosconform checks a module against the contract of its
 // endpoints /vos/export, /vos/erase, /vos/records and, with
 // provides.exports, /vos/club-export, with provides.tools,
-// /vos/mcp-tool, with provides.setup, /vos/setup and, with
-// provides.ledger, /vos/ledger (sdk/pflicht-endpunkte.md, schemas in
-// sdk/contracts). Validate checks one answer against a schema;
+// /vos/mcp-tool, with provides.setup, /vos/setup, with provides.ledger,
+// /vos/ledger and, with provides.imports, /vos/import/{kind}/check and
+// /save (sdk/pflicht-endpunkte.md, schemas in sdk/contracts). Validate checks one answer against a schema;
 // the package conformtest puts a module through every check of the
 // contract in a test. ValidateHelpers and CheckGuestRights check what a
 // module reads from the helper directory of the core and the guest

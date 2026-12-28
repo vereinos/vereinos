@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://vereinos.org/vereinos/sdk/contracts/vos-import-rows.v1.json",
+  "title": "VereinOS rows of an import for a module (vos-import-rows.v1)",
+  "description": "Body of POST <module>/vos/import/{kind}/check?subject=… and …/save?subject=… (sdk/pflicht-endpunkte.md): rows of a table for a list of provides.imports, bound to the call token by vos_body_sha256. At most 4 MiB. Columns, row numbers and the number of cells per row are checked by vosconform.ValidateImportRequest.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["contract", "kind", "rights", "columns", "rows"],
+  "properties": {
+    "contract": { "const": "vos-import-rows.v1" },
+    "kind": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,31}$", "description": "The list of provides.imports, as in the path." },
+    "rights": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "type": "string", "pattern": "^[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*)+$" },
+      "description": "The rights of this module the importing account holds at this moment, like vos_rights at the sign-in."
+    },
+    "columns": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 30,
+      "uniqueItems": true,
+      "items": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,31}$" },
+      "description": "Keys of the fields the file has, the order of the cells."
+    },
+    "rows": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 5000,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["row", "cells"],
+        "properties": {
+          "row": { "$ref": "#/$defs/row" },
+          "cells": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 30,
+            "items": { "type": ["string", "null"], "maxLength": 1000 },
+            "description": "One cell per column: text, a date as YYYY-MM-DD, the pseudonym of a member at this module, or null for an empty cell."
+          }
+        }
+      }
+    },
+    "state": { "type": "string", "pattern": "^[A-Za-z0-9_-]{16,128}$", "description": "Only for save, required there: the state the check answered." }
+  },
+  "$defs": {
+    "row": { "type": "integer", "minimum": 1, "maximum": 2147483647, "description": "Number of the row in the file." }
+  }
+}

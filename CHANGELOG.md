@@ -15,6 +15,7 @@ Was sich an Kern (`core/`, `web/`), Paket (`packaging/`) und SDK (`sdk/`) für V
 #### Neu
 
 - Fähigkeiten im Manifest (Modul-Vertrag 2): Ein Modul fordert `offline` (Service Worker) oder `wasm` (WebAssembly) unter `capabilities` an; die Verwaltung stimmt beim Installieren und Aktualisieren zu, bei Modulen, die nicht aus dem Katalog von VereinOS stammen, mit Warnung und Häkchen, und schaltet jede Fähigkeit in der Modulansicht aus oder erlaubt sie nachträglich. Prüfprotokoll `module.capability_granted`, `module.capability_revoked`, `module.capability_grandfathered` ([Was ein Modul darf](docs/modul-faehigkeiten.md)).
+- Modul-Vertrag 3, Grundlage für den Import in Module: Ein Modul kann unter `provides.imports` Listen anmelden, die der Verein später aus einer Tabelle übernimmt. Der Assistent dafür folgt; noch nutzt der Kern die Listen nicht. Ein Modul mit einem Mitgliedsfeld in so einer Liste ist bei Löschung und Auskunft von Mitgliedern dabei (Migration 0058, [Löschung](docs/datenschutz/loeschung.md)).
 - Mitgliederimport mit Kontaktdaten: Mitgliedsnummer, E-Mail, Telefon, Anschrift und Land kommen aus der Tabelle mit, soweit der Verein sie eingeschaltet hat. Der Assistent fragt einmal für alle, was die Datei offen lässt: Angaben einschalten (erst mit dem Import, nicht vorher), ein Eintrittsdatum, doppelte Zeilen, fehlende Nullen bei Postleitzahl und Telefon. Die Vorschau warnt, wenn ein Name schon mit anderem Eintritt in der Mitgliederliste steht ([Import](docs/import.md#rückfragen)). `vos import members` kennt dafür `--enable`, `--joined-on`, `--fill-postal`, `--fill-phone`, `--row-date` und `--omit`.
 - Der Export der Mitgliederliste bietet dieselben Angaben als Spalten an, nie vorausgewählt und mit Hinweis vor dem Herunterladen. Wer sie in der Datei ergänzt und wieder importiert, trägt sie bei vorhandenen Mitgliedern nach ([Export](docs/export.md#spalten)).
 - Hilfeseite „Mitglieder importieren“.
@@ -41,7 +42,9 @@ Was sich an Kern (`core/`, `web/`), Paket (`packaging/`) und SDK (`sdk/`) für V
 
 ### SDK
 
-- `sdk/module.schema.json`: `contract` bis 2, Feld `capabilities` ([Module anbieten](docs/module-anbieten.md)).
+- `sdk/module.schema.json`: `contract` bis 3, Felder `capabilities` (Vertrag 2) und `provides.imports` (Vertrag 3) ([Module anbieten](docs/module-anbieten.md)).
+- Neue optionale Endpunkte `POST /vos/import/{kind}/check` und `/save` mit den Verträgen `vos-import-rows.v1`, `vos-import-check.v1` und `vos-import-save.v1`; `vos-error.v1` kennt `forbidden` ([Import von Listen](sdk/pflicht-endpunkte.md#import-von-listen-optional)). `vosconform` prüft Anfragen und Antworten, `conformtest.Import` ein ganzes Modul.
+- Aufrufe mit Inhalt: Das Aufruf-Token trägt dann `vos_body_sha256`. `vosauth.VerifyCall` und `CallGuard` geben dem Handler nur noch einen so geschützten Inhalt; ohne den Claim ist `Body` leer. Tokens ohne Inhalt sind unverändert, neue Testvektoren `body-cases.json` und `body-jwks.json`. `vosauthtest.Key.CallTokenBody` macht Tokens für Tests.
 - Neues Paket `sdk/vostable`: liest CSV, XLSX und ODS mit festen Grenzen und Schutz vor Zip-Bomben, nur mit der Standardbibliothek.
 
 ## 2026.12.6

@@ -1,6 +1,7 @@
 package modcall
 
 import (
+	"bytes"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/sha256"
@@ -31,6 +32,10 @@ const (
 	// 0 ≤ iat, exp − iat cannot overflow, and every accepted time is exact
 	// in JavaScript, so a module in TypeScript decides the same.
 	MaxSafeInt = 1<<53 - 1
+	// MaxRequestBody is the largest body of a call.
+	MaxRequestBody = 4 << 20
+	// bodyHashLen is the length of a SHA-256 in base64url without padding.
+	bodyHashLen = 43
 )
 
 // ErrInvalidToken wraps every reason Verify refuses a request.
@@ -90,12 +95,17 @@ type Claims struct {
 	Jti     string `json:"jti"`
 	Htm     string `json:"htm"`
 	VosPath string `json:"vos_path"`
+	// BodySHA256 is empty for a call without a body.
+	BodySHA256 string `json:"vos_body_sha256,omitempty"`
 }
 
 // Verify checks the call token of r by the rules of
 // sdk/pflicht-endpunkte.md, in their order: keys only from the JWKS of
 // issuer, aud = moduleID, now as current time. It is the Go reference of
-// the check a module does before it touches any data. Every refusal wraps
+// the check a module does before it touches any data. When it succeeds,
+// r.Body holds exactly the bytes the token is bound to, and nothing
+// (http.NoBody) if the token has no vos_body_sha256: an unprotected body
+// never reaches the handler. Every refusal wraps
 // ErrInvalidToken; the reason is for tests and must not reach the caller
 // (answer with Reject) nor a log together with the token.
 func Verify(r *http.Request, keys KeySet, issuer, moduleID string, now time.Time) (Claims, error) {
@@ -197,7 +207,56 @@ func Verify(r *http.Request, keys KeySet, issuer, moduleID string, now time.Time
 	if c.VosPath != target {
 		return fail("wrong path")
 	}
+
+	// 6. The body, read only now that the caller is known.
+	if _, bound := claims["vos_body_sha256"]; !bound {
+		setBody(r, nil)
+		return c, nil
+	}
+	hash, ok := stringMember(claims, "vos_body_sha256")
+	if !ok || len(hash) != bodyHashLen {
+		return fail("vos_body_sha256 is not a SHA-256 in base64url")
+	}
+	want, err := b64.DecodeString(hash)
+	if err != nil || len(want) != sha256.Size {
+		return fail("vos_body_sha256 is not a SHA-256 in base64url")
+	}
+	body, err := readBody(r)
+	if err != nil {
+		return fail("body: " + err.Error())
+	}
+	if got := sha256.Sum256(body); !bytes.Equal(got[:], want) {
+		return fail("body does not match vos_body_sha256")
+	}
+	setBody(r, body)
+	c.BodySHA256 = hash
 	return c, nil
+}
+
+// readBody reads at most MaxRequestBody bytes of the body of r.
+func readBody(r *http.Request) ([]byte, error) {
+	if r.ContentLength > MaxRequestBody {
+		return nil, errors.New("too large")
+	}
+	if r.Body == nil {
+		return nil, nil
+	}
+	body, err := io.ReadAll(io.LimitReader(r.Body, MaxRequestBody+1))
+	if err != nil {
+		return nil, errors.New("not readable")
+	}
+	if len(body) > MaxRequestBody {
+		return nil, errors.New("too large")
+	}
+	return body, nil
+}
+
+// setBody makes body all a handler can read of r.
+func setBody(r *http.Request, body []byte) {
+	r.Body, r.ContentLength, r.TransferEncoding = http.NoBody, int64(len(body)), nil
+	if len(body) > 0 {
+		r.Body = io.NopCloser(bytes.NewReader(body))
+	}
 }
 
 // decodePart decodes one base64url part of a compact JWS into a JSON

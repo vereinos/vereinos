@@ -73,7 +73,7 @@ var testModuleManifest = `{
 // testSigner issues call tokens like oidc.CallSigner.
 type testSigner struct{ key *ecdsa.PrivateKey }
 
-func (s testSigner) CallToken(moduleID, method, target string) (string, error) {
+func (s testSigner) CallToken(moduleID, method, target string, _ []byte) (string, error) {
 	now := time.Now().Unix()
 	return jws.SignES256Typed(s.key, modcall.TokenType, "k1", map[string]any{
 		"iss": moduleIssuer, "aud": moduleID, "iat": now, "exp": now + 60, "jti": "j-" + target[:5], "htm": method, "vos_path": target,

@@ -78,7 +78,7 @@ type signer struct {
 	key vosauthtest.Key
 }
 
-func (s signer) CallToken(module, method, target string) (string, error) {
+func (s signer) CallToken(module, method, target string, _ []byte) (string, error) {
 	return s.key.CallToken(s.t, issuer, module, method, target, time.Now()), nil
 }
 

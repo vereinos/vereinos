@@ -88,12 +88,13 @@ func TestParseInstalledNotificationNames(t *testing.T) {
 	}
 }
 
-// labelPattern is the pattern of $defs/label of sdk/module.schema.json.
+// labelPattern is the pattern of $defs/text of sdk/module.schema.json,
+// which $defs/label and the texts of provides.imports refer to.
 func labelPattern(t *testing.T) string {
 	t.Helper()
-	p, ok := schemaDef("#/$defs/label")["pattern"].(string)
+	p, ok := schemaDef("#/$defs/text")["pattern"].(string)
 	if !ok {
-		t.Fatal("$defs/label has no pattern")
+		t.Fatal("$defs/text has no pattern")
 	}
 	return p
 }

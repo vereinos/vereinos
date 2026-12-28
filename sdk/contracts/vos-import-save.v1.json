@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://vereinos.org/vereinos/sdk/contracts/vos-import-save.v1.json",
+  "title": "VereinOS result of saving the rows of an import (vos-import-save.v1)",
+  "description": "Answer 200 of POST <module>/vos/import/{kind}/save?subject=… (sdk/pflicht-endpunkte.md). saved: every row is in the module, created now or existing before. changed: state no longer fits, nothing was stored. At most 64 KiB; the sums are checked by vosconform.ValidateImportSave.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["contract", "module", "kind", "status", "created", "existing"],
+  "properties": {
+    "contract": { "const": "vos-import-save.v1" },
+    "module": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$", "description": "The id of the module from its manifest." },
+    "kind": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,31}$" },
+    "status": { "enum": ["saved", "changed"] },
+    "created": { "type": "integer", "minimum": 0, "maximum": 5000 },
+    "existing": { "type": "integer", "minimum": 0, "maximum": 5000 }
+  }
+}
