@@ -2,6 +2,14 @@
 
 Was sich am Modul für Vereine und Administration ändert, neueste Version oben. Nicht hinein gehören Änderungen nur an Tests. Gruppen: Neu, Geändert, Behoben, Sicherheit (nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/)). Änderungen am Kern stehen im [Änderungsprotokoll des Kerns](../../CHANGELOG.md).
 
+## 2026.12.1
+
+Erscheint mit dem Umsteige-Release des Kerns (Nummer beim Erscheinen).
+
+### Geändert
+
+- Neuer Stand des SDK: Das Modul liest bei Aufrufen des Kerns einen Inhalt nur noch, wenn das Aufruf-Token ihn schützt. Für Vereine ändert sich nichts; das Modul bleibt bei Vertrag 1.
+
 ## 2026.12.0
 
 Erscheint mit dem Kern 2026.12.6.
