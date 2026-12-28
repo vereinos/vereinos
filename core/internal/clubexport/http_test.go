@@ -509,3 +509,41 @@ func TestNew(t *testing.T) {
 func deskRequest(account string) desk.Request {
 	return desk.Request{AccountID: account, Now: time.Now(), Location: time.UTC}
 }
+
+// Without lang, or with en, the header holds the keys, so scripts keep
+// working; de gives German headers in CSV and XLSX and leaves the rest.
+func TestMemberHeaders(t *testing.T) {
+	e := newEnv(t, 0)
+	e.add("Erika", "Muster", "2020-01-01", "")
+	const query = "&columns=given_name,joined_on,status,id"
+	get := func(q string) string {
+		t.Helper()
+		rec := e.do(admin, true, "GET", membersPath+"?format="+q+query, "")
+		if rec.Code != 200 {
+			t.Fatalf("%s: %d %s", q, rec.Code, rec.Body)
+		}
+		return rec.Body.String()
+	}
+	plain := get("csv")
+	if !strings.HasPrefix(plain, "\ufeffgiven_name,joined_on,status,id\r\nErika,2020-01-01,active,") {
+		t.Fatalf("without lang: %q", plain)
+	}
+	if get("csv&lang=en") != plain {
+		t.Error("lang=en differs")
+	}
+	_, rest, _ := strings.Cut(plain, "\r\n")
+	if got := get("csv&lang=de"); got != "\ufeffVorname,Eintritt,Status,VereinOS-Kennung\r\n"+rest {
+		t.Errorf("lang=de: %q", got)
+	}
+	if get("json&lang=de") != get("json") || get("vcard&lang=de") != get("vcard") {
+		t.Error("JSON or vCard changed with lang")
+	}
+	for _, r := range e.entries(ActionMembers) {
+		if _, ok := r.Details["lang"]; ok {
+			t.Fatal("the audit entry names the language")
+		}
+	}
+	if rec := e.do(admin, true, "GET", membersPath+"?format=csv&lang=fr"+query, ""); rec.Code != 400 {
+		t.Errorf("lang=fr: %d", rec.Code)
+	}
+}

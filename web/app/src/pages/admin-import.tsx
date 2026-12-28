@@ -6,7 +6,7 @@ import { Button, buttonVariants } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
 import { FileStep } from '@/components/club-import/file-step';
 import { MappingStep } from '@/components/club-import/mapping-step';
-import { ContactRows, ContactSteps, PreviewStep } from '@/components/club-import/preview-step';
+import { ConfirmNames, confirmNamesId, ContactRows, ContactRowsLink, ContactSteps, PreviewStep } from '@/components/club-import/preview-step';
 import { questionId, QuestionsStep } from '@/components/club-import/questions-step';
 import { optionClass } from '@/components/club-import/styles';
 import { Forbidden } from '@/components/forbidden';
@@ -33,6 +33,7 @@ import {
   isEnableRefused,
   isWorkbook,
   missingFields,
+  mixedGroups,
   noAnswers,
   openLines,
   previewImport,
@@ -79,6 +80,7 @@ const FILE_CODES = [
   'duplicate_header',
   'digest_mismatch',
   'invalid_rows',
+  'names_unconfirmed',
   'last_admin',
 ];
 
@@ -160,6 +162,11 @@ export function AdminImportPage() {
   const canEnable = !enableRefused && (grants.state === 'error' || grantsHave(grants, RIGHT_CLUB_WRITE));
   // Not part of the stored state: they belong to the rows of this file.
   const [answers, setAnswers] = useState<Answers>(noAnswers);
+  // Of this preview only: a new one has to be confirmed again.
+  const [confirmedPreview, setConfirmedPreview] = useState<Preview | null>(null);
+  const namesConfirmed = preview !== null && confirmedPreview === preview;
+  // A new object per attempt, so every one moves the focus.
+  const [confirmMissing, setConfirmMissing] = useState<object | null>(null);
   // The common date the preview was made with.
   const [previewDate, setPreviewDate] = useState('');
   const [missing, setMissing] = useState<QuestionKey[]>([]);
@@ -170,6 +177,11 @@ export function AdminImportPage() {
   useEffect(() => {
     if (focusOn) document.getElementById(questionId(focusOn.key))?.focus();
   }, [focusOn]);
+
+  // After the render, so a screen reader finds the error at the checkbox.
+  useEffect(() => {
+    if (confirmMissing) document.getElementById(confirmNamesId)?.focus();
+  }, [confirmMissing]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -226,6 +238,7 @@ export function AdminImportPage() {
   function showPreview(p: Preview, a: Answers) {
     setPreview(p);
     setPreviewDate(a.joinedOn);
+    setConfirmMissing(null);
   }
 
   /** Runs one action at a time; busy shows in the buttons. */
@@ -372,8 +385,10 @@ export function AdminImportPage() {
       try {
         const p = await previewImport(file, choice.sep, choice.sheet, choice.mapping, answers);
         const stale = answers.joinedOn !== previewDate;
-        const asked = questionsOf(preview).filter((k) => k !== 'duplicates' || !stale);
-        const seen = stale ? [] : preview.duplicates.map((d) => d.line);
+        const asked = questionsOf(preview);
+        // Another common date makes other rows of a mixed group duplicates.
+        const mixed = stale ? mixedGroups(preview) : new Set<number>();
+        const seen = preview.duplicates.filter((d) => !mixed.has(d.group)).map((d) => d.line);
         const fresh = questionsOf(p).filter((k) =>
           k === 'duplicates'
             ? openLines(p).some((line) => !seen.includes(line))
@@ -404,8 +419,14 @@ export function AdminImportPage() {
   const doImport = () =>
     run(async () => {
       if (!file || !preview) return;
+      if (preview.confirmNames > 0 && !namesConfirmed) {
+        setConfirmMissing({});
+        return;
+      }
       try {
-        const r = await withReauth(() => runImport(file, choice.sep, choice.sheet, choice.mapping, answers, preview.digest));
+        const r = await withReauth(() =>
+          runImport(file, choice.sep, choice.sheet, choice.mapping, answers, preview.digest, preview.confirmNames),
+        );
         setResult(r);
       } catch (err) {
         if (isEnableRefused(err)) {
@@ -414,7 +435,7 @@ export function AdminImportPage() {
         }
         failed(err);
         // The file or the register changed: show what holds now.
-        if (err instanceof ApiError && (err.code === 'digest_mismatch' || err.code === 'invalid_rows')) {
+        if (err instanceof ApiError && ['digest_mismatch', 'invalid_rows', 'names_unconfirmed'].includes(err.code)) {
           try {
             showPreview(await previewImport(file, choice.sep, choice.sheet, choice.mapping, answers), answers);
           } catch {
@@ -539,12 +560,13 @@ export function AdminImportPage() {
             <p className="text-body-medium">{t('clubImport.done.contacts', { count: preview.withoutContacts })}</p>
             <p className="text-body-medium">{t('clubImport.done.contactsHow')}</p>
             <ContactSteps preview={preview} link />
-            <ContactRows preview={preview} />
+            <ContactRowsLink preview={preview} />
           </section>
         )}
         <Link to={MEMBERS_PATH} className={cn(buttonVariants(), wrapButtonClass)}>
           {t('clubImport.done.toMembers')}
         </Link>
+        {preview && <ContactRows preview={preview} />}
       </div>
     );
   }
@@ -663,7 +685,6 @@ export function AdminImportPage() {
             answers={answers}
             missing={missing}
             canEnable={canEnable}
-            staleDate={answers.joinedOn !== previewDate}
             onChange={(next) => {
               setAnswers(next);
               setMessage('');
@@ -686,6 +707,17 @@ export function AdminImportPage() {
         <HelpLink href={helpHref('import')}>{t('clubImport.help')}</HelpLink>
 
         <div className="flex flex-col gap-3">
+          {step === STEP_PREVIEW && canImport && preview.confirmNames > 0 && (
+            <ConfirmNames
+              count={preview.confirmNames}
+              checked={namesConfirmed}
+              missing={confirmMissing !== null}
+              onChange={(checked) => {
+                setConfirmedPreview(checked ? preview : null);
+                setConfirmMissing(null);
+              }}
+            />
+          )}
           <div className="flex max-w-full flex-wrap gap-2">
             {step > 0 && (
               <Button type="button" variant={step === STEP_PREVIEW && backHelps ? 'default' : 'outline'} className={wrapButtonClass} onClick={() => goToStep(step === STEP_PREVIEW && !asked ? STEP_MAPPING : step - 1)}>
@@ -730,6 +762,11 @@ export function AdminImportPage() {
           <p className="text-body-small text-on-surface-variant">{t('clubImport.skipHint')}</p>
         </div>
       </form>
+      {step === STEP_PREVIEW && preview && (
+        <div className="mt-8 empty:hidden">
+          <ContactRows preview={preview} />
+        </div>
+      )}
       {dialog}
     </>
   );

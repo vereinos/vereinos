@@ -5,11 +5,14 @@ import type { TFunction } from 'i18next';
 import { TriangleAlert } from 'lucide-react';
 import { buttonVariants } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
+import { summaryClass, textLinkClass } from '@/components/text-link';
 import { wrapButtonClass } from '@/components/wrap-button';
 import { EXPORT_CONTACTS_PATH } from '@/lib/club-export';
 import { canImport, FIELDS, isContactField, staysOff, type ContactField, type Field, type Preview } from '@/lib/club-import';
 import { formatDate } from '@/lib/members';
-import { cellClass, scrollClass } from './styles';
+import { cellClass, optionClass, scrollClass } from './styles';
+
+export const confirmNamesId = 'vos-import-confirm-names';
 
 /** Codes the preview names per row; anything else reads as "unknown". */
 const ROW_CODES = [
@@ -23,6 +26,7 @@ const ROW_CODES = [
   'after_left',
   'retention_expired',
   'duplicate_in_file',
+  'namesake_in_register',
   'duplicate_member',
   'invalid_id',
   'already_left',
@@ -213,6 +217,39 @@ export function PreviewStep({ preview, canEnable, backHelps }: { preview: Previe
   );
 }
 
+/** How many entries a list shows at once. */
+const LIST_START = 5;
+
+/**
+ * A list that stays short: what comes after it must not slip out of sight.
+ * className gives the summary the text colour of a coloured area.
+ */
+function FoldedList({ items, className }: { items: { line: number; text: string }[]; className?: string }) {
+  const { t } = useTranslation();
+  const list = (part: typeof items) => (
+    <ul className="list-disc pl-6 text-body-medium">
+      {part.map((i) => (
+        <li key={i.line} className="wrap-anywhere">
+          {i.text}
+        </li>
+      ))}
+    </ul>
+  );
+  return (
+    <>
+      {list(items.slice(0, LIST_START))}
+      {items.length > LIST_START && (
+        <details>
+          <summary className={cn(summaryClass, 'underline underline-offset-4', className)}>
+            {t('clubImport.preview.showAll', { count: items.length })}
+          </summary>
+          {list(items.slice(LIST_START))}
+        </details>
+      )}
+    </>
+  );
+}
+
 /** People the register has with another joining date: they would be there twice. */
 function NameWarnings({ preview }: { preview: Preview }) {
   const { t, i18n } = useTranslation();
@@ -229,18 +266,18 @@ function NameWarnings({ preview }: { preview: Preview }) {
         {t('clubImport.preview.names.title')}
       </h2>
       <p className="text-body-medium">{t('clubImport.preview.names.text')}</p>
-      <ul className="list-disc pl-6 text-body-medium">
-        {preview.nameWarnings.map((w) => (
-          <li key={w.line} className="wrap-anywhere">
-            {t('clubImport.preview.names.row', {
-              line: w.line,
-              name: w.name,
-              date: formatDate(w.joinedOn, i18n.language),
-              register: formatDate(w.registerJoinedOn, i18n.language),
-            })}
-          </li>
-        ))}
-      </ul>
+      <FoldedList
+        className="text-on-error-container"
+        items={preview.nameWarnings.map((w) => ({
+          line: w.line,
+          text: t('clubImport.preview.names.row', {
+            line: w.line,
+            name: w.name,
+            date: formatDate(w.joinedOn, i18n.language),
+            register: formatDate(w.registerJoinedOn, i18n.language),
+          }),
+        }))}
+      />
       {preview.nameWarningsTruncated && <p className="text-body-medium">{t('clubImport.preview.listTruncated')}</p>}
     </section>
   );
@@ -248,7 +285,8 @@ function NameWarnings({ preview }: { preview: Preview }) {
 
 /**
  * How to add contact data later. The link leaves the wizard, which would
- * drop the file and the answers, so only the page after the import has it.
+ * drop the file and the answers, so only the page after the import has it
+ * (and ConfirmNames, where the file is the wrong one).
  */
 export function ContactSteps({ preview, link = false }: { preview: Preview; link?: boolean }) {
   const { t } = useTranslation();
@@ -270,16 +308,36 @@ export function ContactSteps({ preview, link = false }: { preview: Preview; link
   );
 }
 
+const contactRowsId = 'vos-import-contact-rows';
+
+/** The way from the notice to ContactRows at the end of the page. */
+export function ContactRowsLink({ preview }: { preview: Preview }) {
+  const { t } = useTranslation();
+  if (preview.contactRows.length === 0) return null;
+  return (
+    <a href={`#${contactRowsId}`} className={cn(textLinkClass, 'self-start')}>
+      {t('clubImport.contactRows.link')}
+    </a>
+  );
+}
+
 /**
  * The rows whose contact data stays out, so one knows for whom to add it.
- * Up to 100, so it goes last: what to do must not slip below it.
+ * Up to 100, so it goes to the very end of the page, after all buttons.
  */
 export function ContactRows({ preview }: { preview: Preview }) {
   const { t } = useTranslation();
   if (preview.contactRows.length === 0) return null;
   return (
-    <>
-      <p className="text-body-medium">{t('clubImport.contactRows.intro')}</p>
+    <section
+      id={contactRowsId}
+      tabIndex={-1}
+      aria-labelledby={`${contactRowsId}-title`}
+      className="flex w-full max-w-3xl flex-col gap-2 focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-ring"
+    >
+      <h2 id={`${contactRowsId}-title`} className="text-title-medium">
+        {t('clubImport.contactRows.title')}
+      </h2>
       <ul className="list-disc pl-6 text-body-medium" data-import-contact-rows="">
         {preview.contactRows.map((r) => (
           <li key={r.line} className="wrap-anywhere">
@@ -288,7 +346,7 @@ export function ContactRows({ preview }: { preview: Preview }) {
         ))}
       </ul>
       {preview.contactRowsTruncated && <p className="text-body-medium">{t('clubImport.preview.listTruncated')}</p>}
-    </>
+    </section>
   );
 }
 
@@ -319,8 +377,56 @@ function WithoutContacts({ preview, canEnable }: { preview: Preview; canEnable: 
         {t('clubImport.preview.contacts.way')} {!nothing && t('clubImport.preview.contacts.after')}
       </p>
       {nothing && <ContactSteps preview={preview} />}
-      <ContactRows preview={preview} />
+      <ContactRowsLink preview={preview} />
     </section>
+  );
+}
+
+/**
+ * The confirmation an import needs if many new rows have a name of the
+ * register: most likely the person meant to change these members. The link
+ * leaves the wizard, as this file is then the wrong one.
+ */
+export function ConfirmNames({
+  count,
+  checked,
+  missing,
+  onChange,
+}: {
+  count: number;
+  checked: boolean;
+  missing: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div className="flex flex-col gap-1 rounded-large bg-surface-container-high p-4" data-import-confirm-names="">
+      <label className={optionClass}>
+        <input
+          id={confirmNamesId}
+          type="checkbox"
+          name={confirmNamesId}
+          required
+          checked={checked}
+          onChange={(e) => onChange(e.target.checked)}
+          aria-invalid={missing || undefined}
+          aria-describedby={`${missing ? `${confirmNamesId}-error ` : ''}${confirmNamesId}-hint`}
+          className="size-5 shrink-0 accent-primary"
+        />
+        <span className="min-w-0 py-2 break-words">{t('clubImport.confirmNames.label', { count })}</span>
+      </label>
+      {missing && (
+        <p id={`${confirmNamesId}-error`} className="mb-2 px-3 text-body-small text-error">
+          {t('clubImport.confirmNames.required')}
+        </p>
+      )}
+      <p id={`${confirmNamesId}-hint`} className="px-3 text-body-medium text-on-surface-variant">
+        {t('clubImport.confirmNames.hint')}
+      </p>
+      <Link to={EXPORT_CONTACTS_PATH} className={cn(buttonVariants({ variant: 'outline' }), wrapButtonClass, 'mx-3 mt-2 self-start')}>
+        {t('clubImport.contactSteps.toExport')}
+      </Link>
+    </div>
   );
 }
 
@@ -348,13 +454,9 @@ function CheckContacts({ preview }: { preview: Preview }) {
       {checkPhones.length > 0 && (
         <div className="flex flex-col gap-1 text-body-medium" data-import-phones="">
           <p>{t('clubImport.preview.check.phones')}</p>
-          <ul className="list-disc pl-6">
-            {checkPhones.map((r) => (
-              <li key={r.line} className="wrap-anywhere">
-                {t('clubImport.preview.check.phoneRow', { line: r.line, phone: r.phone })}
-              </li>
-            ))}
-          </ul>
+          <FoldedList
+            items={checkPhones.map((r) => ({ line: r.line, text: t('clubImport.preview.check.phoneRow', { line: r.line, phone: r.phone }) }))}
+          />
           {preview.checkPhonesTruncated && <p>{t('clubImport.preview.listTruncated')}</p>}
         </div>
       )}

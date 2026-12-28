@@ -14,21 +14,21 @@ Lässt deine Datei etwas offen, fragt der Assistent einmal für alle Zeilen:
 
 - **Angaben einschalten:** E-Mail, Telefon oder Anschrift speichert VereinOS nur, wenn euer Verein sie eingeschaltet hat. Bei jeder steht, wofür sie da ist und wann sie gelöscht wird. Eingeschaltet wird erst, wenn du auf **Importieren** klickst. Das darf, wer das Recht **Verein einrichten** hat. Ohne sie geht der Import trotzdem.
 - **Eintrittsdatum:** Fehlt es, wählst du ein Datum für alle ohne Datum.
-- **Doppelte Zeilen:** Haben zwei Zeilen denselben Namen und dasselbe Datum, zeigt der Assistent, worin sie sich unterscheiden. Du gibst einer ein eigenes Datum oder lässt sie weg, wenn es dieselbe Person ist.
+- **Doppelte Zeilen:** Haben zwei Zeilen denselben Namen und dasselbe Datum, zeigt der Assistent, worin sie sich unterscheiden. Ist es dieselbe Person, lässt du eine Zeile weg. Sind es wirklich zwei Personen, wähle **Sind verschiedene Personen, beide übernehmen**: Beide werden angelegt und behalten ihr Datum. Stehen manche von ihnen schon in der Mitgliederliste und andere noch nicht, sieh in einem zweiten Browserfenster unter **Verwaltung → Personen** nach, wer fehlt. Lass die Zeilen aller weg, die noch fehlen. Bleiben mehrere Zeilen, wähle für sie wieder **Sind verschiedene Personen**. Leg die fehlenden Personen nach dem Import unter **Verwaltung → Personen** an, oder gleich, wenn sonst nichts zu importieren ist.
 - **Fehlende Null:** Tabellenprogramme machen aus 01067 gern 1067. VereinOS ergänzt die Null bei deutschen Postleitzahlen und bei Telefonnummern, wenn du Ja sagst.
 
 **Später** merkt sich die Zuordnung, aber weder die Datei noch deine Antworten.
 
 ## Vorschau {#vorschau}
 
-Die Vorschau zeigt, wie viele Mitglieder neu sind und was du noch prüfen solltest. Achte besonders auf **Vielleicht schon im Verein**: Diese Namen stehen schon mit einem anderen Eintrittsdatum in der Mitgliederliste und wären nach dem Import doppelt da. Fehler zeigt die Vorschau mit der Zeile deiner Datei. Behebe sie dort und wähle die Datei noch einmal.
+Die Vorschau zeigt, wie viele Mitglieder neu sind und was du noch prüfen solltest. Achte besonders auf **Vielleicht schon im Verein**: Diese Namen stehen schon mit einem anderen Eintrittsdatum in der Mitgliederliste und wären nach dem Import doppelt da. Sind es viele, importiert VereinOS erst, wenn du mit einem Häkchen bestätigst, dass du sie wirklich neu anlegen willst. Wolltest du eigentlich vorhandene Mitglieder ändern, brich ab und nimm den Weg unter [Kontaktdaten nachtragen](#nachtragen). Fehler zeigt die Vorschau mit der Zeile deiner Datei. Behebe sie dort und wähle die Datei noch einmal.
 
 ## Kontaktdaten nachtragen {#nachtragen}
 
 Wer schon in der Mitgliederliste steht, bekommt durch eine fremde Liste keine Kontaktdaten, damit nichts bei der falschen Person landet. So trägst du sie nach:
 
-1. Exportiere die Mitgliederliste mit Kennung, Namen, Eintritt und den Kontaktdaten. Der Knopf **Zum Export** auf der Seite nach dem Import wählt das für dich aus.
-2. Ergänze die Angaben in der Datei. Die Spalte „id“ lässt du, wie sie ist: An ihr erkennt VereinOS die Person.
+1. Exportiere die Mitgliederliste unter **Verwaltung → Export** mit der Auswahl **Zum Bearbeiten und erneuten Einlesen**, als XLSX oder CSV. Der Knopf **Zum Export** auf der Seite nach dem Import wählt das für dich aus.
+2. Ergänze die Angaben in der Datei. Die Spalte „VereinOS-Kennung“ (in älteren Dateien „id“) lässt du, wie sie ist: An ihr erkennt VereinOS die Person.
 3. Lies die Datei unter **Verwaltung → Import** wieder ein.
 
 Leere Zellen ändern nichts; der Import löscht nie etwas. Die Export-Datei enthält Kontaktdaten: Bewahre sie sicher auf und lösche sie, wenn du fertig bist.

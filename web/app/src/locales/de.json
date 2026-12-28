@@ -3264,7 +3264,7 @@
         "joined_on": "Eintrittsdatum",
         "left_on": "Austrittsdatum",
         "status": "Status (aktiv oder ausgetreten)",
-        "id": "Kennung (für den erneuten Import)",
+        "id": "VereinOS-Kennung (für den erneuten Import)",
         "departments": "Abteilungen (heute, mit Pfad)",
         "groups": "Gruppen (heute, nach Name)",
         "member_number": "Mitgliedsnummer",
@@ -3344,7 +3344,7 @@
         "joined_on": "Eintritt",
         "left_on": "Austritt",
         "status": "Status",
-        "id": "Kennung",
+        "id": "VereinOS-Kennung",
         "departments": "Abteilungen",
         "groups": "Gruppen",
         "member_number": "Mitgliedsnummer",
@@ -3496,7 +3496,23 @@
       "left": "beendet",
       "all": "alle"
     },
-    "contacts": "Die Datei enthält Kontaktdaten deiner Mitglieder ({{columns}}). Bewahre sie sicher auf, gib sie nicht ungeschützt weiter, zum Beispiel per E-Mail, und lösche sie, sobald du sie nicht mehr brauchst."
+    "contacts": "Die Datei enthält Kontaktdaten deiner Mitglieder ({{columns}}). Bewahre sie sicher auf, gib sie nicht ungeschützt weiter, zum Beispiel per E-Mail, und lösche sie, sobald du sie nicht mehr brauchst.",
+    "purpose": {
+      "label": "Wofür brauchst du die Datei?",
+      "view": {
+        "label": "Liste zum Ansehen",
+        "hint": "Vorname, Nachname und Status"
+      },
+      "import": {
+        "label": "Zum Bearbeiten und erneuten Einlesen",
+        "hint": "mit VereinOS-Kennung, Eintritt und allen eingeschalteten Kontaktdaten; du änderst die Datei und liest sie unter Verwaltung → Import wieder ein"
+      },
+      "own": {
+        "label": "Eigene Auswahl",
+        "hint": "du wählst die Spalten selbst"
+      },
+      "noImport": "Eine {{format}}-Datei lässt sich nicht wieder einlesen. Wähle dafür XLSX oder CSV."
+    }
   },
   "clubImport": {
     "title": "Mitglieder importieren",
@@ -3540,7 +3556,7 @@
       "repeated": "Jede Spalte passt nur zu einem Feld.",
       "sampleTitle": "Die ersten Zeilen deiner Datei",
       "sampleEmpty": "Die Datei enthält nur die Kopfzeile.",
-      "idHint": "Die Spalte „id“ aus einem Export von VereinOS. Nur an ihr erkennt der Import Mitglieder, die er ändern soll. Leere Zellen ändern nichts.",
+      "idHint": "Die Spalte „VereinOS-Kennung“ aus einem Export von VereinOS (in älteren Dateien „id“). Nur an ihr erkennt der Import Mitglieder, die er ändern soll. Leere Zellen ändern nichts.",
       "departmentHint": "Der Import legt keine Abteilungen an. Neue Mitglieder und Mitglieder, die noch nie in der Abteilung waren, kommen ab ihrem Eintrittsdatum hinein; sonst ändert sich nichts.",
       "joinedOnHint": "Fehlt die Spalte oder sind Zellen leer, fragt VereinOS dich danach einmal nach einem Datum für alle."
     },
@@ -3550,7 +3566,7 @@
       "joined_on": "Eintrittsdatum",
       "left_on": "Austrittsdatum",
       "status": "Status (aktiv oder ausgetreten)",
-      "id": "Kennung (aus dem VereinOS-Export)",
+      "id": "VereinOS-Kennung (aus dem Export)",
       "department": "Abteilung (Name oder Pfad wie „Fußball / Jugend“)",
       "fee_type": "Beitragsart der Abteilung"
     },
@@ -3561,7 +3577,7 @@
       "left_on": "Austritt",
       "status": "Status",
       "row": "ganze Zeile",
-      "id": "Kennung",
+      "id": "VereinOS-Kennung",
       "department": "Abteilung",
       "fee_type": "Beitragsart",
       "member_number": "Mitgliedsnummer",
@@ -3575,11 +3591,11 @@
     "preview": {
       "title": "Vorschau prüfen",
       "intro": "So sähe der Import aus. Er legt alle neuen Mitglieder an und übernimmt alle Änderungen auf einmal – oder nichts davon.",
-      "existingHint": "Bereits vorhanden heißt: Die Zeile hat keine bekannte Kennung, aber den gleichen Vornamen, Nachnamen und Eintritt wie ein Mitglied. Diese Zeilen werden übersprungen, nichts wird geändert.",
+      "existingHint": "Bereits vorhanden heißt: Die Zeile hat keine bekannte VereinOS-Kennung, aber den gleichen Vornamen, Nachnamen und Eintritt wie ein Mitglied. Diese Zeilen werden übersprungen, nichts wird geändert.",
       "nothing": "In der Datei ist niemand neu und nichts geändert.",
       "confirmHint": "Vor dem Import bestätigst du dich, falls deine letzte Bestätigung schon etwas her ist. Der Import steht im Prüfprotokoll.",
       "errorsTitle": "Fehler",
-      "errorsIntro": "Korrigiere diese Zeilen in deiner Datei und wähle sie danach noch einmal; Trennzeichen und Zuordnung bleiben dabei erhalten. Importieren geht erst ohne Fehler.",
+      "errorsIntro": "Korrigiere diese Zeilen in deiner Datei und wähle die Datei danach noch einmal; Trennzeichen und Zuordnung bleiben dabei erhalten. Importieren geht erst ohne Fehler.",
       "line": "Zeile",
       "problem": "Problem und Inhalt der Zeile",
       "truncated": "Es werden nur die ersten 100 Fehler gezeigt.",
@@ -3587,7 +3603,7 @@
       "summary_other": "{{count}} Zeilen: {{parts}}",
       "part": {
         "new": "{{count}} neu",
-        "newUnknown": "{{count}} neu (davon {{unknown}} mit unbekannter Kennung)",
+        "newUnknown": "{{count}} neu (davon {{unknown}} mit unbekannter VereinOS-Kennung)",
         "updated": "{{count}} geändert",
         "unchanged": "{{count}} unverändert",
         "existing": "{{count}} bereits vorhanden",
@@ -3596,10 +3612,10 @@
         "departments_other": "{{count}} neue Abteilungszugehörigkeiten",
         "omitted": "{{count}} weggelassen"
       },
-      "unknownIdHint": "Eine unbekannte Kennung gehört zu keinem Mitglied, etwa weil die Liste aus einer anderen Installation stammt oder die Person gelöscht wurde, vielleicht auf eigenen Antrag. Solche Zeilen werden als neue Mitglieder mit neuer Kennung angelegt. Prüfe, ob das gewollt ist.",
+      "unknownIdHint": "Eine unbekannte VereinOS-Kennung gehört zu keinem Mitglied, etwa weil die Liste aus einer anderen Installation stammt oder die Person gelöscht wurde, vielleicht auf eigenen Antrag. Solche Zeilen werden als neue Mitglieder mit neuer Kennung angelegt. Prüfe, ob das gewollt ist.",
       "confirmDetail": "Dieser Import: {{created}} neu, {{updated}} geändert.",
       "changesTitle": "Änderungen",
-      "changesIntro": "Diese Felder ändern sich bei Mitgliedern, die der Import an ihrer Kennung erkennt.",
+      "changesIntro": "Diese Felder ändern sich bei Mitgliedern, die der Import an ihrer VereinOS-Kennung erkennt.",
       "old": "Bisher",
       "new": "Neu",
       "empty": "(leer)",
@@ -3634,7 +3650,8 @@
       "change": "Feld und Änderung",
       "errorsBack": "Klick zuerst auf „Zurück“: Fehler, die an einer Antwort liegen, löst du dort. Datei und Antworten bleiben erhalten.",
       "errorsRest": "Die übrigen Zeilen korrigierst du danach in deiner Datei und wählst die Datei noch einmal; Trennzeichen und Zuordnung bleiben dabei erhalten. Importieren geht erst ohne Fehler.",
-      "enabling": "Der Import schaltet für den ganzen Verein ein: {{fields}}."
+      "enabling": "Der Import schaltet für den ganzen Verein ein: {{fields}}.",
+      "showAll": "Alle {{count}} anzeigen"
     },
     "code": {
       "required": "Leer, ist aber Pflicht",
@@ -3643,26 +3660,27 @@
       "invalid_date": "Kein gültiges Datum (2024-03-01 oder 01.03.2024)",
       "before_joined": "Austritt liegt vor dem Eintritt",
       "retention_expired": "Die Löschfrist nach dem Austritt ist abgelaufen; diese Person darf nicht mehr gespeichert werden",
-      "duplicate_in_file": "Diese Person oder Kennung steht mehrmals in der Datei",
+      "duplicate_in_file": "Diese Person oder VereinOS-Kennung steht mehrmals in der Datei",
       "cell_too_long": "Zelle länger als 200 Zeichen",
       "invalid_status": "Unbekannter Status (aktiv oder ausgetreten)",
       "status_conflict": "Status passt nicht zum Austrittsdatum",
       "after_left": "Eintritt liegt nach dem Austritt",
       "duplicate_member": "Name und Eintritt wären danach gleich wie bei einem anderen Mitglied",
-      "invalid_id": "Keine gültige Kennung aus VereinOS",
+      "invalid_id": "Keine gültige VereinOS-Kennung",
       "already_left": "Ein Austritt lässt sich nicht ändern; bei Rückkehr neu aufnehmen",
       "unknown": "Unbekannter Fehler",
       "unknown_department": "Diese Abteilung gibt es nicht; der Import legt keine Abteilungen an",
       "ambiguous_department": "Mehrere Abteilungen heißen so; gib den Pfad an, etwa „Fußball / Jugend“",
       "unknown_fee_type": "Diese Beitragsart gibt es in der Abteilung nicht",
       "department_after_left": "Die Abteilung beginnt mit dem Eintritt, aber der Austritt liegt am selben Tag oder davor; bitte Eintritt oder Austritt prüfen",
-      "ambiguous_member": "Mehrere Mitglieder haben diesen Namen und Eintritt; trag die Abteilung in der Mitgliederliste ein oder ergänze die Spalte „id“",
+      "ambiguous_member": "Mehrere Mitglieder haben diesen Namen und Eintritt; trag die Abteilung in der Mitgliederliste ein oder ergänze die Spalte „VereinOS-Kennung“ (in älteren Dateien „id“)",
       "after_department_start": "Der Eintritt läge nach dem Beginn einer Abteilungszugehörigkeit",
       "before_birth": "Der Eintritt läge vor dem Geburtsdatum dieser Person",
       "birth_date_hidden": "Diesen früheren Eintritt kann nur eintragen, wer das Geburtsdatum sehen darf",
       "disabled": "Diese Angabe ist im Verein ausgeschaltet",
       "postal_code_four_digits": "Nur vier Ziffern: Geh zurück und lass die führende Null ergänzen. Liegt die Adresse nicht in Deutschland, trag das Land in der Datei ein",
-      "requiredDate": "Das Eintrittsdatum fehlt. Geh zurück und wähle eines für alle"
+      "requiredDate": "Das Eintrittsdatum fehlt. Geh zurück und wähle eines für alle",
+      "namesake_in_register": "Die Mitgliederliste hat schon Personen mit diesem Namen und Eintritt, aber weniger als die Datei. Geh zurück und lass die Zeilen aller weg, die dort fehlen. Bleiben mehrere, wähle wieder „Sind verschiedene Personen“. Leg die Fehlenden nach dem Import unter Verwaltung → Personen an, oder gleich, wenn sonst nichts zu importieren ist"
     },
     "done": {
       "title": "Import abgeschlossen",
@@ -3709,7 +3727,8 @@
       "last_admin": "Ein Austritt in der Datei betrifft die letzte Person, die den Verein verwaltet. Nichts wurde importiert.",
       "leaveForbidden": "Ein Austritt in der Datei betrifft eine Person mit Funktionen, die du nicht entziehen darfst, etwa die Administration. Nichts wurde importiert; bitte eine Person mit Administration, diesen Austritt einzutragen.",
       "generic": "Das hat nicht geklappt. Bitte versuche es noch einmal.",
-      "options": "Eine Antwort passt nicht mehr zur Datei. Die Auswahl zu den doppelten Zeilen ist zurückgesetzt; prüfe die Rückfragen noch einmal."
+      "options": "Eine Antwort passt nicht mehr zur Datei. Die Auswahl zu den doppelten Zeilen ist zurückgesetzt; prüfe die Rückfragen noch einmal.",
+      "names_unconfirmed": "Viele dieser Namen stehen schon in der Mitgliederliste. Nichts wurde importiert. Prüfe die neue Vorschau und bestätige sie."
     },
     "ai": {
       "title": "Mit KI zuordnen",
@@ -3751,8 +3770,8 @@
       "examples": "So sähe es mit Ja aus:",
       "example": "{{from}} → {{to}}",
       "yes": "Ja, Null ergänzen",
-      "more_one": "Durch deine Antwort gibt es noch eine Frage.",
-      "more_other": "Durch deine Antwort gibt es noch {{count}} Fragen.",
+      "more_one": "Danke! Eine Frage ist noch offen.",
+      "more_other": "Danke! {{count}} Fragen sind noch offen.",
       "missing": {
         "message": "Bitte beantworte zuerst die markierten Fragen.",
         "enable": "Wähle, ob die Angaben eingeschaltet werden.",
@@ -3780,7 +3799,7 @@
       },
       "duplicates": {
         "title": "Sind das dieselben Personen?",
-        "text": "Diese Zeilen haben denselben Namen und dasselbe Eintrittsdatum. Bei jeder steht, worin sie sich unterscheidet. Ist es dieselbe Person, lass die überzähligen Zeilen weg. Ohne Auswahl gelten sie als doppelt, und der Import geht nicht.",
+        "text": "Diese Zeilen haben denselben Namen und dasselbe Eintrittsdatum. Bei jeder steht, worin sie sich unterscheidet. Ist es dieselbe Person, lass die überzähligen Zeilen weg. Sind es verschiedene Personen, wähle das unter den Zeilen. Ohne Auswahl gelten sie als doppelt, und der Import geht nicht.",
         "omitHint": "Weggelassene Zeilen werden nicht zusammengeführt: Was nur in ihnen steht, etwa eine zweite Abteilung, kommt nicht mit.",
         "row": "Zeile {{line}}: {{name}}, Eintritt {{date}}",
         "own": "Eigenes Eintrittsdatum",
@@ -3790,10 +3809,15 @@
         "reset": "Auswahl aufheben",
         "resetRow": "Auswahl aufheben für Zeile {{line}}",
         "truncated": "Es werden nur die ersten 100 Zeilen gezeigt. Löse sie, dann folgen die nächsten.",
-        "textOwn": "Sind es verschiedene Personen, gib einer ein eigenes Datum.",
-        "fixedDate": "Steht das Eintrittsdatum in deiner Datei und sind es verschiedene Personen, ändere eines der Daten dort und wähle die Datei neu.",
+        "textOwn": "Stimmt das Datum bei einer Person nicht, trag ihr eigenes Eintrittsdatum ein.",
         "detail": "{{field}}: {{value}}",
-        "same": "Alle anderen übernommenen Angaben sind gleich."
+        "same": "Alle anderen übernommenen Angaben sind gleich.",
+        "set": "{{name}}, Eintritt {{date}}",
+        "rowNoDate": "Zeile {{line}}: {{name}}",
+        "distinctBoth": "Sind verschiedene Personen, beide übernehmen",
+        "distinctAll": "Sind verschiedene Personen, alle übernehmen",
+        "resetSet": "Auswahl aufheben für {{set}}",
+        "dropped": "Mit dem neuen Datum passen einzelne Antworten zu diesen Zeilen nicht mehr. Sie sind zurückgesetzt; bitte wähle dort neu."
       },
       "postalCode": {
         "title": "Postleitzahlen: führende Null ergänzen?",
@@ -3809,16 +3833,23 @@
       }
     },
     "contactRows": {
-      "intro": "Diese Zeilen sind betroffen:",
       "row": "Zeile {{line}}: {{name}}",
-      "unnamed": "Zeile {{line}}"
+      "unnamed": "Zeile {{line}}",
+      "title": "Zeilen, deren Kontaktdaten nicht übernommen werden",
+      "link": "Welche Zeilen das sind, steht am Ende der Seite"
     },
     "contactSteps": {
       "enable": "Lass die Angaben einschalten: Verwaltung → Verein → Angaben zu Mitgliedern.",
-      "export": "Exportiere die Mitgliederliste mit der Kennung: Verwaltung → Export.",
-      "fill": "Ergänze die Angaben in der Export-Datei. Die Spalte „id“ lässt du unverändert.",
+      "export": "Exportiere die Mitgliederliste: Verwaltung → Export, Auswahl „Zum Bearbeiten und erneuten Einlesen“.",
+      "fill": "Ergänze die Angaben in der Export-Datei. Die Spalte „VereinOS-Kennung“ (in älteren Dateien „id“) lässt du unverändert.",
       "import": "Lies die Datei hier wieder ein.",
       "toExport": "Zum Export"
+    },
+    "confirmNames": {
+      "label_one": "Ja, {{count}} Person als neues Mitglied anlegen, obwohl ihr Name schon in der Mitgliederliste steht.",
+      "label_other": "Ja, {{count}} Personen als neue Mitglieder anlegen, obwohl ihre Namen schon in der Mitgliederliste stehen.",
+      "required": "Setz hier das Häkchen, wenn du diese Personen wirklich neu anlegen willst.",
+      "hint": "Willst du vorhandene Mitglieder ändern, importiere diese Datei nicht. Hol dir zuerst die passende Datei: Verwaltung → Export, Auswahl „Zum Bearbeiten und erneuten Einlesen“. Trag deine Änderungen in die neue Datei ein und lies sie hier ein. An der Spalte „VereinOS-Kennung“ erkennt VereinOS jedes Mitglied."
     }
   },
   "ai": {

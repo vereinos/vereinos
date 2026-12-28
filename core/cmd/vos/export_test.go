@@ -31,7 +31,7 @@ import (
 // testKinds are the kinds as the core lists them for an administrator.
 var testKinds = []exportKind{
 	{Key: "members", Path: "members", Columns: []string{"given_name", "family_name", "joined_on", "left_on", "status", "id"},
-		Preselected: []string{"given_name", "family_name", "status"}, Formats: []string{"xlsx", "csv", "json", "vcard"}, Status: true},
+		Preselected: []string{"given_name", "family_name", "status"}, Formats: []string{"xlsx", "csv", "json", "vcard"}, Status: true, Lang: true},
 	{Key: "roles", Path: "roles", Columns: []string{"id", "name", "builtin", "rights"}, Preselected: []string{"name", "rights"},
 		Formats: []string{"xlsx", "csv", "json"}},
 	{Key: "role_assignments", Path: "role-assignments", Columns: []string{"role_id", "role_name", "given_name", "family_name", "member_id", "account_id"},
@@ -80,6 +80,7 @@ func TestExportRequests(t *testing.T) {
 	}{
 		{[]string{"export", "members"}, "/members", "columns=given_name%2Cfamily_name%2Cstatus&format=csv"},
 		{[]string{"export", "members", "--status", "left", "--sep", "tab", "--columns", "family_name,id"}, "/members", "columns=family_name%2Cid&format=csv&sep=%09&status=left"},
+		{[]string{"export", "members", "--lang", "de"}, "/members", "columns=given_name%2Cfamily_name%2Cstatus&format=csv&lang=de"},
 		{[]string{"export", "roles", "--format", "json", "--columns", "name"}, "/roles", "columns=name&format=json"},
 		{[]string{"export", "role-assignments", "--sep", ";"}, "/role-assignments", "columns=role_name%2Cgiven_name%2Cfamily_name&format=csv&sep=%3B"},
 		{[]string{"export", "calendar", "--format", "ics", "--lang", "en"}, "/calendar", "columns=start%2Cend%2Ctitle%2Clocation&format=ics&lang=en"},
@@ -104,6 +105,21 @@ func TestExportRequests(t *testing.T) {
 	}
 }
 
+// The import prints exportToEdit to be copied: it must run word for word,
+// also while the club has the contact columns turned off, as in testKinds.
+func TestExportToEditRuns(t *testing.T) {
+	configDir(t)
+	t.Chdir(t.TempDir())
+	f := newExportCore(t, testKinds, "id\r\n", nil)
+	r := runCLI(t, signIn(t, f.fakeCore), "", strings.Fields(exportToEdit)[1:]...)
+	if r.code != 0 {
+		t.Fatalf("result = %+v", r)
+	}
+	if _, err := os.Stat("members-export.csv"); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // Wrong usage stops before any request; what only the list of kinds tells
 // stops before the download.
 func TestExportUsage(t *testing.T) {
@@ -123,7 +139,7 @@ func TestExportUsage(t *testing.T) {
 		{[]string{"export", "members", "--format", "ics"}, "members offers the formats xlsx, csv, json, vcard", []string{kindsRoute}},
 		{[]string{"export", "calendar", "--format", "vcard"}, "calendar offers the formats", []string{kindsRoute}},
 		{[]string{"export", "roles", "--status", "all"}, "--status is for members and department memberships only", []string{kindsRoute}},
-		{[]string{"export", "roles", "--lang", "de"}, "--lang is for calendar and groups only", []string{kindsRoute}},
+		{[]string{"export", "roles", "--lang", "de"}, "--lang is for members, groups and calendar only", []string{kindsRoute}},
 		{[]string{"export", "roles", "--columns", "name,title"}, `unknown column "title" for roles`, []string{kindsRoute}},
 	}
 	for _, tc := range cases {

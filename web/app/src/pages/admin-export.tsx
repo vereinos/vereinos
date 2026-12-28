@@ -12,6 +12,7 @@ import { ADMIN_PATH } from '@/lib/admin';
 import { ApiError } from '@/lib/auth';
 import { useAuth } from '@/lib/auth-context';
 import {
+  canImportFormat,
   checkDownload,
   contactColumns,
   contactsChoice,
@@ -24,6 +25,9 @@ import {
   localName,
   ordered,
   parseChoice,
+  purposeColumns,
+  purposeOf,
+  PURPOSES,
   saveWizard,
   SEPARATORS,
   STATUSES,
@@ -33,6 +37,7 @@ import {
   type ExportChoice,
   type Format,
   type KindSpec,
+  type Purpose,
 } from '@/lib/club-export';
 import { goTo } from '@/lib/reload';
 import { useApiError } from '@/lib/use-api-error';
@@ -77,6 +82,8 @@ export function AdminExportPage() {
   const [status, setStatus] = useState('');
   const [busy, setBusy] = useState(false);
   const [columnsError, setColumnsError] = useState(false);
+  // "Own choice" holds although its columns are still those of another purpose.
+  const [ownColumns, setOwnColumns] = useState(false);
   const columnsHint = useId();
   const columnsErrorId = useId();
   const busyRef = useRef(false);
@@ -139,6 +146,7 @@ export function AdminExportPage() {
 
   function chooseKind(k: KindSpec) {
     setChoice((c) => withKind(c, k));
+    setOwnColumns(false);
     setColumnsError(false);
     setStatus('');
   }
@@ -153,6 +161,14 @@ export function AdminExportPage() {
     if (!spec) return;
     const columns = choice.columns.includes(column) ? choice.columns.filter((c) => c !== column) : [...choice.columns, column];
     update({ columns: ordered(spec, columns) });
+    if (columns.length > 0) setColumnsError(false);
+  }
+
+  function choosePurpose(purpose: Purpose) {
+    if (!spec) return;
+    setOwnColumns(purpose === 'own');
+    const columns = purposeColumns(purpose, spec, choice.columns);
+    update({ columns });
     if (columns.length > 0) setColumnsError(false);
   }
 
@@ -270,6 +286,7 @@ export function AdminExportPage() {
         })
       : '';
   const contacts = contactColumns(choice, spec);
+  const purpose = choice.kind === 'members' ? (ownColumns ? 'own' : purposeOf(choice.columns, spec)) : null;
   const summary = vcard
     ? t('clubExport.summaryVcard', { status: statusName, format: formatName })
     : spec.status
@@ -312,6 +329,27 @@ export function AdminExportPage() {
 
         {step === 1 && (
           <>
+            {purpose && (
+              <fieldset className="flex flex-col" data-export-purpose="">
+                <legend className={legendClass}>{t('clubExport.purpose.label')}</legend>
+                {PURPOSES.map((p) => (
+                  <label key={p} className={optionClass}>
+                    <input
+                      type="radio"
+                      name="vos-export-purpose"
+                      value={p}
+                      checked={purpose === p}
+                      onChange={() => choosePurpose(p)}
+                      className="size-5 shrink-0 accent-primary"
+                    />
+                    <span className="flex min-w-0 flex-col py-2 break-words">
+                      <span>{t(`clubExport.purpose.${p}.label`)}</span>
+                      <span className="text-body-medium text-on-surface-variant">{t(`clubExport.purpose.${p}.hint`)}</span>
+                    </span>
+                  </label>
+                ))}
+              </fieldset>
+            )}
             <fieldset
               className="flex flex-col"
               aria-describedby={columnsError ? `${columnsHint} ${columnsErrorId}` : columnsHint}
@@ -400,6 +438,9 @@ export function AdminExportPage() {
                 </label>
               ))}
             </fieldset>
+            <p aria-live="polite" aria-atomic="true" className="text-body-medium empty:hidden" data-export-no-import="">
+              {purpose === 'import' && !canImportFormat(choice.format) && t('clubExport.purpose.noImport', { format: formatName })}
+            </p>
             {choice.format === 'csv' && (
               <fieldset className="flex flex-col">
                 <legend className={legendClass}>{t('clubExport.sep.label')}</legend>

@@ -216,6 +216,8 @@ export interface Preview {
   checkPhonesTruncated: boolean;
   nameWarnings: NameWarning[];
   nameWarningsTruncated: boolean;
+  /** How many new rows with a name of the register the import wants confirmed; 0 for none. */
+  confirmNames: number;
   /** Membership numbers come from number cells, so zeros may be missing. */
   numberHint: boolean;
   /** Rows with postal code and place in one cell. */
@@ -326,14 +328,19 @@ export function parsePreview(v: unknown): Preview {
       registerJoinedOn: text(w.register_joined_on),
     })),
     nameWarningsTruncated: v.name_warnings_truncated === true,
+    confirmNames: count(v.confirm_names),
     numberHint: v.number_hint === true,
     combinedAddress: count(v.combined_address),
     digest: v.digest,
   };
 }
 
-/** An own joining date ("" until it is entered) or leaving the row out. */
-export type RowAnswer = { joinedOn: string } | { omit: true };
+/** Leaving the row out, or an own joining date ("" until it is entered), another person than the rows like it, or both. */
+export interface RowAnswer {
+  omit?: true;
+  joinedOn?: string;
+  distinct?: true;
+}
 
 /** The answers to the questions; null is not answered. They live in this page only. */
 export interface Answers {
@@ -392,7 +399,7 @@ export function unanswered(p: Preview, a: Answers, canEnable: boolean): Question
       case 'joined_on':
         return a.joinedOn === '';
       case 'duplicates':
-        return Object.values(a.rows).some((r) => 'joinedOn' in r && r.joinedOn === '');
+        return Object.values(a.rows).some((r) => r.joinedOn === '');
       case 'postal_code':
         return a.fillPostal === null;
       case 'phone':
@@ -401,15 +408,104 @@ export function unanswered(p: Preview, a: Answers, canEnable: boolean): Question
   });
 }
 
+/** The date of a row without an own one; the common date may have changed since the preview. */
+export function baseDate(a: Answers, row: DuplicateRow): string {
+  return row.shared ? a.joinedOn : row.baseJoinedOn;
+}
+
 /** Whether every other row of the person is left out already: one row has to stay. */
 export function isLastRow(p: Preview, a: Answers, row: DuplicateRow): boolean {
   if (row.more) return false;
+  const base = baseDate(a, row);
   return !p.duplicates.some((d) => {
     if (d.group !== row.group || d.line === row.line) return false;
     const r = a.rows[d.line];
-    if (r && 'omit' in r) return false;
-    return d.baseJoinedOn === row.baseJoinedOn || (r !== undefined && r.joinedOn === row.baseJoinedOn);
+    if (r?.omit) return false;
+    return baseDate(a, d) === base || r?.joinedOn === base;
   });
+}
+
+/** The listed duplicates by name and date of the file or common date: what the wizard shows and answers together. */
+export function duplicateSets(p: Preview, a: Answers): DuplicateRow[][] {
+  const sets = new Map<string, DuplicateRow[]>();
+  for (const row of p.duplicates) {
+    const key = `${row.group} ${baseDate(a, row)}`;
+    sets.set(key, [...(sets.get(key) ?? []), row]);
+  }
+  return [...sets.values()];
+}
+
+/** The date a row counts with; null if it is left out or its own date is not entered yet. */
+function countedDate(a: Answers, row: DuplicateRow): string | null {
+  const r = a.rows[row.line];
+  if (r?.omit || r?.joinedOn === '') return null;
+  return r?.joinedOn ?? baseDate(a, row);
+}
+
+/**
+ * The listed lines that have to be different people for the rows of set to
+ * be no duplicates; empty if none is one with the answers so far. An own
+ * date can make a row the same as one of another set of its name.
+ */
+export function distinctLines(p: Preview, a: Answers, set: readonly DuplicateRow[]): number[] {
+  const group = p.duplicates.filter((d) => d.group === set[0]?.group);
+  const dates = set
+    .filter((row) => {
+      const date = countedDate(a, row);
+      return date !== null && (row.more || group.some((d) => d.line !== row.line && countedDate(a, d) === date));
+    })
+    .map((row) => countedDate(a, row));
+  return group.filter((d) => dates.includes(countedDate(a, d))).map((d) => d.line);
+}
+
+export function areDistinct(a: Answers, lines: readonly number[]): boolean {
+  return lines.length > 0 && lines.every((line) => a.rows[line]?.distinct);
+}
+
+/** Says of lines that they are different people, or takes it back. */
+export function setDistinct(a: Answers, lines: readonly number[], on: boolean): Answers {
+  const rows = { ...a.rows };
+  for (const line of lines) {
+    const { distinct: _, ...rest } = rows[line] ?? {};
+    if (on) rows[line] = { ...rest, distinct: true };
+    else if (Object.keys(rest).length > 0) rows[line] = rest;
+    else delete rows[line];
+  }
+  return { ...a, rows };
+}
+
+/** Answers one row, null for no answer. The rows it was or is the same as are no longer said to be different people. */
+export function answerRow(p: Preview, a: Answers, row: DuplicateRow, answer: RowAnswer | null): Answers {
+  const rows = { ...a.rows };
+  if (answer) rows[row.line] = answer;
+  else delete rows[row.line];
+  const next = { ...a, rows };
+  const dates = [countedDate(a, row), countedDate(next, row), baseDate(a, row)];
+  const touched = p.duplicates.filter((d) => d.group === row.group && (dates.includes(countedDate(a, d)) || baseDate(a, d) === baseDate(a, row)));
+  return setDistinct(
+    next,
+    touched.map((d) => d.line),
+    false,
+  );
+}
+
+/** The groups with rows of the common date and of the file: another common date changes who is a duplicate of whom. */
+export function mixedGroups(p: Preview): Set<number> {
+  const shared = new Set(p.duplicates.filter((d) => d.shared).map((d) => d.group));
+  return new Set(p.duplicates.filter((d) => !d.shared && shared.has(d.group)).map((d) => d.group));
+}
+
+/** Another common date; dropped tells whether answers to single rows went with it. */
+export function answerDate(p: Preview, a: Answers, joinedOn: string): { answers: Answers; dropped: boolean } {
+  const mixed = mixedGroups(p);
+  const rows = { ...a.rows };
+  let dropped = false;
+  for (const d of p.duplicates) {
+    if (!mixed.has(d.group) || !rows[d.line]) continue;
+    delete rows[d.line];
+    dropped = true;
+  }
+  return { answers: { ...a, joinedOn, rows }, dropped };
 }
 
 /** Whether err is the refusal to turn on details: a refused leaving date names no right. */
@@ -425,12 +521,17 @@ export function isEnableRefused(err: unknown): boolean {
 
 /** Whether another answer can solve errors of the preview. */
 export function answersCanHelp(p: Preview, a: Answers): boolean {
-  return (p.questions.postalCode !== null && a.fillPostal !== true) || openLines(p).length > 0;
+  return (
+    (p.questions.postalCode !== null && a.fillPostal !== true) || openLines(p).length > 0 || p.errors.some((e) => e.code === 'namesake_in_register')
+  );
 }
 
 /** The form field options; "" without an answer. */
 export function answersJson(a: Answers): string {
-  const rows = Object.entries(a.rows).map(([line, r]) => [line, 'omit' in r ? { omit: true } : { joined_on: r.joinedOn }]);
+  const rows = Object.entries(a.rows).map(([line, r]) => [
+    line,
+    r.omit ? { omit: true } : { ...(r.joinedOn !== undefined && { joined_on: r.joinedOn }), ...(r.distinct && { distinct: true }) },
+  ]);
   const out = {
     ...(a.enable?.length && { enable: a.enable }),
     ...(a.joinedOn && { joined_on: a.joinedOn }),
@@ -528,7 +629,10 @@ export function canImport(p: Preview): boolean {
   return p.invalid === 0 && (p.new > 0 || p.updated > 0 || p.departments > 0);
 }
 
-/** Imports what the preview with digest showed; 403 reauth_required without a fresh confirmation. */
+/**
+ * Imports what the preview with digest showed. confirmNames is the number of
+ * Preview.confirmNames once the person has confirmed it, 0 for none. 403 reauth_required without a fresh confirmation.
+ */
 export async function runImport(
   file: File,
   sep: Separator,
@@ -536,8 +640,11 @@ export async function runImport(
   mapping: Mapping,
   answers: Answers,
   digest: string,
+  confirmNames = 0,
 ): Promise<ImportResult> {
-  const data = await send('/members', uploadForm(file, sep, sheet, mapping, answersJson(answers), digest));
+  const form = uploadForm(file, sep, sheet, mapping, answersJson(answers), digest);
+  if (confirmNames > 0) form.append('confirm_names', String(confirmNames));
+  const data = await send('/members', form);
   if (!isRecord(data)) throw new ApiError(200, 'invalid_response');
   return { created: count(data.created), updated: count(data.updated), skipped: count(data.skipped), departments: count(data.departments) };
 }

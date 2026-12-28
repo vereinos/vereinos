@@ -83,6 +83,7 @@ type importPreview struct {
 	} `json:"duplicates"`
 	CheckPhones     []importLine `json:"check_phones"`
 	NameWarnings    []importLine `json:"name_warnings"`
+	ConfirmNames    int          `json:"confirm_names"`
 	NumberHint      bool         `json:"number_hint"`
 	CombinedAddress int          `json:"combined_address"`
 	// Lists are cut at 100 rows.
@@ -120,18 +121,23 @@ type importAnswers struct {
 type importRowAnswer struct {
 	JoinedOn string `json:"joined_on,omitempty"`
 	Omit     bool   `json:"omit,omitempty"`
+	Distinct bool   `json:"distinct,omitempty"`
 }
 
-// addRows adds the values of --row-date (LINE=DATE) and --omit (LINE).
-func (a *importAnswers) addRows(dates, omit []string) error {
+// addRows adds the values of --row-date (LINE=DATE), --distinct and --omit
+// (LINE). A line may have a date and be distinct.
+func (a *importAnswers) addRows(dates, distinct, omit []string) error {
 	add := func(flag, line string, r importRowAnswer) error {
 		n, err := strconv.Atoi(line)
 		if err != nil || n < 1 {
 			return usagef("import: %s %q: want the number of a line", flag, line)
 		}
 		line = strconv.Itoa(n)
-		if _, twice := a.Rows[line]; twice {
-			return usagef("import: --row-date and --omit name line %s twice", line)
+		if have, twice := a.Rows[line]; twice {
+			if !r.Distinct || have.Distinct {
+				return usagef("import: --row-date, --distinct and --omit name line %s twice; only --row-date and --distinct go together", line)
+			}
+			r.JoinedOn = have.JoinedOn
 		}
 		if a.Rows == nil {
 			a.Rows = map[string]importRowAnswer{}
@@ -145,6 +151,11 @@ func (a *importAnswers) addRows(dates, omit []string) error {
 			return usagef("import: --row-date %q: want LINE=YYYY-MM-DD", v)
 		}
 		if err := add("--row-date", line, importRowAnswer{JoinedOn: date}); err != nil {
+			return err
+		}
+	}
+	for _, line := range distinct {
+		if err := add("--distinct", line, importRowAnswer{Distinct: true}); err != nil {
 			return err
 		}
 	}
@@ -171,7 +182,7 @@ func (c *cli) importMembers(args []string) error {
 	file := set.String("file", "", "CSV, XLSX or ODS file")
 	sep := set.String("sep", "", "CSV only: , ; or tab")
 	sheet := set.Int("sheet", 1, "XLSX and ODS only: the number of the sheet, from 1")
-	var mapArgs, rowDates, omit, enable listFlag
+	var mapArgs, rowDates, distinct, omit, enable listFlag
 	var answers importAnswers
 	set.Var(&mapArgs, "map", "field=Column, repeatable")
 	set.StringVar(&answers.JoinedOn, "joined-on", "", "YYYY-MM-DD: the joining date of rows without one")
@@ -179,6 +190,8 @@ func (c *cli) importMembers(args []string) error {
 	set.BoolVar(&answers.FillPhone, "fill-phone", false, "add the leading zero to phone numbers that start neither with 0 nor +")
 	set.Var(&enable, "enable", "field: turn this detail on in the club with the import, repeatable")
 	set.Var(&rowDates, "row-date", "LINE=YYYY-MM-DD: own joining date of a duplicate row, repeatable")
+	set.Var(&distinct, "distinct", "LINE: a duplicate row is another person, give it for every one of them, repeatable")
+	confirmNames := set.Int("confirm-names", 0, "N: create N new members although their names are in the member list")
 	set.Var(&omit, "omit", "LINE: leave out a duplicate row, repeatable")
 	dryRun := set.Bool("dry-run", false, "stop after the preview")
 	pos, err := parse(set, args, 1)
@@ -198,8 +211,10 @@ func (c *cli) importMembers(args []string) error {
 		return usagef("import: --sheet %d: want a number from 1 to %d", *sheet, maxImportSheets)
 	case given["joined-on"] && !isImportDate(answers.JoinedOn):
 		return usagef("import: --joined-on %q: want YYYY-MM-DD", answers.JoinedOn)
+	case given["confirm-names"] && *confirmNames < 1:
+		return usagef("import: --confirm-names %d: want the number the preview names", *confirmNames)
 	}
-	if err := answers.addRows(rowDates, omit); err != nil {
+	if err := answers.addRows(rowDates, distinct, omit); err != nil {
 		return err
 	}
 	for _, f := range enable {
@@ -320,11 +335,16 @@ func (c *cli) importMembers(args []string) error {
 	case p.New == 0 && p.Updated == 0 && p.Departments == 0:
 		fmt.Fprintln(c.stdout, "Nothing to import: the file has no new or changed members.")
 		return nil
+	case p.ConfirmNames > 0 && *confirmNames != p.ConfirmNames:
+		return fmt.Errorf("nothing was imported; the names of %d new rows are in the member list already: if they are new members all the same, confirm it with --confirm-names %d", p.ConfirmNames, p.ConfirmNames)
 	}
 
 	fields, err := form(p.Mapping, p.Digest)
 	if err != nil {
 		return err
+	}
+	if p.ConfirmNames > 0 {
+		fields = append(fields, [2]string{"confirm_names", strconv.Itoa(p.ConfirmNames)})
 	}
 	var res struct {
 		Created     int `json:"created"`
@@ -338,7 +358,7 @@ func (c *cli) importMembers(args []string) error {
 		}
 		return importError(err)
 	}
-	fmt.Fprintf(c.stdout, "Imported: %d created, %d updated, %d skipped (already in the register or unchanged).\n", res.Created, res.Updated, res.Skipped)
+	fmt.Fprintf(c.stdout, "Imported: %d created, %d updated, %d skipped (already in the member list or unchanged).\n", res.Created, res.Updated, res.Skipped)
 	if res.Departments > 0 {
 		fmt.Fprintf(c.stdout, "Department memberships added: %d.\n", res.Departments)
 	}
@@ -395,15 +415,15 @@ func (c *cli) printPreview(p *importPreview) {
 	}
 	unknown := ""
 	if p.UnknownID > 0 {
-		unknown = fmt.Sprintf(" (%d with an id not in the register)", p.UnknownID)
+		unknown = fmt.Sprintf(" (%d with an id not in the member list)", p.UnknownID)
 	}
-	fmt.Fprintf(w, "Rows: %d (%d new%s, %d changed, %d unchanged, %d already in the register, %d with errors)\n",
+	fmt.Fprintf(w, "Rows: %d (%d new%s, %d changed, %d unchanged, %d already in the member list, %d with errors)\n",
 		p.Rows, p.New, unknown, p.Updated, p.Unchanged, p.Existing, p.Invalid)
 	if p.Omitted > 0 {
 		fmt.Fprintf(w, "Rows left out (--omit): %d\n", p.Omitted)
 	}
 	if p.UnknownID > 0 {
-		fmt.Fprintln(w, "Rows with an id not in the register are created as new members with a new id; they may be people erased on request.")
+		fmt.Fprintln(w, "Rows with an id not in the member list are created as new members with a new id; they may be people erased on request.")
 	}
 	if p.Departments > 0 {
 		fmt.Fprintf(w, "Department memberships to add: %d\n", p.Departments)
@@ -437,6 +457,14 @@ func (p *importPreview) stayOff() []string {
 	return off
 }
 
+// exportToEdit is the way to a file whose rows change members. It runs as
+// printed: the contact columns exist only while the club has them turned
+// on, so editColumns tells to add them.
+const (
+	exportToEdit = "vos export members --columns id,given_name,family_name,joined_on --out members-export.csv"
+	editColumns  = "add the columns to edit to --columns, such as email"
+)
+
 // printNotes says what the import asks or warns about, with counts and
 // lines, never with a value.
 func (c *cli) printNotes(p *importPreview) {
@@ -452,7 +480,7 @@ func (c *cli) printNotes(p *importPreview) {
 		printLines(w, "Contact data left out", linesOf(p.ContactRows), p.ContactRowsTruncated)
 	}
 	if p.ExistingContacts > 0 {
-		fmt.Fprintf(w, "People already in the register among them: %d. Export the members with their id (vos export members), fill in the data there and import that file.\n", p.ExistingContacts)
+		fmt.Fprintf(w, "People already in the member list among them: %d. To add it, export them (%s; %s), fill in the data there and import that file.\n", p.ExistingContacts, exportToEdit, editColumns)
 	}
 	if q := p.Questions.JoinedOn; q != nil {
 		fmt.Fprintf(w, "Rows without a joining date: %d (--joined-on gives one for all)\n", q.Count)
@@ -469,9 +497,19 @@ func (c *cli) printNotes(p *importPreview) {
 			open = append(open, d.Line)
 		}
 	}
-	printLines(w, "Same name and joining date, --row-date or --omit solves it", open, p.DuplicatesTruncated)
+	printLines(w, "Same name and joining date, --distinct for all of them, --row-date or --omit solves it", open, p.DuplicatesTruncated)
+	var namesakes []int
+	for _, e := range p.Errors {
+		if e.Code == "namesake_in_register" {
+			namesakes = append(namesakes, e.Line)
+		}
+	}
+	printLines(w, "The member list has fewer people with this name and joining date than the file; leave out the lines of those still missing there (--omit), import, and only then add them in the browser", namesakes, p.ErrorsTruncated)
 	printLines(w, "Phone numbers that start with 49, please check", linesOf(p.CheckPhones), p.CheckPhonesTruncated)
-	printLines(w, "Warning: the name is in the register with another joining date, these rows would add the person again", linesOf(p.NameWarnings), p.NameWarningsTruncated)
+	printLines(w, "Warning: the name is in the member list with another joining date, these rows would add the person again", linesOf(p.NameWarnings), p.NameWarningsTruncated)
+	if p.ConfirmNames > 0 {
+		fmt.Fprintf(w, "New rows whose name is in the member list: %d; the import wants --confirm-names %d. To change people of the member list instead, export them (%s; %s), edit that file and import it.\n", p.ConfirmNames, p.ConfirmNames, exportToEdit, editColumns)
+	}
 	if p.NumberHint {
 		fmt.Fprintln(w, "The membership numbers are numbers in the spreadsheet: leading zeros may be missing.")
 	}
@@ -544,6 +582,7 @@ var importFileErrors = map[string]string{
 	"duplicate_header":   "two columns have the same header; rename one of them",
 	"invalid_csv":        "the file cannot be read as CSV; check quotes and the separator (--sep)",
 	"invalid_rows":       "the file has rows with errors; nothing was imported",
+	"names_unconfirmed":  "new rows have names of the member list and are not confirmed; nothing was imported, run the command again",
 	"mapping_incomplete": "a required field has no column; nothing was imported",
 }
 
@@ -558,7 +597,7 @@ func importError(err error) error {
 	case ae.status == http.StatusConflict && ae.code == "last_admin":
 		return errors.New("a leaving date in the file is for the last administrator; nothing was imported")
 	case ae.status == http.StatusConflict && ae.code == "digest_mismatch":
-		return errors.New("the file or the member register changed since the preview; nothing was imported, run the command again")
+		return errors.New("the file or the member list changed since the preview; nothing was imported, run the command again")
 	case ae.status == http.StatusRequestEntityTooLarge:
 		return errors.New("the file is larger than 2 MiB; split it into several files")
 	case ae.status == http.StatusUnprocessableEntity && importFileErrors[ae.code] != "":
@@ -568,7 +607,7 @@ func importError(err error) error {
 		}
 		return errors.New(msg)
 	case ae.status == http.StatusBadRequest && ae.code == "invalid" && ae.fields["options"] != "":
-		return errors.New("--joined-on, --row-date and --omit do not fit the file: --row-date is for duplicate rows with the date of --joined-on, --omit for duplicate rows, and one row of each person stays")
+		return errors.New("--joined-on, --row-date, --distinct and --omit do not fit the file: --row-date is for duplicate rows with the date of --joined-on, --distinct and --omit for duplicate rows, and one row of each person stays")
 	case ae.status == http.StatusBadRequest && ae.code == "invalid" && len(ae.fields) > 0:
 		var parts []string
 		for _, f := range slices.Sorted(maps.Keys(ae.fields)) {

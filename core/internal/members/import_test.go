@@ -213,3 +213,50 @@ func TestNamesIn(t *testing.T) {
 		})
 	}
 }
+
+// ImportWith keeps the rules for different people of the same name and date
+// itself, whoever calls it.
+func TestImportDistinct(t *testing.T) {
+	ctx := context.Background()
+	max := func(distinct bool) ImportMember {
+		return ImportMember{GivenName: "Max", FamilyName: "Muster", JoinedOn: "2020-01-01", Distinct: distinct}
+	}
+	for _, tt := range []struct {
+		name string
+		have int // of the name and date in the register
+		in   []ImportMember
+		want ImportResult
+		errs map[string]string
+	}{
+		{"none there", 0, []ImportMember{max(true), max(true)}, ImportResult{Created: 2}, nil},
+		{"one not distinct", 0, []ImportMember{max(true), max(false)}, ImportResult{}, map[string]string{"1.member": CodeDuplicateInFile}},
+		{"one there", 1, []ImportMember{max(true), max(true)}, ImportResult{}, map[string]string{"0.member": CodeNamesakeInRegister, "1.member": CodeNamesakeInRegister}},
+		{"both there", 2, []ImportMember{max(true), max(true)}, ImportResult{Skipped: 2}, nil},
+		{"three there", 3, []ImportMember{max(true), max(true)}, ImportResult{Skipped: 2}, nil},
+		{"a single one", 1, []ImportMember{max(true)}, ImportResult{Skipped: 1}, nil},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			svc, _, st := newService(t, 3, "2026-05-01")
+			for range tt.have {
+				mustCreate(t, svc, "Max", "Muster", "2020-01-01")
+			}
+			before := snapshot(t, st)
+			res, err := svc.Import(ctx, testActor, tt.in, nil, nil)
+			if tt.errs != nil {
+				wantFields(t, err, tt.errs)
+			} else if err != nil || res != tt.want {
+				t.Fatalf("Import = %+v, %v", res, err)
+			}
+			if tt.want.Created == 0 && snapshot(t, st) != before {
+				t.Fatal("the register changed")
+			}
+			if tt.want.Created == 0 {
+				return
+			}
+			all, err := svc.List(ctx, ListOptions{Status: StatusAll})
+			if err != nil || len(all) != 2 || all[0].JoinedOn != "2020-01-01" || all[1].JoinedOn != "2020-01-01" {
+				t.Fatalf("members %v, %v", all, err)
+			}
+		})
+	}
+}

@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import type { Page } from '@playwright/test';
 import { expect, test } from '../../src/check.ts';
 import { MEMBERS, api, withFreshConfirmation, withLock, withPasskey } from '../../src/core.ts';
@@ -9,16 +10,34 @@ import { ODS_MEDIA_TYPE, ods } from '../../src/ods.ts';
 // off: nothing here is played. Stopping in the preview leaves them off, the
 // import turns them on together with the people. It turns details off for
 // the whole club and creates members, so it runs after every other flow
-// (LAST_FLOW in src/flow.ts), one view after the other.
+// (LAST_FLOW in src/flow.ts), one view after the other. For the same reason
+// it holds what else needs a real import: a list of 100 people whose
+// contact data stays out, and two people of the same name on the way
+// through the export and back.
 const t = texts('app');
 
 const DETAILS = ['member_number', 'email', 'phone', 'street', 'postal_code', 'city', 'country'];
+
+/** The list of 100 names is the last part of the page, and no list above it shows more than five entries. */
+async function expectListLast(page: Page): Promise<void> {
+  const found = await page.locator('[data-import-contact-rows]').evaluate((list) => {
+    const main = list.closest('main')!;
+    const top = list.closest('section')!.getBoundingClientRect().top;
+    const visible = (el: Element) => el.checkVisibility();
+    return {
+      rows: list.querySelectorAll('li').length,
+      buttonsBelow: [...main.querySelectorAll('button, a')].filter((b) => visible(b) && b.getBoundingClientRect().bottom > top).map((b) => b.textContent),
+      longAbove: [...main.querySelectorAll('ul')].filter((ul) => ul !== list && [...ul.children].filter(visible).length > 5).length,
+    };
+  });
+  expect(found).toEqual({ rows: 100, buttonsBelow: [], longAbove: 0 });
+}
 
 const turnedOn = async (page: Page) => ((await api(page, 'GET', '/api/v1/members/fields')) as { fields: string[] }).fields;
 
 test('Import schaltet Angaben ein', async ({ page, vos }) => {
   // Up to three other views first.
-  test.setTimeout(400_000);
+  test.setTimeout(700_000);
   await withLock('member-fields', async () => {
     const view = viewOf(test.info().project.name);
     const clara = MEMBERS[2]!;
@@ -69,6 +88,35 @@ test('Import schaltet Angaben ein', async ({ page, vos }) => {
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     expect(await turnedOn(page), 'after stopping in the preview').toEqual([]);
 
+    // 100 people without the details: the names come after everything else.
+    const hundred = Array.from({ length: 100 }, (_, i) => `Mila;Hundert ${view} ${i + 1};2020-01-01;mila${i + 1}@example.org`);
+    const upload = async (name: string, buffer: Buffer) => {
+      await page.goto('/verwaltung/import');
+      await page.getByLabel(t('clubImport.file.label')).setInputFiles({ name, mimeType: 'text/csv', buffer });
+      await next.click();
+      await expect(page.getByRole('heading', { level: 1, name: t('clubImport.mapping.title') })).toBeVisible();
+      await next.click();
+    };
+    const lookAt = async (name: string, selector: string, block: 'start' | 'end') => {
+      if (!test.info().project.use.hasTouch) return;
+      await page.locator(selector).evaluate((el, b) => el.scrollIntoView({ block: b }), block);
+      await vos.look(name);
+    };
+    await upload('hundert.csv', Buffer.from(['Vorname;Nachname;Eintritt;E-Mail', ...hundred, ''].join('\r\n')));
+    await question.getByRole('radio', { name: t('clubImport.questions.enable.no') }).check();
+    await next.click();
+    await expect(page.getByRole('heading', { level: 1, name: t('clubImport.preview.title') })).toBeVisible();
+    await expectListLast(page);
+    await vos.check('Hundert Namen Vorschau');
+    await lookAt('Hundert Namen Vorschau Hinweis', '[data-import-without-contacts]', 'start');
+    await lookAt('Hundert Namen Vorschau Liste', '#vos-import-contact-rows', 'start');
+    const hundredDone = page.locator('[data-import-done-contacts]');
+    await withFreshConfirmation(page, () => page.getByRole('button', { name: t('clubImport.import'), exact: true }).click(), hundredDone);
+    await expectListLast(page);
+    await vos.check('Hundert Namen Ergebnis');
+    await lookAt('Hundert Namen Ergebnis Liste', '#vos-import-contact-rows', 'start');
+    expect(await turnedOn(page), 'after an import without the details').toEqual([]);
+
     // Imported: the details are on and the new person has theirs.
     await toQuestion();
     await toPreview();
@@ -86,7 +134,7 @@ test('Import schaltet Angaben ein', async ({ page, vos }) => {
     });
     // Clara was in the register already, so her email stayed out.
     await expect(contacts).toContainText(t('clubImport.done.contacts_one', { count: 1 }));
-    await expect(contacts.locator('[data-import-contact-rows]')).toContainText(`${clara.given_name} ${clara.family_name}`);
+    await expect(page.locator('[data-import-contact-rows]')).toContainText(`${clara.given_name} ${clara.family_name}`);
     await vos.check('Ergebnis mit Weg zum Export');
 
     await contacts.getByRole('link', { name: t('clubImport.contactSteps.toExport') }).click();
@@ -103,5 +151,44 @@ test('Import schaltet Angaben ein', async ({ page, vos }) => {
       await note.evaluate((el) => el.scrollIntoView({ block: 'start' }));
       await vos.look('Export Hinweis');
     }
+
+    // Two people with the same name and joining date, both taken over.
+    const twin = `Zwilling ${view}`;
+    const twins = ['senior', 'junior'].map((n) => `Karl;${twin};2019-05-01;karl.${n}@example.org`);
+    await upload('zwei.csv', Buffer.from(['Vorname;Nachname;Eintritt;E-Mail', ...twins, ''].join('\r\n')));
+    await page.getByRole('radio', { name: t('clubImport.questions.duplicates.distinctBoth') }).check();
+    await next.click();
+    const result = page.locator('[data-import-result] [role="status"]');
+    await withFreshConfirmation(page, () => page.getByRole('button', { name: t('clubImport.import'), exact: true }).click(), result);
+    await expect(result).toContainText(t('clubImport.done.created_other', { count: 2 }));
+    const both = async () => {
+      const all = (await api(page, 'GET', '/api/v1/members?status=all&limit=500')) as { members: Record<string, unknown>[] };
+      return all.members.filter((m) => m.family_name === twin).map((m) => `${m.joined_on} ${m.email}`).sort();
+    };
+    expect(await both()).toEqual(['2019-05-01 karl.junior@example.org', '2019-05-01 karl.senior@example.org']);
+
+    // Exported through the menu and read in again: nobody is asked about, nothing changes.
+    await page.goto('/verwaltung');
+    await page.locator('main a[href="/verwaltung/export"]').first().click();
+    const exportNext = page.getByRole('button', { name: t('clubExport.next'), exact: true });
+    await exportNext.click();
+    await page.locator('input[name="vos-export-purpose"][value="import"]').check();
+    await exportNext.click();
+    await page.locator('input[name="vos-export-format"][value="csv"]').check();
+    const download = page.waitForEvent('download');
+    await withFreshConfirmation(page, () => page.getByRole('button', { name: t('clubExport.download') }).click(), page.getByText(t('clubExport.started')));
+    const exported = (await readFile(await (await download).path())).toString('utf8');
+    expect(exported.split('\r\n')[0]).toBe('\ufeffVorname;Nachname;Eintritt;Mitgliedsnummer;E-Mail;Telefon;Straße;Postleitzahl;Ort;Land;VereinOS-Kennung');
+    await upload('export.csv', Buffer.from(exported));
+    await expect(page.locator('[data-import-summary]')).toContainText(t('clubImport.preview.part.updated', { count: 0 }));
+    await expect(page.locator('[data-import-summary]')).toContainText(t('clubImport.preview.part.new', { count: 0 }));
+    await expect(page.getByText(t('clubImport.preview.nothing'))).toBeVisible();
+    await vos.check('Export wieder eingelesen');
+
+    // A new address changes only the one of them.
+    await upload('export.csv', Buffer.from(exported.replaceAll('karl.junior@example.org', 'karl@example.org').split('\r\n').filter((l, i) => i === 0 || l.includes(twin)).join('\r\n')));
+    await expect(page.locator('[data-import-changes] tbody tr')).toHaveCount(1);
+    await expect(page.locator('[data-import-summary]')).toContainText(t('clubImport.preview.part.unchanged', { count: 1 }));
+    await vos.check('Export mit einer Änderung');
   });
 });

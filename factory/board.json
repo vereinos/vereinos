@@ -9395,7 +9395,28 @@
       "note": "",
       "backlog": "- [~] Mitgliederimport mit Kontaktdaten (#36, Kurz-Spec am 2026-12-23 freigegeben): E-Mail, Telefon, Anschrift und Mitgliedsnummer kommen beim Import mit und stehen im Vereins-Export. (job mitgliederimport-mit-kontaktdaten-d89d)",
       "created": "2026-12-23T10:33:25Z",
-      "updated": "2026-12-28T09:30:40Z",
+      "updated": "2026-12-28T09:40:14Z",
+      "merge_commit": "60145af98",
+      "migration": null
+    },
+    {
+      "id": "paket-1a-import-und-export-offene-punkte-e871",
+      "title": "Paket 1a: Import und Export, offene Punkte vom 28.12.",
+      "status": "merged",
+      "round": 3,
+      "branch": "factory/paket-1a-import-und-export-offene-punkte-e871",
+      "worktree": ".worktrees/paket-1a-import-und-export-offene-punkte-e871",
+      "reviews": {
+        "code": "ok",
+        "security": "ok",
+        "ui": "ok",
+        "ux": "ok"
+      },
+      "decision": "merge",
+      "note": "",
+      "backlog": null,
+      "created": "2026-12-28T10:34:48Z",
+      "updated": "2026-12-28T12:37:40Z",
       "merge_commit": null,
       "migration": null
     }

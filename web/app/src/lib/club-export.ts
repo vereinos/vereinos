@@ -41,7 +41,7 @@ export interface KindSpec {
   formats: Format[];
   /** Whether the status filter applies. */
   status: boolean;
-  /** Whether the texts come in the language of the interface. */
+  /** Whether the texts, or for members the headers in CSV and XLSX, come in the language of the interface. */
   lang: boolean;
   /** The kind of a module; its texts come from the manifest, not from i18n. */
   module?: {
@@ -161,11 +161,34 @@ export function defaultChoice(language: string, spec?: KindSpec): ExportChoice {
   };
 }
 
-/** The member list with id, names, joining date and the contact data that is turned on (EXPORT_CONTACTS_PATH). */
-export function contactsChoice(language: string, spec: KindSpec): ExportChoice {
-  const columns = spec.columns.filter((c) => ['id', 'given_name', 'family_name', 'joined_on'].includes(c) || isContactField(c));
-  return { ...defaultChoice(language, spec), step: 1, columns };
+/** What a file needs to be changed and imported again: id, names, joining date and the contact data that is turned on. */
+function columnsToImport(spec: KindSpec): string[] {
+  return spec.columns.filter((c) => ['id', 'given_name', 'family_name', 'joined_on'].includes(c) || isContactField(c));
 }
+
+/** The member list to change and import again (EXPORT_CONTACTS_PATH). */
+export function contactsChoice(language: string, spec: KindSpec): ExportChoice {
+  return { ...defaultChoice(language, spec), step: 1, columns: columnsToImport(spec) };
+}
+
+/** What the member list is for: looking at it, changing it and importing it again, or columns of one's own. */
+export const PURPOSES = ['view', 'import', 'own'] as const;
+export type Purpose = (typeof PURPOSES)[number];
+
+/** The columns of a purpose; own keeps columns. */
+export function purposeColumns(purpose: Purpose, spec: KindSpec, columns: string[]): string[] {
+  if (purpose === 'own') return columns;
+  return purpose === 'import' ? columnsToImport(spec) : [...spec.preselected];
+}
+
+/** The purpose follows from the columns; it is not stored. */
+export function purposeOf(columns: readonly string[], spec: KindSpec): Purpose {
+  const same = (p: Purpose) => ordered(spec, columns).join() === ordered(spec, purposeColumns(p, spec, [])).join();
+  return (['view', 'import'] as const).find(same) ?? 'own';
+}
+
+/** Whether the import of the member list reads the format. */
+export const canImportFormat = (f: Format): boolean => f === 'xlsx' || f === 'csv';
 
 /** The contact data in the file of a choice; a vCard holds names only. */
 export function contactColumns(c: ExportChoice, spec: KindSpec): string[] {

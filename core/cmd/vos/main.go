@@ -139,13 +139,17 @@ const usage = `vos – VereinOS administration
                                     browser: CSV by default, the preselected
                                     columns without --columns, to stdout
                                     without --out (XLSX only with --out);
+                                    --lang is the language of the texts
+                                    (calendar, groups) or, with de, of the
+                                    column headers in CSV and XLSX (members);
                                     --out never overwrites and makes the file
                                     readable for its owner only
 
   vos import members --file <file> [--sep ','|';'|tab] [--sheet N]
         [--map field=Column]... [--joined-on YYYY-MM-DD]
         [--fill-postal] [--fill-phone] [--row-date LINE=YYYY-MM-DD]...
-        [--omit LINE]... [--enable field]... [--dry-run]
+        [--distinct LINE]... [--omit LINE]... [--enable field]...
+        [--confirm-names N] [--dry-run]
                                     import a member list (CSV, or sheet N
                                     of an XLSX or ODS file, the first
                                     without --sheet) like the import in the
@@ -164,9 +168,13 @@ const usage = `vos – VereinOS administration
                                     without one; --fill-postal and
                                     --fill-phone add leading zeros a
                                     spreadsheet dropped; --row-date gives a
-                                    duplicate row its own date, --omit
-                                    leaves it out; --dry-run stops after the
-                                    preview, so start with it; details the
+                                    duplicate row its own date, --distinct
+                                    takes it as another person (give it for
+                                    every row of that name and date), --omit
+                                    leaves it out; --confirm-names creates N
+                                    new members although their names are in
+                                    the member list; --dry-run stops after
+                                    the preview, so start with it; details the
                                     club has turned off stop the import:
                                     --enable turns one on with it (only with
                                     the right to change the club's data),

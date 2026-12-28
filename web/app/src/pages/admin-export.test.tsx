@@ -36,7 +36,7 @@ const LISTED: { right: string[]; kind: Record<string, unknown> }[] = [
       preselected: ['given_name', 'family_name', 'status'],
       formats: ['xlsx', 'csv', 'json', 'vcard'],
       status: true,
-      lang: false,
+      lang: true,
     },
   },
   {
@@ -279,7 +279,7 @@ describe('export wizard', () => {
     await click(input(app.container, 'vos-export-column', 'id'));
     await click(button(app.container, 'Weiter'));
     expect(heading(app.container)).toBe('Format wählen und herunterladen');
-    expect(app.container.querySelector('[data-export-summary]')?.textContent).toBe('Spalten: Kennung. Status aktiv, Format XLSX');
+    expect(app.container.querySelector('[data-export-summary]')?.textContent).toBe('Spalten: VereinOS-Kennung. Status aktiv, Format XLSX');
   });
 
   it('"Later" stores the choice, the desk shows the card and "Continue" opens step and choice again', async () => {
@@ -382,7 +382,7 @@ describe('export wizard', () => {
     await click(button(openDialog(), 'Mit Passkey bestätigen'));
     await flush();
     await flush();
-    const url = `${API}/members?format=csv&columns=given_name%2Cfamily_name&status=left&sep=%3B`;
+    const url = `${API}/members?format=csv&columns=given_name%2Cfamily_name&status=left&lang=de&sep=%3B`;
     expect(api.state.checks).toEqual([
       url.replace('/members?', '/members/check?'),
       url.replace('/members?', '/members/check?'),
@@ -404,8 +404,8 @@ describe('export wizard', () => {
   it('builds the query and reads only known states', () => {
     const c: ExportChoice = { kind: 'members', step: 0, columns: ['id', 'given_name'], status: 'all', format: 'vcard', sep: ';' };
     const members = spec('members');
-    expect(exportQuery(c, members, 'de')).toBe('format=vcard&columns=given_name%2Cid&status=all');
-    expect(downloadUrl({ ...c, format: 'csv' }, members, 'de')).toBe(`${API}/members?format=csv&columns=given_name%2Cid&status=all&sep=%3B`);
+    expect(exportQuery(c, members, 'de')).toBe('format=vcard&columns=given_name%2Cid&status=all&lang=de');
+    expect(downloadUrl({ ...c, format: 'csv' }, members, 'de')).toBe(`${API}/members?format=csv&columns=given_name%2Cid&status=all&lang=de&sep=%3B`);
     expect(parseChoice({ ...c }, ALL)).toEqual(c);
     // A kind the core no longer lists starts afresh.
     expect(parseChoice({ ...c }, [spec('calendar')])).toBeNull();
@@ -864,6 +864,47 @@ describe('contact data in the export', () => {
     await flush();
     expect(heading(app.container)).toBe('Spalten und Filter wählen');
     expect(checked(app.container, 'vos-export-column')).toEqual(['given_name', 'family_name', 'joined_on', 'email', 'phone', 'id']);
+  });
+
+  it('ticks the columns for a purpose and goes to "own choice" with a change by hand', async () => {
+    stub(exportApi(), undefined, withContacts);
+    const app = await renderApp({ path: EXPORT_PATH });
+    const c = app.container;
+    await flush();
+    await click(button(c, 'Weiter'));
+    const purpose = () => checked(c, 'vos-export-purpose');
+    const columns = () => checked(c, 'vos-export-column');
+    expect(purpose()).toEqual(['view']);
+    await click(input(c, 'vos-export-purpose', 'import')!);
+    expect(purpose()).toEqual(['import']);
+    expect(columns()).toEqual(['given_name', 'family_name', 'joined_on', 'email', 'phone', 'id']);
+    await click(input(c, 'vos-export-column', 'phone')!);
+    expect(purpose()).toEqual(['own']);
+    await click(input(c, 'vos-export-purpose', 'view')!);
+    expect(columns()).toEqual(['given_name', 'family_name', 'status']);
+    // The choice holds although the columns are still those of the list.
+    await click(input(c, 'vos-export-purpose', 'own')!);
+    expect(purpose()).toEqual(['own']);
+    expect(columns()).toEqual(['given_name', 'family_name', 'status']);
+  });
+
+  it('says that only XLSX and CSV can be imported again', async () => {
+    stub(exportApi(), undefined, withContacts);
+    const app = await renderApp({ path: `${EXPORT_PATH}?auswahl=kontaktdaten` });
+    const c = app.container;
+    await flush();
+    expect(checked(c, 'vos-export-purpose')).toEqual(['import']);
+    await click(button(c, 'Weiter'));
+    const note = () => c.querySelector('[data-export-no-import]')?.textContent;
+    for (const [format, text] of [
+      ['xlsx', ''],
+      ['csv', ''],
+      ['json', 'Eine JSON-Datei lässt sich nicht wieder einlesen. Wähle dafür XLSX oder CSV.'],
+      ['vcard', 'Eine vCard-Datei lässt sich nicht wieder einlesen. Wähle dafür XLSX oder CSV.'],
+    ]) {
+      await click(input(c, 'vos-export-format', format!)!);
+      expect(note()).toBe(text);
+    }
   });
 
   it('drops a stored detail that has been turned off', () => {
