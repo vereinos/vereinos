@@ -748,6 +748,9 @@ func planJoins(view *departments.ImportView, register []members.Member, results 
 		}
 		byKey[k] = append(byKey[k], mem)
 	}
+	// Once per name and department: rows times namesakes would grow fast.
+	type group struct{ key, department string }
+	allIn := map[group]bool{}
 	for i := range results {
 		res := &results[i]
 		if res.department == "" || len(res.codes) > 0 {
@@ -762,8 +765,13 @@ func planJoins(view *departments.ImportView, register []members.Member, results 
 				leftOn = res.member.LeftOn
 			}
 		case res.ambiguous:
-			namesakes := byKey[key(res.im.GivenName, res.im.FamilyName, res.im.JoinedOn)]
-			if slices.ContainsFunc(namesakes, func(mem members.Member) bool { return !view.HasAny(mem.ID, res.department) }) {
+			g := group{key(res.im.GivenName, res.im.FamilyName, res.im.JoinedOn), res.department}
+			in, known := allIn[g]
+			if !known {
+				in = !slices.ContainsFunc(byKey[g.key], func(mem members.Member) bool { return !view.HasAny(mem.ID, g.department) })
+				allIn[g] = in
+			}
+			if !in {
 				res.codes[FieldDepartment] = CodeAmbiguousMember
 			}
 			continue

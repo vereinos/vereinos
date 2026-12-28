@@ -14,7 +14,7 @@ If your file leaves something open, the wizard asks once for all rows:
 
 - **Turning on details:** VereinOS stores email, phone or address only if your club has turned them on. Each one says what it is for and when it is deleted. They are turned on only when you press **Import**. Anyone with the right **Set up the club** may do that. The import works without them too.
 - **Joining date:** if it is missing, you choose one date for all rows without one.
-- **Duplicate rows:** if two rows have the same name and the same date, the wizard shows where they differ. If it is the same person, you leave out one row. If they really are two people, choose **Are different people, take over both**: both are created and keep their date. If only one of them is in the member list so far, leave out one row and create the missing person there.
+- **Duplicate rows:** if two rows have the same name and the same date, the wizard shows where they differ. If it is the same person, you leave out one row. If they really are two people, choose **Are different people, take over both**: both are created and keep their date. If some of them are in the member list already and others are not, look up who is missing under **Administration → People** in a second browser window. Leave out the rows of everyone who is still missing. If several rows stay, choose **Are different people** for them again. Finish the import and only then add the missing people under **Administration → People**.
 - **Missing zero:** spreadsheet programs like to turn 01067 into 1067. VereinOS adds the zero to German postal codes and to phone numbers if you say yes.
 
 **Later** remembers the mapping, but neither the file nor your answers.

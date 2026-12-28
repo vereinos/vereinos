@@ -300,7 +300,7 @@ describe('import wizard', () => {
     const rows = errorRows(app.container);
     expect(rows).toEqual([
       ['3', 'Eintritt', 'Kein gültiges Datum (2024-03-01 oder 01.03.2024)Max · Muster · 31.02.2024'],
-      ['5', 'ganze Zeile', 'Diese Person oder Kennung steht mehrmals in der DateiErika · Muster · 01.02.2020'],
+      ['5', 'ganze Zeile', 'Diese Person oder VereinOS-Kennung steht mehrmals in der DateiErika · Muster · 01.02.2020'],
       ['6', 'Austritt', 'Unbekannter FehlerOtto'],
     ]);
     expect(app.text()).toContain('Trennzeichen und Zuordnung bleiben dabei erhalten.');
@@ -725,7 +725,7 @@ describe('updates in the import wizard', () => {
   it('maps the id column of an export', async () => {
     const { app } = await toPreview(UPDATE_PREVIEW);
     await click(button(app.container, 'Zurück'));
-    expect(app.container.querySelector('label[for="vos-import-map-id"]')?.textContent).toBe('Kennung (aus dem VereinOS-Export)');
+    expect(app.container.querySelector('label[for="vos-import-map-id"]')?.textContent).toBe('VereinOS-Kennung (aus dem Export)');
     expect(mapped(app.container, 'id')).toBe('id');
     expect(app.container.querySelector('select[name="vos-import-map-id"]')?.getAttribute('aria-describedby')).toBe('vos-import-map-id-hint');
     expect(app.text()).toContain('Leere Zellen ändern nichts.');
@@ -734,7 +734,7 @@ describe('updates in the import wizard', () => {
   it('sums up new, changed and unchanged rows and lists the changes', async () => {
     const { app } = await toPreview(UPDATE_PREVIEW);
     expect(app.container.querySelector('[data-import-summary]')?.textContent).toBe(
-      '120 Zeilen: 10 neu (davon 2 mit unbekannter Kennung), 25 geändert, 83 unverändert, 2 mit Fehlern',
+      '120 Zeilen: 10 neu (davon 2 mit unbekannter VereinOS-Kennung), 25 geändert, 83 unverändert, 2 mit Fehlern',
     );
     expect(app.container.querySelector('[data-import-unknown-id]')?.textContent).toContain('vielleicht auf eigenen Antrag');
     const table = app.container.querySelector('[data-import-changes]')!;
@@ -745,7 +745,7 @@ describe('updates in the import wizard', () => {
     ]);
     expect(app.text()).toContain('Es werden nur die ersten 100 Änderungen gezeigt; übernommen werden alle.');
     const errors = errorRows(app.container).map((r) => r[2]);
-    expect(errors).toEqual(['Ein Austritt lässt sich nicht ändern; bei Rückkehr neu aufnehmenIda', 'Keine gültige Kennung aus VereinOSOtto']);
+    expect(errors).toEqual(['Ein Austritt lässt sich nicht ändern; bei Rückkehr neu aufnehmenIda', 'Keine gültige VereinOS-KennungOtto']);
     expect(hasButton(app.container, 'Importieren')).toBe(false);
   });
 
@@ -1520,8 +1520,8 @@ describe('different people of the same name in the import wizard', () => {
     const app = await toQuestions(api);
     await next(app.container);
     const text = errorRows(app.container)[0]![2];
-    expect(text).toContain('lass eine der Zeilen weg');
-    expect(text).toContain('leg die fehlende Person in der Mitgliederliste an');
+    expect(text).toContain('lass die Zeilen aller Personen weg, die dort noch fehlen');
+    expect(text).toContain('Schließe den Import ab und leg sie erst danach unter Verwaltung → Personen an');
     expect(app.container.querySelector('[data-import-errors-back]')).toBeTruthy();
   });
 });
@@ -1553,7 +1553,8 @@ describe('many names of the register in the import preview', () => {
     expect(box().closest('label')?.textContent).toBe(
       'Ja, 7 Personen als neue Mitglieder anlegen, obwohl ihre Namen schon in der Mitgliederliste stehen.',
     );
-    expect(c.querySelector('[data-import-confirm-names]')?.textContent).toContain('Auswahl „Zum Bearbeiten und erneuten Einlesen“');
+    expect(c.querySelector('[data-import-confirm-names]')?.textContent).toContain('Trag deine Änderungen in die neue Datei ein und lies sie hier ein.');
+    expect(button(c.querySelector('[data-import-confirm-names]')!, 'Zum Export').getAttribute('href')).toBe('/verwaltung/export?auswahl=kontaktdaten');
     expect(follows(box(), button(c, 'Importieren'))).toBe(true);
 
     await click(button(c, 'Importieren'));
@@ -1563,6 +1564,12 @@ describe('many names of the register in the import preview', () => {
     expect(box().getAttribute('aria-invalid')).toBe('true');
     const described = box().getAttribute('aria-describedby')!.split(' ').map((id) => document.getElementById(id)?.textContent);
     expect(described[0]).toContain('Setz hier das Häkchen');
+    // Every attempt leads back to the checkbox.
+    box().blur();
+    await click(button(c, 'Importieren'));
+    await flush();
+    expect(document.activeElement).toBe(box());
+    expect(imports).toEqual([]);
 
     await click(box());
     expect(box().getAttribute('aria-invalid')).toBeNull();

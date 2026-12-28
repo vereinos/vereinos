@@ -173,8 +173,8 @@ const usage = `vos – VereinOS administration
                                     every row of that name and date), --omit
                                     leaves it out; --confirm-names creates N
                                     new members although their names are in
-                                    the register; --dry-run stops after the
-                                    preview, so start with it; details the
+                                    the member list; --dry-run stops after
+                                    the preview, so start with it; details the
                                     club has turned off stop the import:
                                     --enable turns one on with it (only with
                                     the right to change the club's data),

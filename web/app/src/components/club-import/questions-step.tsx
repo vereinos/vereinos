@@ -313,7 +313,7 @@ function DuplicateSet({
   return (
     <li>
       <fieldset className="flex flex-col gap-3 border-t border-outline-variant pt-3" data-import-duplicate-set={first.line}>
-        <legend className="float-left text-title-small wrap-anywhere">{title}</legend>
+        <legend className="float-left text-title-medium wrap-anywhere">{title}</legend>
         <ul className="clear-both flex flex-col gap-4">
           {rows.map((row) => (
             <Duplicate
@@ -328,7 +328,7 @@ function DuplicateSet({
           ))}
         </ul>
         {lines.length > 0 && (
-          <div className="flex flex-col">
+          <div className="flex flex-col border-t border-outline-variant pt-3">
             <label className={optionClass}>
               <input
                 type="radio"

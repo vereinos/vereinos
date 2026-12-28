@@ -3505,7 +3505,7 @@
       },
       "import": {
         "label": "To edit and import again",
-        "hint": "with identifier, joining date and all contact data that is turned on; you change the file and import it again under Administration → Import"
+        "hint": "with VereinOS identifier, joining date and all contact data that is turned on; you change the file and import it again under Administration → Import"
       },
       "own": {
         "label": "My own choice",
@@ -3566,7 +3566,7 @@
       "joined_on": "Joining date",
       "left_on": "Leaving date",
       "status": "Status (active or left)",
-      "id": "Identifier (from a VereinOS export)",
+      "id": "VereinOS identifier (from an export)",
       "department": "Department (name or path such as “Football / Youth”)",
       "fee_type": "Fee type of the department"
     },
@@ -3577,7 +3577,7 @@
       "left_on": "Left",
       "status": "Status",
       "row": "whole row",
-      "id": "Identifier",
+      "id": "VereinOS identifier",
       "department": "Department",
       "fee_type": "Fee type",
       "member_number": "Membership number",
@@ -3591,7 +3591,7 @@
     "preview": {
       "title": "Check the preview",
       "intro": "This is what the import would do. It creates all new members and takes over all changes at once – or none of it.",
-      "existingHint": "Already there means: the row has no known identifier, but the same given name, family name and joining date as a member. These rows are skipped, nothing is changed.",
+      "existingHint": "Already there means: the row has no known VereinOS identifier, but the same given name, family name and joining date as a member. These rows are skipped, nothing is changed.",
       "nothing": "Nobody in the file is new and nothing has changed.",
       "confirmHint": "Before the import you confirm it is you, if your last confirmation was a while ago. The import is recorded in the audit log.",
       "errorsTitle": "Errors",
@@ -3603,7 +3603,7 @@
       "summary_other": "{{count}} rows: {{parts}}",
       "part": {
         "new": "{{count}} new",
-        "newUnknown": "{{count}} new ({{unknown}} of them with an unknown identifier)",
+        "newUnknown": "{{count}} new ({{unknown}} of them with an unknown VereinOS identifier)",
         "updated": "{{count}} changed",
         "unchanged": "{{count}} unchanged",
         "existing": "{{count}} already there",
@@ -3612,10 +3612,10 @@
         "departments_other": "{{count}} new department memberships",
         "omitted": "{{count}} left out"
       },
-      "unknownIdHint": "An unknown identifier belongs to no member, for example because the list comes from another installation or the person was erased, perhaps on their own request. Such rows are created as new members with a new identifier. Check that this is intended.",
+      "unknownIdHint": "An unknown VereinOS identifier belongs to no member, for example because the list comes from another installation or the person was erased, perhaps on their own request. Such rows are created as new members with a new identifier. Check that this is intended.",
       "confirmDetail": "This import: {{created}} new, {{updated}} changed.",
       "changesTitle": "Changes",
-      "changesIntro": "These fields change for members the import recognizes by their identifier.",
+      "changesIntro": "These fields change for members the import recognizes by their VereinOS identifier.",
       "old": "Before",
       "new": "New",
       "empty": "(empty)",
@@ -3660,13 +3660,13 @@
       "invalid_date": "No valid date (2024-03-01 or 01.03.2024)",
       "before_joined": "Leaving is before joining",
       "retention_expired": "The retention period after leaving has run out; this person must not be stored any more",
-      "duplicate_in_file": "This person or identifier is in the file more than once",
+      "duplicate_in_file": "This person or VereinOS identifier is in the file more than once",
       "cell_too_long": "Cell longer than 200 characters",
       "invalid_status": "Unknown status (active or left)",
       "status_conflict": "Status does not match the leaving date",
       "after_left": "Joining is after leaving",
       "duplicate_member": "Name and joining date would then be the same as those of another member",
-      "invalid_id": "No valid identifier from VereinOS",
+      "invalid_id": "No valid VereinOS identifier",
       "already_left": "A leaving cannot be changed; if the person returns, add them anew",
       "unknown": "Unknown error",
       "unknown_department": "There is no such department; the import adds no departments",
@@ -3680,7 +3680,7 @@
       "disabled": "This detail is turned off in the club",
       "postal_code_four_digits": "Only four digits: go back and have the leading zero added. If the address is not in Germany, enter the country in the file",
       "requiredDate": "The joining date is missing. Go back and choose one for all",
-      "namesake_in_register": "The member list already has people with this name and joining date, but fewer than the file. The import does not guess who is missing: go back, leave out one of the rows and create the missing person in the member list"
+      "namesake_in_register": "The member list already has people with this name and joining date, but fewer than the file. Go back and leave out the rows of everyone who is still missing there. Finish the import and only then add them under Administration → People"
     },
     "done": {
       "title": "Import done",
@@ -3809,7 +3809,7 @@
         "reset": "Clear the choice",
         "resetRow": "Clear the choice for row {{line}}",
         "truncated": "Only the first 100 rows are shown. Solve them, then the next ones follow.",
-        "textOwn": "If they are different people, you can also give one of them its own joining date.",
+        "textOwn": "If the date of one person is wrong, enter the person’s own joining date.",
         "detail": "{{field}}: {{value}}",
         "same": "All other details taken over are the same.",
         "set": "{{name}}, joined {{date}}",
@@ -3849,7 +3849,7 @@
       "label_one": "Yes, create {{count}} person as a new member although the name is in the member list already.",
       "label_other": "Yes, create {{count}} people as new members although their names are in the member list already.",
       "required": "Tick this box if you really want to create these people as new members.",
-      "hint": "If you want to change members you have already, do not import this file. First get the right one: Administration → Export, choice “To edit and import again”. In it VereinOS recognizes every member by the identifier."
+      "hint": "If you want to change members you have already, do not import this file. First get the right one: Administration → Export, choice “To edit and import again”. Enter your changes in the new file and import it here. VereinOS recognizes every member by the column “id” (“VereinOS-Kennung” in a file with German headers)."
     }
   },
   "ai": {

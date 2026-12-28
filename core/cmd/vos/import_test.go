@@ -190,6 +190,7 @@ func TestImportAnswers(t *testing.T) {
 		p["questions"] = map[string]any{"joined_on": map[string]any{"count": 4, "examples": []any{}},
 			"postal_code": map[string]any{"count": 5, "examples": []map[string]string{{"from": "Musterfrau", "to": "Mustermann"}}}, "phone": map[string]any{"count": 6}}
 		p["duplicates"] = []map[string]any{{"line": 2, "name": "Erika Musterfrau", "open": true}, {"line": 3, "name": "Erika Musterfrau", "open": false}, {"line": 11, "name": "Max", "open": true}}
+		p["errors"] = []map[string]any{{"line": 9, "field": "", "code": "namesake_in_register"}, {"line": 10, "field": "", "code": "namesake_in_register"}}
 		p["check_phones"] = []map[string]any{{"line": 8, "phone": "49-Erika"}}
 		p["name_warnings"], p["name_warnings_truncated"] = []map[string]any{{"line": 12, "name": "Erika Musterfrau"}}, true
 		return http.StatusOK, p
@@ -202,8 +203,8 @@ func TestImportAnswers(t *testing.T) {
 		t.Fatalf("result = %+v", r)
 	}
 	for _, want := range []string{
-		"Rows left out (--omit): 1\n", "contact data is not imported: 2\n", "left out: line 4, 6 and more\n", "register among them: 1. Export", "joining date: 4 (", "four digits: 5 (", "at the start: 6 (",
-		"solves it: line 2, 11\n", "please check: line 8\n", "person again: line 12 and more\n", "leading zeros may be missing", "in one column: 3;",
+		"Rows left out (--omit): 1\n", "contact data is not imported: 2\n", "left out: line 4, 6 and more\n", "member list among them: 1. To add it, export them (vos export members --columns id,", "joining date: 4 (", "four digits: 5 (", "at the start: 6 (",
+		"solves it: line 2, 11\n", "please check: line 8\n", "still missing there (--omit), import, and only then add them in the browser: line 9, 10\n", "person again: line 12 and more\n", "leading zeros may be missing", "in one column: 3;",
 	} {
 		if !strings.Contains(r.stderr, want) {
 			t.Errorf("stderr lacks %q:\n%s", want, r.stderr)
@@ -266,7 +267,7 @@ func TestImportConfirmNames(t *testing.T) {
 		}
 		noContents(t, r)
 	}
-	if r := run("--dry-run"); r.code != 0 || !strings.Contains(r.stderr, "--confirm-names 7") {
+	if r := run("--dry-run"); r.code != 0 || !strings.Contains(r.stderr, "--confirm-names 7") || !strings.Contains(r.stderr, "vos export members --columns id,") {
 		t.Fatalf("dry run: %+v", r)
 	}
 	if r := run("--confirm-names", "7"); r.code != 0 {
@@ -342,7 +343,7 @@ func TestImportDryRun(t *testing.T) {
 	if r.code != 0 || r.stdout != "" {
 		t.Fatalf("result = %+v", r)
 	}
-	for _, want := range []string{"  given_name    Vorname\n", "  left_on       (none)\n", "Rows: 4 (3 new, 0 changed, 0 unchanged, 1 already in the register, 0 with errors)\n"} {
+	for _, want := range []string{"  given_name    Vorname\n", "  left_on       (none)\n", "Rows: 4 (3 new, 0 changed, 0 unchanged, 1 already in the member list, 0 with errors)\n"} {
 		if !strings.Contains(r.stderr, want) {
 			t.Fatalf("stderr lacks %q:\n%s", want, r.stderr)
 		}
@@ -379,7 +380,7 @@ func TestImportStopsOnErrors(t *testing.T) {
 		if r.code != 1 || !strings.Contains(r.stderr, "vos: ") {
 			t.Fatalf("dry %v: result = %+v", dry, r)
 		}
-		for _, want := range []string{"Rows: 6 (3 new, 0 changed, 0 unchanged, 1 already in the register, 2 with errors)\n", "Errors:\n",
+		for _, want := range []string{"Rows: 6 (3 new, 0 changed, 0 unchanged, 1 already in the member list, 2 with errors)\n", "Errors:\n",
 			"  line 7      joined_on     invalid_date\n", "  line 9      (row)         duplicate_in_file\n", "Only the first 2 errors are listed.\n"} {
 			if !strings.Contains(r.stderr, want) {
 				t.Fatalf("dry %v: stderr lacks %q:\n%s", dry, want, r.stderr)
@@ -420,7 +421,7 @@ func TestImportWithMap(t *testing.T) {
 	ic := newImportCore(t)
 	r := runCLI(t, map[string]string{"VOS_URL": ic.srv.URL}, "", "import", "members", "--file", importFile(t, "m.xlsx", "PK\x03\x04xlsx"),
 		"--map", "family_name=Name", "--map", " status = ", "--sep", "tab")
-	if r.code != 0 || r.stdout != "Imported: 3 created, 0 updated, 1 skipped (already in the register or unchanged).\n" {
+	if r.code != 0 || r.stdout != "Imported: 3 created, 0 updated, 1 skipped (already in the member list or unchanged).\n" {
 		t.Fatalf("result = %+v", r)
 	}
 	if !strings.Contains(r.stderr, "  family_name   Name\n") || !strings.Contains(r.stderr, "  status        (none)\n") || strings.Contains(r.stderr, "Sheet") {
@@ -620,11 +621,11 @@ func TestImportUpdates(t *testing.T) {
 	}
 	ic.result = func() (int, any) { return http.StatusOK, map[string]int{"created": 1, "updated": 2, "skipped": 1} }
 	r := runCLI(t, map[string]string{"VOS_URL": ic.srv.URL}, "", "import", "members", "--file", importFile(t, "m.csv", memberCSV))
-	if r.code != 0 || r.stdout != "Imported: 1 created, 2 updated, 1 skipped (already in the register or unchanged).\n" {
+	if r.code != 0 || r.stdout != "Imported: 1 created, 2 updated, 1 skipped (already in the member list or unchanged).\n" {
 		t.Fatalf("result = %+v", r)
 	}
 	for _, want := range []string{
-		"Rows: 4 (1 new (1 with an id not in the register), 2 changed, 1 unchanged, 0 already in the register, 0 with errors)\n",
+		"Rows: 4 (1 new (1 with an id not in the member list), 2 changed, 1 unchanged, 0 already in the member list, 0 with errors)\n",
 		"may be people erased on request",
 		"Changes:\n  line 2: given_name, joined_on\n  line 5: left_on\nOnly the first 3 changed fields are listed.\n",
 	} {

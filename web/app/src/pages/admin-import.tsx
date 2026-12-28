@@ -165,7 +165,8 @@ export function AdminImportPage() {
   // Of this preview only: a new one has to be confirmed again.
   const [confirmedPreview, setConfirmedPreview] = useState<Preview | null>(null);
   const namesConfirmed = preview !== null && confirmedPreview === preview;
-  const [confirmMissing, setConfirmMissing] = useState(false);
+  // A new object per attempt, so every one moves the focus.
+  const [confirmMissing, setConfirmMissing] = useState<object | null>(null);
   // The common date the preview was made with.
   const [previewDate, setPreviewDate] = useState('');
   const [missing, setMissing] = useState<QuestionKey[]>([]);
@@ -176,6 +177,11 @@ export function AdminImportPage() {
   useEffect(() => {
     if (focusOn) document.getElementById(questionId(focusOn.key))?.focus();
   }, [focusOn]);
+
+  // After the render, so a screen reader finds the error at the checkbox.
+  useEffect(() => {
+    if (confirmMissing) document.getElementById(confirmNamesId)?.focus();
+  }, [confirmMissing]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -232,7 +238,7 @@ export function AdminImportPage() {
   function showPreview(p: Preview, a: Answers) {
     setPreview(p);
     setPreviewDate(a.joinedOn);
-    setConfirmMissing(false);
+    setConfirmMissing(null);
   }
 
   /** Runs one action at a time; busy shows in the buttons. */
@@ -414,8 +420,7 @@ export function AdminImportPage() {
     run(async () => {
       if (!file || !preview) return;
       if (preview.confirmNames > 0 && !namesConfirmed) {
-        setConfirmMissing(true);
-        document.getElementById(confirmNamesId)?.focus();
+        setConfirmMissing({});
         return;
       }
       try {
@@ -706,10 +711,10 @@ export function AdminImportPage() {
             <ConfirmNames
               count={preview.confirmNames}
               checked={namesConfirmed}
-              missing={confirmMissing}
+              missing={confirmMissing !== null}
               onChange={(checked) => {
                 setConfirmedPreview(checked ? preview : null);
-                setConfirmMissing(false);
+                setConfirmMissing(null);
               }}
             />
           )}

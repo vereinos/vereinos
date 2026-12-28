@@ -5,7 +5,7 @@ import type { TFunction } from 'i18next';
 import { TriangleAlert } from 'lucide-react';
 import { buttonVariants } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
-import { textLinkClass } from '@/components/text-link';
+import { summaryClass, textLinkClass } from '@/components/text-link';
 import { wrapButtonClass } from '@/components/wrap-button';
 import { EXPORT_CONTACTS_PATH } from '@/lib/club-export';
 import { canImport, FIELDS, isContactField, staysOff, type ContactField, type Field, type Preview } from '@/lib/club-import';
@@ -220,8 +220,11 @@ export function PreviewStep({ preview, canEnable, backHelps }: { preview: Previe
 /** How many entries a list shows at once. */
 const LIST_START = 5;
 
-/** A list that stays short: what comes after it must not slip out of sight. */
-function FoldedList({ items }: { items: { line: number; text: string }[] }) {
+/**
+ * A list that stays short: what comes after it must not slip out of sight.
+ * className gives the summary the text colour of a coloured area.
+ */
+function FoldedList({ items, className }: { items: { line: number; text: string }[]; className?: string }) {
   const { t } = useTranslation();
   const list = (part: typeof items) => (
     <ul className="list-disc pl-6 text-body-medium">
@@ -237,7 +240,7 @@ function FoldedList({ items }: { items: { line: number; text: string }[] }) {
       {list(items.slice(0, LIST_START))}
       {items.length > LIST_START && (
         <details>
-          <summary className="min-h-12 cursor-pointer content-center rounded-small px-1 text-label-large focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-ring">
+          <summary className={cn(summaryClass, 'underline underline-offset-4', className)}>
             {t('clubImport.preview.showAll', { count: items.length })}
           </summary>
           {list(items.slice(LIST_START))}
@@ -264,6 +267,7 @@ function NameWarnings({ preview }: { preview: Preview }) {
       </h2>
       <p className="text-body-medium">{t('clubImport.preview.names.text')}</p>
       <FoldedList
+        className="text-on-error-container"
         items={preview.nameWarnings.map((w) => ({
           line: w.line,
           text: t('clubImport.preview.names.row', {
@@ -281,7 +285,8 @@ function NameWarnings({ preview }: { preview: Preview }) {
 
 /**
  * How to add contact data later. The link leaves the wizard, which would
- * drop the file and the answers, so only the page after the import has it.
+ * drop the file and the answers, so only the page after the import has it
+ * (and ConfirmNames, where the file is the wrong one).
  */
 export function ContactSteps({ preview, link = false }: { preview: Preview; link?: boolean }) {
   const { t } = useTranslation();
@@ -379,7 +384,8 @@ function WithoutContacts({ preview, canEnable }: { preview: Preview; canEnable: 
 
 /**
  * The confirmation an import needs if many new rows have a name of the
- * register: most likely the person meant to change these members.
+ * register: most likely the person meant to change these members. The link
+ * leaves the wizard, as this file is then the wrong one.
  */
 export function ConfirmNames({
   count,
@@ -417,6 +423,9 @@ export function ConfirmNames({
       <p id={`${confirmNamesId}-hint`} className="px-3 text-body-medium text-on-surface-variant">
         {t('clubImport.confirmNames.hint')}
       </p>
+      <Link to={EXPORT_CONTACTS_PATH} className={cn(buttonVariants({ variant: 'outline' }), wrapButtonClass, 'mx-3 mt-2 self-start')}>
+        {t('clubImport.contactSteps.toExport')}
+      </Link>
     </div>
   );
 }

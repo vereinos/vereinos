@@ -234,8 +234,8 @@ test('Import mit Kontaktdaten', async ({ page, vos }) => {
     Prüfen: '[data-import-check]',
   });
 
-  // Nothing in the preview leaves the wizard: the way to the export is on
-  // the page after the import (core/import-einschalten).
+  // This notice does not leave the wizard: its way to the export is on the
+  // page after the import (core/import-einschalten).
   const links = page.locator('[data-import-without-contacts]').getByRole('link');
   await expect(links).toHaveText([t('clubImport.contactRows.link')]);
   await expect(links).toHaveAttribute('href', /^#/);
@@ -296,9 +296,20 @@ test('Import gleicher Namen', async ({ page, vos }) => {
   await expect(page.getByRole('button', { name: t('clubImport.import'), exact: true })).toBeVisible();
   await vos.check('Gleiche Namen Vorschau');
 
+  // One of the two is in the member list already: the way out is in the error.
+  const known = MEMBERS[0]!;
+  await open(['alt', 'neu'].map((n) => `${known.given_name};${known.family_name};${known.joined_on};${n}@example.org`));
+  await page.getByRole('radio', { name: t('clubImport.questions.duplicates.distinctBoth') }).check();
+  await next.click();
+  await expect(page.locator('[data-import-errors] tbody tr')).toHaveCount(2);
+  await expect(page.locator('[data-import-errors]')).toContainText(t('clubImport.code.namesake_in_register'));
+  await vos.check('Gleiche Namen einer schon da');
+  await look('Gleiche Namen einer schon da Fehler', '[data-import-errors]');
+
   await open(MEMBERS.map((m) => `${m.given_name};${m.family_name};2001-01-01;`));
   const confirm = page.getByRole('checkbox', { name: t('clubImport.confirmNames.label_other', { count: MEMBERS.length }) });
   await expect(confirm).not.toBeChecked();
+  await expect(page.locator('[data-import-confirm-names]').getByRole('link', { name: t('clubImport.contactSteps.toExport') })).toHaveAttribute('href', /auswahl=kontaktdaten$/);
   await vos.check('Bekannte Namen Vorschau');
   await look('Bekannte Namen Bestätigung', '[data-import-confirm-names]');
   await page.getByRole('button', { name: t('clubImport.import'), exact: true }).click();

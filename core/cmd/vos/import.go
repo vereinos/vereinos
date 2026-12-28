@@ -191,7 +191,7 @@ func (c *cli) importMembers(args []string) error {
 	set.Var(&enable, "enable", "field: turn this detail on in the club with the import, repeatable")
 	set.Var(&rowDates, "row-date", "LINE=YYYY-MM-DD: own joining date of a duplicate row, repeatable")
 	set.Var(&distinct, "distinct", "LINE: a duplicate row is another person, give it for every one of them, repeatable")
-	confirmNames := set.Int("confirm-names", 0, "N: create N new members although their names are in the register")
+	confirmNames := set.Int("confirm-names", 0, "N: create N new members although their names are in the member list")
 	set.Var(&omit, "omit", "LINE: leave out a duplicate row, repeatable")
 	dryRun := set.Bool("dry-run", false, "stop after the preview")
 	pos, err := parse(set, args, 1)
@@ -336,7 +336,7 @@ func (c *cli) importMembers(args []string) error {
 		fmt.Fprintln(c.stdout, "Nothing to import: the file has no new or changed members.")
 		return nil
 	case p.ConfirmNames > 0 && *confirmNames != p.ConfirmNames:
-		return fmt.Errorf("nothing was imported; the names of %d new rows are in the register already: if they are new members all the same, confirm it with --confirm-names %d", p.ConfirmNames, p.ConfirmNames)
+		return fmt.Errorf("nothing was imported; the names of %d new rows are in the member list already: if they are new members all the same, confirm it with --confirm-names %d", p.ConfirmNames, p.ConfirmNames)
 	}
 
 	fields, err := form(p.Mapping, p.Digest)
@@ -358,7 +358,7 @@ func (c *cli) importMembers(args []string) error {
 		}
 		return importError(err)
 	}
-	fmt.Fprintf(c.stdout, "Imported: %d created, %d updated, %d skipped (already in the register or unchanged).\n", res.Created, res.Updated, res.Skipped)
+	fmt.Fprintf(c.stdout, "Imported: %d created, %d updated, %d skipped (already in the member list or unchanged).\n", res.Created, res.Updated, res.Skipped)
 	if res.Departments > 0 {
 		fmt.Fprintf(c.stdout, "Department memberships added: %d.\n", res.Departments)
 	}
@@ -415,15 +415,15 @@ func (c *cli) printPreview(p *importPreview) {
 	}
 	unknown := ""
 	if p.UnknownID > 0 {
-		unknown = fmt.Sprintf(" (%d with an id not in the register)", p.UnknownID)
+		unknown = fmt.Sprintf(" (%d with an id not in the member list)", p.UnknownID)
 	}
-	fmt.Fprintf(w, "Rows: %d (%d new%s, %d changed, %d unchanged, %d already in the register, %d with errors)\n",
+	fmt.Fprintf(w, "Rows: %d (%d new%s, %d changed, %d unchanged, %d already in the member list, %d with errors)\n",
 		p.Rows, p.New, unknown, p.Updated, p.Unchanged, p.Existing, p.Invalid)
 	if p.Omitted > 0 {
 		fmt.Fprintf(w, "Rows left out (--omit): %d\n", p.Omitted)
 	}
 	if p.UnknownID > 0 {
-		fmt.Fprintln(w, "Rows with an id not in the register are created as new members with a new id; they may be people erased on request.")
+		fmt.Fprintln(w, "Rows with an id not in the member list are created as new members with a new id; they may be people erased on request.")
 	}
 	if p.Departments > 0 {
 		fmt.Fprintf(w, "Department memberships to add: %d\n", p.Departments)
@@ -457,6 +457,10 @@ func (p *importPreview) stayOff() []string {
 	return off
 }
 
+// exportToEdit is the way to a file whose rows change members; the dots
+// stand for the columns to edit.
+const exportToEdit = "vos export members --columns id,given_name,family_name,joined_on,... --out members.csv"
+
 // printNotes says what the import asks or warns about, with counts and
 // lines, never with a value.
 func (c *cli) printNotes(p *importPreview) {
@@ -472,7 +476,7 @@ func (c *cli) printNotes(p *importPreview) {
 		printLines(w, "Contact data left out", linesOf(p.ContactRows), p.ContactRowsTruncated)
 	}
 	if p.ExistingContacts > 0 {
-		fmt.Fprintf(w, "People already in the register among them: %d. Export the members with their id (vos export members), fill in the data there and import that file.\n", p.ExistingContacts)
+		fmt.Fprintf(w, "People already in the member list among them: %d. To add it, export them (%s), fill in the data there and import that file.\n", p.ExistingContacts, exportToEdit)
 	}
 	if q := p.Questions.JoinedOn; q != nil {
 		fmt.Fprintf(w, "Rows without a joining date: %d (--joined-on gives one for all)\n", q.Count)
@@ -490,10 +494,17 @@ func (c *cli) printNotes(p *importPreview) {
 		}
 	}
 	printLines(w, "Same name and joining date, --distinct for all of them, --row-date or --omit solves it", open, p.DuplicatesTruncated)
+	var namesakes []int
+	for _, e := range p.Errors {
+		if e.Code == "namesake_in_register" {
+			namesakes = append(namesakes, e.Line)
+		}
+	}
+	printLines(w, "The member list has fewer people with this name and joining date than the file; leave out the lines of those still missing there (--omit), import, and only then add them in the browser", namesakes, p.ErrorsTruncated)
 	printLines(w, "Phone numbers that start with 49, please check", linesOf(p.CheckPhones), p.CheckPhonesTruncated)
-	printLines(w, "Warning: the name is in the register with another joining date, these rows would add the person again", linesOf(p.NameWarnings), p.NameWarningsTruncated)
+	printLines(w, "Warning: the name is in the member list with another joining date, these rows would add the person again", linesOf(p.NameWarnings), p.NameWarningsTruncated)
 	if p.ConfirmNames > 0 {
-		fmt.Fprintf(w, "New rows whose name is in the register: %d; the import wants --confirm-names %d. To change people of the register, export the members with their id and import that file.\n", p.ConfirmNames, p.ConfirmNames)
+		fmt.Fprintf(w, "New rows whose name is in the member list: %d; the import wants --confirm-names %d. To change people of the member list instead, export them (%s), edit that file and import it.\n", p.ConfirmNames, p.ConfirmNames, exportToEdit)
 	}
 	if p.NumberHint {
 		fmt.Fprintln(w, "The membership numbers are numbers in the spreadsheet: leading zeros may be missing.")
@@ -567,7 +578,7 @@ var importFileErrors = map[string]string{
 	"duplicate_header":   "two columns have the same header; rename one of them",
 	"invalid_csv":        "the file cannot be read as CSV; check quotes and the separator (--sep)",
 	"invalid_rows":       "the file has rows with errors; nothing was imported",
-	"names_unconfirmed":  "new rows have names of the register and are not confirmed; nothing was imported, run the command again",
+	"names_unconfirmed":  "new rows have names of the member list and are not confirmed; nothing was imported, run the command again",
 	"mapping_incomplete": "a required field has no column; nothing was imported",
 }
 
@@ -582,7 +593,7 @@ func importError(err error) error {
 	case ae.status == http.StatusConflict && ae.code == "last_admin":
 		return errors.New("a leaving date in the file is for the last administrator; nothing was imported")
 	case ae.status == http.StatusConflict && ae.code == "digest_mismatch":
-		return errors.New("the file or the member register changed since the preview; nothing was imported, run the command again")
+		return errors.New("the file or the member list changed since the preview; nothing was imported, run the command again")
 	case ae.status == http.StatusRequestEntityTooLarge:
 		return errors.New("the file is larger than 2 MiB; split it into several files")
 	case ae.status == http.StatusUnprocessableEntity && importFileErrors[ae.code] != "":
