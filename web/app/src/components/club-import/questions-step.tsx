@@ -1,13 +1,20 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@vereinos/ui/components/button';
 import { Input } from '@vereinos/ui/components/input';
 import { wrapButtonClass } from '@/components/wrap-button';
 import {
+  answerDate,
+  answerRow,
+  areDistinct,
+  baseDate,
+  distinctLines,
+  duplicateSets,
   enableAnswered,
   FIELDS,
   isLastRow,
   questionsOf,
+  setDistinct,
   type Answers,
   type ContactField,
   type DuplicateRow,
@@ -108,29 +115,28 @@ function Examples({ question }: { question: Question }) {
 
 /**
  * What the file leaves open, each asked once for all rows and without a
- * preselected answer: turning on details, a joining date, rows that are
- * the same person, leading zeros. staleDate says that the common date
- * changed since the core listed the duplicate rows.
+ * preselected answer: turning on details, a joining date, rows that may be
+ * the same person, leading zeros. With another common date the duplicate
+ * rows stay as the core listed them until "Next" checks them again.
  */
 export function QuestionsStep({
   preview,
   answers,
   missing,
   canEnable,
-  staleDate,
   onChange,
 }: {
   preview: Preview;
   answers: Answers;
   missing: readonly QuestionKey[];
   canEnable: boolean;
-  staleDate: boolean;
   onChange: (answers: Answers) => void;
 }) {
   const { t } = useTranslation();
   const set = (next: Partial<Answers>) => onChange({ ...answers, ...next });
   const { joinedOn, postalCode, phone } = preview.questions;
   const keys = questionsOf(preview);
+  const [dropped, setDropped] = useState(false);
   const dateId = `${questionId('joined_on')}-date`;
   return (
     <>
@@ -183,8 +189,11 @@ export function QuestionsStep({
               type="date"
               required
               value={answers.joinedOn}
-              // The answers to duplicate rows belong to the date that made them duplicates.
-              onChange={(e) => set({ joinedOn: e.target.value, rows: {} })}
+              onChange={(e) => {
+                const next = answerDate(preview, answers, e.target.value);
+                if (next.dropped) setDropped(true);
+                onChange(next.answers);
+              }}
               aria-invalid={missing.includes('joined_on') || undefined}
               aria-describedby={missing.includes('joined_on') ? `${questionId('joined_on')}-error` : undefined}
             />
@@ -192,29 +201,25 @@ export function QuestionsStep({
         </Block>
       )}
 
-      {keys.includes('duplicates') && !staleDate && (
+      {keys.includes('duplicates') && (
         <Block name="duplicates" title={t('clubImport.questions.duplicates.title')} missing={missing.includes('duplicates')}>
           <p className="text-body-medium">{t('clubImport.questions.duplicates.text')}</p>
           {preview.duplicates.some((d) => d.shared) && <p className="text-body-medium">{t('clubImport.questions.duplicates.textOwn')}</p>}
-          {preview.duplicates.some((d) => !d.shared) && (
-            <p className="text-body-medium" data-import-fixed-date="">
-              {t('clubImport.questions.duplicates.fixedDate')}
-            </p>
-          )}
           <p className="text-body-medium text-on-surface-variant">{t('clubImport.questions.duplicates.omitHint')}</p>
-          <ul className="flex flex-col gap-4">
-            {preview.duplicates.map((row) => (
-              <Duplicate
-                key={row.line}
-                row={row}
-                answer={answers.rows[row.line]}
-                last={isLastRow(preview, answers, row)}
+          <p aria-live="polite" aria-atomic="true" className="text-body-medium empty:hidden" data-import-answers-dropped="">
+            {dropped && t('clubImport.questions.duplicates.dropped')}
+          </p>
+          <ul className="flex flex-col gap-6">
+            {duplicateSets(preview, answers).map((rows) => (
+              <DuplicateSet
+                key={rows[0]!.line}
+                rows={rows}
+                preview={preview}
+                answers={answers}
                 missing={missing.includes('duplicates')}
-                onChange={(answer) => {
-                  const rows = { ...answers.rows };
-                  if (answer) rows[row.line] = answer;
-                  else delete rows[row.line];
-                  set({ rows });
+                onChange={(next) => {
+                  setDropped(false);
+                  onChange(next);
                 }}
               />
             ))}
@@ -281,14 +286,95 @@ function RowDetails({ row, id }: { row: DuplicateRow; id: string }) {
   );
 }
 
+/** The rows of one name and date, and the choice for all of them that they are different people. */
+function DuplicateSet({
+  rows,
+  preview,
+  answers,
+  missing,
+  onChange,
+}: {
+  rows: DuplicateRow[];
+  preview: Preview;
+  answers: Answers;
+  missing: boolean;
+  onChange: (answers: Answers) => void;
+}) {
+  const { t, i18n } = useTranslation();
+  const first = rows[0]!;
+  const date = baseDate(answers, first);
+  const title =
+    date === ''
+      ? first.name
+      : t('clubImport.questions.duplicates.set', { name: first.name, date: formatDate(date, i18n.language) });
+  const lines = distinctLines(preview, answers, rows);
+  const distinct = areDistinct(answers, lines);
+  const both = lines.length === 2 && !rows.some((r) => r.more);
+  return (
+    <li>
+      <fieldset className="flex flex-col gap-3 border-t border-outline-variant pt-3" data-import-duplicate-set={first.line}>
+        <legend className="float-left text-title-small wrap-anywhere">{title}</legend>
+        <ul className="clear-both flex flex-col gap-4">
+          {rows.map((row) => (
+            <Duplicate
+              key={row.line}
+              row={row}
+              date={baseDate(answers, row)}
+              answer={answers.rows[row.line]}
+              last={isLastRow(preview, answers, row)}
+              missing={missing}
+              onChange={(answer) => onChange(answerRow(preview, answers, row, answer))}
+            />
+          ))}
+        </ul>
+        {lines.length > 0 && (
+          <div className="flex flex-col">
+            <label className={optionClass}>
+              <input
+                type="radio"
+                name={`vos-import-set-${first.line}`}
+                value="distinct"
+                checked={distinct}
+                onChange={() => onChange(setDistinct(answers, lines, true))}
+                className="size-5 shrink-0 accent-primary"
+              />
+              <span className="min-w-0 py-2 break-words">
+                {t(both ? 'clubImport.questions.duplicates.distinctBoth' : 'clubImport.questions.duplicates.distinctAll')}
+              </span>
+            </label>
+            {distinct && (
+              <Button
+                type="button"
+                variant="ghost"
+                className={`${wrapButtonClass} self-start`}
+                aria-label={t('clubImport.questions.duplicates.resetSet', { set: title })}
+                onClick={(e) => {
+                  // The button goes with the choice; the focus stays at it.
+                  e.currentTarget.parentElement?.querySelector<HTMLInputElement>('input[type=radio]')?.focus();
+                  onChange(setDistinct(answers, lines, false));
+                }}
+              >
+                {t('clubImport.questions.duplicates.reset')}
+              </Button>
+            )}
+          </div>
+        )}
+      </fieldset>
+    </li>
+  );
+}
+
 function Duplicate({
   row,
+  date,
   answer,
   last,
   missing,
   onChange,
 }: {
   row: DuplicateRow;
+  /** Its date without an own one, "" for none. */
+  date: string;
   answer: RowAnswer | undefined;
   last: boolean;
   missing: boolean;
@@ -296,18 +382,21 @@ function Duplicate({
 }) {
   const { t, i18n } = useTranslation();
   const id = `vos-import-row-${row.line}`;
-  const own = answer !== undefined && 'joinedOn' in answer;
-  const omit = answer !== undefined && 'omit' in answer;
-  const lacksDate = missing && own && answer.joinedOn === '';
+  const own = answer?.joinedOn !== undefined;
+  const omit = answer?.omit === true;
+  const lacksDate = missing && answer?.joinedOn === '';
+  const shown = answer?.joinedOn || date;
   return (
     <li>
       <fieldset
-        className="flex flex-col border-t border-outline-variant pt-3"
+        className="flex flex-col"
         aria-describedby={`${id}-details`}
         data-import-duplicate={row.line}
       >
         <legend className="float-left text-body-large wrap-anywhere">
-          {t('clubImport.questions.duplicates.row', { line: row.line, name: row.name, date: formatDate(row.joinedOn, i18n.language) })}
+          {shown === ''
+            ? t('clubImport.questions.duplicates.rowNoDate', { line: row.line, name: row.name })
+            : t('clubImport.questions.duplicates.row', { line: row.line, name: row.name, date: formatDate(shown, i18n.language) })}
         </legend>
         <RowDetails row={row} id={`${id}-details`} />
         {row.shared && (
@@ -325,7 +414,7 @@ function Duplicate({
               id={`${id}-date`}
               name={`${id}-date`}
               type="date"
-              value={answer.joinedOn}
+              value={answer?.joinedOn}
               onChange={(e) => onChange({ joinedOn: e.target.value })}
               aria-invalid={lacksDate || undefined}
               aria-describedby={lacksDate ? `${questionId('duplicates')}-error` : undefined}
@@ -350,7 +439,7 @@ function Duplicate({
             {t('clubImport.questions.duplicates.last')}
           </p>
         )}
-        {answer && (
+        {(own || omit) && (
           <Button
             type="button"
             variant="ghost"

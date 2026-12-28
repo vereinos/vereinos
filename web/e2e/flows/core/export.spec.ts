@@ -38,7 +38,26 @@ test('Export', async ({ page, vos }) => {
     await expect(page.getByRole('heading', { level: 1, name: t('clubExport.columns.title') })).toBeVisible();
     await expect(page.getByRole('checkbox', { name: t('clubExport.column.members.given_name') })).toBeChecked();
     await expect(page.getByRole('checkbox', { name: t('clubExport.column.members.id') })).not.toBeChecked();
+    const purpose = (p: string) => page.getByRole('radio', { name: startsWith(t(`clubExport.purpose.${p}.label`)) });
+    await expect(purpose('view')).toBeChecked();
     await vos.check('Spalten und Filter');
+
+    // For importing again: the columns come with the choice, JSON gets a hint.
+    await purpose('import').check();
+    await expect(page.getByRole('checkbox', { name: t('clubExport.column.members.id') })).toBeChecked();
+    await expect(page.getByRole('checkbox', { name: t('clubExport.column.members.email') })).toBeChecked();
+    await vos.check('Zum erneuten Einlesen');
+    await page.getByRole('checkbox', { name: t('clubExport.column.members.email') }).uncheck();
+    await expect(purpose('own')).toBeChecked();
+    await purpose('import').check();
+    await page.getByRole('button', { name: t('clubExport.next'), exact: true }).click();
+    await page.getByRole('radio', { name: startsWith(t('clubExport.format.json.label')) }).check();
+    await expect(page.locator('[data-export-no-import]')).toHaveText(t('clubExport.purpose.noImport', { format: 'JSON' }));
+    await vos.check('Format ohne erneutes Einlesen');
+    await page.getByRole('radio', { name: startsWith(t('clubExport.format.xlsx.label')) }).check();
+    await expect(page.locator('[data-export-no-import]')).toHaveText('');
+    await page.getByRole('button', { name: t('clubExport.back'), exact: true }).click();
+    await purpose('view').check();
 
     await page.getByRole('button', { name: t('clubExport.next'), exact: true }).click();
     await expect(page.getByRole('heading', { level: 1, name: t('clubExport.format.title') })).toBeVisible();

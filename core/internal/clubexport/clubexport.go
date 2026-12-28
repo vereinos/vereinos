@@ -104,6 +104,10 @@ type Kind struct {
 	Status bool
 	// Lang tells whether the texts come in a language of choice.
 	Lang bool
+	// Headers are the first row of CSV and XLSX by language and column. With
+	// them Lang concerns only that row, and without a language, or in one
+	// they lack, it holds the keys of the columns.
+	Headers map[string]map[string]string
 	// JSONFormat and JSONKey name the JSON document and its list.
 	JSONFormat string
 	JSONKey    string
@@ -122,6 +126,17 @@ type Kind struct {
 	export     manifest.ExportKind
 	upstream   string
 	moduleName map[string]string
+}
+
+// memberHeaders are part of the file format, not texts of the web UI: a
+// changed translation must not break importing the file again
+// (clubimport.MemberTargets knows them).
+var memberHeaders = map[string]map[string]string{
+	"de": {
+		"given_name": "Vorname", "family_name": "Nachname", "joined_on": "Eintritt", "left_on": "Austritt", "status": "Status",
+		"member_number": "Mitgliedsnummer", "email": "E-Mail", "phone": "Telefon", "street": "Straße", "postal_code": "Postleitzahl",
+		"city": "Ort", "country": "Land", "departments": "Abteilungen", "groups": "Gruppen", "id": "VereinOS-Kennung",
+	},
 }
 
 // Kinds are the kinds of data in the order the UI offers them. Role
@@ -149,7 +164,7 @@ var Kinds = []Kind{
 		Formats:      []Format{FormatXLSX, FormatCSV, FormatJSON, FormatVCard},
 		Rights:       []access.Right{access.MembersRead},
 		ColumnRights: map[string][]access.Right{"groups": {access.GroupsRead}},
-		Action:       ActionMembers, Status: true,
+		Action:       ActionMembers, Status: true, Lang: true, Headers: memberHeaders,
 		JSONFormat: "vereinos.members-export.v1", JSONKey: "members",
 	},
 	{
@@ -239,7 +254,7 @@ var Separators = []string{",", ";", "\t"}
 var Statuses = []members.Status{members.StatusActive, members.StatusLeft, members.StatusAll}
 
 // Langs are the languages of the texts of a kind with Lang; the first is
-// the default.
+// the default, except for a kind with Headers.
 var Langs = []string{"de", "en"}
 
 // Error codes per field of a request or a wizard state.
@@ -271,7 +286,8 @@ type Request struct {
 	Columns []string
 	Status  members.Status
 	Sep     rune
-	Lang    string
+	// Lang is "" for a kind with Headers and a request without a language.
+	Lang string
 	// Account is who downloads: the club events are those it may see.
 	Account string
 	// roles is the role list count read, so write does not read it again.
@@ -287,7 +303,8 @@ type Request struct {
 // ParseRequest checks the raw query of a download of kind: format
 // (required, one of the kind), columns (required, comma separated, each a
 // column of the kind and once; for iCalendar with ICSColumns), status
-// (members only, default active), lang (kinds with Lang only, default de)
+// (members only, default active), lang (kinds with Lang only, default de,
+// for a kind with Headers none)
 // and sep (default ","). Every parameter may appear once. A query that does
 // not parse, such as an unencoded ";", is refused as a whole, so no
 // parameter is silently dropped.
@@ -309,6 +326,9 @@ func ParseRequest(kind Kind, rawQuery string) (Request, error) {
 		return v[0]
 	}
 	req := Request{Kind: kind, Status: members.StatusActive, Sep: ',', Lang: Langs[0]}
+	if kind.Headers != nil {
+		req.Lang = ""
+	}
 
 	switch f := one("format"); {
 	case fields["format"] != "":
@@ -367,6 +387,17 @@ func ParseRequest(kind Kind, rawQuery string) (Request, error) {
 		return Request{}, &ValidationError{Fields: fields}
 	}
 	return req, nil
+}
+
+// header is the first row of CSV and XLSX.
+func (r Request) header() []string {
+	out := slices.Clone(r.Columns)
+	for i, c := range out {
+		if h := r.Kind.Headers[r.Lang][c]; h != "" {
+			out[i] = h
+		}
+	}
+	return out
 }
 
 // parseColumns splits a comma separated list of columns and returns a

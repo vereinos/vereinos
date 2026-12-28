@@ -239,7 +239,7 @@ func (s *Service) newWriter(w *bufio.Writer, req Request, at time.Time) writer {
 			URL:         slices.Contains(req.Columns, "url"),
 		}}
 	case FormatXLSX:
-		return newXLSXWriter(w, sheetName(req.Kind), req.Columns)
+		return newXLSXWriter(w, sheetName(req.Kind), req.Columns, req.header())
 	case FormatJSON:
 		return &jsonWriter{w: w, kind: req.Kind, cols: req.Columns, at: at}
 	case FormatVCard:
@@ -248,7 +248,7 @@ func (s *Service) newWriter(w *bufio.Writer, req Request, at time.Time) writer {
 		c := csv.NewWriter(w)
 		c.Comma = req.Sep
 		c.UseCRLF = true
-		return &csvWriter{w: w, c: c, cols: req.Columns}
+		return &csvWriter{w: w, c: c, cols: req.Columns, header: req.header()}
 	}
 }
 
@@ -544,18 +544,19 @@ func (w *icsWriter) row(r row) error {
 func (w *icsWriter) end() error { return w.ics.End() }
 
 // csvWriter writes UTF-8 with a byte order mark (Excel needs it to read
-// UTF-8) and the column keys as header.
+// UTF-8) and header as first row.
 type csvWriter struct {
-	w    *bufio.Writer
-	c    *csv.Writer
-	cols []string
+	w      *bufio.Writer
+	c      *csv.Writer
+	cols   []string
+	header []string
 }
 
 func (c *csvWriter) begin() error {
 	if _, err := c.w.WriteString("\ufeff"); err != nil {
 		return err
 	}
-	return c.c.Write(c.cols)
+	return c.c.Write(c.header)
 }
 
 func (c *csvWriter) row(r row) error {

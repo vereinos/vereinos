@@ -102,6 +102,24 @@ const (
 	CodeAmbiguousMember = "ambiguous_member"
 )
 
+// From confirmMatches new rows on whose name the register has already, or
+// from confirmShareMatches on if they are at least half of the new rows, the
+// import needs Input.ConfirmNames: that many look like a list of people who
+// are members already, with other joining dates.
+const (
+	confirmMatches      = 5
+	confirmShareMatches = 2
+)
+
+// confirmNames is the number an import has to confirm for matches out of
+// created new rows, 0 for none.
+func confirmNames(matches, created int) int {
+	if matches >= confirmMatches || matches >= confirmShareMatches && 2*matches >= created {
+		return matches
+	}
+	return 0
+}
+
 // ValidationError names the invalid fields with a code each; it never
 // carries the rejected values.
 type ValidationError struct {
@@ -266,6 +284,11 @@ type Preview struct {
 	CheckPhonesTruncated  bool           `json:"check_phones_truncated"`
 	NameWarnings          []NameWarning  `json:"name_warnings"`
 	NameWarningsTruncated bool           `json:"name_warnings_truncated"`
+	// NameMatches of the New rows have a name the register has with another
+	// joining date, also beyond the list. ConfirmNames is the number the
+	// import wants confirmed for them (Input.ConfirmNames), 0 for none.
+	NameMatches  int `json:"name_matches"`
+	ConfirmNames int `json:"confirm_names"`
 	// NumberHint: membership numbers come from number cells, so leading
 	// zeros may be missing.
 	NumberHint bool `json:"number_hint"`
@@ -293,10 +316,13 @@ type rowResult struct {
 	values map[string]string
 	codes  map[string]string
 	// shared: the joining date is Answers.JoinedOn; omit: the row is left
-	// out.
-	shared bool
-	omit   bool
-	im     members.ImportMember
+	// out; distinct: it is a person of its own (RowAnswer.Distinct).
+	shared   bool
+	omit     bool
+	distinct bool
+	im       members.ImportMember
+	// namesake: the register has the name with another joining date.
+	namesake bool
 	// For a row with the id of a member: the member, the update and the
 	// fields it changes.
 	member  *members.Member
@@ -318,11 +344,14 @@ type rowResult struct {
 // Input is what a preview and an import take besides the file. Mapping nil
 // means the suggestion. Answers are those to the questions of the preview
 // before. BirthDateHidden tells that the actor may not see
-// the date of birth (access.MembersBirthdate).
+// the date of birth (access.MembersBirthdate). ConfirmNames is the number of
+// Preview.ConfirmNames as the person confirmed it; only Import reads it, so
+// confirming needs no new preview.
 type Input struct {
 	Mapping         Mapping
 	Answers         Answers
 	BirthDateHidden bool
+	ConfirmNames    int
 }
 
 // Analyze checks the rows of t with the mapping of in, or with the
@@ -388,7 +417,7 @@ func (s *Service) Analyze(ctx context.Context, t *vostable.Table, in Input) (*Pr
 		Headers []string
 		Columns []string
 		Answers Answers
-	}{7, t.Format, t.Sheet, mapped, mappedHeaders(m), p.columns, in.Answers})
+	}{8, t.Format, t.Sheet, mapped, mappedHeaders(m), p.columns, in.Answers})
 
 	if len(p.Missing) > 0 {
 		p.Digest = hex.EncodeToString(digest.Sum(nil))
@@ -461,6 +490,7 @@ func (s *Service) Analyze(ctx context.Context, t *vostable.Table, in Input) (*Pr
 		// register must not keep that person.
 		var codes map[string]string
 		res.im, codes = s.checkRow(res.values)
+		res.im.Distinct = res.distinct
 		// A cell that is too long is that, not also an invalid id.
 		maps.Copy(res.codes, codes)
 		leftOn := res.im.LeftOn
@@ -552,19 +582,30 @@ func (s *Service) Analyze(ctx context.Context, t *vostable.Table, in Input) (*Pr
 			if res.unknownID {
 				p.UnknownID++
 			}
+			if res.namesake {
+				p.NameMatches++
+			}
 			p.addJoin(res, len(p.members))
 			p.members = append(p.members, res.im)
 		}
 	}
+	p.ConfirmNames = confirmNames(p.NameMatches, p.New)
 	return p, nil
 }
 
+// rowSet counts the rows without a known id that share a key.
+type rowSet struct{ count, distinct int }
+
+// solved: every row says that it is a person of its own.
+func (s rowSet) solved() bool { return s.count == s.distinct }
+
 // matchKeys compares names and joining dates (members.ImportKey) after
 // the updates: a valid row without a known id that is in the file twice
-// is CodeDuplicateInFile; an update that gives its member the key of
+// is CodeDuplicateInFile, unless all rows with its key are Distinct; an update that gives its member the key of
 // another member or of such a row is CodeDuplicateMember; a row without a
 // known id whose key a member has is existing, and ambiguous if more than
-// one member has it. A row counts as a duplicate, or as existing, also
+// one member has it. Distinct rows of which only a part can be members, as
+// the register has fewer with their key, are CodeNamesakeInRegister. A row counts as a duplicate, or as existing, also
 // with an error in another field.
 //
 // members.Import checks the same again in its transaction against the
@@ -585,18 +626,30 @@ func (s *Service) matchKeys(register []members.Member, results []rowResult) {
 	for _, k := range final {
 		count[k]++
 	}
-	rows := map[string]bool{}
+	rows := map[string]rowSet{}
+	for _, res := range results {
+		if res.member != nil || !res.hasKey() {
+			continue
+		}
+		key := keyOf(res.im.GivenName, res.im.FamilyName, res.im.JoinedOn)
+		set := rows[key]
+		set.count++
+		if res.distinct {
+			set.distinct++
+		}
+		rows[key] = set
+	}
+	seen := map[string]bool{}
 	for i := range results {
 		res := &results[i]
 		if res.member != nil || !res.hasKey() {
 			continue
 		}
 		key := keyOf(res.im.GivenName, res.im.FamilyName, res.im.JoinedOn)
-		if rows[key] {
+		if seen[key] && !rows[key].solved() {
 			res.codes[""] = members.CodeDuplicateInFile
-			continue
 		}
-		rows[key] = true
+		seen[key] = true
 	}
 	var refused []*members.Member
 	for i := range results {
@@ -606,7 +659,7 @@ func (s *Service) matchKeys(register []members.Member, results []rowResult) {
 		}
 		mem := res.member
 		key := final[mem.ID]
-		if key != keyOf(mem.GivenName, mem.FamilyName, mem.JoinedOn) && (count[key] > 1 || rows[key]) {
+		if key != keyOf(mem.GivenName, mem.FamilyName, mem.JoinedOn) && (count[key] > 1 || rows[key].count > 0) {
 			res.codes[""] = members.CodeDuplicateMember
 			refused = append(refused, mem)
 		}
@@ -619,7 +672,12 @@ func (s *Service) matchKeys(register []members.Member, results []rowResult) {
 	for i := range results {
 		res := &results[i]
 		if res.member == nil && res.hasKey() {
-			n := count[keyOf(res.im.GivenName, res.im.FamilyName, res.im.JoinedOn)]
+			key := keyOf(res.im.GivenName, res.im.FamilyName, res.im.JoinedOn)
+			n := count[key]
+			if set := rows[key]; n > 0 && n < set.count && set.solved() {
+				res.codes[""] = members.CodeNamesakeInRegister
+				continue
+			}
 			res.existing, res.ambiguous = n > 0, n > 1
 		}
 	}
@@ -671,25 +729,24 @@ func resolveDepartment(view *departments.ImportView, values map[string]string, r
 // from the joining date: a new member, and a known one (by id or by name
 // and joining date) that has never been in the department. A membership
 // must start before the leaving date. A row whose name and joining date
-// more than one member has is CodeAmbiguousMember: members.ImportWith
-// gives it no id either.
+// more than one member has is CodeAmbiguousMember, as members.ImportWith
+// gives it no id either; only if all of them have been in the department
+// there is nothing to add, whoever it is.
 func planJoins(view *departments.ImportView, register []members.Member, results []rowResult) {
 	key := func(given, family, joined string) string { return members.ImportKey(given, family, joined) }
-	byKey := make(map[string]members.Member, len(register))
+	updated := map[string]members.ImportMember{}
+	for _, res := range results {
+		if res.member != nil && len(res.codes) == 0 {
+			updated[res.member.ID] = res.im
+		}
+	}
+	byKey := make(map[string][]members.Member, len(register))
 	for _, mem := range register {
-		byKey[key(mem.GivenName, mem.FamilyName, mem.JoinedOn)] = mem
-	}
-	for _, res := range results {
-		if res.member != nil && len(res.codes) == 0 {
-			delete(byKey, key(res.member.GivenName, res.member.FamilyName, res.member.JoinedOn))
+		k := key(mem.GivenName, mem.FamilyName, mem.JoinedOn)
+		if im, ok := updated[mem.ID]; ok {
+			k = key(im.GivenName, im.FamilyName, im.JoinedOn)
 		}
-	}
-	for _, res := range results {
-		if res.member != nil && len(res.codes) == 0 {
-			mem := *res.member
-			mem.GivenName, mem.FamilyName, mem.JoinedOn = res.im.GivenName, res.im.FamilyName, res.im.JoinedOn
-			byKey[key(mem.GivenName, mem.FamilyName, mem.JoinedOn)] = mem
-		}
+		byKey[k] = append(byKey[k], mem)
 	}
 	for i := range results {
 		res := &results[i]
@@ -705,10 +762,13 @@ func planJoins(view *departments.ImportView, register []members.Member, results 
 				leftOn = res.member.LeftOn
 			}
 		case res.ambiguous:
-			res.codes[FieldDepartment] = CodeAmbiguousMember
+			namesakes := byKey[key(res.im.GivenName, res.im.FamilyName, res.im.JoinedOn)]
+			if slices.ContainsFunc(namesakes, func(mem members.Member) bool { return !view.HasAny(mem.ID, res.department) }) {
+				res.codes[FieldDepartment] = CodeAmbiguousMember
+			}
 			continue
 		case res.existing:
-			mem := byKey[key(res.im.GivenName, res.im.FamilyName, res.im.JoinedOn)]
+			mem := byKey[key(res.im.GivenName, res.im.FamilyName, res.im.JoinedOn)][0]
 			memberID, leftOn = mem.ID, mem.LeftOn
 		}
 		switch {
@@ -906,7 +966,7 @@ type Result struct {
 }
 
 // Import checks t with in again and imports it if the digest is still
-// want and no row has an error: it creates the new members and changes
+// want, no row has an error and p.ConfirmNames is confirmed: it creates the new members and changes
 // the recognized ones, and turns on p.Enabling with it. by is recorded as the actor. Skipped counts the
 // existing rows and the recognized ones without a change.
 func (s *Service) Import(ctx context.Context, by audit.Actor, t *vostable.Table, in Input, want string) (Result, error) {
@@ -922,6 +982,9 @@ func (s *Service) Import(ctx context.Context, by audit.Actor, t *vostable.Table,
 	}
 	if p.Invalid > 0 {
 		return Result{}, ErrInvalidRows
+	}
+	if p.ConfirmNames > 0 && in.ConfirmNames != p.ConfirmNames {
+		return Result{}, ErrNamesUnconfirmed
 	}
 	columns := strings.Join(p.columns, ",")
 	rows := len(t.Rows)
@@ -985,4 +1048,5 @@ var (
 	ErrDigestMismatch    = errors.New("clubimport: file, mapping, answers or register changed since the preview")
 	ErrMappingIncomplete = errors.New("clubimport: a required field has no column")
 	ErrInvalidRows       = errors.New("clubimport: rows with errors")
+	ErrNamesUnconfirmed  = errors.New("clubimport: new rows with names of the register are not confirmed")
 )

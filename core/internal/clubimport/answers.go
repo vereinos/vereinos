@@ -2,6 +2,7 @@ package clubimport
 
 import (
 	"bytes"
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -49,10 +50,14 @@ type Answers struct {
 	Rows map[string]RowAnswer `json:"rows,omitempty"`
 }
 
-// RowAnswer is either an own joining date or leaving the row out.
+// RowAnswer is either leaving the row out, or an own joining date, or that
+// the row is another person than the rows with the same name and date, or
+// both of the latter. Distinct solves duplicates only if all of them that
+// stay have it.
 type RowAnswer struct {
 	JoinedOn string `json:"joined_on,omitempty"`
 	Omit     bool   `json:"omit,omitempty"`
+	Distinct bool   `json:"distinct,omitempty"`
 }
 
 var errOptions = &ValidationError{Fields: map[string]string{"options": CodeInvalid}}
@@ -81,7 +86,7 @@ func decodeAnswers(data []byte) (Answers, error) {
 		if n, err := strconv.Atoi(line); err != nil || strconv.Itoa(n) != line {
 			return Answers{}, errOptions
 		}
-		if (r.JoinedOn != "") == r.Omit || r.JoinedOn != "" && !isDate(r.JoinedOn) {
+		if (r.JoinedOn != "" || r.Distinct) == r.Omit || r.JoinedOn != "" && !isDate(r.JoinedOn) {
 			return Answers{}, errOptions
 		}
 	}
@@ -152,6 +157,8 @@ type DuplicateRow struct {
 	// More: a row of the same person that stays is not in the list, so this
 	// one can be left out whatever the answers for the listed ones are.
 	More bool `json:"more"`
+
+	distinct bool
 }
 
 // ContactRow is a row with contact data the import does not take.
@@ -380,7 +387,7 @@ func (a Answers) joinDates(p *Preview, results []rowResult) error {
 			}
 			res.values[FieldJoinedOn] = answer.JoinedOn
 		}
-		res.omit = answer.Omit
+		res.omit, res.distinct = answer.Omit, answer.Distinct
 		nowKey[i] = key{name, res.values[FieldJoinedOn]}
 		base[baseKey[i]]++
 		now[nowKey[i]]++
@@ -396,10 +403,15 @@ func (a Answers) joinDates(p *Preview, results []rowResult) error {
 		return errOptions
 	}
 
-	open := map[key]int{}
+	sets := map[key]rowSet{}
 	for i, res := range results {
 		if nowKey[i].name != "" && !res.omit {
-			open[nowKey[i]]++
+			set := sets[nowKey[i]]
+			set.count++
+			if res.distinct {
+				set.distinct++
+			}
+			sets[nowKey[i]] = set
 		}
 	}
 	groups := map[string]int{}
@@ -408,7 +420,7 @@ func (a Answers) joinDates(p *Preview, results []rowResult) error {
 		own := nowKey[i] != baseKey[i]
 		inBase, inNow := base[baseKey[i]] > 1, now[nowKey[i]] > 1
 		if nowKey[i].name == "" || !inBase && !inNow {
-			if res.omit || own {
+			if res.omit || own || res.distinct {
 				return errOptions
 			}
 			continue
@@ -422,9 +434,10 @@ func (a Answers) joinDates(p *Preview, results []rowResult) error {
 			group = len(rows)
 			groups[nowKey[i].name] = group
 		}
+		set := sets[nowKey[i]]
 		rows[group-1] = append(rows[group-1], DuplicateRow{Line: res.r.Line, Group: group, Name: rowName(res.values),
 			JoinedOn: res.values[FieldJoinedOn], BaseJoinedOn: baseKey[i].date, Details: duplicateDetails(res.values),
-			Shared: res.shared, Omitted: res.omit, Open: !res.omit && open[nowKey[i]] > 1})
+			Shared: res.shared, Omitted: res.omit, Open: !res.omit && set.count > 1 && !set.solved(), distinct: res.distinct})
 	}
 	p.listDuplicates(rows)
 	return nil
@@ -446,7 +459,7 @@ func duplicateDetails(values map[string]string) map[string]string {
 // person can be neither judged nor solved. Groups with open rows go first
 // into a list that is too long, or it could not be solved to the end. Only
 // a group longer than the list is cut itself, again with its open rows
-// first.
+// first, those that still lack an answer before the others.
 func (p *Preview) listDuplicates(groups [][]DuplicateRow) {
 	isOpen := func(d DuplicateRow) bool { return d.Open }
 	openFirst := func(x, y bool) int {
@@ -474,7 +487,9 @@ func (p *Preview) listDuplicates(groups [][]DuplicateRow) {
 			if len(p.Duplicates) > 0 {
 				break
 			}
-			slices.SortStableFunc(g, func(x, y DuplicateRow) int { return openFirst(x.Open, y.Open) })
+			slices.SortStableFunc(g, func(x, y DuplicateRow) int {
+				return cmp.Or(openFirst(x.Open && !x.distinct, y.Open && !y.distinct), openFirst(x.Open, y.Open))
+			})
 			rest := g[MaxListed:]
 			g = g[:MaxListed]
 			for i, d := range g {
@@ -497,8 +512,8 @@ func rowName(values map[string]string) string {
 	return cut([]string{strings.Join(strings.Fields(values[FieldGivenName]+" "+values[FieldFamilyName]), " ")})[0]
 }
 
-// warnNames lists the new rows whose name a member has with another
-// joining date. For the digest it returns a checksum of those dates for
+// warnNames marks and lists the new rows whose name a member has with
+// another joining date. For the digest it returns a checksum of those dates for
 // every row, also beyond the list, "" without any. The dates themselves
 // would grow with rows times members of the same name.
 func (p *Preview) warnNames(register []members.Member, results []rowResult) []string {
@@ -518,12 +533,18 @@ func (p *Preview) warnNames(register []members.Member, results []rowResult) []st
 		namesakes[k] = namesake{dates[0], hex.EncodeToString(h.Sum(nil))}
 	}
 	out := make([]string, len(results))
-	for i, res := range results {
+	for i := range results {
+		res := &results[i]
 		if res.member != nil || res.existing || res.im.GivenName == "" || res.im.FamilyName == "" {
+			continue
+		}
+		if res.codes[""] == members.CodeNamesakeInRegister {
+			// It has the date of a member, too.
 			continue
 		}
 		if have, ok := namesakes[members.ImportKey(res.im.GivenName, res.im.FamilyName, "")]; ok {
 			out[i] = have.sum
+			res.namesake = true
 			p.NameWarnings, p.NameWarningsTruncated = list(p.NameWarnings,
 				NameWarning{Line: res.r.Line, Name: rowName(res.values), JoinedOn: res.im.JoinedOn, RegisterJoinedOn: have.first}, p.NameWarningsTruncated)
 		}

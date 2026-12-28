@@ -37,26 +37,27 @@ var xlsxParts = []struct{ name, body string }{
 const sheetPart = "xl/worksheets/sheet1.xml"
 
 // xlsxWriter writes a minimal SpreadsheetML workbook (ECMA-376) with one
-// sheet: the column keys as first row, then a row per row. Every cell is
+// sheet: header as first row, then a row per row. Every cell is
 // an inline string, never a formula, number or date, so a value such as
 // "=HYPERLINK(…)" stays text without an apostrophe. There are no styles,
 // no document properties (docProps) and no time stamps: the same data
 // gives the same bytes. The sheet goes into its zip entry row by row.
 type xlsxWriter struct {
-	zw    *zip.Writer
-	sheet io.Writer
-	name  string
-	cols  []string
-	refs  []string // column letters
-	rows  int
+	zw     *zip.Writer
+	sheet  io.Writer
+	name   string
+	cols   []string
+	header []string
+	refs   []string // column letters
+	rows   int
 }
 
-func newXLSXWriter(w io.Writer, sheetName string, cols []string) *xlsxWriter {
+func newXLSXWriter(w io.Writer, sheetName string, cols, header []string) *xlsxWriter {
 	refs := make([]string, len(cols))
 	for i := range cols {
 		refs[i] = columnRef(i)
 	}
-	return &xlsxWriter{zw: zip.NewWriter(w), name: sheetName, cols: cols, refs: refs}
+	return &xlsxWriter{zw: zip.NewWriter(w), name: sheetName, cols: cols, header: header, refs: refs}
 }
 
 func (x *xlsxWriter) create(name string) (io.Writer, error) {
@@ -83,7 +84,7 @@ func (x *xlsxWriter) begin() error {
 	if _, err := io.WriteString(f, xmlHeader+`<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>`); err != nil {
 		return err
 	}
-	return x.line(x.cols)
+	return x.line(x.header)
 }
 
 func (x *xlsxWriter) row(r row) error {

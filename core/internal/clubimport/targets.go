@@ -58,7 +58,7 @@ var MemberTargets = []Target{
 	{Key: FieldPostalCode, Synonyms: []string{"postalcode", "plz", "postleitzahl", "postcode", "zip", "zipcode"}},
 	{Key: FieldCity, Synonyms: []string{"city", "ort", "wohnort", "stadt", "town"}},
 	{Key: FieldCountry, Synonyms: []string{"country", "land", "staat"}},
-	{Key: FieldID, Synonyms: []string{"id", "mitgliedsid", "memberid"}},
+	{Key: FieldID, Synonyms: []string{"id", "mitgliedsid", "memberid", "vereinoskennung"}},
 }
 
 // Fields are the keys of MemberTargets.

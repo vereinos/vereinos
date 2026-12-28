@@ -236,7 +236,9 @@ test('Import mit Kontaktdaten', async ({ page, vos }) => {
 
   // Nothing in the preview leaves the wizard: the way to the export is on
   // the page after the import (core/import-einschalten).
-  await expect(page.locator('[data-import-without-contacts]').getByRole('link')).toHaveCount(0);
+  const links = page.locator('[data-import-without-contacts]').getByRole('link');
+  await expect(links).toHaveText([t('clubImport.contactRows.link')]);
+  await expect(links).toHaveAttribute('href', /^#/);
 
   // An exported list with other contact data for a member: the changes.
   const all = (await api(page, 'GET', '/api/v1/members?status=all&limit=500')) as { members: { id: string; given_name: string; family_name: string }[] };
@@ -253,4 +255,58 @@ test('Import mit Kontaktdaten', async ({ page, vos }) => {
   await expect(page.locator('[data-import-changes]')).toContainText('4711');
   await vos.check('Kontaktdaten 6 Vorschau Änderungen');
   await parts('Kontaktdaten 6', { Änderungen: '[data-import-changes]' });
+});
+
+// Two people with the same name and joining date in the file, and a list
+// of members with other joining dates: the choice and the confirmation, up
+// to the button. Nothing is imported; core/import-einschalten does that.
+test('Import gleicher Namen', async ({ page, vos }) => {
+  const next = page.getByRole('button', { name: t('clubImport.next'), exact: true });
+  const open = async (lines: string[]) => {
+    await page.goto('/verwaltung/import');
+    const buffer = Buffer.from(['Vorname;Nachname;Eintritt;E-Mail', ...lines, ''].join('\r\n'));
+    await page.getByLabel(t('clubImport.file.label')).setInputFiles({ name: 'mitglieder.csv', mimeType: 'text/csv', buffer });
+    await next.click();
+    await expect(page.getByRole('heading', { level: 1, name: t('clubImport.mapping.title') })).toBeVisible();
+    await next.click();
+  };
+  const look = async (name: string, selector: string) => {
+    if (!test.info().project.use.hasTouch) return;
+    await page.locator(selector).evaluate((el) => el.scrollIntoView({ block: 'end' }));
+    await vos.look(name);
+  };
+
+  await open(['Karl;Erfunden;2019-05-01;karl.senior@example.org', 'Karl;Erfunden;2019-05-01;karl.junior@example.org']);
+  const set = page.locator('[data-import-duplicate-set="2"]');
+  const distinct = set.getByRole('radio', { name: t('clubImport.questions.duplicates.distinctBoth') });
+  await expect(distinct).not.toBeChecked();
+  await vos.check('Gleiche Namen Frage');
+  await look('Gleiche Namen Auswahl', '[data-import-duplicate-set="2"]');
+  // With the keyboard, taken back, and chosen again.
+  await distinct.press('Space');
+  await expect(distinct).toBeChecked();
+  await set.getByRole('button', { name: t('clubImport.questions.duplicates.reset') }).press('Enter');
+  await expect(distinct).not.toBeChecked();
+  await expect(distinct).toBeFocused();
+  await distinct.press('Space');
+  await vos.check('Gleiche Namen beantwortet');
+  await look('Gleiche Namen gewählt', '[data-import-duplicate-set="2"]');
+  await next.click();
+  await expect(page.locator('[data-import-summary]')).toContainText(t('clubImport.preview.part.new', { count: 2 }));
+  await expect(page.getByRole('button', { name: t('clubImport.import'), exact: true })).toBeVisible();
+  await vos.check('Gleiche Namen Vorschau');
+
+  await open(MEMBERS.map((m) => `${m.given_name};${m.family_name};2001-01-01;`));
+  const confirm = page.getByRole('checkbox', { name: t('clubImport.confirmNames.label_other', { count: MEMBERS.length }) });
+  await expect(confirm).not.toBeChecked();
+  await vos.check('Bekannte Namen Vorschau');
+  await look('Bekannte Namen Bestätigung', '[data-import-confirm-names]');
+  await page.getByRole('button', { name: t('clubImport.import'), exact: true }).click();
+  await expect(confirm).toBeFocused();
+  await expect(confirm).toHaveAccessibleDescription(new RegExp(t('clubImport.confirmNames.required')));
+  await vos.check('Bekannte Namen ohne Häkchen');
+  await look('Bekannte Namen Fehler', '[data-import-confirm-names]');
+  await confirm.press('Space');
+  await expect(page.getByText(t('clubImport.confirmNames.required'))).toHaveCount(0);
+  await vos.check('Bekannte Namen bestätigt');
 });

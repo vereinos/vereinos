@@ -196,7 +196,8 @@ func TestImportAnswers(t *testing.T) {
 	}
 	path := importFile(t, "m.csv", memberCSV)
 	r := runCLI(t, map[string]string{"VOS_URL": ic.srv.URL}, "", "import", "members", "--file", path,
-		"--joined-on", "2020-01-01", "--fill-postal", "--fill-phone", "--row-date", "3=2021-02-03", "--omit", "5", "--omit", "7")
+		"--joined-on", "2020-01-01", "--fill-postal", "--fill-phone", "--row-date", "3=2021-02-03", "--omit", "5", "--omit", "7",
+		"--distinct", "2", "--distinct", "3")
 	if r.code != 0 {
 		t.Fatalf("result = %+v", r)
 	}
@@ -209,7 +210,7 @@ func TestImportAnswers(t *testing.T) {
 		}
 	}
 	noContents(t, r)
-	want := `{"joined_on":"2020-01-01","fill_postal":true,"fill_phone":true,"rows":{"3":{"joined_on":"2021-02-03"},"5":{"omit":true},"7":{"omit":true}}}`
+	want := `{"joined_on":"2020-01-01","fill_postal":true,"fill_phone":true,"rows":{"2":{"distinct":true},"3":{"joined_on":"2021-02-03","distinct":true},"5":{"omit":true},"7":{"omit":true}}}`
 	for _, route := range []string{previewRoute, importRoute} {
 		reqs := ic.reqs[route]
 		if len(reqs) != 1 || reqs[0].fields["options"] != want {
@@ -236,10 +237,55 @@ func TestImportAnswers(t *testing.T) {
 	for _, args := range [][]string{
 		{"--joined-on", "31.12.2020"}, {"--joined-on", ""}, {"--row-date", "3"}, {"--row-date", "x=2020-01-01"}, {"--row-date", "3=gestern"},
 		{"--omit", "0"}, {"--omit", "3", "--omit", "3"}, {"--omit", "3", "--row-date", "3=2020-01-01"},
+		{"--distinct", "x"}, {"--distinct", "3", "--distinct", "3"}, {"--distinct", "3", "--omit", "3"}, {"--confirm-names", "0"}, {"--confirm-names", "x"},
 	} {
 		if r := runCLI(t, map[string]string{"VOS_URL": ic.srv.URL}, "", append([]string{"import", "members", "--file", path}, args...)...); r.code != 2 {
 			t.Errorf("%v: %+v", args, r)
 		}
+	}
+}
+
+// Many names of the register among the new rows need --confirm-names with
+// their number; the import does not even start without it.
+func TestImportConfirmNames(t *testing.T) {
+	configDir(t)
+	ic := newImportCore(t)
+	ic.preview = func(m map[string]string) (int, any) {
+		p := previewOf(m, 0)
+		p["name_matches"], p["confirm_names"] = 7, 7
+		return http.StatusOK, p
+	}
+	path := importFile(t, "m.csv", memberCSV)
+	run := func(args ...string) result {
+		return runCLI(t, map[string]string{"VOS_URL": ic.srv.URL}, "", append([]string{"import", "members", "--file", path}, args...)...)
+	}
+	for _, args := range [][]string{nil, {"--confirm-names", "6"}} {
+		r := run(args...)
+		if r.code != 1 || !strings.Contains(r.stderr, "confirm it with --confirm-names 7") || len(ic.reqs[importRoute]) != 0 {
+			t.Fatalf("%v: %+v", args, r)
+		}
+		noContents(t, r)
+	}
+	if r := run("--dry-run"); r.code != 0 || !strings.Contains(r.stderr, "--confirm-names 7") {
+		t.Fatalf("dry run: %+v", r)
+	}
+	if r := run("--confirm-names", "7"); r.code != 0 {
+		t.Fatalf("confirmed: %+v", r)
+	}
+	if got := ic.reqs[importRoute]; len(got) != 1 || got[0].fields["confirm_names"] != "7" {
+		t.Fatalf("import requests %+v", got)
+	}
+	for _, req := range ic.reqs[previewRoute] {
+		if _, ok := req.fields["confirm_names"]; ok {
+			t.Fatal("the preview got confirm_names")
+		}
+	}
+
+	ic.result = func() (int, any) {
+		return http.StatusUnprocessableEntity, map[string]string{"error": "names_unconfirmed"}
+	}
+	if r := run("--confirm-names", "7"); r.code != 1 || !strings.Contains(r.stderr, "nothing was imported") {
+		t.Fatalf("refused: %+v", r)
 	}
 }
 

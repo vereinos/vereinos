@@ -88,11 +88,14 @@ type upload struct {
 	headerConfirmed bool
 	// sheet is the index of the sheet of an XLSX or ODS file, 0 by default.
 	sheet int
+	// confirmNames is Input.ConfirmNames.
+	confirmNames int
 }
 
-// Optional form fields of preview and import, and of the suggestion.
+// Optional form fields of the preview, the import and the suggestion.
 var (
 	tableFields   = []string{"mapping", "sep", "sheet", "digest", "options"}
+	importFields  = append(slices.Clone(tableFields), "confirm_names")
 	suggestFields = []string{"sep", "sheet", "header_confirmed"}
 )
 
@@ -102,8 +105,8 @@ var errUploadTooLarge = errors.New("clubimport: upload too large")
 // readUpload reads the multipart body part by part with MultipartReader,
 // so nothing goes to a temporary file as with ParseMultipartForm. Fields:
 // file (required) and those named in allowed, out of mapping (JSON object
-// field → header), options (Answers as JSON), sep, sheet (index from 0 as a decimal number), digest
-// and header_confirmed ("true" or ""); each at most once.
+// field → header), options (Answers as JSON), sep, sheet (index from 0 as a decimal number), digest,
+// confirm_names (a decimal number) and header_confirmed ("true" or ""); each at most once.
 func readUpload(w http.ResponseWriter, r *http.Request, allowed []string) (upload, error) {
 	var up upload
 	if mt, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || mt != "multipart/form-data" {
@@ -173,6 +176,12 @@ func readUpload(w http.ResponseWriter, r *http.Request, allowed []string) (uploa
 			}
 		case "digest":
 			up.digest = string(data)
+		case "confirm_names":
+			n, err := strconv.ParseUint(string(data), 10, 31)
+			if err != nil {
+				return up, &ValidationError{Fields: map[string]string{name: CodeInvalid}}
+			}
+			up.confirmNames = int(n)
 		case "header_confirmed":
 			switch string(data) {
 			case "true":
@@ -249,7 +258,7 @@ func (h *Handler) input(r *http.Request, up upload) (Input, error) {
 			return Input{}, err
 		}
 	}
-	in := Input{Mapping: up.mapping, Answers: up.answers}
+	in := Input{Mapping: up.mapping, Answers: up.answers, ConfirmNames: up.confirmNames}
 	_, err := h.authz.Authorize(r, access.MembersBirthdate)
 	if errors.Is(err, access.ErrForbidden) {
 		in.BirthDateHidden = true
@@ -283,7 +292,7 @@ func (h *Handler) preview(w http.ResponseWriter, r *http.Request, _ access.Princ
 // created, recognized ones changed. A done import also ends the stored
 // wizard state.
 func (h *Handler) importMembers(w http.ResponseWriter, r *http.Request, p access.Principal) {
-	up, t, err := readTable(w, r, tableFields)
+	up, t, err := readTable(w, r, importFields)
 	if err != nil {
 		h.fail(w, r, err)
 		return
@@ -439,6 +448,8 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 		writeError(w, http.StatusConflict, "last_admin", nil)
 	case errors.Is(err, ErrMappingIncomplete):
 		writeError(w, http.StatusUnprocessableEntity, "mapping_incomplete", nil)
+	case errors.Is(err, ErrNamesUnconfirmed):
+		writeError(w, http.StatusUnprocessableEntity, "names_unconfirmed", nil)
 	case errors.Is(err, ErrInvalidRows), errors.As(err, &merr), errors.As(err, &derr):
 		// derr: a membership the transaction refuses, as the structure
 		// changed since the preview.

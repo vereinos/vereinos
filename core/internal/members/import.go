@@ -23,6 +23,10 @@ const (
 	// CodeDuplicateInFile: the same person (ImportKey) or the same member
 	// id is in the import twice.
 	CodeDuplicateInFile = "duplicate_in_file"
+	// CodeNamesakeInRegister: the import has several people with the same
+	// ImportKey (ImportMember.Distinct), and the register has some of them
+	// but not all; the import does not guess who is missing.
+	CodeNamesakeInRegister = "namesake_in_register"
 	// CodeDuplicateMember: after an update, a member would have the
 	// ImportKey of another member or of a new one.
 	CodeDuplicateMember = "duplicate_member"
@@ -51,13 +55,16 @@ const (
 
 // ImportMember is one member of an import. Dates are YYYY-MM-DD; LeftOn
 // is "" while the member has not left. Details are the optional fields of
-// ImportOptional; "" means no value.
+// ImportOptional; "" means no value. Distinct says that the member is another
+// person than those of the import with the same ImportKey; it counts only if
+// all of them have it, and it is not stored.
 type ImportMember struct {
 	GivenName  string
 	FamilyName string
 	JoinedOn   string
 	LeftOn     string
 	Details    Details
+	Distinct   bool
 }
 
 // ImportOptional are the optional fields an import takes: all but the date
@@ -172,6 +179,8 @@ func (s *Service) CheckImportOptional(field, v string) (string, string) {
 func ImportKey(givenName, familyName, joinedOn string) string {
 	return foldName(givenName) + "\x00" + foldName(familyName) + "\x00" + joinedOn
 }
+
+func (m ImportMember) key() string { return ImportKey(m.GivenName, m.FamilyName, m.JoinedOn) }
 
 // NumberKey is what makes two membership numbers the same: "a-1" and "A-1"
 // are, as for the unique index of migration 0045.
@@ -450,7 +459,7 @@ func allMembers(ctx context.Context, q querier) ([]Member, error) {
 //
 // Before anything changes it checks every member again with CheckImport
 // and every update with the rules of Update and Leave; it refuses two
-// members with the same ImportKey or two updates of the same id
+// members with the same ImportKey, unless all of that key are Distinct, or two updates of the same id
 // (CodeDuplicateInFile). For every update with a leaving date the hook of
 // SetLeaveGuard runs, as for Leave; its error stops the import. The hook of
 // SetLeaveCheckTx runs in the transaction for every changed leaving date.
@@ -462,7 +471,8 @@ func allMembers(ctx context.Context, q querier) ([]Member, error) {
 // (CodeDuplicateMember). It refuses an optional field that is not turned on
 // (CodeDisabled) and a membership number another member would have as well
 // (CodeTaken); two members may swap theirs. It skips the members of
-// ms the register has (by ImportKey, after the updates), inserts the
+// ms the register has (by ImportKey, after the updates); of Distinct ones it
+// must have all or none (CodeNamesakeInRegister). It inserts the
 // others with their leaving date and records member.create (detail fields
 // for the optional ones), then writes
 // the updates with member.update (detail fields) and the leaving dates
@@ -495,18 +505,25 @@ func (s *Service) ImportWith(ctx context.Context, by audit.Actor, ms []ImportMem
 	}
 	fields := map[string]string{}
 	clean := make([]ImportMember, len(ms))
-	newKeys := make(map[string]bool, len(ms))
+	newKeys := make(map[string]int, len(ms))
+	plain := map[string]bool{} // keys with a member that is not Distinct
 	for i, m := range ms {
 		var codes map[string]string
 		clean[i], codes = s.CheckImport(m)
 		for f, code := range codes {
 			fields[fmt.Sprintf("%d.%s", i, f)] = code
 		}
-		key := ImportKey(clean[i].GivenName, clean[i].FamilyName, clean[i].JoinedOn)
-		if newKeys[key] {
+		key := clean[i].key()
+		newKeys[key]++
+		plain[key] = plain[key] || !m.Distinct
+	}
+	seen := make(map[string]bool, len(newKeys))
+	for i, m := range clean {
+		key := m.key()
+		if seen[key] && plain[key] {
 			fields[fmt.Sprintf("%d.member", i)] = CodeDuplicateInFile
 		}
-		newKeys[key] = true
+		seen[key] = true
 	}
 	updates := make([]ImportUpdate, len(us))
 	ids := make(map[string]bool, len(us))
@@ -597,9 +614,18 @@ func (s *Service) ImportWith(ctx context.Context, by audit.Actor, ms []ImportMem
 		}
 		for i, c := range changes {
 			key := ImportKey(c.m.GivenName, c.m.FamilyName, c.m.JoinedOn)
-			if key != ImportKey(c.old.GivenName, c.old.FamilyName, c.old.JoinedOn) && (keys[key] > 1 || newKeys[key]) {
+			if key != ImportKey(c.old.GivenName, c.old.FamilyName, c.old.JoinedOn) && (keys[key] > 1 || newKeys[key] > 0) {
 				return &ValidationError{Fields: map[string]string{fmt.Sprintf("update.%d.member", i): CodeDuplicateMember}}
 			}
+		}
+		partly := map[string]string{}
+		for i, m := range clean {
+			if n := keys[m.key()]; n > 0 && n < newKeys[m.key()] {
+				partly[fmt.Sprintf("%d.member", i)] = CodeNamesakeInRegister
+			}
+		}
+		if len(partly) > 0 {
+			return &ValidationError{Fields: partly}
 		}
 		// The unique index would refuse a number twice without telling the
 		// row; clubimport.matchNumbers names the rows in the preview.
@@ -607,7 +633,7 @@ func (s *Service) ImportWith(ctx context.Context, by audit.Actor, ms []ImportMem
 		for _, m := range byID {
 			numbers[NumberKey(m.Details.MemberNumber)]++
 		}
-		isNew := func(m ImportMember) bool { return keys[ImportKey(m.GivenName, m.FamilyName, m.JoinedOn)] == 0 }
+		isNew := func(m ImportMember) bool { return keys[m.key()] == 0 }
 		for _, m := range clean {
 			if isNew(m) {
 				numbers[NumberKey(m.Details.MemberNumber)]++
@@ -641,7 +667,7 @@ func (s *Service) ImportWith(ctx context.Context, by audit.Actor, ms []ImportMem
 
 		ids := make([]string, len(clean))
 		for i, m := range clean {
-			if k := ImportKey(m.GivenName, m.FamilyName, m.JoinedOn); keys[k] > 0 {
+			if k := m.key(); keys[k] > 0 {
 				if keys[k] == 1 {
 					ids[i] = idOf[k]
 				}
