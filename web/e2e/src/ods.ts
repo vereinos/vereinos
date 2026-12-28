@@ -60,8 +60,11 @@ export const ODS_MEDIA_TYPE = 'application/vnd.oasis.opendocument.spreadsheet';
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
 
-/** A cell: YYYY-MM-DD as a date cell as LibreOffice writes it, anything else as text. */
-function cell(v: string): string {
+/** A cell: a number as a number cell, YYYY-MM-DD as a date cell as LibreOffice writes it, anything else as text. */
+function cell(v: string | number): string {
+  if (typeof v === 'number') {
+    return `<table:table-cell office:value-type="float" office:value="${v}" calcext:value-type="float"><text:p>${v}</text:p></table:table-cell>`;
+  }
   if (v === '') return '<table:table-cell/>';
   if (/^\d{4}-\d{2}-\d{2}$/.test(v)) {
     return `<table:table-cell office:value-type="date" office:date-value="${v}" calcext:value-type="date"><text:p>${v}</text:p></table:table-cell>`;
@@ -73,7 +76,7 @@ function cell(v: string): string {
  * An .ods file with a sheet per entry of sheets (name → rows of cells),
  * each filled up with empty repetitions to the end like LibreOffice does.
  */
-export function ods(sheets: Record<string, string[][]>): Buffer {
+export function ods(sheets: Record<string, (string | number)[][]>): Buffer {
   const tables = Object.entries(sheets)
     .map(
       ([name, rows]) =>

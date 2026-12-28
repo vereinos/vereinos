@@ -10,14 +10,17 @@ import (
 	"time"
 
 	"vereinos.org/vereinos/core/internal/store"
+	"vereinos.org/vereinos/sdk/vostable"
 )
 
 // Limits of the wizard state.
 const (
 	// MaxWizardState is the most bytes a stored state may take.
 	MaxWizardState = 2 << 10
-	// WizardSteps is the number of steps: file, mapping, preview.
-	WizardSteps = 3
+	// WizardSteps is the number of steps: file, mapping, questions,
+	// preview. A state never holds the answers: they belong to rows of a
+	// file that is chosen again.
+	WizardSteps = 4
 	// WizardTTL is how long a state lasts after its last save.
 	WizardTTL = 90 * 24 * time.Hour
 )
@@ -45,10 +48,10 @@ func (w WizardState) Validate() error {
 	if !slices.Contains(Separators, w.Sep) {
 		fields["sep"] = CodeUnknown
 	}
-	if w.Sheet < 0 || w.Sheet >= MaxSheets {
+	if w.Sheet < 0 || w.Sheet >= vostable.MaxSheets {
 		fields["sheet"] = CodeUnknown
 	}
-	for f, code := range w.Mapping.check(nil) {
+	for f, code := range w.Mapping.check(MemberTargets, nil) {
 		fields["mapping."+f] = code
 	}
 	if len(fields) > 0 {

@@ -3264,9 +3264,16 @@
         "joined_on": "Date of joining",
         "left_on": "Date of leaving",
         "status": "Status (active or left)",
-        "id": "Member ID (internal identifier)",
+        "id": "Identifier (for importing again)",
         "departments": "Departments (today, with path)",
-        "groups": "Groups (today, by name)"
+        "groups": "Groups (today, by name)",
+        "member_number": "Membership number",
+        "email": "Email address",
+        "phone": "Phone",
+        "street": "Street and house number",
+        "postal_code": "Postal code",
+        "city": "City",
+        "country": "Country"
       },
       "roles": {
         "id": "Role ID (internal identifier)",
@@ -3279,7 +3286,7 @@
         "role_name": "Role",
         "given_name": "Given name",
         "family_name": "Family name",
-        "member_id": "Member ID (internal identifier)",
+        "member_id": "Identifier of the member",
         "account_id": "Account ID (internal identifier)"
       },
       "calendar": {
@@ -3301,7 +3308,7 @@
         "fee_types": "Fee types"
       },
       "department_memberships": {
-        "member_id": "Member ID (internal)",
+        "member_id": "Identifier of the member",
         "given_name": "Given name",
         "family_name": "Family name",
         "department": "Department",
@@ -3324,7 +3331,7 @@
         "group_key": "Short key of the group",
         "group": "Group",
         "source": "Source (manual or rule)",
-        "member_id": "Member ID (internal identifier)",
+        "member_id": "Identifier of the member",
         "given_name": "Given name",
         "family_name": "Family name",
         "added_at": "Added on (manual only)"
@@ -3337,9 +3344,16 @@
         "joined_on": "Joined",
         "left_on": "Left",
         "status": "Status",
-        "id": "Member ID",
+        "id": "Identifier",
         "departments": "Departments",
-        "groups": "Groups"
+        "groups": "Groups",
+        "member_number": "Membership number",
+        "email": "Email",
+        "phone": "Phone",
+        "street": "Street",
+        "postal_code": "Postal code",
+        "city": "City",
+        "country": "Country"
       },
       "roles": {
         "id": "Role ID",
@@ -3352,7 +3366,7 @@
         "role_name": "Role",
         "given_name": "Given name",
         "family_name": "Family name",
-        "member_id": "Member ID",
+        "member_id": "Identifier of the member",
         "account_id": "Account ID"
       },
       "calendar": {
@@ -3374,7 +3388,7 @@
         "fee_types": "Fee types"
       },
       "department_memberships": {
-        "member_id": "Member ID",
+        "member_id": "Identifier of the member",
         "given_name": "Given name",
         "family_name": "Family name",
         "department": "Department",
@@ -3397,7 +3411,7 @@
         "group_key": "Short key",
         "group": "Group",
         "source": "Source",
-        "member_id": "Member ID",
+        "member_id": "Identifier of the member",
         "given_name": "Given name",
         "family_name": "Family name",
         "added_at": "Added"
@@ -3481,7 +3495,8 @@
       "active": "effective",
       "left": "ended",
       "all": "all"
-    }
+    },
+    "contacts": "The file holds contact data of your members ({{columns}}). Keep it safe, do not pass it on unprotected, for example by email, and delete it as soon as you no longer need it."
   },
   "clubImport": {
     "title": "Import members",
@@ -3521,12 +3536,13 @@
       "required": "required",
       "none": "– do not take over –",
       "dates": "Dates like 2024-03-01 or 01.03.2024. The status is only checked: it follows from the leaving date.",
-      "missing": "Choose a column for given name, family name and joining date.",
+      "missing": "Choose a column for given name and family name.",
       "repeated": "Each column fits one field only.",
       "sampleTitle": "The first rows of your file",
       "sampleEmpty": "The file holds the header row only.",
-      "idHint": "The column “id” of an export of VereinOS. Rows with the id of a member change that member; without an id no member is changed.",
-      "departmentHint": "The import adds no departments. New members, and members who have never been in the department, join it from their joining date; otherwise nothing changes."
+      "idHint": "The column “id” of an export of VereinOS. Only by it does the import recognize members to change. Empty cells change nothing.",
+      "departmentHint": "The import adds no departments. New members, and members who have never been in the department, join it from their joining date; otherwise nothing changes.",
+      "joinedOnHint": "If the column is missing or cells are empty, VereinOS asks you once for a date for all of them."
     },
     "field": {
       "given_name": "Given name",
@@ -3534,7 +3550,7 @@
       "joined_on": "Joining date",
       "left_on": "Leaving date",
       "status": "Status (active or left)",
-      "id": "ID (from a VereinOS export)",
+      "id": "Identifier (from a VereinOS export)",
       "department": "Department (name or path such as “Football / Youth”)",
       "fee_type": "Fee type of the department"
     },
@@ -3545,42 +3561,80 @@
       "left_on": "Left",
       "status": "Status",
       "row": "whole row",
-      "id": "ID",
+      "id": "Identifier",
       "department": "Department",
-      "fee_type": "Fee type"
+      "fee_type": "Fee type",
+      "member_number": "Membership number",
+      "email": "Email",
+      "phone": "Phone",
+      "street": "Street",
+      "postal_code": "Postal code",
+      "city": "City",
+      "country": "Country"
     },
     "preview": {
       "title": "Check the preview",
       "intro": "This is what the import would do. It creates all new members and takes over all changes at once – or none of it.",
-      "existingHint": "Already there means: the row has no known ID, but the same given name, family name and joining date as a member. These rows are skipped, nothing is changed.",
+      "existingHint": "Already there means: the row has no known identifier, but the same given name, family name and joining date as a member. These rows are skipped, nothing is changed.",
       "nothing": "Nobody in the file is new and nothing has changed.",
       "confirmHint": "Before the import you confirm it is you, if your last confirmation was a while ago. The import is recorded in the audit log.",
       "errorsTitle": "Errors",
       "errorsIntro": "Correct these rows in your file and choose it once more; separator and mapping are kept. You can import once there are no errors.",
       "line": "Row",
-      "field": "Field",
       "problem": "Problem and content of the row",
       "truncated": "Only the first 100 errors are shown.",
       "summary_one": "1 row: {{parts}}",
       "summary_other": "{{count}} rows: {{parts}}",
       "part": {
         "new": "{{count}} new",
-        "newUnknown": "{{count}} new ({{unknown}} of them with an unknown ID)",
+        "newUnknown": "{{count}} new ({{unknown}} of them with an unknown identifier)",
         "updated": "{{count}} changed",
         "unchanged": "{{count}} unchanged",
         "existing": "{{count}} already there",
         "invalid": "{{count}} with errors",
         "departments_one": "{{count}} new department membership",
-        "departments_other": "{{count}} new department memberships"
+        "departments_other": "{{count}} new department memberships",
+        "omitted": "{{count}} left out"
       },
-      "unknownIdHint": "An unknown ID belongs to no member, for example because the list comes from another installation or the person was erased, perhaps on their own request. Such rows are created as new members with a new ID. Check that this is intended.",
+      "unknownIdHint": "An unknown identifier belongs to no member, for example because the list comes from another installation or the person was erased, perhaps on their own request. Such rows are created as new members with a new identifier. Check that this is intended.",
       "confirmDetail": "This import: {{created}} new, {{updated}} changed.",
       "changesTitle": "Changes",
-      "changesIntro": "These fields change for members the import recognizes by their ID.",
+      "changesIntro": "These fields change for members the import recognizes by their identifier.",
       "old": "Before",
       "new": "New",
       "empty": "(empty)",
-      "changesTruncated": "Only the first 100 changes are shown; all of them are taken over."
+      "changesTruncated": "Only the first 100 changes are shown; all of them are taken over.",
+      "omittedHint": "Left out are duplicate rows for which you chose “Is the same person”. What stands only in them, such as a second department, is not taken over.",
+      "listTruncated": "Only the first 100 are shown.",
+      "names": {
+        "title": "Perhaps in the club already: please check these people",
+        "text": "These names are in the member list already, with another joining date. If you import them like this, they are there twice. If it is the same person, remove the row from the file and choose the file again. If they are two people with the same name, all is well.",
+        "row": "Row {{line}}: {{name}}, joined {{date}} in the file, {{register}} in the member list"
+      },
+      "contacts": {
+        "title_one": "Contact data of {{count}} row stays out",
+        "title_other": "Contact data of {{count}} rows stays out",
+        "disabled_one": "{{fields}} is turned off in the club and is taken over for nobody.",
+        "disabled_other": "{{fields}} are turned off in the club and are taken over for nobody.",
+        "turnOnBack": "If you want to take them over, choose “Back” and then “Yes, turn them on for the whole club”.",
+        "turnOnLater": "If you want to take them over, choose “Later” and have them turned on first.",
+        "existing_one": "{{count}} row belongs to a person who is in the member list already. They get no contact data from this file.",
+        "existing_other": "{{count}} rows belong to people who are in the member list already. They get no contact data from this file.",
+        "way": "You can add contact data later with an export of the member list.",
+        "after": "We show you the steps after the import."
+      },
+      "check": {
+        "title": "Please check",
+        "numbers": "Membership numbers are stored as numbers in your file. Spreadsheet programs drop zeros at the start: 007 becomes 7. The import adds nothing. If you need the zeros, enter them as text in the file.",
+        "combined_one": "In {{count}} row, postal code and town are in one cell. The import does not split them. If you want them apart, add separate columns for street, postal code and town in the file.",
+        "combined_other": "In {{count}} rows, postal code and town are in one cell. The import does not split them. If you want them apart, add separate columns for street, postal code and town in the file.",
+        "phones": "These phone numbers start with 49. Is a + (Germany) or a 0 (area code) missing in front? The import takes them over as they are in the file. If one is wrong, change it in the file and choose the file again, or change it later at the member.",
+        "phoneRow": "Row {{line}}: {{phone}}"
+      },
+      "change": "Field and change",
+      "errorsBack": "First choose “Back”: errors that come from an answer are solved there. The file and your answers are kept.",
+      "errorsRest": "Then correct the remaining rows in your file and choose the file once more; separator and mapping are kept. You can import once there are no errors.",
+      "enabling": "The import turns on for the whole club: {{fields}}."
     },
     "code": {
       "required": "Empty, but required",
@@ -3589,14 +3643,13 @@
       "invalid_date": "No valid date (2024-03-01 or 01.03.2024)",
       "before_joined": "Leaving is before joining",
       "retention_expired": "The retention period after leaving has run out; this person must not be stored any more",
-      "duplicate_in_file": "This person or ID is in the file more than once",
+      "duplicate_in_file": "This person or identifier is in the file more than once",
       "cell_too_long": "Cell longer than 200 characters",
       "invalid_status": "Unknown status (active or left)",
       "status_conflict": "Status does not match the leaving date",
       "after_left": "Joining is after leaving",
       "duplicate_member": "Name and joining date would then be the same as those of another member",
-      "invalid_id": "No valid ID from VereinOS",
-      "cancel_leave": "A future leaving cannot be cancelled here, only in the member list",
+      "invalid_id": "No valid identifier from VereinOS",
       "already_left": "A leaving cannot be changed; if the person returns, add them anew",
       "unknown": "Unknown error",
       "unknown_department": "There is no such department; the import adds no departments",
@@ -3604,7 +3657,12 @@
       "unknown_fee_type": "The department has no such fee type",
       "department_after_left": "The department starts with joining, but leaving is on the same day or before; please check joining or leaving",
       "ambiguous_member": "Several members have this name and joining date; add the department in the member list or add the column “id”",
-      "after_department_start": "Joining would lie after the start of a department membership"
+      "after_department_start": "Joining would lie after the start of a department membership",
+      "before_birth": "Joining would lie before this person’s date of birth",
+      "birth_date_hidden": "Only someone who may see the date of birth can enter this earlier joining date",
+      "disabled": "This detail is turned off in the club",
+      "postal_code_four_digits": "Only four digits: go back and have the leading zero added. If the address is not in Germany, enter the country in the file",
+      "requiredDate": "The joining date is missing. Go back and choose one for all"
     },
     "done": {
       "title": "Import done",
@@ -3616,7 +3674,11 @@
       "skipped_other": "{{count}} already there or unchanged skipped.",
       "toMembers": "To the member list",
       "departments_one": "1 department membership added.",
-      "departments_other": "{{count}} department memberships added."
+      "departments_other": "{{count}} department memberships added.",
+      "contactsTitle": "Add contact data",
+      "contacts_one": "Contact data of {{count}} row was not taken over.",
+      "contacts_other": "Contact data of {{count}} rows was not taken over.",
+      "contactsHow": "This is how you add it:"
     },
     "back": "Back",
     "next": "Next",
@@ -3646,7 +3708,8 @@
       "invalid_rows": "The file still holds errors. Check the new preview.",
       "last_admin": "A leaving date in the file is for the last person who administers the club. Nothing was imported.",
       "leaveForbidden": "A leaving date in the file is for a person with roles you may not withdraw, such as administration. Nothing was imported; ask a person with administration to record that leaving.",
-      "generic": "That did not work. Please try again."
+      "generic": "That did not work. Please try again.",
+      "options": "An answer no longer fits the file. The choices for the duplicate rows are reset; check the questions again."
     },
     "ai": {
       "title": "Map with AI",
@@ -3666,6 +3729,96 @@
         "ai_timeout": "The AI did not answer in time. Try again or map the columns yourself.",
         "ai_failed": "The AI gave no usable suggestion. Map the columns yourself."
       }
+    },
+    "contactCode": {
+      "member_number": {
+        "duplicate_in_file": "This membership number is in the file more than once"
+      },
+      "country": {
+        "invalid": "VereinOS does not know this country. Write out its name, such as “Austria”, or use the code “AT”"
+      },
+      "email": {
+        "invalid": "No valid email address (like name@example.org)"
+      },
+      "postal_code": {
+        "invalid_chars": "Only letters, digits, spaces and hyphens. If the town is in the same cell, move it to a column of its own"
+      }
+    },
+    "help": "Help on the import",
+    "questions": {
+      "title": "Answer the questions",
+      "intro": "Your file leaves these points open. Your answers apply to this import only and are not stored.",
+      "examples": "With yes it would look like this:",
+      "example": "{{from}} → {{to}}",
+      "yes": "Yes, add the zero",
+      "more_one": "Your answer leads to one more question.",
+      "more_other": "Your answer leads to {{count}} more questions.",
+      "missing": {
+        "message": "Please answer the marked questions first.",
+        "enable": "Choose whether to turn the details on.",
+        "joined_on": "Choose a date.",
+        "duplicates": "Enter the own date or clear the choice.",
+        "postal_code": "Choose whether to add the zero.",
+        "phone": "Choose whether to add the zero."
+      },
+      "enable": {
+        "title": "Turn on these details with the import?",
+        "titleForbidden": "These details are turned off",
+        "text": "Your file holds details your club does not record so far:",
+        "retention": "Retention: these details are deleted with the member. If you turn one off again, it is deleted for everyone at once.",
+        "yes": "Yes, turn them on for the whole club",
+        "no": "No, import without these details",
+        "some": "They are turned on only when you import. If you stop before, everything stays as it is. If you want only some of them, go back and choose “do not take over” for the others.",
+        "forbidden": "Only someone with the right “Set up the club” may turn them on, for example the administrators. You can go on without these details. Or choose “Later” and have them turned on first.",
+        "refused": "You may no longer turn them on. Nothing was imported or turned on."
+      },
+      "joinedOn": {
+        "title": "Which joining date applies where there is none?",
+        "text_one": "{{count}} row has no joining date. Choose a date for it. Dates in the file stay.",
+        "text_other": "{{count}} rows have no joining date. Choose one date for all of them. Dates in the file stay.",
+        "label": "Joining date for all without one"
+      },
+      "duplicates": {
+        "title": "Are these the same people?",
+        "text": "These rows have the same name and the same joining date. Each one shows in what it differs. If it is the same person, leave out the surplus rows. Without a choice they count as duplicates, and the import does not work.",
+        "omitHint": "Rows left out are not merged: what stands only in them, such as a second department, does not come along.",
+        "row": "Row {{line}}: {{name}}, joined {{date}}",
+        "own": "Own joining date",
+        "ownDate": "Joining date for row {{line}}",
+        "omit": "Is the same person, leave the row out",
+        "last": "At least one row per person stays.",
+        "reset": "Clear the choice",
+        "resetRow": "Clear the choice for row {{line}}",
+        "truncated": "Only the first 100 rows are shown. Solve them, then the next ones follow.",
+        "textOwn": "If they are different people, give one of them its own date.",
+        "fixedDate": "If the joining date is in your file and they are different people, change one of the dates there and choose the file again.",
+        "detail": "{{field}}: {{value}}",
+        "same": "All other details taken over are the same."
+      },
+      "postalCode": {
+        "title": "Postal codes: add the leading zero?",
+        "text_one": "{{count}} German postal code has only four digits. Spreadsheet programs often drop the zero at the start.",
+        "text_other": "{{count}} German postal codes have only four digits. Spreadsheet programs often drop the zero at the start.",
+        "no": "No, I will correct the file"
+      },
+      "phone": {
+        "title": "Phone numbers: add the leading zero?",
+        "text_one": "{{count}} phone number starts neither with 0 nor with +. Spreadsheet programs often drop the zero at the start.",
+        "text_other": "{{count}} phone numbers start neither with 0 nor with +. Spreadsheet programs often drop the zero at the start.",
+        "no": "No, take them over as they are in the file"
+      }
+    },
+    "contactRows": {
+      "intro": "These rows are affected:",
+      "row": "Row {{line}}: {{name}}",
+      "unnamed": "Row {{line}}"
+    },
+    "contactSteps": {
+      "enable": "Have the details turned on: Administration → Club → Member details.",
+      "export": "Export the member list with the identifier: Administration → Export.",
+      "fill": "Add the details in the exported file. Leave the column “id” as it is.",
+      "import": "Import the file here again.",
+      "toExport": "To the export"
     }
   },
   "ai": {

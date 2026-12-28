@@ -1,7 +1,8 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
-import { useNavigate } from 'react-router';
+import { useNavigate, useSearchParams } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import { Download } from 'lucide-react';
+import { Download, ShieldAlert } from 'lucide-react';
+import { Alert } from '@vereinos/ui/components/alert';
 import { Button } from '@vereinos/ui/components/button';
 import { Forbidden } from '@/components/forbidden';
 import { PageHeading } from '@/components/page-heading';
@@ -12,6 +13,8 @@ import { ApiError } from '@/lib/auth';
 import { useAuth } from '@/lib/auth-context';
 import {
   checkDownload,
+  contactColumns,
+  contactsChoice,
   defaultChoice,
   deleteWizard,
   downloadUrl,
@@ -53,11 +56,15 @@ type View = 'loading' | 'ready' | 'forbidden' | 'error';
  * and "Not now" (forgets it; Verwaltung → Export starts it again). The
  * download asks the core first and confirms the session if it must; a
  * cancelled confirmation leaves the wizard as it is. After the download
- * the stored choice is gone.
+ * the stored choice is gone. ?auswahl=kontaktdaten (EXPORT_CONTACTS_PATH,
+ * from the import) starts with the columns an import needs to add contact
+ * data.
  */
 export function AdminExportPage() {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const forContacts = params.get('auswahl') === 'kontaktdaten';
   const onError = useApiError();
   const { auth } = useAuth();
   const totp = auth.state === 'ready' && auth.status.account?.factors?.totp === true;
@@ -86,7 +93,10 @@ export function AdminExportPage() {
         }
         setKinds(listed);
         // A stored kind the account may no longer export, or whose module is gone, starts afresh.
-        setChoice(parseChoice(stored, listed) ?? defaultChoice(i18n.language, listed[0]));
+        const members = forContacts ? listed.find((k) => k.key === 'members') : undefined;
+        setChoice(
+          members ? contactsChoice(i18n.language, members) : (parseChoice(stored, listed) ?? defaultChoice(i18n.language, listed[0])),
+        );
         setView('ready');
       },
       (err: unknown) => {
@@ -259,6 +269,7 @@ export function AdminExportPage() {
           columns: list.format(personalChosen.map((c) => t('clubExport.columns.quoted', { name: columnName(spec, c) }))),
         })
       : '';
+  const contacts = contactColumns(choice, spec);
   const summary = vcard
     ? t('clubExport.summaryVcard', { status: statusName, format: formatName })
     : spec.status
@@ -419,6 +430,12 @@ export function AdminExportPage() {
               </p>
               <p className="text-body-medium text-on-surface-variant">{t('clubExport.confirmHint')}</p>
             </section>
+            {contacts.length > 0 && (
+              <Alert role="note" data-export-contacts="">
+                <ShieldAlert aria-hidden="true" />
+                <p>{t('clubExport.contacts', { columns: list.format(contacts.map((c) => columnShort(spec, c))) })}</p>
+              </Alert>
+            )}
           </>
         )}
 

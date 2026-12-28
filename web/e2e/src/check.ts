@@ -4,7 +4,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { test as base, errors, type BrowserContext, type Page, type Request, type TestInfo } from '@playwright/test';
 import { allow } from '../allow.ts';
 import { baseURL, env } from './env.ts';
-import { flowOf } from './flow.ts';
+import { flowOf, viewOf } from './flow.ts';
 import { clean, runSecrets } from './redact.ts';
 import { FINDINGS, FINDINGS_ERROR, KNOWN_FIXED, allowance, axeReason, type Finding, type Kind, type RunData } from './findings.ts';
 import { SHOT_FOLDERS, Shots, folderFor, isBelow } from './shots.ts';
@@ -159,7 +159,7 @@ export class Vos {
     private readonly info: TestInfo,
   ) {
     this.data = { findings: [], hints: [], allowed: [], screenshots: [], selftest: false };
-    this.shots = new Shots(flowOf(info.file), info.project.name, folderOf(info));
+    this.shots = new Shots(flowOf(info.file), viewOf(info.project.name), folderOf(info));
     // Only the last attempt counts: a retry starts from an empty folder.
     const dir = path.join(env.out, this.shots.dir);
     if (!isBelow(path.join(env.out, 'screenshots'), dir)) throw new Error(`screenshot folder outside the output: ${dir}`);
@@ -294,6 +294,17 @@ export class Vos {
     this.data.screenshots.push(shot);
     this.lastShot = shot;
     this.flush(name, shot);
+  }
+
+  /**
+   * Only a screenshot, for another part of a step that check() has already
+   * checked as a whole. No axe: at any scroll position the fixed header may
+   * cover half a control, which axe reports as a target that is too small.
+   */
+  async look(name: string): Promise<void> {
+    const shot = this.shots.next(name);
+    await this.shoot(shot);
+    this.data.screenshots.push(shot);
   }
 
   private baseOrigin(): string {

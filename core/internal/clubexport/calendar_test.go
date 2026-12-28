@@ -13,6 +13,7 @@ import (
 
 	"vereinos.org/vereinos/core/internal/access"
 	"vereinos.org/vereinos/core/internal/calendar"
+	"vereinos.org/vereinos/core/internal/members"
 )
 
 const calendarPath = Prefix + "/calendar"
@@ -321,10 +322,11 @@ func TestKinds(t *testing.T) {
 		for _, k := range out.Kinds {
 			keys = append(keys, k.Key)
 			kind, _ := KindOf(k.Key)
-			columns := kind.Columns
+			// No optional field is turned on.
+			columns := slices.DeleteFunc(slices.Clone(kind.Columns), func(c string) bool { return slices.Contains(members.ImportOptional, c) })
 			if account != admin {
 				// The column groups needs core.groups.read, which admin alone holds.
-				columns = slices.DeleteFunc(slices.Clone(columns), func(c string) bool { return c == "groups" })
+				columns = slices.DeleteFunc(columns, func(c string) bool { return c == "groups" })
 			}
 			if k.Path != kind.Path || !slices.Equal(k.Columns, columns) || !slices.Equal(k.Preselected, kind.Preselected) ||
 				!slices.Equal(k.Formats, kind.Formats) || k.Status != kind.Status || k.Lang != kind.Lang {

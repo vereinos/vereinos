@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+
+	"vereinos.org/vereinos/sdk/vostable"
 )
 
 func TestSuggest(t *testing.T) {
@@ -18,7 +20,7 @@ func TestSuggest(t *testing.T) {
 		{"own export", []string{"given_name", "family_name", "joined_on", "left_on", "status", "id"},
 			"map[family_name:family_name given_name:given_name id:id joined_on:joined_on left_on:left_on status:status]"},
 		{"member id", []string{"Mitglieds-ID", "Vorname", "Name", "Eintritt"}, "map[family_name:Name given_name:Vorname id:Mitglieds-ID joined_on:Eintritt]"},
-		{"spelling and unknown columns", []string{"Nr.", "VOR-NAME", "Name", "Mitglied seit", "Austrittsdatum", "Bemerkung", "E-Mail"},
+		{"spelling and unknown columns", []string{"Nr.", "VOR-NAME", "Name", "Mitglied seit", "Austrittsdatum", "Bemerkung", "Beruf"},
 			"map[family_name:Name given_name:VOR-NAME joined_on:Mitglied seit left_on:Austrittsdatum]"},
 		{"first of two candidates", []string{"Familienname", "Name", "First Name", "Vorname"},
 			"map[family_name:Familienname given_name:First Name]"},
@@ -28,7 +30,7 @@ func TestSuggest(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := fmt.Sprint(Suggest(tt.header)); got != tt.want {
+			if got := fmt.Sprint(Suggest(MemberTargets, tt.header)); got != tt.want {
 				t.Fatalf("Suggest(%q) = %s, want %s", tt.header, got, tt.want)
 			}
 		})
@@ -38,7 +40,7 @@ func TestSuggest(t *testing.T) {
 func TestKnownHeader(t *testing.T) {
 	for h, want := range map[string]bool{
 		"Vorname": true, "VOR-NAME": true, "Mitglied seit": true, "status": true,
-		"Anna": false, "E-Mail": false, "": false, "01.02.1980": false,
+		"E-Mail": true, "PLZ": true, "Straße": true, "Anna": false, "Beruf": false, "": false, "01.02.1980": false,
 	} {
 		if got := KnownHeader(h); got != want {
 			t.Errorf("KnownHeader(%q) = %v, want %v", h, got, want)
@@ -103,22 +105,22 @@ func TestAnalyze(t *testing.T) {
 		"Anna;Beispiel;31.02.2024;;;",                     // 4 invalid date
 		"Otto;Beispiel;2010-01-01;" + expired + ";left;",  // 5 retention
 		"Ida;Beispiel;2020-01-01;;left;",                  // 6 status without date
-		"Ida;Beispiel;2020-01-01;" + future + ";active;",  // 7 new: leaving in the future
+		"Ida;Beispiel;2020-01-01;" + future + ";active;",  // 7 the person of line 6 again
 		"max ; muster;04.03.2021;" + left + ";;",          // 8 twice in the file
 		";Beispiel;2020-01-01;;offen;" + long,             // 9 two errors; long unmapped cell is fine
 		long + ";Beispiel;2020-01-01;;;",                  // 10 cell too long
 		"Eva;Beispiel;2020-01-01;2019-01-01;;",            // 11 left before joined
 		"Paul;Beispiel;2020-01-01;" + left + ";active;",   // 12 status contradicts the date
 	}, "\n")
-	tab, err := ReadCSV([]byte(file), 0)
+	tab, err := vostable.ReadCSV([]byte(file), 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, err := e.s.Analyze(context.Background(), tab, nil)
+	p, err := e.s.Analyze(context.Background(), tab, Input{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p.Rows != 11 || p.New != 2 || p.Existing != 1 || p.Invalid != 8 || len(p.Missing) != 0 {
+	if p.Rows != 11 || p.New != 1 || p.Existing != 1 || p.Invalid != 9 || len(p.Missing) != 0 {
 		t.Fatalf("rows %d new %d existing %d invalid %d missing %v", p.Rows, p.New, p.Existing, p.Invalid, p.Missing)
 	}
 	var got []string
@@ -129,6 +131,7 @@ func TestAnalyze(t *testing.T) {
 		"4 joined_on invalid_date",
 		"5 left_on retention_expired",
 		"6 status status_conflict",
+		"7  duplicate_in_file",
 		"8  duplicate_in_file",
 		"9 given_name required",
 		"9 status invalid_status",
@@ -139,7 +142,7 @@ func TestAnalyze(t *testing.T) {
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Fatalf("errors:\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
-	if cells := p.Errors[6].Cells; len([]rune(cells[0])) != MaxCell+1 || !strings.HasSuffix(cells[0], "…") {
+	if cells := p.Errors[7].Cells; len([]rune(cells[0])) != MaxCell+1 || !strings.HasSuffix(cells[0], "…") {
 		t.Fatalf("long cell not cut: %d characters", len([]rune(cells[0])))
 	}
 	if len(p.Sample) != SampleRows || p.Sample[0][0] != "Erika" {
@@ -148,14 +151,14 @@ func TestAnalyze(t *testing.T) {
 
 	// A digest depends on mapping and mapped values, not on other columns.
 	again := strings.Replace(file, "schon da", "anders", 1)
-	tab2, _ := ReadCSV([]byte(again), 0)
-	p2, _ := e.s.Analyze(context.Background(), tab2, nil)
+	tab2, _ := vostable.ReadCSV([]byte(again), 0)
+	p2, _ := e.s.Analyze(context.Background(), tab2, Input{})
 	changed := strings.Replace(file, "Anna", "Anne", 1)
-	tab3, _ := ReadCSV([]byte(changed), 0)
-	p3, _ := e.s.Analyze(context.Background(), tab3, nil)
-	noStatus := Suggest(tab.Header)
+	tab3, _ := vostable.ReadCSV([]byte(changed), 0)
+	p3, _ := e.s.Analyze(context.Background(), tab3, Input{})
+	noStatus := Suggest(MemberTargets, tab.Header)
 	delete(noStatus, FieldStatus)
-	p4, _ := e.s.Analyze(context.Background(), tab, noStatus)
+	p4, _ := e.s.Analyze(context.Background(), tab, Input{Mapping: noStatus})
 	if p2.Digest != p.Digest || p3.Digest == p.Digest || p4.Digest == p.Digest || len(p.Digest) != 64 {
 		t.Fatalf("digests %s %s %s %s", p.Digest, p2.Digest, p3.Digest, p4.Digest)
 	}
@@ -163,15 +166,15 @@ func TestAnalyze(t *testing.T) {
 
 func TestAnalyzeMapping(t *testing.T) {
 	e := newEnv(t)
-	tab, err := ReadCSV([]byte("A;B;C\nErika;Muster;2020-01-01\n"), 0)
+	tab, err := vostable.ReadCSV([]byte("A;B;C\nErika;Muster;2020-01-01\n"), 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, err := e.s.Analyze(context.Background(), tab, nil)
-	if err != nil || fmt.Sprint(p.Missing) != "[given_name family_name joined_on]" || p.New != 0 || p.Invalid != 0 {
+	p, err := e.s.Analyze(context.Background(), tab, Input{})
+	if err != nil || fmt.Sprint(p.Missing) != "[given_name family_name]" || p.New != 0 || p.Invalid != 0 {
 		t.Fatalf("without mapping: %+v %v", p, err)
 	}
-	p, err = e.s.Analyze(context.Background(), tab, Mapping{"given_name": "A", "family_name": "B", "joined_on": "C"})
+	p, err = e.s.Analyze(context.Background(), tab, Input{Mapping: Mapping{"given_name": "A", "family_name": "B", "joined_on": "C"}})
 	if err != nil || len(p.Missing) != 0 || p.New != 1 {
 		t.Fatalf("with mapping: %+v %v", p, err)
 	}
@@ -179,12 +182,12 @@ func TestAnalyzeMapping(t *testing.T) {
 		m    Mapping
 		want string
 	}{
-		{Mapping{"email": "A"}, "map[mapping:unknown]"},
+		{Mapping{"birth_date": "A"}, "map[mapping:unknown]"},
 		{Mapping{"given_name": "X"}, "map[given_name:unknown]"},
 		{Mapping{"given_name": "A", "family_name": "A"}, "map[family_name:repeated given_name:repeated]"},
-		{Mapping{"given_name": strings.Repeat("a", MaxHeader+1)}, "map[given_name:invalid]"},
+		{Mapping{"given_name": strings.Repeat("a", vostable.MaxHeader+1)}, "map[given_name:invalid]"},
 	} {
-		_, err := e.s.Analyze(context.Background(), tab, tt.m)
+		_, err := e.s.Analyze(context.Background(), tab, Input{Mapping: tt.m})
 		var verr *ValidationError
 		if !errors.As(err, &verr) || fmt.Sprint(verr.Fields) != tt.want {
 			t.Errorf("Analyze(%v) = %v, want %s", tt.m, err, tt.want)
@@ -195,11 +198,11 @@ func TestAnalyzeMapping(t *testing.T) {
 // At most MaxErrors errors are listed; the count covers all rows.
 func TestAnalyzeCapsErrors(t *testing.T) {
 	e := newEnv(t)
-	tab, err := ReadCSV([]byte("Vorname;Nachname;Eintritt\n"+strings.Repeat("Erika;Muster;gestern\n", MaxErrors+5)), 0)
+	tab, err := vostable.ReadCSV([]byte("Vorname;Nachname;Eintritt\n"+strings.Repeat("Erika;Muster;gestern\n", MaxErrors+5)), 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, err := e.s.Analyze(context.Background(), tab, nil)
+	p, err := e.s.Analyze(context.Background(), tab, Input{})
 	if err != nil || p.Invalid != MaxErrors+5 || len(p.Errors) != MaxErrors || !p.ErrorsTruncated {
 		t.Fatalf("invalid %d, %d errors, truncated %v, %v", p.Invalid, len(p.Errors), p.ErrorsTruncated, err)
 	}

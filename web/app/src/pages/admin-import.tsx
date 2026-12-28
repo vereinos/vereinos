@@ -1,11 +1,14 @@
-import { useEffect, useId, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useTranslation } from 'react-i18next';
-import type { TFunction } from 'i18next';
 import { Sparkles, Upload } from 'lucide-react';
 import { Button, buttonVariants } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
-import { Select } from '@vereinos/ui/components/select';
+import { FileStep } from '@/components/club-import/file-step';
+import { MappingStep } from '@/components/club-import/mapping-step';
+import { ContactRows, ContactSteps, PreviewStep } from '@/components/club-import/preview-step';
+import { questionId, QuestionsStep } from '@/components/club-import/questions-step';
+import { optionClass } from '@/components/club-import/styles';
 import { Forbidden } from '@/components/forbidden';
 import { HelpLink } from '@/components/help-link';
 import { PageHeading } from '@/components/page-heading';
@@ -14,75 +17,51 @@ import { wrapButtonClass } from '@/components/wrap-button';
 import { ADMIN_PATH } from '@/lib/admin';
 import { ApiError } from '@/lib/auth';
 import { useAuth } from '@/lib/auth-context';
+import { RIGHT_CLUB_WRITE } from '@/lib/club';
 import {
+  answersCanHelp,
   canImport as previewAllowsImport,
   defaultChoice,
   deleteWizard,
+  enableAnswered,
   FIELDS,
-  FILE_ACCEPT,
   fileProblem,
   getSuggestStatus,
   getWizard,
   hasRepeated,
+  isContactField,
+  isEnableRefused,
   isWorkbook,
   missingFields,
+  noAnswers,
+  openLines,
   previewImport,
+  questionsOf,
   REQUIRED,
   runImport,
   saveWizard,
-  SEPARATORS,
+  STEP_MAPPING,
+  STEP_PREVIEW,
+  STEP_QUESTIONS,
   STEPS,
   SUGGEST_ERRORS,
   suggestMapping,
-  type Change,
+  unanswered,
+  type Answers,
   type Field,
   type ImportChoice,
   type ImportResult,
   type Mapping,
   type Preview,
-  type Separator,
+  type QuestionKey,
   type SuggestStatus,
 } from '@/lib/club-import';
+import { grantsHave, useGrants } from '@/lib/grants-context';
 import { helpHref } from '@/lib/help';
 import { MEMBERS_PATH } from '@/lib/members';
 import { useApiError } from '@/lib/use-api-error';
 
-const STEP_KEYS = ['file', 'mapping', 'preview'] as const;
-const LAST_STEP = STEPS - 1;
-
-const optionClass =
-  'flex min-h-12 cursor-pointer items-center gap-3 rounded-small px-3 text-body-large hover:bg-on-surface/8 has-focus-visible:outline-3 has-focus-visible:outline-solid has-focus-visible:outline-ring';
-const legendClass = 'mb-1 text-title-small text-on-surface-variant';
-const scrollClass =
-  'max-w-full overflow-x-auto rounded-medium border border-outline-variant focus-visible:outline-3 focus-visible:outline-solid focus-visible:outline-ring';
-const cellClass = 'px-3 py-2 text-left align-top text-body-medium';
-
-const SEP_KEYS: Record<Separator, string> = { '': 'auto', ';': 'semicolon', ',': 'comma', '\t': 'tab' };
-
-/** Codes the preview names per row; anything else reads as "unknown". */
-const ROW_CODES = [
-  'required',
-  'too_long',
-  'invalid_chars',
-  'invalid_date',
-  'before_joined',
-  'after_left',
-  'retention_expired',
-  'duplicate_in_file',
-  'duplicate_member',
-  'invalid_id',
-  'cancel_leave',
-  'already_left',
-  'cell_too_long',
-  'invalid_status',
-  'status_conflict',
-  'unknown_department',
-  'ambiguous_department',
-  'unknown_fee_type',
-  'department_after_left',
-  'ambiguous_member',
-  'after_department_start',
-];
+const STEP_KEYS = ['file', 'mapping', 'questions', 'preview'] as const;
 
 /** Codes of a refused file with their own text. */
 const FILE_CODES = [
@@ -128,38 +107,19 @@ function countryName(code: string, language: string, local: string): string {
   }
 }
 
-/** The summary of a preview: rows, then only the counts that say something besides new and errors. */
-function summaryText(t: TFunction, p: Preview): string {
-  const parts = [
-    p.unknownId > 0
-      ? t('clubImport.preview.part.newUnknown', { count: p.new, unknown: p.unknownId })
-      : t('clubImport.preview.part.new', { count: p.new }),
-  ];
-  if (p.updated > 0 || p.unchanged > 0) {
-    parts.push(t('clubImport.preview.part.updated', { count: p.updated }), t('clubImport.preview.part.unchanged', { count: p.unchanged }));
-  }
-  if (p.existing > 0) parts.push(t('clubImport.preview.part.existing', { count: p.existing }));
-  if (p.departments > 0) parts.push(t('clubImport.preview.part.departments', { count: p.departments }));
-  parts.push(t('clubImport.preview.part.invalid', { count: p.invalid }));
-  return t('clubImport.preview.summary', { count: p.rows, parts: parts.join(', ') });
-}
-
-/** The cells of a row up to its last filled one. */
-function withoutTrailingEmpty(cells: string[]): string[] {
-  let end = cells.length;
-  while (end > 0 && cells[end - 1]!.trim() === '') end--;
-  return cells.slice(0, end);
-}
-
 /**
  * The import wizard (/verwaltung/import): 1. a CSV file and its separator,
  *    or an XLSX or ODS file (no separator),
  * 2. the sheet of a workbook with more than one, a column per field
  *    (suggested by the core) with the first rows; with the AI set up, a
  *    button asks it for a suggestion that only prefills,
- * 3. the preview with every error; "Import" only without errors, after a
+ * 3. the questions the file leaves open, only if there are any; those an
+ *    answer raises appear in the same step; details are turned on with the
+ *    import, not before,
+ * 4. the preview with every error; "Import" only without errors, after a
  * fresh confirmation. Every step has Back/Next, "Later" (stores step,
- * separator, sheet index and mapping; the file must be chosen again) and "Not now"
+ * separator, sheet index and mapping; the file must be chosen again and
+ * the questions answered again) and "Not now"
  * (forgets them). The file never leaves the browser except to the core,
  * which stores nothing of it.
  */
@@ -194,19 +154,22 @@ export function AdminImportPage() {
   const [headerConfirmed, setHeaderConfirmed] = useState(false);
   const [aiFields, setAiFields] = useState<ReadonlySet<Field>>(new Set());
   const [suggesting, setSuggesting] = useState(false);
-  const ids = {
-    file: useId(),
-    fileHint: useId(),
-    fileError: useId(),
-    mappingError: useId(),
-    errors: useId(),
-    changes: useId(),
-    sample: useId(),
-    sheet: useId(),
-    sheetHint: useId(),
-    ai: useId(),
-    aiConfirmHint: useId(),
-  };
+  const ids = { ai: useId(), aiConfirmHint: useId(), contacts: useId() };
+  const grants = useGrants();
+  const [enableRefused, setEnableRefused] = useState(false);
+  const canEnable = !enableRefused && (grants.state === 'error' || grantsHave(grants, RIGHT_CLUB_WRITE));
+  // Not part of the stored state: they belong to the rows of this file.
+  const [answers, setAnswers] = useState<Answers>(noAnswers);
+  // The common date the preview was made with.
+  const [previewDate, setPreviewDate] = useState('');
+  const [missing, setMissing] = useState<QuestionKey[]>([]);
+  const [questionsNote, setQuestionsNote] = useState('');
+  // A new object each time, so the same question can take the focus again.
+  const [focusOn, setFocusOn] = useState<{ key: QuestionKey } | null>(null);
+
+  useEffect(() => {
+    if (focusOn) document.getElementById(questionId(focusOn.key))?.focus();
+  }, [focusOn]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -249,7 +212,20 @@ export function AdminImportPage() {
   function goToStep(next: number) {
     setMessage('');
     setAiNote('');
+    setQuestionsNote('');
+    setMissing([]);
     setChoice((c) => ({ ...c, step: next }));
+  }
+
+  /** Another file, sheet or mapping: the answers no longer fit. */
+  function forgetAnswers() {
+    setAnswers(noAnswers());
+    setPreviewDate('');
+  }
+
+  function showPreview(p: Preview, a: Answers) {
+    setPreview(p);
+    setPreviewDate(a.joinedOn);
   }
 
   /** Runs one action at a time; busy shows in the buttons. */
@@ -274,13 +250,17 @@ export function AdminImportPage() {
       setMessage(t('clubImport.error.generic'));
     } else if (err.status === 403 && err.code === 'forbidden') {
       // The preview passed with the same right: on import a leaving date was refused.
-      setMessage(t(step === LAST_STEP ? 'clubImport.error.leaveForbidden' : 'clubImport.error.forbidden'));
+      setMessage(t(step === STEP_PREVIEW ? 'clubImport.error.leaveForbidden' : 'clubImport.error.forbidden'));
     } else if (err.code === 'invalid_csv' && err.fields.line) {
       setMessage(t('clubImport.error.invalid_csvLine', { line: err.fields.line }));
     } else if (err.code === 'mapping_incomplete') {
       setMessage(t('clubImport.mapping.missing'));
     } else if (FILE_CODES.includes(err.code)) {
       setMessage(t(`clubImport.error.${err.code}`));
+    } else if (err.status === 400 && err.fields.options) {
+      // The core refuses all of them; the answers to single rows are the ones that can stop fitting.
+      setAnswers((a) => ({ ...a, rows: {} }));
+      setMessage(t('clubImport.error.options'));
     } else if (err.status === 400) {
       setMessage(t('clubImport.error.invalid'));
     } else {
@@ -288,10 +268,10 @@ export function AdminImportPage() {
     }
   }
 
-  function chooseFile(e: ChangeEvent<HTMLInputElement>) {
-    const f = e.target.files?.[0] ?? null;
+  function chooseFile(f: File | null) {
     setFile(f);
     setPreview(null);
+    forgetAnswers();
     setHeaderConfirmed(false);
     setMessage('');
     const problem = f ? fileProblem(f) : undefined;
@@ -330,7 +310,7 @@ export function AdminImportPage() {
         setPreview(p);
         setMappingError('');
         setAiFields(new Set());
-        setChoice((c) => ({ ...c, step: 1, sheet: p.sheet, mapping: p.mapping }));
+        setChoice((c) => ({ ...c, step: STEP_MAPPING, sheet: p.sheet, mapping: p.mapping }));
       } catch (err) {
         failed(err);
         // Without a preview there is no sheet choice; name the ways around a broken sheet.
@@ -347,6 +327,7 @@ export function AdminImportPage() {
       try {
         const p = await previewImport(file, choice.sep, sheet, null);
         setPreview(p);
+        forgetAnswers();
         setMappingError('');
         setAiFields(new Set());
         setHeaderConfirmed(false);
@@ -356,7 +337,7 @@ export function AdminImportPage() {
       }
     });
 
-  /** Step 2 → 3: the preview with the chosen mapping. */
+  /** Step 2 → 3, or 4 without questions: the preview with the chosen mapping. */
   const check = () =>
     run(async () => {
       if (!file) return;
@@ -367,26 +348,75 @@ export function AdminImportPage() {
         return;
       }
       try {
-        const p = await previewImport(file, choice.sep, choice.sheet, choice.mapping);
-        setPreview(p);
-        goToStep(2);
+        const p = await previewImport(file, choice.sep, choice.sheet, choice.mapping, answers);
+        showPreview(p, answers);
+        goToStep(questionsOf(p).length > 0 ? STEP_QUESTIONS : STEP_PREVIEW);
       } catch (err) {
-        failed(err);
+        if (isEnableRefused(err)) refuseEnable();
+        else failed(err);
       }
     });
+
+  /** Step 3 → 4: applies the answers; questions they raise come first. */
+  const answer = () =>
+    run(async () => {
+      if (!file || !preview) return;
+      setQuestionsNote('');
+      const open = unanswered(preview, answers, canEnable);
+      setMissing(open);
+      if (open.length > 0) {
+        setMessage(t('clubImport.questions.missing.message'));
+        setFocusOn({ key: open[0]! });
+        return;
+      }
+      try {
+        const p = await previewImport(file, choice.sep, choice.sheet, choice.mapping, answers);
+        const stale = answers.joinedOn !== previewDate;
+        const asked = questionsOf(preview).filter((k) => k !== 'duplicates' || !stale);
+        const seen = stale ? [] : preview.duplicates.map((d) => d.line);
+        const fresh = questionsOf(p).filter((k) =>
+          k === 'duplicates'
+            ? openLines(p).some((line) => !seen.includes(line))
+            : !asked.includes(k) || (k === 'enable' && canEnable && !enableAnswered(p, answers)),
+        );
+        showPreview(p, answers);
+        if (fresh.length > 0) {
+          setQuestionsNote(t('clubImport.questions.more', { count: fresh.length }));
+          setFocusOn({ key: fresh[0]! });
+        } else {
+          goToStep(STEP_PREVIEW);
+        }
+      } catch (err) {
+        if (isEnableRefused(err)) refuseEnable();
+        else failed(err);
+      }
+    });
+
+  /** The right to turn on details is gone: the question says so and the wizard goes on without them. */
+  function refuseEnable() {
+    setEnableRefused(true);
+    setAnswers((a) => ({ ...a, enable: null }));
+    goToStep(STEP_QUESTIONS);
+    setQuestionsNote(t('clubImport.questions.enable.refused'));
+    setFocusOn({ key: 'enable' });
+  }
 
   const doImport = () =>
     run(async () => {
       if (!file || !preview) return;
       try {
-        const r = await withReauth(() => runImport(file, choice.sep, choice.sheet, choice.mapping, preview.digest));
+        const r = await withReauth(() => runImport(file, choice.sep, choice.sheet, choice.mapping, answers, preview.digest));
         setResult(r);
       } catch (err) {
+        if (isEnableRefused(err)) {
+          refuseEnable();
+          return;
+        }
         failed(err);
         // The file or the register changed: show what holds now.
         if (err instanceof ApiError && (err.code === 'digest_mismatch' || err.code === 'invalid_rows')) {
           try {
-            setPreview(await previewImport(file, choice.sep, choice.sheet, choice.mapping));
+            showPreview(await previewImport(file, choice.sep, choice.sheet, choice.mapping, answers), answers);
           } catch {
             // The message above stays.
           }
@@ -403,6 +433,7 @@ export function AdminImportPage() {
         const m = await suggestMapping(file, choice.sep, choice.sheet, headerConfirmed, preview.header.filter((h) => h !== ''));
         const fields = FIELDS.filter((f) => m[f]);
         setMappingError('');
+        forgetAnswers();
         setChoice((c) => ({ ...c, mapping: { ...c.mapping, ...m } }));
         setAiFields(new Set(fields));
         if (fields.length === 0) setAiNote(t('clubImport.ai.nothing'));
@@ -440,6 +471,7 @@ export function AdminImportPage() {
   function setColumn(field: Field, header: string) {
     setMappingError('');
     setMessage('');
+    forgetAnswers();
     setAiFields((s) => {
       if (!s.has(field)) return s;
       const next = new Set(s);
@@ -458,7 +490,8 @@ export function AdminImportPage() {
     e.preventDefault();
     if (busy) return;
     if (step === 0) void readFile();
-    else if (step === 1) void check();
+    else if (step === STEP_MAPPING) void check();
+    else if (step === STEP_QUESTIONS) void answer();
     else if (preview && previewAllowsImport(preview)) void doImport();
   }
 
@@ -494,6 +527,21 @@ export function AdminImportPage() {
           {result.skipped > 0 && ` ${t('clubImport.done.skipped', { count: result.skipped })}`}
           {result.departments > 0 && ` ${t('clubImport.done.departments', { count: result.departments })}`}
         </p>
+        {preview && preview.withoutContacts > 0 && (
+          <section
+            aria-labelledby={ids.contacts}
+            className="flex w-full flex-col gap-2 rounded-large bg-surface-container-high p-4"
+            data-import-done-contacts=""
+          >
+            <h2 id={ids.contacts} className="text-title-medium">
+              {t('clubImport.done.contactsTitle')}
+            </h2>
+            <p className="text-body-medium">{t('clubImport.done.contacts', { count: preview.withoutContacts })}</p>
+            <p className="text-body-medium">{t('clubImport.done.contactsHow')}</p>
+            <ContactSteps preview={preview} link />
+            <ContactRows preview={preview} />
+          </section>
+        )}
         <Link to={MEMBERS_PATH} className={cn(buttonVariants(), wrapButtonClass)}>
           {t('clubImport.done.toMembers')}
         </Link>
@@ -503,14 +551,22 @@ export function AdminImportPage() {
 
   const key = STEP_KEYS[step]!;
   const canImport = preview !== null && previewAllowsImport(preview);
-  const headers = preview?.header.filter((h) => h !== '') ?? [];
+  // Another answer solves errors here; a new file would drop them all.
+  const backHelps = preview !== null && preview.invalid > 0 && answersCanHelp(preview, answers);
+  const worthAnotherFile =
+    preview !== null &&
+    (preview.nameWarnings.length > 0 || preview.checkPhones.length > 0 || preview.numberHint || preview.combinedAddress > 0);
+  const asked = step > STEP_MAPPING && preview !== null && questionsOf(preview).length > 0;
+  // Without questions there is one step less.
+  const total = asked || step === STEP_QUESTIONS ? STEPS : STEPS - 1;
+  const fieldLabel = (f: Field) => t(isContactField(f) ? `memberFields.label.${f}` : `clubImport.field.${f}`);
 
   return (
     <>
       <form noValidate onSubmit={submit} className="flex max-w-3xl flex-col gap-6" data-import-wizard="">
         <header className="flex flex-col gap-2">
           <p aria-live="polite" aria-atomic="true" className="text-label-large text-on-surface-variant">
-            {t('clubImport.progress', { step: step + 1, total: STEPS })}
+            {t('clubImport.progress', { step: Math.min(step + 1, total), total })}
           </p>
           {/* A new heading per step takes the focus, so screen readers announce the step. */}
           <PageHeading key={key}>{t(`clubImport.${key}.title`)}</PageHeading>
@@ -518,87 +574,38 @@ export function AdminImportPage() {
         </header>
 
         {step === 0 && (
-          <>
-            {resumed && !file && <p className="text-body-large">{t('clubImport.file.again')}</p>}
-            <p className="text-body-medium text-on-surface-variant">{t('clubImport.file.erased')}</p>
-            <div className="flex flex-col gap-2">
-              <label htmlFor={ids.file} className="text-title-small text-on-surface-variant">
-                {t('clubImport.file.label')}
-              </label>
-              <input
-                id={ids.file}
-                type="file"
-                name="vos-import-file"
-                accept={FILE_ACCEPT}
-                onChange={chooseFile}
-                aria-describedby={fileError ? `${ids.fileHint} ${ids.fileError}` : ids.fileHint}
-                aria-invalid={fileError ? true : undefined}
-                className="min-h-12 max-w-full text-body-large file:mr-3 file:min-h-12 file:rounded-full file:border file:border-outline file:bg-transparent file:px-6 file:text-label-large file:text-primary"
-              />
-              <p id={ids.fileHint} className="text-body-medium text-on-surface-variant">
-                {t('clubImport.file.hint')}
-              </p>
-              {/* Always rendered: a live region inserted together with its text is often not announced. */}
-              <p role="status" className="text-body-large wrap-anywhere empty:hidden" data-import-file="">
-                {file && !fileError ? t('clubImport.file.chosen', { name: file.name }) : ''}
-              </p>
-              {fileError && (
-                <p id={ids.fileError} className="text-body-small text-error">
-                  {fileError}
-                </p>
-              )}
-            </div>
-            {!(file && isWorkbook(file)) && (
-              <fieldset className="flex flex-col">
-                <legend className={legendClass}>{t('clubImport.sep.label')}</legend>
-                {SEPARATORS.map((s) => (
-                  <label key={SEP_KEYS[s]} className={optionClass}>
-                    <input
-                      type="radio"
-                      name="vos-import-sep"
-                      value={SEP_KEYS[s]}
-                      checked={choice.sep === s}
-                      onChange={() => {
-                        setPreview(null);
-                        setChoice((c) => ({ ...c, sep: s }));
-                      }}
-                      className="size-5 shrink-0 accent-primary"
-                    />
-                    {t(`clubImport.sep.${SEP_KEYS[s]}`)}
-                  </label>
-                ))}
-              </fieldset>
-            )}
-          </>
+          <FileStep
+            file={file}
+            error={fileError}
+            again={resumed && !file}
+            sep={choice.sep}
+            onFile={chooseFile}
+            onSep={(sep) => {
+              setPreview(null);
+              forgetAnswers();
+              setChoice((c) => ({ ...c, sep }));
+            }}
+          />
         )}
 
-        {step === 1 && preview && (
-          <>
-            {preview.sheets.length > 1 && (
-              <div className="flex flex-col gap-1">
-                <label htmlFor={ids.sheet} className="text-body-large">
-                  {t('clubImport.sheet.label')}
-                </label>
-                <Select
-                  id={ids.sheet}
-                  name="vos-import-sheet"
-                  value={choice.sheet}
-                  onChange={(e) => void chooseSheet(Number(e.target.value))}
-                  aria-describedby={ids.sheetHint}
-                  aria-disabled={busy || undefined}
-                  data-import-sheet=""
-                >
-                  {preview.sheets.map((name, i) => (
-                    <option key={i} value={i}>
-                      {name || t('clubImport.sheet.unnamed', { number: i + 1 })}
-                    </option>
-                  ))}
-                </Select>
-                <p id={ids.sheetHint} className="text-body-small text-on-surface-variant">
-                  {t('clubImport.sheet.hint')}
-                </p>
-              </div>
-            )}
+        {step === STEP_MAPPING && preview && (
+          <MappingStep
+            fields={FIELDS}
+            required={REQUIRED}
+            hints={{
+              joined_on: t('clubImport.mapping.joinedOnHint'),
+              department: t('clubImport.mapping.departmentHint'),
+              id: t('clubImport.mapping.idHint'),
+            }}
+            label={fieldLabel}
+            preview={preview}
+            mapping={choice.mapping}
+            suggested={aiFields}
+            error={mappingError}
+            busy={busy}
+            onColumn={setColumn}
+            onSheet={(sheet) => void chooseSheet(sheet)}
+          >
             {aiStatus?.available && (
               <section aria-labelledby={ids.ai} className="flex flex-col gap-3 rounded-large bg-surface-container-low p-4" data-import-ai="">
                 <h2 id={ids.ai} className="text-title-medium">
@@ -647,183 +654,64 @@ export function AdminImportPage() {
                 <HelpLink href={helpHref('ki', 'import')}>{t('clubImport.ai.help')}</HelpLink>
               </section>
             )}
-            <div className="flex flex-col gap-4">
-              {FIELDS.map((field) => {
-                const required = REQUIRED.includes(field);
-                const id = `vos-import-map-${field}`;
-                const byAI = aiFields.has(field);
-                return (
-                  <div key={field} className="flex flex-col gap-1">
-                    <label htmlFor={id} className="text-body-large">
-                      {t(`clubImport.field.${field}`)}
-                      {required && <span className="text-on-surface-variant"> ({t('clubImport.mapping.required')})</span>}
-                    </label>
-                    <Select
-                      id={id}
-                      name={id}
-                      value={choice.mapping[field] ?? ''}
-                      onChange={(e) => setColumn(field, e.target.value)}
-                      aria-describedby={[(field === 'id' || field === 'department') && `${id}-hint`, byAI && `${id}-ai`].filter(Boolean).join(' ') || undefined}
-                      aria-required={required || undefined}
-                      aria-invalid={(mappingError && required && !choice.mapping[field]) || undefined}
-                    >
-                      <option value="">{t('clubImport.mapping.none')}</option>
-                      {headers.map((h) => (
-                        <option key={h} value={h}>
-                          {h}
-                        </option>
-                      ))}
-                    </Select>
-                    {field === 'id' && (
-                      <p id={`${id}-hint`} className="text-body-small text-on-surface-variant">
-                        {t('clubImport.mapping.idHint')}
-                      </p>
-                    )}
-                    {field === 'department' && (
-                      <p id={`${id}-hint`} className="text-body-small text-on-surface-variant">
-                        {t('clubImport.mapping.departmentHint')}
-                      </p>
-                    )}
-                    {byAI && (
-                      <p id={`${id}-ai`} className="flex items-center gap-1 text-body-small text-on-surface-variant" data-import-ai-suggested="">
-                        <Sparkles aria-hidden="true" className="size-4 shrink-0" />
-                        {t('clubImport.ai.suggested')}
-                      </p>
-                    )}
-                  </div>
-                );
-              })}
-              <p className="text-body-medium text-on-surface-variant">{t('clubImport.mapping.dates')}</p>
-              {mappingError && (
-                <p id={ids.mappingError} className="text-body-small text-error">
-                  {mappingError}
-                </p>
-              )}
-            </div>
-            <section aria-labelledby={ids.sample} className="flex flex-col gap-2">
-              <h2 id={ids.sample} className="text-title-medium">
-                {t('clubImport.mapping.sampleTitle')}
-              </h2>
-              {preview.sample.length === 0 ? (
-                <p className="text-body-large">{t('clubImport.mapping.sampleEmpty')}</p>
-              ) : (
-                <div className={scrollClass} tabIndex={0} role="region" aria-labelledby={ids.sample}>
-                  <table className="min-w-full border-collapse" data-import-sample="">
-                    <thead className="bg-surface-container-low">
-                      <tr>
-                        {preview.header.map((h, i) => (
-                          <th key={i} scope="col" className={cn(cellClass, 'text-title-small whitespace-nowrap')}>
-                            {h}
-                          </th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {preview.sample.map((row, r) => (
-                        <tr key={r} className="border-t border-outline-variant">
-                          {preview.header.map((_, i) => (
-                            <td key={i} className={cn(cellClass, 'whitespace-nowrap')}>
-                              {row[i] ?? ''}
-                            </td>
-                          ))}
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </section>
-          </>
+          </MappingStep>
         )}
 
-        {step === 2 && preview && (
-          <>
-            <section className="flex flex-col gap-2 rounded-large bg-surface-container-low p-4">
-              <p className="text-body-large" data-import-summary="">
-                {summaryText(t, preview)}
-              </p>
-              {preview.existing > 0 && <p className="text-body-medium text-on-surface-variant">{t('clubImport.preview.existingHint')}</p>}
-              {preview.unknownId > 0 && (
-                <p className="text-body-medium text-on-surface-variant" data-import-unknown-id="">
-                  {t('clubImport.preview.unknownIdHint')}
-                </p>
-              )}
-              {preview.invalid === 0 && preview.new === 0 && preview.updated === 0 && preview.departments === 0 && (
-                <p className="text-body-large">{t('clubImport.preview.nothing')}</p>
-              )}
-              {canImport && <p className="text-body-medium text-on-surface-variant">{t('clubImport.preview.confirmHint')}</p>}
-            </section>
-            {preview.changes.length > 0 && <ChangeTable changes={preview.changes} truncated={preview.changesTruncated} id={ids.changes} />}
-            {preview.errors.length > 0 && (
-              <section aria-labelledby={ids.errors} className="flex flex-col gap-2">
-                <h2 id={ids.errors} className="text-title-medium">
-                  {t('clubImport.preview.errorsTitle')}
-                </h2>
-                <p className="text-body-medium text-on-surface-variant">{t('clubImport.preview.errorsIntro')}</p>
-                <div className={scrollClass} tabIndex={0} role="region" aria-labelledby={ids.errors}>
-                  <table className="min-w-full border-collapse" data-import-errors="">
-                    <thead className="bg-surface-container-low">
-                      <tr>
-                        <th scope="col" className={cn(cellClass, 'text-title-small')}>
-                          {t('clubImport.preview.line')}
-                        </th>
-                        <th scope="col" className={cn(cellClass, 'text-title-small')}>
-                          {t('clubImport.preview.field')}
-                        </th>
-                        <th scope="col" className={cn(cellClass, 'text-title-small')}>
-                          {t('clubImport.preview.problem')}
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {preview.errors.map((e, i) => (
-                        <tr key={i} className="border-t border-outline-variant">
-                          <td className={cellClass}>{e.line}</td>
-                          <td className={cellClass}>{t(`clubImport.fieldShort.${FIELDS.includes(e.field as Field) ? e.field : 'row'}`)}</td>
-                          <td className={cn(cellClass, 'min-w-48')}>
-                            <span className="block">{t(`clubImport.code.${ROW_CODES.includes(e.code) ? e.code : 'unknown'}`)}</span>
-                            <span className="block text-on-surface-variant wrap-anywhere">{withoutTrailingEmpty(e.cells).join(' · ')}</span>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-                {preview.errorsTruncated && <p className="text-body-medium">{t('clubImport.preview.truncated')}</p>}
-              </section>
-            )}
-          </>
+        {step === STEP_QUESTIONS && preview && (
+          <QuestionsStep
+            preview={preview}
+            answers={answers}
+            missing={missing}
+            canEnable={canEnable}
+            staleDate={answers.joinedOn !== previewDate}
+            onChange={(next) => {
+              setAnswers(next);
+              setMessage('');
+              setMissing((m) => m.filter((k) => unanswered(preview, next, canEnable).includes(k)));
+            }}
+          />
         )}
 
+        {step === STEP_PREVIEW && preview && <PreviewStep preview={preview} canEnable={canEnable} backHelps={backHelps} />}
+
+        {step === STEP_QUESTIONS && (
+          <p aria-live="polite" aria-atomic="true" className="text-body-medium empty:hidden" data-import-questions-note="">
+            {questionsNote}
+          </p>
+        )}
         <div aria-live="assertive" aria-atomic="true" className="text-body-medium text-error empty:hidden" data-import-message="">
           {message}
         </div>
 
+        <HelpLink href={helpHref('import')}>{t('clubImport.help')}</HelpLink>
+
         <div className="flex flex-col gap-3">
           <div className="flex max-w-full flex-wrap gap-2">
             {step > 0 && (
-              <Button type="button" variant="outline" className={wrapButtonClass} onClick={() => goToStep(step - 1)}>
+              <Button type="button" variant={step === STEP_PREVIEW && backHelps ? 'default' : 'outline'} className={wrapButtonClass} onClick={() => goToStep(step === STEP_PREVIEW && !asked ? STEP_MAPPING : step - 1)}>
                 {t('clubImport.back')}
               </Button>
             )}
-            {step < LAST_STEP && (
+            {step < STEP_PREVIEW && (
               <Button type="submit" className={wrapButtonClass} aria-disabled={busy || undefined}>
                 {t('clubImport.next')}
               </Button>
             )}
-            {step === LAST_STEP && canImport && (
+            {step === STEP_PREVIEW && canImport && (
               <Button type="submit" className={wrapButtonClass} aria-disabled={busy || undefined}>
                 <Upload aria-hidden="true" />
                 {t('clubImport.import')}
               </Button>
             )}
-            {step === LAST_STEP && !canImport && (
+            {step === STEP_PREVIEW && (!canImport || worthAnotherFile) && (
               <Button
                 type="button"
+                variant={canImport || backHelps ? 'outline' : 'default'}
                 className={wrapButtonClass}
                 onClick={() => {
                   setFile(null);
                   setPreview(null);
+                  forgetAnswers();
                   goToStep(0);
                 }}
               >
@@ -844,51 +732,5 @@ export function AdminImportPage() {
       </form>
       {dialog}
     </>
-  );
-}
-
-/** The fields recognized members would change: row, field, value before and after. */
-function ChangeTable({ changes, truncated, id }: { changes: Change[]; truncated: boolean; id: string }) {
-  const { t } = useTranslation();
-  const field = (f: string) => t(`clubImport.fieldShort.${FIELDS.includes(f as Field) ? f : 'row'}`);
-  const value = (v: string) => (v === '' ? <span className="text-on-surface-variant">{t('clubImport.preview.empty')}</span> : v);
-  return (
-    <section aria-labelledby={id} className="flex flex-col gap-2">
-      <h2 id={id} className="text-title-medium">
-        {t('clubImport.preview.changesTitle')}
-      </h2>
-      <p className="text-body-medium text-on-surface-variant">{t('clubImport.preview.changesIntro')}</p>
-      <div className={scrollClass} tabIndex={0} role="region" aria-labelledby={id}>
-        <table className="min-w-full border-collapse" data-import-changes="">
-          <thead className="bg-surface-container-low">
-            <tr>
-              <th scope="col" className={cn(cellClass, 'text-title-small')}>
-                {t('clubImport.preview.line')}
-              </th>
-              <th scope="col" className={cn(cellClass, 'text-title-small')}>
-                {t('clubImport.preview.field')}
-              </th>
-              <th scope="col" className={cn(cellClass, 'text-title-small')}>
-                {t('clubImport.preview.old')}
-              </th>
-              <th scope="col" className={cn(cellClass, 'text-title-small')}>
-                {t('clubImport.preview.new')}
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {changes.map((c, i) => (
-              <tr key={i} className="border-t border-outline-variant">
-                <td className={cellClass}>{c.line}</td>
-                <td className={cellClass}>{field(c.field)}</td>
-                <td className={cn(cellClass, 'wrap-anywhere')}>{value(c.old)}</td>
-                <td className={cn(cellClass, 'wrap-anywhere')}>{value(c.new)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      {truncated && <p className="text-body-medium">{t('clubImport.preview.changesTruncated')}</p>}
-    </section>
   );
 }

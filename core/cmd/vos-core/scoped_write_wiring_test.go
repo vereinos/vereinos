@@ -10,6 +10,7 @@ import (
 
 	"vereinos.org/vereinos/core/internal/access"
 	"vereinos.org/vereinos/core/internal/audit"
+	"vereinos.org/vereinos/core/internal/clubexport"
 	"vereinos.org/vereinos/core/internal/clubimport"
 	"vereinos.org/vereinos/core/internal/departments"
 	"vereinos.org/vereinos/core/internal/groups"
@@ -62,6 +63,8 @@ func TestScopedWriteFailClosedThroughHandler(t *testing.T) {
 		{"POST", members.Prefix + "/self", map[string]string{"given_name": "X", "family_name": "Y", "joined_on": "2020-01-01"}},
 		{"GET", members.Prefix + "/next-number", nil},
 		{"PUT", members.Prefix + "/fields", map[string]any{"fields": []string{"email"}}},
+		{"GET", clubexport.Prefix + "/members?format=csv&columns=given_name,email", nil},
+		{"GET", clubexport.Prefix + "/members/check?format=csv&columns=given_name,email", nil},
 		{"POST", clubimport.Prefix + "/members/preview", nil},
 		{"POST", clubimport.Prefix + "/members", map[string]string{"digest": "x"}},
 		{"POST", members.Prefix + "/" + e.mFB + "/erase", nil},

@@ -279,7 +279,7 @@ describe('export wizard', () => {
     await click(input(app.container, 'vos-export-column', 'id'));
     await click(button(app.container, 'Weiter'));
     expect(heading(app.container)).toBe('Format wählen und herunterladen');
-    expect(app.container.querySelector('[data-export-summary]')?.textContent).toBe('Spalten: Mitglieds-ID. Status aktiv, Format XLSX');
+    expect(app.container.querySelector('[data-export-summary]')?.textContent).toBe('Spalten: Kennung. Status aktiv, Format XLSX');
   });
 
   it('"Later" stores the choice, the desk shows the card and "Continue" opens step and choice again', async () => {
@@ -829,5 +829,47 @@ describe('export wizard', () => {
       'Das Modul ist gerade nicht erreichbar. Versuche es später noch einmal.',
     );
     expect(goTo).not.toHaveBeenCalled();
+  });
+});
+
+describe('contact data in the export', () => {
+  const withContacts = () => {
+    const kind = LISTED[0]!.kind;
+    return jsonResponse({
+      kinds: [{ ...kind, columns: ['given_name', 'family_name', 'joined_on', 'left_on', 'status', 'email', 'phone', 'id'] }],
+    });
+  };
+  const note = (c: HTMLElement) => c.querySelector('[data-export-contacts]');
+
+  it('is not preselected and brings a note before the download, but not for a vCard', async () => {
+    stub(exportApi(), undefined, withContacts);
+    const app = await renderApp({ path: EXPORT_PATH });
+    await flush();
+    await click(button(app.container, 'Weiter'));
+    expect(checked(app.container, 'vos-export-column')).toEqual(['given_name', 'family_name', 'status']);
+    await click(button(app.container, 'Weiter'));
+    expect(note(app.container)).toBeNull();
+    await click(button(app.container, 'Zurück'));
+    await click(input(app.container, 'vos-export-column', 'email')!);
+    await click(button(app.container, 'Weiter'));
+    expect(note(app.container)?.textContent).toContain('Die Datei enthält Kontaktdaten deiner Mitglieder (E-Mail). Bewahre sie sicher auf');
+    expect(note(app.container)!.compareDocumentPosition(button(app.container, 'Herunterladen')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await click(input(app.container, 'vos-export-format', 'vcard')!);
+    expect(note(app.container)).toBeNull();
+  });
+
+  it('starts from the import with id, names, joining date and the details that are turned on', async () => {
+    stub(exportApi(), undefined, withContacts);
+    const app = await renderApp({ path: `${EXPORT_PATH}?auswahl=kontaktdaten` });
+    await flush();
+    expect(heading(app.container)).toBe('Spalten und Filter wählen');
+    expect(checked(app.container, 'vos-export-column')).toEqual(['given_name', 'family_name', 'joined_on', 'email', 'phone', 'id']);
+  });
+
+  it('drops a stored detail that has been turned off', () => {
+    const c = { ...defaultChoice('de', spec('members')), columns: ['given_name', 'email'] };
+    expect(parseChoice(c, ALL)?.columns).toEqual(['given_name']);
+    expect(parseChoice({ ...c, columns: ['email'] }, ALL)).toBeNull();
+    expect(parseChoice({ ...c, columns: ['given_name', 'shoe_size'] }, ALL)).toBeNull();
   });
 });

@@ -16,6 +16,7 @@ import (
 	"vereinos.org/vereinos/core/internal/departments"
 	"vereinos.org/vereinos/core/internal/members"
 	"vereinos.org/vereinos/core/internal/routes"
+	"vereinos.org/vereinos/sdk/vostable"
 )
 
 // Limits of a request besides the file.
@@ -23,11 +24,12 @@ const (
 	// maxPart is the most bytes of a form field other than the file.
 	maxPart = 8 << 10
 	// maxBody leaves room for the other fields and the multipart framing
-	// around a file of MaxFileSize.
-	maxBody = MaxFileSize + 64<<10
+	// around a file of vostable.MaxFileSize.
+	maxBody = vostable.MaxFileSize + 96<<10
 )
 
-// Handler serves the API under Prefix. Every request needs Right; the
+// Handler serves the API under Prefix. Every request needs Right, answers
+// that turn on fields access.ClubWrite as well; the
 // import also needs a freshly confirmed session (403 reauth_required). No
 // answer is cached.
 type Handler struct {
@@ -80,6 +82,7 @@ func (h *Handler) authorized(fresh bool, next action) http.HandlerFunc {
 type upload struct {
 	file            []byte
 	mapping         Mapping
+	answers         Answers
 	sep             rune
 	digest          string
 	headerConfirmed bool
@@ -89,7 +92,7 @@ type upload struct {
 
 // Optional form fields of preview and import, and of the suggestion.
 var (
-	tableFields   = []string{"mapping", "sep", "sheet", "digest"}
+	tableFields   = []string{"mapping", "sep", "sheet", "digest", "options"}
 	suggestFields = []string{"sep", "sheet", "header_confirmed"}
 )
 
@@ -99,7 +102,7 @@ var errUploadTooLarge = errors.New("clubimport: upload too large")
 // readUpload reads the multipart body part by part with MultipartReader,
 // so nothing goes to a temporary file as with ParseMultipartForm. Fields:
 // file (required) and those named in allowed, out of mapping (JSON object
-// field → header), sep, sheet (index from 0 as a decimal number), digest
+// field → header), options (Answers as JSON), sep, sheet (index from 0 as a decimal number), digest
 // and header_confirmed ("true" or ""); each at most once.
 func readUpload(w http.ResponseWriter, r *http.Request, allowed []string) (upload, error) {
 	var up upload
@@ -130,8 +133,11 @@ func readUpload(w http.ResponseWriter, r *http.Request, allowed []string) (uploa
 		}
 		seen[name] = true
 		limit := int64(maxPart)
-		if name == "file" {
-			limit = MaxFileSize
+		switch name {
+		case "file":
+			limit = vostable.MaxFileSize
+		case "options":
+			limit = MaxOptions
 		}
 		data, err := io.ReadAll(io.LimitReader(part, limit+1))
 		if err != nil {
@@ -148,6 +154,10 @@ func readUpload(w http.ResponseWriter, r *http.Request, allowed []string) (uploa
 			up.file, hasFile = data, true
 		case "mapping":
 			if up.mapping, err = decodeMapping(data); err != nil {
+				return up, err
+			}
+		case "options":
+			if up.answers, err = decodeAnswers(data); err != nil {
 				return up, err
 			}
 		case "sep":
@@ -185,7 +195,7 @@ func readUpload(w http.ResponseWriter, r *http.Request, allowed []string) (uploa
 // space or exponent. Whether the file has the sheet is for its reader.
 func parseSheet(v string) (int, error) {
 	if v == "" || len(v) > 3 || strings.Trim(v, "0123456789") != "" {
-		return 0, &SheetError{Code: CodeInvalid}
+		return 0, &vostable.SheetError{Code: CodeInvalid}
 	}
 	n, _ := strconv.Atoi(v)
 	return n, nil
@@ -222,13 +232,31 @@ func tooLargeOr(err error) error {
 
 // readTable reads the request with the fields of allowed and its file,
 // as CSV, XLSX or ODS.
-func readTable(w http.ResponseWriter, r *http.Request, allowed []string) (upload, *Table, error) {
+func readTable(w http.ResponseWriter, r *http.Request, allowed []string) (upload, *vostable.Table, error) {
 	up, err := readUpload(w, r, allowed)
 	if err != nil {
 		return up, nil, err
 	}
-	t, err := ReadFile(up.file, up.sep, up.sheet)
+	t, err := vostable.ReadFile(up.file, up.sep, up.sheet)
 	return up, t, err
+}
+
+// input is the upload as Input, with what the principal of r may see. Fields
+// to turn on without the right to do so are access.ErrForbidden naming it.
+func (h *Handler) input(r *http.Request, up upload) (Input, error) {
+	if len(up.answers.Enable) > 0 {
+		if _, err := access.AuthorizeAll(h.authz, r, access.ClubWrite); err != nil {
+			return Input{}, err
+		}
+	}
+	in := Input{Mapping: up.mapping, Answers: up.answers}
+	_, err := h.authz.Authorize(r, access.MembersBirthdate)
+	if errors.Is(err, access.ErrForbidden) {
+		in.BirthDateHidden = true
+	} else if err != nil {
+		return Input{}, err
+	}
+	return in, nil
 }
 
 func (h *Handler) preview(w http.ResponseWriter, r *http.Request, _ access.Principal) {
@@ -237,7 +265,12 @@ func (h *Handler) preview(w http.ResponseWriter, r *http.Request, _ access.Princ
 		h.fail(w, r, err)
 		return
 	}
-	p, err := h.s.Analyze(r.Context(), t, up.mapping)
+	in, err := h.input(r, up)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	p, err := h.s.Analyze(r.Context(), t, in)
 	if err != nil {
 		h.fail(w, r, err)
 		return
@@ -255,8 +288,13 @@ func (h *Handler) importMembers(w http.ResponseWriter, r *http.Request, p access
 		h.fail(w, r, err)
 		return
 	}
+	in, err := h.input(r, up)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
 	ctx := r.Context()
-	res, err := h.s.Import(ctx, audit.Actor{Type: audit.ActorUser, ID: p.ID}, t, up.mapping, up.digest)
+	res, err := h.s.Import(ctx, audit.Actor{Type: audit.ActorUser, ID: p.ID}, t, in, up.digest)
 	if err != nil {
 		h.fail(w, r, err)
 		return
@@ -363,8 +401,8 @@ func (h *Handler) deleteWizard(w http.ResponseWriter, r *http.Request, p access.
 func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 	var (
 		verr *ValidationError
-		ferr *FileError
-		serr *SheetError
+		ferr *vostable.FileError
+		serr *vostable.SheetError
 		merr *members.ValidationError
 		derr *departments.ValidationError
 	)
@@ -386,7 +424,7 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, ErrTooLarge):
 		writeError(w, http.StatusBadRequest, "too_large", nil)
 	case errors.As(err, &serr):
-		writeError(w, http.StatusUnprocessableEntity, CodeInvalidSheet, map[string]string{"sheet": serr.Code})
+		writeError(w, http.StatusUnprocessableEntity, vostable.CodeInvalidSheet, map[string]string{"sheet": serr.Code})
 	case errors.As(err, &ferr):
 		var fields map[string]string
 		if ferr.Line > 0 {

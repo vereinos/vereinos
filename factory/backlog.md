@@ -45,6 +45,7 @@ Die Liste „Nachträglich prüfen“ ist in `factory/nachpruefung.md` in 12 The
 
 ### Schritte des Maintainers fürs Release
 
+- [ ] Vor **jedem** Release läuft der vollständige Browsercheck (Kern mit `./scripts/browsercheck --core` und alle Module) und ist grün (Maintainer 2026-12-23). Grund: Der Check auf GitHub führt ihn nicht aus; der Ablauf `modul-herkunft` war auf `main` rot, ohne dass es auffiel.
 
 
 - [~] Installation: Abnahme auf einer echten Debian-13-VM (Akzeptanzkriterium 11 aus debian-paket-ad94) – `install.sh` von Anfang bis Ende, Modul aus dem Katalog installieren, Backup erstellen; Ergebnis in `docs/installation.md` – **2026-12-07: Update 2026.11.14 → 2026.12.0 auf vereinos-vm1 vom Maintainer getestet, keine Fehler (Modul-Updates und Neuinstallation Finanzen/Spenden aus dem Paket-Katalog). Erstinstallation mit install.sh von vorn steht noch aus.**
@@ -168,9 +169,12 @@ Entscheidungen: Ausnahme vom Halbjahres-Zyklus; `v2026.12.5` bleibt unverändert
 
 Fund bei der Abnahme auf dem Testserver mit Domain. Nicht in 2026.12.6; kommt in das Release „Umsteigen“. Sicherheitsupdates dazwischen enthalten keine neuen Funktionen.
 
+- [x] Mitgliederimport mit Kontaktdaten (#36, Kurz-Spec am 2026-12-23 freigegeben): E-Mail, Telefon, Anschrift und Mitgliedsnummer kommen beim Import mit und stehen im Vereins-Export. (job mitgliederimport-mit-kontaktdaten-d89d)
 - [ ] Hinweis „Offline-Betrieb bleibt erhalten“ auch nach `get.sh` und `apt` (Lücke aus #32, Maintainer 2026-12-23): Den Satz zeigt nur das Kern-Update über den Transport-Weg (`web/app/src/components/transport-core-update.tsx`, `transport.core.offlineKept`). Nach einem Update mit `get.sh` oder `apt` fehlt er, Abnahmeschritt 12.2 (d) in `docs/abnahme-debian-vm.md` würde daran scheitern. Soll: Die Verwaltung nennt nach jedem Kern-Update einmal die Module, deren Offline-Betrieb übernommen wurde. Texte de + en, Test.
 - [ ] Browsertests zu Modul-Erlaubnissen (Lücke aus #32, Maintainer 2026-12-23): Es fehlen Abläufe für (a) die Warteschlange der Imkerei bleibt nach dem Ausschalten des Offline-Betriebs erhalten, (b) Update ohne Unterbrechung, (c) der Zustimmungsdialog beim Hinzufügen eines Moduls. Was ohne echten Server nicht prüfbar ist, als Schritt in die Abnahme-Anleitung.
 - [ ] Modul-Erlaubnisse und Updates verständlich machen (Lücke aus #33, Maintainer 2026-12-23): (a) Beim Hinzufügen eines Moduls fehlt der Verweis auf die Hilfe, (b) unter „Updates“ fehlt ein Hinweis, (c) es fehlt eine Anleitung für einen einzelnen Server. Texte de + en, Hilfe, Test.
+- [ ] Import: lange Namensliste „Kontaktdaten bleiben draußen“ ans Seitenende (Maintainer 2026-12-28): auf der Ergebnisseite und in der Vorschau. Knöpfe, Fehler und Hinweise bleiben ohne langes Scrollen erreichbar. Dazu ein Bild mit 100 Namen bei 360 px.
+- [ ] Import: Text `errorsIntro` (Maintainer 2026-12-28): „wähle die Datei danach noch einmal“ statt „wähle sie danach noch einmal“, deutsch und englisch.
 
 - [ ] Backup-Schlüssel im Einrichtungsassistenten statt Terminalbefehl (Maintainer 2026-12-18, zwingend): Schritt 5 des Vereins-Assistenten (`web/app/src/pages/club-wizard.tsx`, Karte „Backups einrichten“) zeigt `sudo vos-core backup keygen`. Eine Vereinsleitung ohne Konsole kommt so nicht weiter, und bis dahin sichert der Server nichts. Soll: Der Assistent „Backup einrichten“ aus Verwaltung → Backup (`web/app/src/components/backup-setup-dialog.tsx`: Schlüssel im Browser erzeugen, Eintragen mit Passkey über `vos-backup-key`) wird fester Teil des Einrichtungsassistenten, nicht mehr eine Karte mit Befehl. Im Fenster wird der geheime Schlüssel zum Herunterladen als Datei und zum Kopieren angeboten, davor die Bestätigung „sicher aufbewahrt“ wie im bestehenden Dialog; am Ende prüft die Seite `key` = `ok` und zeigt „erledigt“. „Später“ und „Jetzt nicht“ bleiben (Regel für Assistenten), aber dann steht auf der Startseite der Administration so lange ein deutlicher Hinweis „Der Server sichert noch nichts“ mit Knopf zum Assistenten, bis der Schlüssel eingetragen ist (prüfen, ob es den Hinweis schon gibt). Kein Terminalbefehl mehr auf dem normalen Weg: auch der Hinweis beim Modul-Update („Schlüssel einmalig anlegen: sudo vos-core backup keygen“, `web/app/src/locales/de.json` und `en.json`, `no_recipients`) führt zum Assistenten im Browser; der Befehl bleibt nur als Notweg in `docs/cli.md`, `docs/backup.md` und im Zeitüberschreitungsfall des Dialogs. Texte de + en, Hilfe `docs/hilfe/de|en/backup.md`, `docs/installation.md` und die Schlussausgabe von `install.sh`/`postinst` sagen nur noch „im Browser“. Tests: `club-wizard.test.tsx`, `admin-backup.test.tsx`, E2E `web/e2e/flows/core/backup.spec.ts` und Browsercheck `--core` (Schlüssel entsteht, Download und Kopieren gehen, nach Neustart ist er noch eingetragen).
   Stand 2026-12-23: teilweise (c927ac80c). Offen: Befehl noch in `no_recipients` (de+en), `postinst`, `preinst`, beiden Backup-Units, `docs/installation.md`; E2E „nach Neustart“; Änderungsprotokoll.
@@ -203,6 +207,7 @@ Fund bei der Abnahme auf dem Testserver mit Domain. Nicht in 2026.12.6; kommt in
   Stand 2026-12-23: teilweise (c927ac80c: Schritt 9). Offen: `vos status` in Schritt 7.5, Terminal-Hilfe nur englisch.
 
 ## Nachträglich prüfen
+- [ ] Mitgliederimport mit Kontaktdaten – 9b133bb01 – Nutzerdaten, Lösch- und Exportwege, Deployment
 - [ ] Wacklige Tests TestMyLists und TestBrowsercheckCore – 204897e5d – Deployment
 - [ ] Check auf GitHub parallel (Prüfungen schneller machen, Teil 2) – 0af7f0b23 – Deployment
 - [ ] Fähigkeiten im Manifest (Vertrag 2) – 4e3f34bc9 – Migration, Rechte, Deployment

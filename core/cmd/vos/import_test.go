@@ -178,6 +178,116 @@ func noContents(t *testing.T, r result) {
 	}
 }
 
+// The answers go along with preview and import; what the core asks or
+// warns about is told with counts and lines only.
+func TestImportAnswers(t *testing.T) {
+	configDir(t)
+	ic := newImportCore(t)
+	ic.preview = func(m map[string]string) (int, any) {
+		p := previewOf(m, 0)
+		p["omitted"], p["without_contacts"], p["existing_contacts"], p["number_hint"], p["combined_address"] = 1, 2, 1, true, 3
+		p["contact_rows"], p["contact_rows_truncated"] = []map[string]any{{"line": 4, "name": "Erika Musterfrau"}, {"line": 6, "name": "Max"}}, true
+		p["questions"] = map[string]any{"joined_on": map[string]any{"count": 4, "examples": []any{}},
+			"postal_code": map[string]any{"count": 5, "examples": []map[string]string{{"from": "Musterfrau", "to": "Mustermann"}}}, "phone": map[string]any{"count": 6}}
+		p["duplicates"] = []map[string]any{{"line": 2, "name": "Erika Musterfrau", "open": true}, {"line": 3, "name": "Erika Musterfrau", "open": false}, {"line": 11, "name": "Max", "open": true}}
+		p["check_phones"] = []map[string]any{{"line": 8, "phone": "49-Erika"}}
+		p["name_warnings"], p["name_warnings_truncated"] = []map[string]any{{"line": 12, "name": "Erika Musterfrau"}}, true
+		return http.StatusOK, p
+	}
+	path := importFile(t, "m.csv", memberCSV)
+	r := runCLI(t, map[string]string{"VOS_URL": ic.srv.URL}, "", "import", "members", "--file", path,
+		"--joined-on", "2020-01-01", "--fill-postal", "--fill-phone", "--row-date", "3=2021-02-03", "--omit", "5", "--omit", "7")
+	if r.code != 0 {
+		t.Fatalf("result = %+v", r)
+	}
+	for _, want := range []string{
+		"Rows left out (--omit): 1\n", "contact data is not imported: 2\n", "left out: line 4, 6 and more\n", "register among them: 1. Export", "joining date: 4 (", "four digits: 5 (", "at the start: 6 (",
+		"solves it: line 2, 11\n", "please check: line 8\n", "person again: line 12 and more\n", "leading zeros may be missing", "in one column: 3;",
+	} {
+		if !strings.Contains(r.stderr, want) {
+			t.Errorf("stderr lacks %q:\n%s", want, r.stderr)
+		}
+	}
+	noContents(t, r)
+	want := `{"joined_on":"2020-01-01","fill_postal":true,"fill_phone":true,"rows":{"3":{"joined_on":"2021-02-03"},"5":{"omit":true},"7":{"omit":true}}}`
+	for _, route := range []string{previewRoute, importRoute} {
+		reqs := ic.reqs[route]
+		if len(reqs) != 1 || reqs[0].fields["options"] != want {
+			t.Fatalf("%s: %+v", route, reqs)
+		}
+	}
+
+	// Rows without a date: the message names the flag.
+	ic.preview = func(m map[string]string) (int, any) {
+		p := previewOf(m, 1)
+		p["questions"] = map[string]any{"joined_on": map[string]any{"count": 1}}
+		return http.StatusOK, p
+	}
+	if r := runCLI(t, map[string]string{"VOS_URL": ic.srv.URL}, "", "import", "members", "--file", path); r.code == 0 || !strings.Contains(r.stderr, "--joined-on") {
+		t.Fatalf("without a date: %+v", r)
+	}
+	ic.preview = func(map[string]string) (int, any) {
+		return http.StatusBadRequest, map[string]any{"error": "invalid", "fields": map[string]string{"options": "invalid"}}
+	}
+	if r := runCLI(t, map[string]string{"VOS_URL": ic.srv.URL}, "", "import", "members", "--file", path, "--omit", "2"); r.code == 0 || !strings.Contains(r.stderr, "do not fit the file") {
+		t.Fatalf("refused answers: %+v", r)
+	}
+
+	for _, args := range [][]string{
+		{"--joined-on", "31.12.2020"}, {"--joined-on", ""}, {"--row-date", "3"}, {"--row-date", "x=2020-01-01"}, {"--row-date", "3=gestern"},
+		{"--omit", "0"}, {"--omit", "3", "--omit", "3"}, {"--omit", "3", "--row-date", "3=2020-01-01"},
+	} {
+		if r := runCLI(t, map[string]string{"VOS_URL": ic.srv.URL}, "", append([]string{"import", "members", "--file", path}, args...)...); r.code != 2 {
+			t.Errorf("%v: %+v", args, r)
+		}
+	}
+}
+
+// Details the club has turned off need a decision before the import: on,
+// or left out with --map field=.
+func TestImportDisabledFields(t *testing.T) {
+	configDir(t)
+	ic := newImportCore(t)
+	enabling := false
+	ic.preview = func(m map[string]string) (int, any) {
+		p := previewOf(m, 0)
+		if m == nil {
+			m = map[string]string{"given_name": "Vorname", "family_name": "Nachname", "joined_on": "Eintritt", "email": "Name"}
+			p = previewOf(m, 0)
+		}
+		if m["email"] != "" {
+			p["disabled"], p["without_contacts"] = []string{"email"}, 3
+			if enabling {
+				p["enabling"] = []string{"email"}
+			}
+		}
+		return http.StatusOK, p
+	}
+	path := importFile(t, "m.csv", memberCSV)
+	for _, extra := range [][]string{nil, {"--dry-run"}} {
+		r := runCLI(t, map[string]string{"VOS_URL": ic.srv.URL}, "", append([]string{"import", "members", "--file", path}, extra...)...)
+		if r.code != 1 || !strings.Contains(r.stderr, "Turned off in the club: email\n") || !strings.Contains(r.stderr, "turn them on with the import (--enable email), or leave them out (--map email=)\n") {
+			t.Fatalf("%v: %+v", extra, r)
+		}
+		noContents(t, r)
+	}
+	if len(ic.reqs[importRoute]) != 0 {
+		t.Fatal("imported without a decision")
+	}
+	if r := runCLI(t, map[string]string{"VOS_URL": ic.srv.URL}, "", "import", "members", "--file", path, "--map", "email="); r.code != 0 || len(ic.reqs[importRoute]) != 1 {
+		t.Fatalf("left out: %+v", r)
+	}
+	enabling = true
+	r := runCLI(t, map[string]string{"VOS_URL": ic.srv.URL}, "", "import", "members", "--file", path, "--enable", "email")
+	if r.code != 0 || len(ic.reqs[importRoute]) != 2 || ic.reqs[importRoute][1].fields["options"] != `{"enable":["email"]}` ||
+		!strings.Contains(r.stderr, "The import turns on in the club: email\n") || strings.Contains(r.stderr, "Turned off") {
+		t.Fatalf("turned on: %+v", r)
+	}
+	if r := runCLI(t, nil, "", "import", "members", "--file", path, "--enable", "birth_date"); r.code != 2 {
+		t.Fatalf("unknown detail: %+v", r)
+	}
+}
+
 func TestImportDryRun(t *testing.T) {
 	configDir(t)
 	ic := newImportCore(t)
@@ -186,7 +296,7 @@ func TestImportDryRun(t *testing.T) {
 	if r.code != 0 || r.stdout != "" {
 		t.Fatalf("result = %+v", r)
 	}
-	for _, want := range []string{"  given_name   Vorname\n", "  left_on      (none)\n", "Rows: 4 (3 new, 0 changed, 0 unchanged, 1 already in the register, 0 with errors)\n"} {
+	for _, want := range []string{"  given_name    Vorname\n", "  left_on       (none)\n", "Rows: 4 (3 new, 0 changed, 0 unchanged, 1 already in the register, 0 with errors)\n"} {
 		if !strings.Contains(r.stderr, want) {
 			t.Fatalf("stderr lacks %q:\n%s", want, r.stderr)
 		}
@@ -224,7 +334,7 @@ func TestImportStopsOnErrors(t *testing.T) {
 			t.Fatalf("dry %v: result = %+v", dry, r)
 		}
 		for _, want := range []string{"Rows: 6 (3 new, 0 changed, 0 unchanged, 1 already in the register, 2 with errors)\n", "Errors:\n",
-			"  line 7      joined_on    invalid_date\n", "  line 9      (row)        duplicate_in_file\n", "Only the first 2 errors are listed.\n"} {
+			"  line 7      joined_on     invalid_date\n", "  line 9      (row)         duplicate_in_file\n", "Only the first 2 errors are listed.\n"} {
 			if !strings.Contains(r.stderr, want) {
 				t.Fatalf("dry %v: stderr lacks %q:\n%s", dry, want, r.stderr)
 			}
@@ -267,7 +377,7 @@ func TestImportWithMap(t *testing.T) {
 	if r.code != 0 || r.stdout != "Imported: 3 created, 0 updated, 1 skipped (already in the register or unchanged).\n" {
 		t.Fatalf("result = %+v", r)
 	}
-	if !strings.Contains(r.stderr, "  family_name  Name\n") || !strings.Contains(r.stderr, "  status       (none)\n") || strings.Contains(r.stderr, "Sheet") {
+	if !strings.Contains(r.stderr, "  family_name   Name\n") || !strings.Contains(r.stderr, "  status        (none)\n") || strings.Contains(r.stderr, "Sheet") {
 		t.Fatalf("stderr = %s", r.stderr)
 	}
 	noContents(t, r)
@@ -330,7 +440,7 @@ func TestImportUsage(t *testing.T) {
 		{[]string{"import", "members"}, "--file is required"},
 		{[]string{"import", "members", "--file", "x", "--sep", "|"}, `unknown separator "|"`},
 		{[]string{"import", "members", "--file", "x", "--map", "family_name"}, `--map "family_name": want field=Column`},
-		{[]string{"import", "members", "--file", "x", "--map", "email=E-Mail"}, `unknown field "email" in --map`},
+		{[]string{"import", "members", "--file", "x", "--map", "birth_date=Geburt"}, `unknown field "birth_date" in --map`},
 		{[]string{"import", "members", "--file", "x", "--map", "status=A", "--map", "status=B"}, "--map names status twice"},
 		{[]string{"import", "members", "--file", "x", "--sheet", "0"}, "--sheet 0: want a number from 1 to 64"},
 		{[]string{"import", "members", "--file", "x", "--sheet", "65"}, "--sheet 65: want a number from 1 to 64"},

@@ -1,4 +1,4 @@
-package clubimport
+package vostable
 
 import (
 	"errors"
@@ -111,10 +111,7 @@ func TestReadODS(t *testing.T) {
 			if tab.Format != FormatODS || tab.Sep != 0 || fmt.Sprintf("%q", tab.Header) != fmt.Sprintf("%q", tt.header) {
 				t.Fatalf("format %s sep %q header %q, want ods 0 %q", tab.Format, tab.Sep, tab.Header, tt.header)
 			}
-			rows := tab.Rows
-			if rows == nil {
-				rows = []Row{}
-			}
+			rows := plain(tab.Rows)
 			if got := fmt.Sprint(rows); got != tt.rows {
 				t.Fatalf("rows = %q, want %q", got, tt.rows)
 			}
@@ -317,7 +314,7 @@ func TestReadFileSheet(t *testing.T) {
 				if tab.Format != f.format || tab.Sheet != i || fmt.Sprintf("%q", tab.Sheets) != names {
 					t.Fatalf("sheet %d: format %s sheet %d sheets %q", i, tab.Format, tab.Sheet, tab.Sheets)
 				}
-				if got := fmt.Sprint(tab.Header, " ", tab.Rows); got != want {
+				if got := fmt.Sprint(tab.Header, " ", plain(tab.Rows)); got != want {
 					t.Fatalf("sheet %d: %s, want %s", i, got, want)
 				}
 			}

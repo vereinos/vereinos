@@ -36,6 +36,10 @@ func (f *fakeMembers) List(_ context.Context, opt members.ListOptions) ([]member
 
 func (f *fakeMembers) Count(context.Context, members.Status) (int, error) { return len(f.list), nil }
 
+func (f *fakeMembers) Fields(context.Context) (members.FieldConfig, error) {
+	return members.FieldConfig{Enabled: members.ImportOptional}, nil
+}
+
 func (f *fakeMembers) Status(m members.Member) members.Status {
 	if m.LeftOn != "" {
 		return members.StatusLeft

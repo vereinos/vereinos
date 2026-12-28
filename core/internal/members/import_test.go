@@ -17,16 +17,16 @@ func TestCheckImport(t *testing.T) {
 		in   ImportMember
 		want map[string]string
 	}{
-		{"valid active", ImportMember{" Erika ", "Muster", "2020-01-01", ""}, nil},
-		{"valid left", ImportMember{"Erika", "Muster", "2020-01-01", "2024-06-30"}, nil},
-		{"leaving in the future", ImportMember{"Erika", "Muster", "2020-01-01", "2027-01-01"}, nil},
-		{"last year of retention", ImportMember{"Erika", "Muster", "2020-01-01", "2023-12-31"}, nil},
-		{"retention run out", ImportMember{"Erika", "Muster", "2020-01-01", "2022-12-31"}, map[string]string{"left_on": CodeRetentionExpired}},
-		{"names", ImportMember{"", "Muster\x00", "2020-01-01", ""}, map[string]string{"given_name": CodeRequired, "family_name": CodeInvalidChars}},
-		{"name too long", ImportMember{strings.Repeat("a", 101), "Muster", "2020-01-01", ""}, map[string]string{"given_name": CodeTooLong}},
-		{"no joining date", ImportMember{"Erika", "Muster", "", ""}, map[string]string{"joined_on": CodeRequired}},
-		{"no calendar day", ImportMember{"Erika", "Muster", "2024-02-31", "2024-13-01"}, map[string]string{"joined_on": CodeInvalidDate, "left_on": CodeInvalidDate}},
-		{"left before joined", ImportMember{"Erika", "Muster", "2024-01-02", "2024-01-01"}, map[string]string{"left_on": CodeBeforeJoined}},
+		{"valid active", ImportMember{GivenName: " Erika ", FamilyName: "Muster", JoinedOn: "2020-01-01", LeftOn: ""}, nil},
+		{"valid left", ImportMember{GivenName: "Erika", FamilyName: "Muster", JoinedOn: "2020-01-01", LeftOn: "2024-06-30"}, nil},
+		{"leaving in the future", ImportMember{GivenName: "Erika", FamilyName: "Muster", JoinedOn: "2020-01-01", LeftOn: "2027-01-01"}, nil},
+		{"last year of retention", ImportMember{GivenName: "Erika", FamilyName: "Muster", JoinedOn: "2020-01-01", LeftOn: "2023-12-31"}, nil},
+		{"retention run out", ImportMember{GivenName: "Erika", FamilyName: "Muster", JoinedOn: "2020-01-01", LeftOn: "2022-12-31"}, map[string]string{"left_on": CodeRetentionExpired}},
+		{"names", ImportMember{GivenName: "", FamilyName: "Muster\x00", JoinedOn: "2020-01-01", LeftOn: ""}, map[string]string{"given_name": CodeRequired, "family_name": CodeInvalidChars}},
+		{"name too long", ImportMember{GivenName: strings.Repeat("a", 101), FamilyName: "Muster", JoinedOn: "2020-01-01", LeftOn: ""}, map[string]string{"given_name": CodeTooLong}},
+		{"no joining date", ImportMember{GivenName: "Erika", FamilyName: "Muster", JoinedOn: "", LeftOn: ""}, map[string]string{"joined_on": CodeRequired}},
+		{"no calendar day", ImportMember{GivenName: "Erika", FamilyName: "Muster", JoinedOn: "2024-02-31", LeftOn: "2024-13-01"}, map[string]string{"joined_on": CodeInvalidDate, "left_on": CodeInvalidDate}},
+		{"left before joined", ImportMember{GivenName: "Erika", FamilyName: "Muster", JoinedOn: "2024-01-02", LeftOn: "2024-01-01"}, map[string]string{"left_on": CodeBeforeJoined}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -69,9 +69,9 @@ func TestImport(t *testing.T) {
 		return audit.Entry{Actor: testActor, Action: "import.members", Details: map[string]string{"created": fmt.Sprint(r.Created), "skipped": fmt.Sprint(r.Skipped)}}
 	}
 	res, err := svc.Import(ctx, testActor, []ImportMember{
-		{"ERIKA", "muster", "2020-01-01", ""},
-		{"Max", "Muster", "2021-03-04", "2024-06-30"},
-		{" Anna ", "Beispiel", "2022-01-01", ""},
+		{GivenName: "ERIKA", FamilyName: "muster", JoinedOn: "2020-01-01", LeftOn: ""},
+		{GivenName: "Max", FamilyName: "Muster", JoinedOn: "2021-03-04", LeftOn: "2024-06-30"},
+		{GivenName: " Anna ", FamilyName: "Beispiel", JoinedOn: "2022-01-01", LeftOn: ""},
 	}, nil, summary)
 	if err != nil || res != (ImportResult{Created: 2, Skipped: 1}) {
 		t.Fatalf("Import = %+v, %v", res, err)
@@ -110,7 +110,7 @@ func TestImport(t *testing.T) {
 
 	// Again: everything is there, nothing is created.
 	before := snapshot(t, st)
-	if res, err := svc.Import(ctx, testActor, []ImportMember{{"Max", "Muster", "2021-03-04", "2024-06-30"}}, nil, nil); err != nil || res != (ImportResult{Skipped: 1}) {
+	if res, err := svc.Import(ctx, testActor, []ImportMember{{GivenName: "Max", FamilyName: "Muster", JoinedOn: "2021-03-04", LeftOn: "2024-06-30"}}, nil, nil); err != nil || res != (ImportResult{Skipped: 1}) {
 		t.Fatalf("second import = %+v, %v", res, err)
 	}
 	if snapshot(t, st) != before {
@@ -123,9 +123,9 @@ func TestImportRefusesInvalidAndDuplicates(t *testing.T) {
 	svc, _, st := newService(t, 3, "2026-05-01")
 	before, entries := snapshot(t, st), records(t, svc)
 	_, err := svc.Import(ctx, testActor, []ImportMember{
-		{"Erika", "Muster", "2020-01-01", ""},
-		{"Max", "Muster", "2020-02-31", ""},
-		{"erika", "MUSTER", "2020-01-01", ""},
+		{GivenName: "Erika", FamilyName: "Muster", JoinedOn: "2020-01-01", LeftOn: ""},
+		{GivenName: "Max", FamilyName: "Muster", JoinedOn: "2020-02-31", LeftOn: ""},
+		{GivenName: "erika", FamilyName: "MUSTER", JoinedOn: "2020-01-01", LeftOn: ""},
 	}, nil, nil)
 	wantFields(t, err, map[string]string{"1.joined_on": CodeInvalidDate, "2.member": CodeDuplicateInFile})
 	if snapshot(t, st) != before || fmt.Sprint(records(t, svc)) != fmt.Sprint(entries) {
@@ -152,9 +152,9 @@ func TestImportRollsBack(t *testing.T) {
 		return audit.Entry{Actor: testActor, Action: "import.members"}
 	}
 	_, err := svc.Import(ctx, testActor, []ImportMember{
-		{"Erika", "Muster", "2020-01-01", ""},
-		{"Boom", "Muster", "2020-01-01", ""},
-		{"Max", "Muster", "2020-01-01", ""},
+		{GivenName: "Erika", FamilyName: "Muster", JoinedOn: "2020-01-01", LeftOn: ""},
+		{GivenName: "Boom", FamilyName: "Muster", JoinedOn: "2020-01-01", LeftOn: ""},
+		{GivenName: "Max", FamilyName: "Muster", JoinedOn: "2020-01-01", LeftOn: ""},
 	}, nil, summary)
 	if err == nil {
 		t.Fatal("import succeeded")
@@ -168,7 +168,7 @@ func TestImportRollsBack(t *testing.T) {
 		t.Fatal(err)
 	}
 	bad := func(ImportResult) audit.Entry { return audit.Entry{Actor: testActor} }
-	if _, err := svc.Import(ctx, testActor, []ImportMember{{"Erika", "Muster", "2020-01-01", ""}}, nil, bad); err == nil {
+	if _, err := svc.Import(ctx, testActor, []ImportMember{{GivenName: "Erika", FamilyName: "Muster", JoinedOn: "2020-01-01", LeftOn: ""}}, nil, bad); err == nil {
 		t.Fatal("import with a refused summary succeeded")
 	}
 	if snapshot(t, st) != before {

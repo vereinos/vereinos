@@ -218,6 +218,18 @@ func (s *Service) count(ctx context.Context, req *Request) (int, error) {
 	}
 }
 
+// disabled are the columns of k whose optional field is turned off.
+func (s *Service) disabled(ctx context.Context, k Kind) ([]string, error) {
+	if k.Key != KindMembers {
+		return nil, nil
+	}
+	cfg, err := s.members.Fields(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return slices.DeleteFunc(slices.Clone(members.ImportOptional), cfg.Has), nil
+}
+
 func (s *Service) newWriter(w *bufio.Writer, req Request, at time.Time) writer {
 	switch req.Format {
 	case FormatICS:
@@ -269,10 +281,11 @@ func (r memberRow) text(col string) string {
 	case "id":
 		return r.m.ID
 	}
-	return ""
+	return r.m.Details.Get(col)
 }
 
-// json is null for left_on while the member has not left; departments is
+// json is null for left_on while the member has not left and for a
+// contact field without a value; departments is
 // a list of paths, groups a list of names.
 func (r memberRow) json(col string) any {
 	switch {
@@ -282,6 +295,8 @@ func (r memberRow) json(col string) any {
 		return nonNil(r.departments)
 	case col == "groups":
 		return nonNil(r.groups)
+	case slices.Contains(members.ImportOptional, col) && r.m.Details.Get(col) == "":
+		return nil
 	}
 	return r.text(col)
 }

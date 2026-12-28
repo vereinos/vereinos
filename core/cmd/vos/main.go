@@ -143,7 +143,9 @@ const usage = `vos – VereinOS administration
                                     readable for its owner only
 
   vos import members --file <file> [--sep ','|';'|tab] [--sheet N]
-        [--map field=Column]... [--dry-run]
+        [--map field=Column]... [--joined-on YYYY-MM-DD]
+        [--fill-postal] [--fill-phone] [--row-date LINE=YYYY-MM-DD]...
+        [--omit LINE]... [--enable field]... [--dry-run]
                                     import a member list (CSV, or sheet N
                                     of an XLSX or ODS file, the first
                                     without --sheet) like the import in the
@@ -155,9 +157,20 @@ const usage = `vos – VereinOS administration
                                     --map sets the column of a field
                                     (given_name, family_name, joined_on,
                                     left_on, status, department, fee_type,
-                                    id) instead of the
-                                    suggestion, field= removes it; --dry-run
-                                    stops after the preview
+                                    member_number, email, phone, street,
+                                    postal_code, city, country, id) instead
+                                    of the suggestion, field= removes it;
+                                    --joined-on is the joining date of rows
+                                    without one; --fill-postal and
+                                    --fill-phone add leading zeros a
+                                    spreadsheet dropped; --row-date gives a
+                                    duplicate row its own date, --omit
+                                    leaves it out; --dry-run stops after the
+                                    preview, so start with it; details the
+                                    club has turned off stop the import:
+                                    --enable turns one on with it (only with
+                                    the right to change the club's data),
+                                    --map field= leaves it out
 
 Every command except version, module, stand diff and stand plan takes
 --url (or VOS_URL), default http://127.0.0.1:8300. http:// works only for

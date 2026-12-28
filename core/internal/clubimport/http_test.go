@@ -23,6 +23,7 @@ import (
 	"vereinos.org/vereinos/core/internal/desk"
 	"vereinos.org/vereinos/core/internal/members"
 	"vereinos.org/vereinos/core/internal/roles"
+	"vereinos.org/vereinos/sdk/vostable"
 )
 
 const (
@@ -72,7 +73,8 @@ func (noCalendar) Location(string) *time.Location                       { return
 
 // export returns the member list as the export writes it in format
 // (query value, e.g. "xlsx" or "csv&sep=%3B"), with every column but
-// groups, which needs core.groups.read and is not imported, and every
+// groups, which needs core.groups.read and is not imported, and the
+// optional fields that are turned off, and every
 // member.
 func (e *env) export(format string) string {
 	e.t.Helper()
@@ -85,7 +87,13 @@ func (e *env) export(format string) string {
 		e.t.Fatal(err)
 	}
 	kind, _ := clubexport.KindOf(clubexport.KindMembers)
-	cols := slices.DeleteFunc(slices.Clone(kind.Columns), func(c string) bool { return c == "groups" })
+	cfg, err := e.members.Fields(context.Background())
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	cols := slices.DeleteFunc(slices.Clone(kind.Columns), func(c string) bool {
+		return c == "groups" || slices.Contains(members.ImportOptional, c) && !cfg.Has(c)
+	})
 	r := httptest.NewRequest("GET", clubexport.Prefix+"/members?format="+format+"&status=all&columns="+strings.Join(cols, ","), nil)
 	r.Header.Set("X-Test-Account", admin)
 	r.Header.Set("X-Test-Fresh", "1")
@@ -135,12 +143,10 @@ func TestRoundTripWithExport(t *testing.T) {
 // the row numbers of the sheet, the separator is empty and ignored.
 func TestXLSXUpload(t *testing.T) {
 	e := newEnv(t)
-	b := sheetBook(`<row r="2"><c t="inlineStr"><is><t>Vorname</t></is></c><c t="inlineStr"><is><t>Nachname</t></is></c><c t="inlineStr"><is><t>Eintritt</t></is></c></row>` +
+	rows := (`<row r="2"><c t="inlineStr"><is><t>Vorname</t></is></c><c t="inlineStr"><is><t>Nachname</t></is></c><c t="inlineStr"><is><t>Eintritt</t></is></c></row>` +
 		`<row r="4"><c t="inlineStr"><is><t>Erika</t></is></c><c t="inlineStr"><is><t>Muster</t></is></c><c s="1"><v>43831</v></c></row>` +
 		`<row r="9"><c t="inlineStr"><is><t>Max</t></is></c><c t="inlineStr"><is><t>Muster</t></is></c><c t="inlineStr"><is><t>31.02.2024</t></is></c></row>`)
-	b.styles = testStyles
-	file := string(b.bytes(t))
-	p := e.preview(form{file: file, sep: ptr(",")})
+	p := e.preview(form{file: xlsxFile(t, sheet{"M", rows}), sep: ptr(",")})
 	if p.Sep != "" || p.New != 1 || p.Invalid != 1 || len(p.Errors) != 1 || p.Errors[0].Line != 9 || p.Errors[0].Field != FieldJoinedOn {
 		t.Fatalf("preview: %+v", p)
 	}
@@ -148,8 +154,7 @@ func TestXLSXUpload(t *testing.T) {
 		t.Fatalf("sample: %q", p.Sample)
 	}
 
-	b.sheet = strings.Replace(b.sheet, "31.02.2024", "29.02.2024", 1)
-	file = string(b.bytes(t))
+	file := xlsxFile(t, sheet{"M", strings.Replace(rows, "31.02.2024", "29.02.2024", 1)})
 	if rec := e.importFile(form{file: file}); rec.Code != 200 || strings.TrimSpace(rec.Body.String()) != `{"created":2,"updated":0,"skipped":0}` {
 		t.Fatalf("import: %d %s", rec.Code, rec.Body)
 	}
@@ -161,22 +166,22 @@ func TestXLSXUpload(t *testing.T) {
 	var big bytes.Buffer
 	zw := zip.NewWriter(&big)
 	w, _ := zw.CreateHeader(&zip.FileHeader{Name: "x", Method: zip.Store})
-	_, _ = w.Write(make([]byte, MaxFileSize))
+	_, _ = w.Write(make([]byte, vostable.MaxFileSize))
 	_ = zw.Close()
 	if rec := e.post(previewPath, form{file: big.String()}); rec.Code != http.StatusRequestEntityTooLarge || errorCode(t, rec) != "too_large" {
 		t.Fatalf("large: %d %s", rec.Code, rec.Body)
 	}
-	var rows strings.Builder
-	rows.WriteString(`<row><c t="inlineStr"><is><t>Vorname</t></is></c></row>`)
-	for range MaxRows + 1 {
-		rows.WriteString(`<row><c t="inlineStr"><is><t>Erika</t></is></c></row>`)
+	var many strings.Builder
+	many.WriteString(`<row><c t="inlineStr"><is><t>Vorname</t></is></c></row>`)
+	for range vostable.MaxRows + 1 {
+		many.WriteString(`<row><c t="inlineStr"><is><t>Erika</t></is></c></row>`)
 	}
-	if rec := e.post(previewPath, form{file: string(sheetBook(rows.String()).bytes(t))}); rec.Code != 422 || errorCode(t, rec) != CodeTooManyRows {
+	if rec := e.post(previewPath, form{file: xlsxFile(t, sheet{"M", many.String()})}); rec.Code != 422 || errorCode(t, rec) != vostable.CodeTooManyRows {
 		t.Fatalf("rows: %d %s", rec.Code, rec.Body)
 	}
-	broken := sheetBook(`<row><c t="inlineStr"><is><t>Erika Muster</t></is></c><c><v>Erika</v></c></row>`)
+	broken := xlsxFile(t, sheet{"M", xlsxRow("Erika Muster", num("Erika"))})
 	for _, path := range []string{previewPath, importPath} {
-		if rec := e.post(path, form{file: string(broken.bytes(t))}); rec.Code != 422 || strings.TrimSpace(rec.Body.String()) != `{"error":"invalid_xlsx"}` {
+		if rec := e.post(path, form{file: broken}); rec.Code != 422 || strings.TrimSpace(rec.Body.String()) != `{"error":"invalid_xlsx"}` {
 			t.Fatalf("%s broken: %d %s", path, rec.Code, rec.Body)
 		}
 	}
@@ -243,7 +248,7 @@ func TestDuplicates(t *testing.T) {
 func TestLimits(t *testing.T) {
 	e := newEnv(t)
 	header := "Vorname;Nachname;Eintritt\n"
-	big := header + strings.Repeat("x", MaxFileSize-len(header)+1)
+	big := header + strings.Repeat("x", vostable.MaxFileSize-len(header)+1)
 	for _, path := range []string{previewPath, importPath} {
 		if rec := e.post(path, form{file: big}); rec.Code != http.StatusRequestEntityTooLarge || errorCode(t, rec) != "too_large" {
 			t.Fatalf("%s with %d bytes: %d %s", path, len(big), rec.Code, rec.Body)
@@ -251,13 +256,13 @@ func TestLimits(t *testing.T) {
 	}
 	// Exactly the limit is read (and is no valid CSV here).
 	if rec := e.post(previewPath, form{file: big[:len(big)-1]}); rec.Code == http.StatusRequestEntityTooLarge {
-		t.Fatal("a file of exactly MaxFileSize was refused as too large")
+		t.Fatal("a file of exactly vostable.MaxFileSize was refused as too large")
 	}
-	rows := header + strings.Repeat("Erika;Muster;2020-01-01\n", MaxRows+1)
-	if rec := e.post(previewPath, form{file: rows}); rec.Code != http.StatusUnprocessableEntity || errorCode(t, rec) != CodeTooManyRows {
-		t.Fatalf("%d rows: %d %s", MaxRows+1, rec.Code, rec.Body)
+	rows := header + strings.Repeat("Erika;Muster;2020-01-01\n", vostable.MaxRows+1)
+	if rec := e.post(previewPath, form{file: rows}); rec.Code != http.StatusUnprocessableEntity || errorCode(t, rec) != vostable.CodeTooManyRows {
+		t.Fatalf("%d rows: %d %s", vostable.MaxRows+1, rec.Code, rec.Body)
 	}
-	if rec := e.post(previewPath, form{file: strings.Repeat("a;", MaxColumns) + "b\n"}); rec.Code != 422 || errorCode(t, rec) != CodeTooManyColumns {
+	if rec := e.post(previewPath, form{file: strings.Repeat("a;", vostable.MaxColumns) + "b\n"}); rec.Code != 422 || errorCode(t, rec) != vostable.CodeTooManyColumns {
 		t.Fatalf("columns: %d %s", rec.Code, rec.Body)
 	}
 	if rec := e.post(previewPath, form{file: "a;b\nx;\"y\n"}); rec.Code != 422 || strings.TrimSpace(rec.Body.String()) != `{"error":"invalid_csv","fields":{"line":"2"}}` {
@@ -455,13 +460,13 @@ func TestWizard(t *testing.T) {
 		status int
 		want   string
 	}{
-		{`{"step":3,"sep":"|","mapping":{}}`, 400, `{"error":"invalid","fields":{"sep":"unknown","step":"unknown"}}`},
+		{`{"step":4,"sep":"|","mapping":{}}`, 400, `{"error":"invalid","fields":{"sep":"unknown","step":"unknown"}}`},
 		{`{"step":0,"sep":"","sheet":64,"mapping":{}}`, 400, `{"error":"invalid","fields":{"sheet":"unknown"}}`},
 		{`{"step":0,"sep":"","sheet":-1,"mapping":{}}`, 400, `{"error":"invalid","fields":{"sheet":"unknown"}}`},
 		{`{"step":0,"sep":"","sheet":"Aktive","mapping":{}}`, 400, `{"error":"invalid_body"}`},
-		{`{"step":0,"sep":"","mapping":{"email":"E-Mail"}}`, 400, `{"error":"invalid","fields":{"mapping.mapping":"unknown"}}`},
+		{`{"step":0,"sep":"","mapping":{"birth_date":"Geburt"}}`, 400, `{"error":"invalid","fields":{"mapping.mapping":"unknown"}}`},
 		{`{"step":0,"sep":"","mapping":{"given_name":"A","family_name":"A"}}`, 400, `{"error":"invalid","fields":{"mapping.family_name":"repeated","mapping.given_name":"repeated"}}`},
-		{`{"step":0,"sep":"","mapping":{"given_name":"` + strings.Repeat("a", MaxHeader+1) + `"}}`, 400, `{"error":"invalid","fields":{"mapping.given_name":"invalid"}}`},
+		{`{"step":0,"sep":"","mapping":{"given_name":"` + strings.Repeat("a", vostable.MaxHeader+1) + `"}}`, 400, `{"error":"invalid","fields":{"mapping.given_name":"invalid"}}`},
 		{`{"step":0,"sep":"","mapping":{},"file":"x"}`, 400, `{"error":"invalid_body"}`},
 		{`{"step":0,"sep":"","mapping":{"given_name":"` + strings.Repeat("a", MaxWizardState) + `"}}`, 400, `{"error":"too_large"}`},
 	} {

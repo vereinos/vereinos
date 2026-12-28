@@ -1,6 +1,6 @@
 import { act } from 'react';
 import { describe, expect, it } from 'vitest';
-import { IMPORT_PATH, parseChoice, type ImportChoice } from '@/lib/club-import';
+import { IMPORT_PATH, isLastRow, noAnswers, parseChoice, parsePreview, type Answers, type ImportChoice } from '@/lib/club-import';
 import { MEMBERS_PATH } from '@/lib/members';
 import { deskBody } from '@/test/desk';
 import { calls, click, expectForbidden, flush, jsonResponse, renderApp, rightsOnly, stubApi, unmountAll } from '@/test/render';
@@ -161,6 +161,14 @@ async function toMapping(api: ReturnType<typeof importApi>) {
   return app;
 }
 
+/** The error table: line, field, and the problem with the content of the row. */
+function errorRows(root: ParentNode): (string | null | undefined)[][] {
+  return [...root.querySelectorAll('[data-import-errors] tbody tr')].map((tr) => {
+    const [field, ...problem] = [...tr.querySelectorAll('span')].map((s) => s.textContent);
+    return [tr.querySelector('td')?.textContent, field, problem.join('')];
+  });
+}
+
 describe('import wizard', () => {
   it('walks from the file through the suggested mapping to a preview without errors', async () => {
     const api = importApi();
@@ -259,17 +267,17 @@ describe('import wizard', () => {
 
   it('needs a column for every required field, each column once', async () => {
     const app = await toMapping(importApi());
-    await select(app.container, 'joined_on', '');
+    await select(app.container, 'family_name', '');
     await click(button(app.container, 'Weiter'));
     await flush();
     expect(heading(app.container)).toBe('Spalten zuordnen');
-    expect(message(app.container)).toBe('Wähle eine Spalte für Vorname, Nachname und Eintrittsdatum.');
-    expect(app.container.querySelector('select[name="vos-import-map-joined_on"]')?.getAttribute('aria-invalid')).toBe('true');
-    await select(app.container, 'joined_on', 'Vorname');
+    expect(message(app.container)).toBe('Wähle eine Spalte für Vorname und Nachname.');
+    expect(app.container.querySelector('select[name="vos-import-map-family_name"]')?.getAttribute('aria-invalid')).toBe('true');
+    await select(app.container, 'family_name', 'Vorname');
     await click(button(app.container, 'Weiter'));
     await flush();
     expect(message(app.container)).toBe('Jede Spalte passt nur zu einem Feld.');
-    await select(app.container, 'joined_on', 'Eintritt');
+    await select(app.container, 'family_name', 'Nachname');
     await select(app.container, 'left_on', 'Bemerkung');
     await click(button(app.container, 'Weiter'));
     await flush();
@@ -289,12 +297,10 @@ describe('import wizard', () => {
     expect(app.container.querySelector('[data-import-summary]')?.textContent).toBe(
       '4 Zeilen: 0 neu, 1 bereits vorhanden, 3 mit Fehlern',
     );
-    const rows = [...app.container.querySelectorAll('[data-import-errors] tbody tr')].map((tr) =>
-      [...tr.querySelectorAll('td')].map((td) => td.textContent),
-    );
+    const rows = errorRows(app.container);
     expect(rows).toEqual([
       ['3', 'Eintritt', 'Kein gültiges Datum (2024-03-01 oder 01.03.2024)Max · Muster · 31.02.2024'],
-      ['5', 'ganze Zeile', 'Diese Person oder ID steht mehrmals in der DateiErika · Muster · 01.02.2020'],
+      ['5', 'ganze Zeile', 'Diese Person oder Kennung steht mehrmals in der DateiErika · Muster · 01.02.2020'],
       ['6', 'Austritt', 'Unbekannter FehlerOtto'],
     ]);
     expect(app.text()).toContain('Trennzeichen und Zuordnung bleiben dabei erhalten.');
@@ -490,14 +496,14 @@ describe('import wizard', () => {
     for (const bad of [
       null,
       [],
-      { ...c, step: 3 },
+      { ...c, step: 4 },
       { ...c, sep: '|' },
       { ...c, sheet: 64 },
       { ...c, sheet: -1 },
       { ...c, sheet: 1.5 },
       { ...c, sheet: 'Aktive' },
       { ...c, mapping: null },
-      { ...c, mapping: { email: 'E-Mail' } },
+      { ...c, mapping: { birth_date: 'Geburtsdatum' } },
       { ...c, mapping: { given_name: '' } },
       { ...c, mapping: { given_name: 'x'.repeat(101) } },
     ]) {
@@ -604,7 +610,7 @@ describe('sheets in the import wizard', () => {
 
     await click(button(app.container, 'Später'));
     await flush();
-    expect(api.state.puts).toEqual([{ step: 2, sep: '', sheet: 2, mapping: { given_name: 'Vorname', family_name: 'Name', joined_on: 'Seit' } }]);
+    expect(api.state.puts).toEqual([{ step: 3, sep: '', sheet: 2, mapping: { given_name: 'Vorname', family_name: 'Name', joined_on: 'Seit' } }]);
     for (const name of SHEETS.filter(Boolean)) expect(JSON.stringify(api.state.puts)).not.toContain(name);
   });
 
@@ -719,27 +725,27 @@ describe('updates in the import wizard', () => {
   it('maps the id column of an export', async () => {
     const { app } = await toPreview(UPDATE_PREVIEW);
     await click(button(app.container, 'Zurück'));
-    expect(app.container.querySelector('label[for="vos-import-map-id"]')?.textContent).toBe('ID (aus VereinOS-Export)');
+    expect(app.container.querySelector('label[for="vos-import-map-id"]')?.textContent).toBe('Kennung (aus dem VereinOS-Export)');
     expect(mapped(app.container, 'id')).toBe('id');
     expect(app.container.querySelector('select[name="vos-import-map-id"]')?.getAttribute('aria-describedby')).toBe('vos-import-map-id-hint');
-    expect(app.text()).toContain('ohne ID wird kein vorhandenes Mitglied geändert');
+    expect(app.text()).toContain('Leere Zellen ändern nichts.');
   });
 
   it('sums up new, changed and unchanged rows and lists the changes', async () => {
     const { app } = await toPreview(UPDATE_PREVIEW);
     expect(app.container.querySelector('[data-import-summary]')?.textContent).toBe(
-      '120 Zeilen: 10 neu (davon 2 mit unbekannter ID), 25 geändert, 83 unverändert, 2 mit Fehlern',
+      '120 Zeilen: 10 neu (davon 2 mit unbekannter Kennung), 25 geändert, 83 unverändert, 2 mit Fehlern',
     );
     expect(app.container.querySelector('[data-import-unknown-id]')?.textContent).toContain('vielleicht auf eigenen Antrag');
     const table = app.container.querySelector('[data-import-changes]')!;
-    expect([...table.querySelectorAll('th')].map((th) => th.textContent)).toEqual(['Zeile', 'Feld', 'Bisher', 'Neu']);
+    expect([...table.querySelectorAll('th')].map((th) => th.textContent)).toEqual(['Zeile', 'Feld und Änderung']);
     expect([...table.querySelectorAll('tbody tr')].map((tr) => [...tr.querySelectorAll('td')].map((td) => td.textContent))).toEqual([
-      ['3', 'Vorname', 'Erika', 'Erica'],
-      ['4', 'Austritt', '(leer)', '2026-12-31'],
+      ['3', 'VornameBisher: ErikaNeu: Erica'],
+      ['4', 'AustrittBisher: (leer)Neu: 2026-12-31'],
     ]);
     expect(app.text()).toContain('Es werden nur die ersten 100 Änderungen gezeigt; übernommen werden alle.');
-    const errors = [...app.container.querySelectorAll('[data-import-errors] tbody tr')].map((tr) => tr.querySelectorAll('td')[2]?.textContent);
-    expect(errors).toEqual(['Ein Austritt lässt sich nicht ändern; bei Rückkehr neu aufnehmenIda', 'Keine gültige ID aus VereinOSOtto']);
+    const errors = errorRows(app.container).map((r) => r[2]);
+    expect(errors).toEqual(['Ein Austritt lässt sich nicht ändern; bei Rückkehr neu aufnehmenIda', 'Keine gültige Kennung aus VereinOSOtto']);
     expect(hasButton(app.container, 'Importieren')).toBe(false);
   });
 
@@ -776,9 +782,7 @@ describe('updates in the import wizard', () => {
       ],
     };
     let { app } = await toPreview(withErrors);
-    const errors = [...app.container.querySelectorAll('[data-import-errors] tbody tr')].map((tr) =>
-      [...tr.querySelectorAll('td')].map((td) => td.textContent),
-    );
+    const errors = errorRows(app.container);
     expect(errors).toEqual([
       ['5', 'Abteilung', 'Mehrere Abteilungen heißen so; gib den Pfad an, etwa „Fußball / Jugend“Ida · Jugend'],
       ['6', 'Beitragsart', 'Diese Beitragsart gibt es in der Abteilung nichtOtto · Senioren'],
@@ -1004,5 +1008,444 @@ describe('AI suggestion in the import wizard', () => {
     await flush();
     expect(button(app.container, 'Vorschlag holen').getAttribute('aria-disabled')).toBeNull();
     expect(mapped(app.container, 'family_name')).toBe('Bemerkung');
+  });
+});
+
+/** Invented people; the answers of this small core follow from options and the fields turned on. */
+const CONTACT_MAPPING = { given_name: 'Vorname', family_name: 'Nachname', phone: 'Telefon', postal_code: 'PLZ' };
+
+interface Options {
+  enable?: string[];
+  joined_on?: string;
+  fill_postal?: boolean;
+  fill_phone?: boolean;
+  rows?: Record<string, { joined_on?: string; omit?: boolean }>;
+}
+
+function contactApi(on: string[] = [], extra: Record<string, unknown> = {}) {
+  const api = importApi();
+  const state = { enabled: on, options: [] as (Options | null)[] };
+  const plain = api.routes[`POST ${API}/members`]!;
+  const read = (init?: RequestInit) => {
+    const raw = (init?.body as FormData).get('options');
+    const o = raw === null ? null : (JSON.parse(String(raw)) as Options);
+    state.options.push(o);
+    return o ?? {};
+  };
+  api.routes[`POST ${API}/members`] = async (init?: RequestInit) => {
+    const res = await plain(init);
+    if (res.status === 200) state.enabled = [...state.enabled, ...(read(init).enable ?? [])];
+    return res;
+  };
+  api.routes[`POST ${API}/members/preview`] = async (init?: RequestInit) => {
+    const o = read(init);
+    const has = (f: string) => state.enabled.includes(f) || o.enable?.includes(f) === true;
+    const disabled = ['phone', 'postal_code'].filter((f) => !state.enabled.includes(f));
+    const row = (line: number) => {
+      const a = o.rows?.[line];
+      return { line, group: 1, name: 'Erika Muster', joined_on: a?.joined_on ?? o.joined_on, base_joined_on: o.joined_on, shared: true, omitted: a?.omit === true, details: { email: line === 2 ? 'erika@example.org' : '', city: `Ort ${line}` } };
+    };
+    const rows = [row(2), row(3)];
+    const solved = rows.some((r) => r.omitted) || rows[0]!.joined_on !== rows[1]!.joined_on;
+    const omitted = rows.filter((r) => r.omitted).length;
+    const errors = [
+      ...(o.joined_on && !solved ? [{ line: 3, field: '', code: 'duplicate_in_file', cells: ['Erika', 'Muster'] }] : []),
+      ...(has('postal_code') && !o.fill_postal ? [{ line: 4, field: 'postal_code', code: 'postal_code_four_digits', cells: ['Max'] }] : []),
+    ];
+    return jsonResponse({
+      format: 'csv',
+      sheets: [],
+      sheet: 0,
+      sep: ';',
+      header: ['Vorname', 'Nachname', 'Telefon', 'PLZ'],
+      mapping: CONTACT_MAPPING,
+      missing: [],
+      rows: 3,
+      new: 3 - omitted - errors.length,
+      existing: 0,
+      invalid: errors.length,
+      omitted,
+      errors,
+      sample: [],
+      disabled,
+      enabling: disabled.filter(has),
+      without_contacts: has('phone') ? 0 : 3,
+      contact_rows: has('phone') ? [] : [{ line: 2, name: 'Erika Muster' }, { line: 4, name: '' }],
+      contact_rows_truncated: !has('phone'),
+      questions: {
+        joined_on: { count: 3, examples: [] },
+        postal_code: has('postal_code') ? { count: 1, examples: [{ from: '1067', to: '01067' }] } : null,
+        phone: has('phone') ? { count: 2, examples: [{ from: '371 000', to: '0371 000' }] } : null,
+      },
+      duplicates: o.joined_on ? rows.map((r) => ({ ...r, open: !solved && !r.omitted })) : [],
+      digest: 'd-contacts',
+      ...extra,
+    });
+  };
+  return { api, state };
+}
+
+const CLUB_RIGHTS = ['core.members.read', 'core.members.write', 'core.club.write'];
+
+/** Opens the wizard, takes a file and goes on from the mapping. */
+async function toQuestions(api: ReturnType<typeof importApi>, rights = CLUB_RIGHTS) {
+  stub(api, rightsOnly(...rights));
+  const app = await renderApp({ path: IMPORT_PATH });
+  await flush();
+  await chooseFile(app.container, csv());
+  await next(app.container);
+  await next(app.container);
+  return app;
+}
+
+async function next(c: HTMLElement) {
+  await click(button(c, 'Weiter'));
+  await flush();
+}
+
+const asked = (c: HTMLElement) => [...c.querySelectorAll('[data-import-question]')].map((e) => e.getAttribute('data-import-question'));
+const radio = (c: HTMLElement, name: string, value: string) => c.querySelector<HTMLInputElement>(`input[name="${name}"][value="${value}"]`)!;
+const answerYes = (c: HTMLElement, key: string, yes = true) => click(radio(c, `vos-import-question-${key}`, yes ? 'yes' : 'no'));
+
+async function setDate(c: HTMLElement, name: string, value: string) {
+  const el = c.querySelector<HTMLInputElement>(`input[name="${name}"]`)!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, value);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}
+const COMMON = 'vos-import-question-joined_on-date';
+const follows = (a: Element, b: Element) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+
+describe('questions in the import wizard', () => {
+  it('asks each once, shows what an answer raises in the same step and imports with the answers', async () => {
+    stubWebAuthn();
+    const { api, state } = contactApi();
+    const app = await toQuestions(api);
+    const c = app.container;
+    expect(heading(c)).toBe('Rückfragen beantworten');
+    expect(progress(c)).toBe('Schritt 3 von 4');
+    expect(asked(c)).toEqual(['enable', 'joined_on']);
+    expect(c.querySelectorAll('[data-import-question] input:checked')).toHaveLength(0);
+    for (const label of ['Zurück', 'Später', 'Jetzt nicht']) expect(button(c, label)).toBeTruthy();
+    // Purpose and retention of each detail.
+    const enable = c.querySelector('[data-import-question="enable"]')!;
+    expect(enable.querySelectorAll('li')).toHaveLength(2);
+    expect(enable.textContent).toContain('Um Mitglieder bei kurzfristigen Änderungen zu erreichen.');
+    expect(enable.textContent?.match(/Frist:/g)).toHaveLength(1);
+    expect(enable.textContent).toContain('Eingeschaltet wird erst beim Import.');
+
+    // Nothing goes on without an answer.
+    await next(c);
+    expect(message(c)).toBe('Bitte beantworte zuerst die markierten Fragen.');
+    expect(document.activeElement?.id).toBe('vos-import-question-enable');
+    // The section that takes the focus says what is missing.
+    expect(document.getElementById(enable.getAttribute('aria-describedby')!)?.textContent).toBe('Wähle, ob die Angaben eingeschaltet werden.');
+
+    await answerYes(c, 'enable');
+    await setDate(c, COMMON, '2020-01-01');
+    await next(c);
+    expect(state.enabled).toEqual([]);
+    expect(heading(c)).toBe('Rückfragen beantworten');
+    // The answer stays, so it can change.
+    expect(asked(c)).toEqual(['enable', 'joined_on', 'duplicates', 'postal_code', 'phone']);
+    expect(radio(c, 'vos-import-question-enable', 'yes').checked).toBe(true);
+    expect(c.querySelector('[data-import-questions-note]')?.textContent).toBe('Durch deine Antwort gibt es noch 3 Fragen.');
+    expect(document.activeElement?.id).toBe('vos-import-question-duplicates');
+    expect([...c.querySelectorAll('[data-import-examples] li')].map((li) => li.textContent)).toEqual(['1067 → 01067', '371 000 → 0371 000']);
+    expect(c.querySelectorAll('[data-import-question] input:checked')).toHaveLength(1);
+    // The line and what tells the rows apart, also an empty cell.
+    const duplicate = c.querySelector('[data-import-duplicate="3"]')!;
+    expect(duplicate.querySelector('legend')?.textContent).toContain('Zeile 3: Erika Muster');
+    expect([...duplicate.querySelectorAll('[data-import-duplicate-details] li')].map((li) => li.textContent)).toEqual(['E-Mail: (leer)', 'Ort: Ort 3']);
+    // Read with the choices of the row.
+    expect(document.getElementById(duplicate.getAttribute('aria-describedby')!)).toBe(duplicate.querySelector('[data-import-duplicate-details]'));
+    expect(c.querySelector('[data-import-fixed-date]')).toBeNull();
+
+    await click(radio(c, 'vos-import-row-3', 'omit'));
+    // One row of the person stays.
+    expect(radio(c, 'vos-import-row-2', 'omit').disabled).toBe(true);
+    // The button to clear the choice goes; the focus stays in the row.
+    await click(button(duplicate, 'Auswahl aufheben'));
+    expect(document.activeElement).toBe(radio(c, 'vos-import-row-3', 'own'));
+    expect(duplicate.querySelectorAll('input:checked')).toHaveLength(0);
+    await click(radio(c, 'vos-import-row-3', 'omit'));
+    await answerYes(c, 'postal_code');
+    await answerYes(c, 'phone', false);
+    await next(c);
+    expect(heading(c)).toBe('Vorschau prüfen');
+    expect(progress(c)).toBe('Schritt 4 von 4');
+    expect(c.querySelector('[data-import-summary]')?.textContent).toBe('3 Zeilen: 2 neu, 1 weggelassen, 0 mit Fehlern');
+    expect(c.querySelector('[data-import-enabling]')?.textContent).toBe('Der Import schaltet für den ganzen Verein ein: Telefon und Postleitzahl.');
+    expect(state.enabled).toEqual([]);
+    const want = { enable: ['phone', 'postal_code'], joined_on: '2020-01-01', fill_postal: true, fill_phone: false, rows: { 3: { omit: true } } };
+    expect(state.options.at(-1)).toEqual(want);
+
+    await click(button(c, 'Importieren'));
+    await flush();
+    await click(button(openDialog(), 'Mit Passkey bestätigen'));
+    await flush();
+    await flush();
+    expect(heading(c)).toBe('Import abgeschlossen');
+    expect(state.options.at(-1)).toEqual(want);
+    expect(state.enabled).toEqual(['phone', 'postal_code']);
+    // No contact data stayed out, so nothing to add.
+    expect(c.querySelector('[data-import-done-contacts]')).toBeNull();
+  });
+
+  it('gives a duplicate row its own date, needs that date and forgets it with another common date', async () => {
+    const { api, state } = contactApi(['phone', 'postal_code']);
+    const app = await toQuestions(api);
+    const c = app.container;
+    expect(asked(c)).toEqual(['joined_on', 'postal_code', 'phone']);
+    await setDate(c, COMMON, '2020-01-01');
+    await answerYes(c, 'postal_code');
+    await answerYes(c, 'phone');
+    await next(c);
+    await click(radio(c, 'vos-import-row-3', 'own'));
+    await next(c);
+    expect(c.textContent).toContain('Trag das eigene Datum ein oder hebe die Auswahl auf.');
+    await setDate(c, 'vos-import-row-3-date', '2021-02-03');
+    await next(c);
+    expect(heading(c)).toBe('Vorschau prüfen');
+    expect(state.options.at(-1)?.rows).toEqual({ 3: { joined_on: '2021-02-03' } });
+
+    await click(button(c, 'Zurück'));
+    expect(heading(c)).toBe('Rückfragen beantworten');
+    expect(radio(c, 'vos-import-question-phone', 'yes').checked).toBe(true);
+    await setDate(c, COMMON, '2019-01-01');
+    expect(asked(c)).not.toContain('duplicates');
+    await next(c);
+    expect(asked(c)).toContain('duplicates');
+    expect(state.options.at(-1)).toEqual({ joined_on: '2019-01-01', fill_postal: true, fill_phone: true });
+  });
+
+  it('goes on with duplicate rows and postal codes left as they are; the preview names them', async () => {
+    const { api } = contactApi(['phone', 'postal_code']);
+    const app = await toQuestions(api);
+    const c = app.container;
+    await setDate(c, COMMON, '2020-01-01');
+    await answerYes(c, 'postal_code', false);
+    await answerYes(c, 'phone', false);
+    await next(c);
+    await next(c);
+    expect(heading(c)).toBe('Vorschau prüfen');
+    const rows = [...c.querySelectorAll('[data-import-errors] tbody tr')].map((tr) => tr.textContent);
+    expect(rows[0]).toContain('steht mehrmals in der Datei');
+    expect(rows[1]).toContain('Postleitzahl');
+    expect(rows[1]).toContain('lass die führende Null ergänzen');
+    expect(hasButton(c, 'Importieren')).toBe(false);
+    // Another answer helps, so "Back" is the main button: a new file drops the answers.
+    const back = c.querySelector('[data-import-errors-back]')!;
+    expect(back.textContent).toMatch(/^Klick zuerst auf „Zurück“/);
+    // The file comes second, and only for what is left.
+    expect(back.nextElementSibling?.textContent).toMatch(/^Die übrigen Zeilen .* wählst die Datei noch einmal;/);
+    expect(c.textContent).not.toContain('Korrigiere diese Zeilen');
+    expect(button(c, 'Zurück').classList.contains('bg-primary')).toBe(true);
+    expect(button(c, 'Andere Datei wählen').classList.contains('bg-primary')).toBe(false);
+  });
+
+  it('skips the details without a yes, names the easy way first and shows the export after the import', async () => {
+    stubWebAuthn();
+    const { api, state } = contactApi();
+    const app = await toQuestions(api);
+    const c = app.container;
+    await answerYes(c, 'enable', false);
+    await setDate(c, COMMON, '2020-01-01');
+    await next(c);
+    await click(radio(c, 'vos-import-row-3', 'omit'));
+    await next(c);
+    const box = c.querySelector('[data-import-without-contacts]')!;
+    expect(box.querySelector('h2')?.textContent).toBe('Bei 3 Zeilen bleiben Kontaktdaten draußen');
+    expect(box.textContent).toContain('Telefon und Postleitzahl sind im Verein ausgeschaltet');
+    expect(box.textContent).toContain('klick auf „Zurück“ und wähle „Ja, für den ganzen Verein einschalten“');
+    expect(box.textContent).not.toContain('in der Mitgliederliste steht');
+    expect(box.textContent).toContain('Die Schritte dazu zeigen wir dir nach dem Import.');
+    // For whom it is, at most the first 100.
+    expect([...box.querySelectorAll('[data-import-contact-rows] li')].map((li) => li.textContent)).toEqual(['Zeile 2: Erika Muster', 'Zeile 4']);
+    expect(box.textContent).toContain('Es werden nur die ersten 100 gezeigt.');
+    // Nothing in the preview leaves the wizard: file and answers would be gone.
+    expect(box.querySelectorAll('a, button')).toHaveLength(0);
+
+    await click(button(c, 'Importieren'));
+    await flush();
+    await click(button(openDialog(), 'Mit Passkey bestätigen'));
+    await flush();
+    await flush();
+    expect(state.enabled).toEqual([]);
+    expect(state.options.at(-1)).toEqual({ joined_on: '2020-01-01', rows: { 3: { omit: true } } });
+    const done = c.querySelector('[data-import-done-contacts]')!;
+    expect(done.textContent).toContain('Bei 3 Zeilen wurden Kontaktdaten nicht übernommen.');
+    expect([...done.querySelectorAll('[data-import-contact-rows] li')].map((li) => li.textContent)).toEqual(['Zeile 2: Erika Muster', 'Zeile 4']);
+    expect([...done.querySelectorAll('[data-import-contact-steps] li')].map((li) => li.textContent)).toEqual([
+      'Lass die Angaben einschalten: Verwaltung → Verein → Angaben zu Mitgliedern.',
+      'Exportiere die Mitgliederliste mit der Kennung: Verwaltung → Export.',
+      'Ergänze die Angaben in der Export-Datei. Die Spalte „id“ lässt du unverändert.',
+      'Lies die Datei hier wieder ein.',
+    ]);
+    const toExport = button(done, 'Zum Export');
+    expect(toExport.getAttribute('href')).toBe('/verwaltung/export?auswahl=kontaktdaten');
+    // Up to 100 rows: they come after what to do.
+    expect(follows(toExport, done.querySelector('[data-import-contact-rows]')!)).toBe(true);
+  });
+
+  it('shows the steps in the preview without a link when there is nothing to import', async () => {
+    const { api } = contactApi(['phone', 'postal_code'], {
+      questions: {},
+      new: 0,
+      existing: 3,
+      invalid: 0,
+      errors: [],
+      without_contacts: 3,
+      existing_contacts: 3,
+      contact_rows: [2, 3, 4].map((line) => ({ line, name: `Person ${line}` })),
+      existing_disabled: [],
+    });
+    const app = await toQuestions(api);
+    const box = app.container.querySelector('[data-import-without-contacts]')!;
+    expect(box.textContent).toContain('3 Zeilen gehören zu Personen, die schon in der Mitgliederliste stehen.');
+    expect([...box.querySelectorAll('[data-import-contact-rows] li')].map((li) => li.textContent)).toEqual(['Zeile 2: Person 2', 'Zeile 3: Person 3', 'Zeile 4: Person 4']);
+    expect([...box.querySelectorAll('[data-import-contact-steps] li')].map((li) => li.textContent)[0]).toBe('Exportiere die Mitgliederliste mit der Kennung: Verwaltung → Export.');
+    expect(follows(box.querySelector('[data-import-contact-steps]')!, box.querySelector('[data-import-contact-rows]')!)).toBe(true);
+    expect(box.querySelectorAll('a, button')).toHaveLength(0);
+  });
+
+  it('says who may turn details on without core.club.write, and when the core refuses it', async () => {
+    const { api, state } = contactApi([], { questions: {} });
+    let app = await toQuestions(api, ['core.members.read', 'core.members.write']);
+    expect(app.container.querySelector('[data-import-enable-forbidden]')?.textContent).toContain('„Verein einrichten“');
+    expect(app.container.querySelectorAll('[data-import-question="enable"] input')).toHaveLength(0);
+    await next(app.container);
+    expect(heading(app.container)).toBe('Vorschau prüfen');
+    expect(app.container.querySelector('[data-import-without-contacts]')?.textContent).toContain('klick auf „Später“');
+    expect(state.options.every((o) => o === null)).toBe(true);
+    unmountAll();
+
+    const preview = api.routes[`POST ${API}/members/preview`]!;
+    api.routes[`POST ${API}/members/preview`] = (init?: RequestInit) =>
+      String((init?.body as FormData).get('options')).includes('enable')
+        ? jsonResponse({ error: 'forbidden', rights: ['core.club.write'] }, 403)
+        : preview(init);
+    app = await toQuestions(api);
+    await answerYes(app.container, 'enable');
+    await next(app.container);
+    expect(heading(app.container)).toBe('Rückfragen beantworten');
+    expect(app.container.querySelector('[data-import-enable-forbidden]')).toBeTruthy();
+    await next(app.container);
+    expect(heading(app.container)).toBe('Vorschau prüfen');
+  });
+
+  it('goes back to the question when the core refuses to turn details on with the import', async () => {
+    const { api, state } = contactApi([], { questions: {}, duplicates: [], errors: [], invalid: 0, new: 3 });
+    const app = await toQuestions(api);
+    const c = app.container;
+    await answerYes(c, 'enable');
+    await next(c);
+    api.routes[`POST ${API}/members`] = () => jsonResponse({ error: 'forbidden', rights: ['core.club.write'] }, 403);
+    stub(api, rightsOnly(...CLUB_RIGHTS));
+    await click(button(c, 'Importieren'));
+    await flush();
+    expect(heading(c)).toBe('Rückfragen beantworten');
+    expect(c.querySelector('[data-import-questions-note]')?.textContent).toBe('Einschalten darfst du nicht mehr. Nichts wurde importiert oder eingeschaltet.');
+    expect(c.querySelector('[data-import-enable-forbidden]')).toBeTruthy();
+    await next(c);
+    expect(heading(c)).toBe('Vorschau prüfen');
+    expect(state.options.at(-1)).toBeNull();
+  });
+
+  it('keeps one row of each person, as the core counts them', () => {
+    const row = (line: number, more = false) => ({ line, group: 1, name: 'Erika', joined_on: '2020-01-01', base_joined_on: '2020-01-01', shared: line === 2, more });
+    const answers = (rows: Answers['rows']): Answers => ({ ...noAnswers(), rows });
+    // A date of the file and the common one are the same person.
+    const p = parsePreview({ digest: 'd', duplicates: [row(2), row(3)] });
+    expect(isLastRow(p, noAnswers(), p.duplicates[1]!)).toBe(false);
+    expect(isLastRow(p, answers({ 2: { omit: true } }), p.duplicates[1]!)).toBe(true);
+    // Rows beyond the list stay, so the only listed one may go.
+    const cut = parsePreview({ digest: 'd', duplicates: [row(2, true)] });
+    expect(isLastRow(cut, noAnswers(), cut.duplicates[0]!)).toBe(false);
+  });
+
+  it('forgets the answers with another mapping and stores none of them', async () => {
+    const { api, state } = contactApi(['phone', 'postal_code']);
+    const app = await toQuestions(api);
+    const c = app.container;
+    await setDate(c, COMMON, '2020-01-01');
+    await click(button(c, 'Zurück'));
+    expect(heading(c)).toBe('Spalten zuordnen');
+    await select(c, 'phone', '');
+    await next(c);
+    expect(state.options.at(-1)).toBeNull();
+    expect(c.querySelector<HTMLInputElement>(`input[name="${COMMON}"]`)?.value).toBe('');
+    await setDate(c, COMMON, '2020-01-01');
+    await click(button(c, 'Später'));
+    await flush();
+    expect(api.state.puts).toEqual([{ step: 2, sep: '', sheet: 0, mapping: { given_name: 'Vorname', family_name: 'Nachname', postal_code: 'PLZ' } }]);
+  });
+
+  it('starts over with the rows when the core refuses the answers', async () => {
+    const { api } = contactApi(['phone', 'postal_code']);
+    const app = await toQuestions(api);
+    const c = app.container;
+    await setDate(c, COMMON, '2020-01-01');
+    await answerYes(c, 'postal_code');
+    await answerYes(c, 'phone');
+    await next(c);
+    await click(radio(c, 'vos-import-row-3', 'omit'));
+    api.routes[`POST ${API}/members/preview`] = async () => jsonResponse({ error: 'invalid', fields: { options: 'invalid' } }, 400);
+    stub(api, rightsOnly(...CLUB_RIGHTS));
+    await next(c);
+    expect(heading(c)).toBe('Rückfragen beantworten');
+    expect(message(c)).toContain('Eine Antwort passt nicht mehr zur Datei.');
+    expect(radio(c, 'vos-import-row-3', 'omit').checked).toBe(false);
+  });
+});
+
+describe('warnings in the import preview', () => {
+  it('shows people with another joining date, damaged numbers and addresses in one cell before "Import"', async () => {
+    const { api } = contactApi(['phone', 'postal_code'], {
+      questions: {},
+      new: 3,
+      invalid: 0,
+      errors: [],
+      name_warnings: [{ line: 4, name: 'Max Muster', joined_on: '2020-01-01', register_joined_on: '2015-06-07' }],
+      check_phones: [{ line: 3, phone: '49 371 000' }],
+      number_hint: true,
+      combined_address: 2,
+    });
+    const app = await toQuestions(api);
+    const c = app.container;
+    // Nothing to ask: one step less.
+    expect(heading(c)).toBe('Vorschau prüfen');
+    expect(progress(c)).toBe('Schritt 3 von 3');
+    const names = c.querySelector('[data-import-name-warnings]')!;
+    expect(names.querySelector('li')?.textContent).toMatch(/^Zeile 4: Max Muster, .*2020.*2015$/);
+    expect(names.compareDocumentPosition(button(c, 'Importieren')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(c.querySelector('[data-import-phones] li')?.textContent).toBe('Zeile 3: 49 371 000');
+    expect(c.querySelectorAll('[data-import-number-hint]')).toHaveLength(1);
+    expect(c.querySelector('[data-import-combined]')?.textContent).toContain('In 2 Zeilen stehen Postleitzahl und Ort in einer Zelle.');
+    // To correct the file there is a way to choose it again.
+    expect(button(c, 'Andere Datei wählen').classList.contains('bg-primary')).toBe(false);
+    await click(button(c, 'Zurück'));
+    expect(heading(c)).toBe('Spalten zuordnen');
+  });
+
+  it('has a text for every code of contact data', async () => {
+    const codes: [string, string, string][] = [
+      ['member_number', 'taken', 'Diese Nummer hat schon ein anderes Mitglied.'],
+      ['member_number', 'duplicate_in_file', 'Diese Mitgliedsnummer steht mehrmals in der Datei'],
+      ['country', 'invalid', 'Dieses Land kennt VereinOS nicht.'],
+      ['email', 'invalid', 'Keine gültige E-Mail-Adresse'],
+      ['email', 'too_long', 'Höchstens 254 Zeichen.'],
+      ['street', 'cell_too_long', 'Zelle länger als 200 Zeichen'],
+      ['joined_on', 'before_birth', 'vor dem Geburtsdatum'],
+      ['joined_on', 'birth_date_hidden', 'wer das Geburtsdatum sehen darf'],
+      ['email', 'disabled', 'ausgeschaltet'],
+    ];
+    const errors = codes.map(([field, code], i) => ({ line: i + 2, field, code, cells: [] }));
+    const { api } = contactApi(['phone', 'postal_code'], { questions: {}, errors, invalid: errors.length });
+    const app = await toQuestions(api);
+    const texts = errorRows(app.container).map((r) => r[2]);
+    expect(texts).toHaveLength(codes.length);
+    codes.forEach(([, , text], i) => expect(texts[i]).toContain(text));
   });
 });

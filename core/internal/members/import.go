@@ -26,12 +26,16 @@ const (
 	// CodeDuplicateMember: after an update, a member would have the
 	// ImportKey of another member or of a new one.
 	CodeDuplicateMember = "duplicate_member"
-	// CodeCancelLeave: an update would remove a leaving date in the
-	// future; only the member list cancels a leaving.
-	CodeCancelLeave = "cancel_leave"
 	// CodeAlreadyLeft: an update would change a leaving that has taken
 	// effect; a returning person joins anew.
 	CodeAlreadyLeft = "already_left"
+	// CodeBeforeBirth: an update would move the joining date before the
+	// date of birth of the member.
+	CodeBeforeBirth = "before_birth"
+	// CodeBirthDateHidden: the date of birth is turned on and the actor may
+	// not see it, so no update of theirs moves a joining date back,
+	// whatever date is stored (Changes.BirthDateHidden).
+	CodeBirthDateHidden = "birth_date_hidden"
 	// CodeInvalidID: a member id that does not have the form of the ids
 	// of the register.
 	CodeInvalidID = "invalid_id"
@@ -46,18 +50,25 @@ const (
 )
 
 // ImportMember is one member of an import. Dates are YYYY-MM-DD; LeftOn
-// is "" while the member has not left.
+// is "" while the member has not left. Details are the optional fields of
+// ImportOptional; "" means no value.
 type ImportMember struct {
 	GivenName  string
 	FamilyName string
 	JoinedOn   string
 	LeftOn     string
+	Details    Details
 }
+
+// ImportOptional are the optional fields an import takes: all but the date
+// of birth, in the order of OptionalFields.
+var ImportOptional = slices.DeleteFunc(slices.Clone(OptionalFields), func(f string) bool { return f == FieldBirthDate })
 
 // ImportUpdate is a change of a member by an import. Nil fields of
 // Changes stay as they are; LeftOn "" keeps the leaving date, any other
-// date sets or replaces it (as Leave). An import never removes a leaving
-// date. Expect holds the values the preview saw; one that no longer
+// date sets or replaces it (as Leave). An import never removes a value:
+// neither a leaving date nor an optional field (Changes.Optional holds no
+// ""). Expect holds the values the preview saw; one that no longer
 // holds when the transaction reads the member is ErrImportStale.
 type ImportUpdate struct {
 	ID      string
@@ -73,11 +84,17 @@ type ImportExpect struct {
 	FamilyName *string
 	JoinedOn   *string
 	LeftOn     *string
+	Optional   map[string]string
 }
 
 // holds reports whether m still has the expected values.
 func (e ImportExpect) holds(m Member) bool {
 	same := func(want *string, got string) bool { return want == nil || *want == got }
+	for f, v := range e.Optional {
+		if v != m.Details.Get(f) {
+			return false
+		}
+	}
 	return same(e.GivenName, m.GivenName) && same(e.FamilyName, m.FamilyName) &&
 		same(e.JoinedOn, m.JoinedOn) && same(e.LeftOn, m.LeftOn)
 }
@@ -108,8 +125,10 @@ type ImportAfter func(ctx context.Context, tx *sql.Tx, ids []string) error
 
 // CheckImport validates im with the rules of Create and Leave and, for a
 // member that left, the retention period: one whose period has run out
-// would be erased by the next purge and must not be created. It returns
-// im with trimmed names and the codes per field, nil if it is valid.
+// would be erased by the next purge and must not be created. The optional
+// fields are checked as by Create, but not whether they are turned on. It
+// returns im with the values in their stored form and the codes per field,
+// nil if it is valid.
 func (s *Service) CheckImport(im ImportMember) (ImportMember, map[string]string) {
 	fields := map[string]string{}
 	im.GivenName = checkName(fields, "given_name", im.GivenName)
@@ -125,10 +144,26 @@ func (s *Service) CheckImport(im ImportMember) (ImportMember, map[string]string)
 			fields["left_on"] = CodeRetentionExpired
 		}
 	}
+	for _, f := range im.Details.Set() {
+		if !slices.Contains(ImportOptional, f) {
+			fields[f] = CodeInvalid
+			continue
+		}
+		im.Details.Put(f, checkOptional(fields, f, im.Details.Get(f), s.today()))
+	}
 	if len(fields) == 0 {
 		return im, nil
 	}
 	return im, fields
+}
+
+// CheckImportOptional checks one optional field of ImportOptional as
+// CheckImport does and returns the stored form of v and a code, "" if it is
+// valid.
+func (s *Service) CheckImportOptional(field, v string) (string, string) {
+	fields := map[string]string{}
+	v = checkOptional(fields, field, v, s.today())
+	return v, fields[field]
 }
 
 // ImportKey is what makes two members the same person for an import:
@@ -137,6 +172,10 @@ func (s *Service) CheckImport(im ImportMember) (ImportMember, map[string]string)
 func ImportKey(givenName, familyName, joinedOn string) string {
 	return foldName(givenName) + "\x00" + foldName(familyName) + "\x00" + joinedOn
 }
+
+// NumberKey is what makes two membership numbers the same: "a-1" and "A-1"
+// are, as for the unique index of migration 0045.
+func NumberKey(number string) string { return strings.ToLower(number) }
 
 // foldName collapses white space to single spaces and maps every rune to
 // the smallest rune of its Unicode simple case folding orbit, so "MÜLLER"
@@ -179,17 +218,19 @@ func (s *Service) ImportRegister(ctx context.Context) ([]Member, error) {
 
 // DiffImport compares the member m with the row im of an import (checked
 // with CheckImport) and returns the update that makes m like the row, the
-// changed fields in the order given_name, family_name, joined_on, left_on
-// and the codes per field, nil if the update is valid. Only the fields in
-// mapped count; an unmapped field stays as it is. For left_on: a member
-// without leaving date gets the one of the row; a leaving date in the
-// future is replaced by another date, while an empty cell is
-// CodeCancelLeave; a leaving that has taken effect (today or before)
-// cannot change, any other value is CodeAlreadyLeft. The update expects
-// the values of m in the mapped fields (left_on also for a mapped status,
-// which is checked against it).
-func (s *Service) DiffImport(m Member, im ImportMember, mapped []string) (ImportUpdate, []string, map[string]string) {
-	u := ImportUpdate{ID: m.ID}
+// changed fields in the order given_name, family_name, joined_on, left_on,
+// ImportOptional and the codes per field, nil if the update is valid. Only
+// the fields in mapped count; an unmapped field stays as it is, and so does
+// one the row has no value for: an import never removes a value. For
+// left_on: a member without leaving date gets the one of the row; a leaving
+// date in the future is replaced by another date; a leaving that has taken
+// effect (today or before) cannot change, any other date is
+// CodeAlreadyLeft. The update expects the values of m in the mapped fields
+// (left_on also for a mapped status, the country also for a mapped postal
+// code, which are checked against them). cfg are the turned-on optional fields;
+// birthDateHidden tells that the actor may not see the date of birth.
+func (s *Service) DiffImport(m Member, im ImportMember, mapped []string, cfg FieldConfig, birthDateHidden bool) (ImportUpdate, []string, map[string]string) {
+	u := ImportUpdate{ID: m.ID, Changes: Changes{BirthDateHidden: birthDateHidden}}
 	has := func(f string) bool { return slices.Contains(mapped, f) }
 	expect := func(f string, v string) *string {
 		if has(f) {
@@ -206,25 +247,36 @@ func (s *Service) DiffImport(m Member, im ImportMember, mapped []string) (Import
 	if u.Expect.LeftOn == nil && has("status") {
 		u.Expect.LeftOn = &m.LeftOn
 	}
-	if has("given_name") && im.GivenName != m.GivenName {
+	if has("given_name") && im.GivenName != "" && im.GivenName != m.GivenName {
 		u.Changes.GivenName = &im.GivenName
 	}
-	if has("family_name") && im.FamilyName != m.FamilyName {
+	if has("family_name") && im.FamilyName != "" && im.FamilyName != m.FamilyName {
 		u.Changes.FamilyName = &im.FamilyName
 	}
-	if has("joined_on") && im.JoinedOn != m.JoinedOn {
+	if has("joined_on") && im.JoinedOn != "" && im.JoinedOn != m.JoinedOn {
 		u.Changes.JoinedOn = &im.JoinedOn
 	}
-	if has("left_on") && im.LeftOn != m.LeftOn {
-		switch {
-		case m.LeftOn != "" && s.Status(m) == StatusLeft:
+	if has("left_on") && im.LeftOn != "" && im.LeftOn != m.LeftOn {
+		if m.LeftOn != "" && s.Status(m) == StatusLeft {
 			return ImportUpdate{}, nil, map[string]string{"left_on": CodeAlreadyLeft}
-		case im.LeftOn == "":
-			return ImportUpdate{}, nil, map[string]string{"left_on": CodeCancelLeave}
 		}
 		u.LeftOn = im.LeftOn
 	}
-	_, changed, codes := s.applyUpdate(m, u)
+	for _, f := range ImportOptional {
+		if has(f) || f == FieldCountry && has(FieldPostalCode) {
+			if u.Expect.Optional == nil {
+				u.Expect.Optional = map[string]string{}
+			}
+			u.Expect.Optional[f] = m.Details.Get(f)
+		}
+		if v := im.Details.Get(f); has(f) && v != "" && v != m.Details.Get(f) {
+			if u.Changes.Optional == nil {
+				u.Changes.Optional = map[string]string{}
+			}
+			u.Changes.Optional[f] = v
+		}
+	}
+	_, changed, codes := s.applyUpdate(m, u, cfg)
 	if codes != nil {
 		return ImportUpdate{}, nil, codes
 	}
@@ -233,8 +285,24 @@ func (s *Service) DiffImport(m Member, im ImportMember, mapped []string) (Import
 
 // applyUpdate returns m with u applied, the changed fields and the codes
 // per field, nil if the result is valid: a leaving that has taken effect
-// does not change, and the leaving date is not before the joining date.
-func (s *Service) applyUpdate(m Member, u ImportUpdate) (Member, []string, map[string]string) {
+// does not change, the leaving date is not before the joining date, and
+// the joining date is not before the date of birth. With
+// Changes.BirthDateHidden, while cfg has the date of birth, no joining date
+// moves back, as in UpdateIn.
+func (s *Service) applyUpdate(m Member, u ImportUpdate, cfg FieldConfig) (Member, []string, map[string]string) {
+	if j := u.Changes.JoinedOn; j != nil && *j < m.JoinedOn {
+		switch {
+		case u.Changes.BirthDateHidden && cfg.Has(FieldBirthDate):
+			return m, nil, map[string]string{"joined_on": CodeBirthDateHidden}
+		case *j < m.Details.BirthDate:
+			return m, nil, map[string]string{"joined_on": CodeBeforeBirth}
+		}
+	}
+	for f := range u.Changes.Optional {
+		if !cfg.Has(f) {
+			return m, nil, map[string]string{f: CodeDisabled}
+		}
+	}
 	var changed []string
 	set := func(field string, dst *string, v *string) {
 		if v != nil && *v != *dst {
@@ -258,6 +326,12 @@ func (s *Service) applyUpdate(m Member, u ImportUpdate) (Member, []string, map[s
 		}
 		return m, nil, map[string]string{"joined_on": CodeAfterLeft}
 	}
+	for _, f := range ImportOptional {
+		if v := u.Changes.Optional[f]; v != "" && v != m.Details.Get(f) {
+			m.Details.Put(f, v)
+			changed = append(changed, f)
+		}
+	}
 	return m, changed, nil
 }
 
@@ -277,6 +351,19 @@ func (s *Service) checkUpdate(u ImportUpdate) (ImportUpdate, map[string]string) 
 	}
 	if c := u.Changes.JoinedOn; c != nil {
 		checkDate(fields, "joined_on", *c)
+	}
+	if len(u.Changes.Optional) > 0 {
+		clean := make(map[string]string, len(u.Changes.Optional))
+		for f, v := range u.Changes.Optional {
+			if !slices.Contains(ImportOptional, f) {
+				fields[f] = CodeInvalid
+				continue
+			}
+			if clean[f] = checkOptional(fields, f, v, s.today()); clean[f] == "" {
+				fields[f] = CodeRequired
+			}
+		}
+		u.Changes.Optional = clean
 	}
 	if u.LeftOn != "" {
 		switch left, err := time.Parse(time.DateOnly, u.LeftOn); {
@@ -372,9 +459,12 @@ func allMembers(ctx context.Context, q querier) ([]Member, error) {
 // is gone (ErrNotFound) or no longer has the values of Expect
 // (ErrImportStale), applies the updates in memory and refuses an update
 // that gives a member the ImportKey of another member or of a new one
-// (CodeDuplicateMember). It skips the members of
+// (CodeDuplicateMember). It refuses an optional field that is not turned on
+// (CodeDisabled) and a membership number another member would have as well
+// (CodeTaken); two members may swap theirs. It skips the members of
 // ms the register has (by ImportKey, after the updates), inserts the
-// others with their leaving date and records member.create, then writes
+// others with their leaving date and records member.create (detail fields
+// for the optional ones), then writes
 // the updates with member.update (detail fields) and the leaving dates
 // with member.leave (detail replaced=true if it replaces one), all with
 // the detail source=import. An update that changes nothing is skipped.
@@ -387,15 +477,20 @@ func allMembers(ctx context.Context, q querier) ([]Member, error) {
 // A ValidationError names the fields as "<index>.<field>" for ms and
 // "update.<index>.<field>" for us, never a value. No error names an id.
 func (s *Service) Import(ctx context.Context, by audit.Actor, ms []ImportMember, us []ImportUpdate, summary ImportSummary) (ImportResult, error) {
-	return s.ImportWith(ctx, by, ms, us, summary, nil)
+	return s.ImportWith(ctx, by, ms, us, nil, summary, nil)
 }
 
-// ImportWith is Import with after, which runs in its transaction (see
-// ImportAfter); nil is Import. A joining date an update moves past the
+// ImportWith is Import that first turns on the optional fields of enable in
+// its transaction, so they stay off if the import fails, and with after,
+// which runs in it as well (see ImportAfter); nil for both is Import. The
+// caller checks the right to change the fields. A joining date an update moves past the
 // start of a department membership is the field code
 // CodeAfterDepartmentStart of that update.
-func (s *Service) ImportWith(ctx context.Context, by audit.Actor, ms []ImportMember, us []ImportUpdate, summary ImportSummary, after ImportAfter) (ImportResult, error) {
+func (s *Service) ImportWith(ctx context.Context, by audit.Actor, ms []ImportMember, us []ImportUpdate, enable []string, summary ImportSummary, after ImportAfter) (ImportResult, error) {
 	if err := checkActor(by); err != nil {
+		return ImportResult{}, err
+	}
+	if err := checkFieldNames(enable); err != nil {
 		return ImportResult{}, err
 	}
 	fields := map[string]string{}
@@ -449,6 +544,13 @@ func (s *Service) ImportWith(ctx context.Context, by audit.Actor, ms []ImportMem
 		if err != nil {
 			return err
 		}
+		if err := s.enableTx(ctx, tx, by, enable); err != nil {
+			return err
+		}
+		cfg, err := readFields(ctx, tx)
+		if err != nil {
+			return err
+		}
 		byID := make(map[string]Member, len(register))
 		for _, m := range register {
 			byID[m.ID] = m
@@ -469,7 +571,7 @@ func (s *Service) ImportWith(ctx context.Context, by audit.Actor, ms []ImportMem
 			if !u.Expect.holds(old) {
 				return ErrImportStale
 			}
-			m, changed, codes := s.applyUpdate(old, u)
+			m, changed, codes := s.applyUpdate(old, u, cfg)
 			if codes != nil {
 				verr := &ValidationError{Fields: map[string]string{}}
 				for f, code := range codes {
@@ -499,6 +601,43 @@ func (s *Service) ImportWith(ctx context.Context, by audit.Actor, ms []ImportMem
 				return &ValidationError{Fields: map[string]string{fmt.Sprintf("update.%d.member", i): CodeDuplicateMember}}
 			}
 		}
+		// The unique index would refuse a number twice without telling the
+		// row; clubimport.matchNumbers names the rows in the preview.
+		numbers := map[string]int{}
+		for _, m := range byID {
+			numbers[NumberKey(m.Details.MemberNumber)]++
+		}
+		isNew := func(m ImportMember) bool { return keys[ImportKey(m.GivenName, m.FamilyName, m.JoinedOn)] == 0 }
+		for _, m := range clean {
+			if isNew(m) {
+				numbers[NumberKey(m.Details.MemberNumber)]++
+			}
+		}
+		delete(numbers, "")
+		taken := map[string]string{}
+		for _, c := range changes {
+			if slices.Contains(c.changed, FieldMemberNumber) && numbers[NumberKey(c.m.Details.MemberNumber)] > 1 {
+				taken[fmt.Sprintf("update.%d.%s", c.index, FieldMemberNumber)] = CodeTaken
+			}
+		}
+		for i, m := range clean {
+			if isNew(m) && numbers[NumberKey(m.Details.MemberNumber)] > 1 {
+				taken[fmt.Sprintf("%d.%s", i, FieldMemberNumber)] = CodeTaken
+			}
+		}
+		if len(taken) > 0 {
+			return &ValidationError{Fields: taken}
+		}
+		// The numbers that change go first, so two members can swap theirs
+		// and a new one can take a number that becomes free.
+		for _, c := range changes {
+			if !slices.Contains(c.changed, FieldMemberNumber) || c.old.Details.MemberNumber == "" {
+				continue
+			}
+			if _, err := tx.ExecContext(ctx, `UPDATE members SET member_number = NULL WHERE id = ?`, c.m.ID); err != nil {
+				return err
+			}
+		}
 
 		ids := make([]string, len(clean))
 		for i, m := range clean {
@@ -515,13 +654,23 @@ func (s *Service) ImportWith(ctx context.Context, by audit.Actor, ms []ImportMem
 			if m.LeftOn != "" {
 				leftOn = m.LeftOn
 			}
+			set := m.Details.Set()
+			for _, f := range set {
+				if !cfg.Has(f) {
+					return &ValidationError{Fields: map[string]string{fmt.Sprintf("%d.%s", i, f): CodeDisabled}}
+				}
+			}
+			args := append([]any{id, m.GivenName, m.FamilyName, m.JoinedOn, leftOn, ts, ts}, optionalArgs(Member{Details: m.Details})...)
 			if _, err := tx.ExecContext(ctx,
-				`INSERT INTO members (id, given_name, family_name, joined_on, left_on, created_at, updated_at)
-				 VALUES (?, ?, ?, ?, ?, ?, ?)`,
-				id, m.GivenName, m.FamilyName, m.JoinedOn, leftOn, ts, ts); err != nil {
+				`INSERT INTO members (id, given_name, family_name, joined_on, left_on, created_at, updated_at, `+optionalColumns+`)
+				 VALUES (?, ?, ?, ?, ?, ?, ?, `+optionalMarks+`)`, args...); err != nil {
 				return err
 			}
-			if err := s.record(ctx, tx, by, ActionCreate, id, map[string]string{DetailSource: SourceImport}); err != nil {
+			details := map[string]string{DetailSource: SourceImport}
+			if len(set) > 0 {
+				details["fields"] = strings.Join(set, ",")
+			}
+			if err := s.record(ctx, tx, by, ActionCreate, id, details); err != nil {
 				return err
 			}
 			res.Created++
@@ -531,9 +680,10 @@ func (s *Service) ImportWith(ctx context.Context, by audit.Actor, ms []ImportMem
 			if len(fields) == 0 {
 				continue
 			}
+			args := append([]any{c.m.GivenName, c.m.FamilyName, c.m.JoinedOn, ts}, optionalArgs(c.m)...)
 			if _, err := tx.ExecContext(ctx,
-				`UPDATE members SET given_name = ?, family_name = ?, joined_on = ?, updated_at = ? WHERE id = ?`,
-				c.m.GivenName, c.m.FamilyName, c.m.JoinedOn, ts, c.m.ID); err != nil {
+				`UPDATE members SET given_name = ?, family_name = ?, joined_on = ?, updated_at = ?, `+optionalSets+` WHERE id = ?`,
+				append(args, c.m.ID)...); err != nil {
 				if store.IsJoinedAfterDepartmentStart(err) {
 					return &ValidationError{Fields: map[string]string{fmt.Sprintf("update.%d.joined_on", c.index): CodeAfterDepartmentStart}}
 				}

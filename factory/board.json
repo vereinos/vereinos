@@ -9374,7 +9374,28 @@
       "note": "",
       "backlog": "- [~] Spenden Test wacklig: `TestMyLists` (modules/spenden/internal/api/mine_test.go) sucht „9900“ im ganzen Antworttext und trifft gelegentlich zufällige Kennungen – stattdessen die Beträge in den Feldern prüfen, ohne den Test abzuschwächen; bei einem Fehler die Antwort ausgeben (Testdaten sind erfunden) (Maintainer 2026-12-22) (job wacklige-tests-testmylists-und-testbrows-35a0)",
       "created": "2026-12-23T07:30:50Z",
-      "updated": "2026-12-23T08:37:13Z",
+      "updated": "2026-12-23T08:43:45Z",
+      "merge_commit": "e5b6768d4",
+      "migration": null
+    },
+    {
+      "id": "mitgliederimport-mit-kontaktdaten-d89d",
+      "title": "Mitgliederimport mit Kontaktdaten",
+      "status": "merged",
+      "round": 3,
+      "branch": "factory/mitgliederimport-mit-kontaktdaten-d89d",
+      "worktree": ".worktrees/mitgliederimport-mit-kontaktdaten-d89d",
+      "reviews": {
+        "code": "ok",
+        "security": "ok",
+        "ui": "ok",
+        "ux": "ok"
+      },
+      "decision": "merge",
+      "note": "",
+      "backlog": "- [~] Mitgliederimport mit Kontaktdaten (#36, Kurz-Spec am 2026-12-23 freigegeben): E-Mail, Telefon, Anschrift und Mitgliedsnummer kommen beim Import mit und stehen im Vereins-Export. (job mitgliederimport-mit-kontaktdaten-d89d)",
+      "created": "2026-12-23T10:33:25Z",
+      "updated": "2026-12-28T09:30:40Z",
       "merge_commit": null,
       "migration": null
     }

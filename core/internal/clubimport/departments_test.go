@@ -235,7 +235,7 @@ func TestImportWithJoinedAfterDepartmentStart(t *testing.T) {
 		t.Fatal(err)
 	}
 	later := "2021-01-01"
-	_, err := e.members.ImportWith(context.Background(), by, nil, []members.ImportUpdate{{ID: m.ID, Changes: members.Changes{JoinedOn: &later}}}, nil, nil)
+	_, err := e.members.ImportWith(context.Background(), by, nil, []members.ImportUpdate{{ID: m.ID, Changes: members.Changes{JoinedOn: &later}}}, nil, nil, nil)
 	var verr *members.ValidationError
 	if !errors.As(err, &verr) || verr.Fields["update.0.joined_on"] != members.CodeAfterDepartmentStart {
 		t.Fatalf("err %v", err)

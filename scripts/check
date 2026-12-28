@@ -33,8 +33,8 @@ fi
 if [ "$part" = go ]; then echo "✓ go checks passed"; exit 0; fi
 
 # Minimizing is cut short: with the default of 60 s per new input a short run fuzzes hardly at all.
-echo "→ fuzz";   $run go test -run '^$' -fuzz '^FuzzReadXLSX$' -fuzztime 10s -fuzzminimizetime 1s ./core/internal/clubimport
-$run go test -run '^$' -fuzz '^FuzzReadODS$' -fuzztime 10s -fuzzminimizetime 1s ./core/internal/clubimport
+echo "→ fuzz";   $run go -C sdk test -run '^$' -fuzz '^FuzzReadXLSX$' -fuzztime 10s -fuzzminimizetime 1s ./vostable
+$run go -C sdk test -run '^$' -fuzz '^FuzzReadODS$' -fuzztime 10s -fuzzminimizetime 1s ./vostable
 $run go test -run '^$' -fuzz '^FuzzFrameDecoder$' -fuzztime 10s -fuzzminimizetime 1s ./core/internal/termframe
 # TestReleaseSign, TestInstallGuide, TestGetSh, TestVerifySSHSigOpenSSH and TestCatalogSign need ssh-keygen,
 # TestInstallShTerminal script of util-linux (a pseudo terminal),

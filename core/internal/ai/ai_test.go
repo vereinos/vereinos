@@ -17,6 +17,7 @@ import (
 
 	"vereinos.org/vereinos/core/internal/ai/pseudo"
 	"vereinos.org/vereinos/core/internal/clubimport"
+	"vereinos.org/vereinos/sdk/vostable"
 )
 
 // The sample of a member list: the values must never leave in plain text.
@@ -69,6 +70,31 @@ func TestRunTaskNotAllowed(t *testing.T) {
 	}
 	if f.dials.Load() != 0 || fk.requests.Load() != 0 {
 		t.Fatalf("%d connections, %d requests", f.dials.Load(), fk.requests.Load())
+	}
+}
+
+// The contact data of a member list leaves only as shapes: no name,
+// address or number, and every target field has a meaning.
+func TestImportMappingContacts(t *testing.T) {
+	f := newFixture(t, Options{})
+	fk := newFake(t, fixed(`{"given_name":"Vorname","family_name":"Nachname","email":"E-Mail","postal_code":"PLZ","street":"Wo"}`))
+	f.set(fk.URL+"/v1", "")
+	row := []string{"Quirinella", "Zwetschgenbaum", "quirinella.z@example.org", "+49 371 5550123", "Dahlienweg 17", "09119", "Dippoldiswalde", "Liechtenstein", "M-4711"}
+	got, err := f.svc.SuggestMapping(context.Background(), testActor, MappingInput{
+		Header: []string{"Vorname", "Nachname", "E-Mail", "Telefon", "Wo", "PLZ", "Ort", "Land", "Mitgliedsnummer"}, Rows: [][]string{row}, HeaderConfirmed: true})
+	if err != nil || got["postal_code"] != "PLZ" || got["street"] != "Wo" {
+		t.Fatalf("mapping %v, %v", got, err)
+	}
+	body := fk.lastBody()
+	for _, v := range append(row, "5550123", "Dahlienweg", "example.org", "4711") {
+		if strings.Contains(body, v) {
+			t.Errorf("request contains %q", v)
+		}
+	}
+	for _, field := range clubimport.Fields {
+		if fieldMeanings[field] == "" || !strings.Contains(body, fieldMeanings[field]) {
+			t.Errorf("request lacks the meaning of %s", field)
+		}
 	}
 }
 
@@ -710,7 +736,7 @@ func TestImportMappingInvalidInput(t *testing.T) {
 	f := newFixture(t, Options{})
 	fk := newFake(t, fixed(sampleMapping))
 	f.set(fk.URL+"/v1", "")
-	many := make([]string, clubimport.MaxColumns+1)
+	many := make([]string, vostable.MaxColumns+1)
 	for i := range many {
 		many[i] = "c" + itoa(i)
 	}
@@ -719,7 +745,7 @@ func TestImportMappingInvalidInput(t *testing.T) {
 		"no header":       MappingInput{},
 		"too many":        MappingInput{Header: many},
 		"repeated header": MappingInput{Header: []string{"Name", "Name"}},
-		"long header":     MappingInput{Header: []string{strings.Repeat("x", clubimport.MaxHeader+1)}},
+		"long header":     MappingInput{Header: []string{strings.Repeat("x", vostable.MaxHeader+1)}},
 	} {
 		if _, err := f.svc.Run(context.Background(), testActor, TaskImportMapping, in); !errors.Is(err, ErrInvalidInput) {
 			t.Errorf("%s: err %v", name, err)

@@ -14,7 +14,7 @@ Jede Datenart braucht das Recht, mit dem man dieselben Daten schon in der Oberfl
 | Rollen (`roles`) | `core.roles.read` | eine Rolle je Zeile, nach ID | XLSX, CSV, JSON | `export.roles` |
 | Rollenzuordnungen (`role_assignments`) | `core.roles.read` **und** `core.members.read` | eine Zuordnung je Zeile, nach Rollen-ID, Nachname, Vorname, Konto-ID | XLSX, CSV, JSON | `export.role_assignments` |
 | Abteilungen (`departments`) | `core.members.read` | eine Abteilung je Zeile, nach Pfad | XLSX, CSV, JSON | `export.departments` |
-| Abteilungszugehörigkeiten (`department_memberships`, Pfad `department-memberships`) | `core.members.read` | eine Zugehörigkeit je Zeile, nach Nachname, Vorname, Mitglieds-ID, Beginn; Filter `status` | XLSX, CSV, JSON | `export.department_memberships` |
+| Abteilungszugehörigkeiten (`department_memberships`, Pfad `department-memberships`) | `core.members.read` | eine Zugehörigkeit je Zeile, nach Nachname, Vorname, Kennung des Mitglieds, Beginn; Filter `status` | XLSX, CSV, JSON | `export.department_memberships` |
 | Gruppen (`groups`) | `core.groups.read` **und** `core.members.read` | eine Gruppe je Zeile, nach Name; Stand heute | XLSX, CSV, JSON | `export.groups` |
 | Gruppenmitglieder (`group_members`, Pfad `group-members`) | `core.groups.read` **und** `core.members.read` | ein Mitglied einer Gruppe je Zeile, Gruppen nach Name, darin nach Nachname, Vorname; Stand heute | XLSX, CSV, JSON | `export.group_members` |
 | Vereinstermine (`calendar`) | keines (aktives Konto) | ein Termin für alle je Zeile, nach Beginn, dann ID | XLSX, CSV, JSON, iCalendar | `export.calendar` |
@@ -106,9 +106,10 @@ Vorausgewählte Spalten sind **fett**.
 | `joined_on` | Eintrittsdatum (`YYYY-MM-DD`) |
 | `left_on` | Austrittsdatum, leer (JSON: `null`) ohne Austritt |
 | **`status`** | `active` oder `left` am Tag des Exports (ein Austritt in der Zukunft zählt noch als aktiv) |
+| `member_number`, `email`, `phone`, `street`, `postal_code`, `city`, `country` | Mitgliedsnummer und Kontaktdaten, leer (JSON: `null`) ohne Wert, Land als Kürzel. Nur, solange der Verein die Angabe [eingeschaltet](mitglieder.md) hat: Sonst nennt `GET /kinds` die Spalte nicht, und ein Download mit ihr antwortet `400` mit `columns: disabled`. Nie vorausgewählt. Der Assistent sagt vor dem Herunterladen, dass die Datei Kontaktdaten enthält und sicher aufbewahrt werden muss. Es genügt `core.members.read` für den ganzen Verein, das dieselben Angaben in der Mitgliederliste zeigt; das Geburtsdatum ist keine Spalte |
 | `departments` | Pfade der Abteilungen, in denen das Mitglied heute ist (`Fußball / Jugend`); in XLSX und CSV mit `; ` getrennt, in JSON als Array |
 | `groups` | Namen der Gruppen, in denen das Mitglied heute ist (von Hand und aus Regel, nach Name); in XLSX und CSV mit `; ` getrennt, in JSON als Array. Braucht zusätzlich `core.groups.read`: ohne das Recht nennt `GET /kinds` die Spalte nicht, und ein Download mit ihr antwortet `403` mit `rights`. Der Kern rechnet je Seite der Liste einmal (`groups.Service.GroupNamesOf`), nicht je Mitglied |
-| `id` | Mitglieds-ID (UUID) |
+| `id` | Kennung (UUID), für den erneuten Import |
 
 **Abteilungen** – der Baum aus [Abteilungen](abteilungen.md), ohne Personen. Manche Namen lassen dennoch Schlüsse zu (etwa „Rehasport“); der Hinweis im Assistenten sagt das.
 
@@ -125,7 +126,7 @@ Vorausgewählte Spalten sind **fett**.
 
 | Spalte | Inhalt |
 | --- | --- |
-| `member_id` | Mitglieds-ID |
+| `member_id` | Kennung des Mitglieds |
 | **`given_name`**, **`family_name`** | Name des Mitglieds |
 | `department` | Name der Abteilung |
 | **`path`** | Pfad der Abteilung |
@@ -152,7 +153,7 @@ Vorausgewählte Spalten sind **fett**.
 | `group_key` | Kurzschlüssel der Gruppe |
 | **`group`** | Name der Gruppe |
 | **`source`** | `manual` (von Hand) oder `rule` (aus Regel) |
-| `member_id` | Mitglieds-ID |
+| `member_id` | Kennung des Mitglieds |
 | **`given_name`**, **`family_name`** | Name des Mitglieds |
 | `added_at` | Zeitpunkt der Aufnahme in eine Gruppe von Hand (RFC 3339), leer (JSON: `null`) aus Regel |
 
@@ -165,7 +166,7 @@ Vorausgewählte Spalten sind **fett**.
 | `builtin` | `true` für eingebaute Rollen, sonst `false` |
 | **`rights`** | gespeicherte Rechte, sortiert; in XLSX und CSV mit Leerzeichen getrennt in einer Zelle, in JSON als Array |
 
-**Rollenzuordnungen** – die Namen kommen über das Konto (`accounts.member_id` → Mitglied). Ein Konto ohne Mitglied (etwa ein Admin-Konto) hat leere Namen und eine leere Mitglieds-ID.
+**Rollenzuordnungen** – die Namen kommen über das Konto (`accounts.member_id` → Mitglied). Ein Konto ohne Mitglied (etwa ein Admin-Konto) hat leere Namen und eine leere Kennung des Mitglieds.
 
 | Spalte | Inhalt |
 | --- | --- |
@@ -173,7 +174,7 @@ Vorausgewählte Spalten sind **fett**.
 | **`role_name`** | Name der Rolle |
 | **`given_name`** | Vorname des Mitglieds hinter dem Konto |
 | **`family_name`** | Nachname des Mitglieds hinter dem Konto |
-| `member_id` | Mitglieds-ID |
+| `member_id` | Kennung des Mitglieds |
 | `account_id` | Konto-ID |
 
 **Vereinstermine** – Zeiten in CSV und XLSX in der Vereinszeitzone `Europe/Berlin` als `2026-11-09 18:30`, ganztägig als Datum; `end` ist bei ganztägigen Terminen der **letzte Tag** (inklusiv), nicht der Tag danach wie im Kalender und in iCalendar.
@@ -200,7 +201,7 @@ Alle Formate werden mit der Go-Standardbibliothek geschrieben, seitenweise geles
   - **Reproduzierbar:** Deflate, Änderungszeit aller Einträge 1980-01-01 00:00, kein Zeitstempel, keine Programmversion, keine Dokumenteigenschaften (`docProps`), keine Formatvorlagen, Makros oder externen Bezüge: Gleiche Daten ergeben byte-gleiche Dateien.
 - **CSV** (`.csv`, `text/csv; charset=utf-8`): UTF-8 mit Byte Order Mark, damit Excel die Umlaute erkennt; Zeilenende CRLF; Kopfzeile mit den Spaltenschlüsseln in der gewählten Reihenfolge; Trennzeichen `,` oder `;` (über die Kommandozeile auch Tab). Felder mit Trennzeichen, Anführungszeichen oder Zeilenumbruch werden nach RFC 4180 gequotet. **Schutz vor Formel-Injektion:** Beginnt eine Zelle mit `=`, `+`, `-`, `@`, Tab oder Wagenrücklauf, steht ein `'` davor (aus `=HYPERLINK(…)` wird `'=HYPERLINK(…)`). `builtin` als `true`/`false`.
 - **JSON** (`.json`): `{"format":"<name>","exported_at":"<RFC 3339, UTC>","columns":[…],"<liste>":[{…}]}` mit `vereinos.members-export.v1` und `members`, `vereinos.roles-export.v1` und `roles`, `vereinos.role-assignments-export.v1` und `assignments` oder `vereinos.calendar-export.v1` und `events`. Jede Zeile hat genau die gewählten Schlüssel in der Reihenfolge von `columns`; `builtin` und `all_day` sind Wahrheitswerte, `rights` ein Array. Bei Terminen sind `start` und `end` RFC 3339 mit dem Versatz der Vereinszeitzone (`2026-11-09T18:30:00+01:00`), ganztägig Daten wie in CSV (Ende inklusiv); leere `location`, `description` und `url` sind `null`.
-- **vCard** (nur Mitglieder, `.vcf`, `text/vcard; charset=utf-8`): vCard 4.0 nach RFC 6350, je Mitglied `BEGIN`, `VERSION:4.0`, `KIND:individual`, `FN`, `N`, `END`; Zeilenende CRLF, `\`, `,`, `;` und Zeilenumbrüche escapt, Zeilen über 75 Oktette gefaltet (ohne ein Zeichen zu teilen). Die Spaltenauswahl gilt hier nicht, die Karte enthält nur den Namen: Der Kern speichert keine Kontaktdaten. `UID:urn:uuid:<id>` nur, wenn die Spalte `id` gewählt ist.
+- **vCard** (nur Mitglieder, `.vcf`, `text/vcard; charset=utf-8`): vCard 4.0 nach RFC 6350, je Mitglied `BEGIN`, `VERSION:4.0`, `KIND:individual`, `FN`, `N`, `END`; Zeilenende CRLF, `\`, `,`, `;` und Zeilenumbrüche escapt, Zeilen über 75 Oktette gefaltet (ohne ein Zeichen zu teilen). Die Spaltenauswahl gilt hier nicht, die Karte enthält nur den Namen, auch wenn Kontaktdaten gewählt sind. `UID:urn:uuid:<id>` nur, wenn die Spalte `id` gewählt ist.
 - **iCalendar** (nur Vereinstermine, `.ics`, `text/calendar; charset=utf-8`): derselbe Schreiber wie der [Abo-Link](kalender.md#kalender-abo) (`calendar/ics.go`, Kopf, Termin und Ende einzeln, damit seitenweise gestreamt wird): RFC 5545, CRLF, gefaltet bei 75 Oktetten, Text escapt, ganztägig `VALUE=DATE` mit exklusivem Ende, sonst UTC. `title`, `start` und `end` sind Pflicht (sonst `400` mit `"columns":"required"`); `DESCRIPTION`, `LOCATION` und `URL` nur, wenn `description`, `location` bzw. `url` gewählt sind; `all_day` und `source` ändern nichts. `UID` ist die zufällige Termin-ID am Host des Kerns wie im Abo; keine Konto-, Mitglieds- oder Personendaten.
 
 ## API
@@ -249,4 +250,4 @@ Paket `core/internal/clubexport` (Datenarten, Prüfung, Schreiber mit `xlsx.go`,
 
 ## Später
 
-Zeitraumfilter (`from`/`to`) für Termine in API, Assistent und Kommandozeile, Rollentermine je Rolle für Konten mit `core.roles.read`, der Assistent für Konten, die nur das Recht einer Modulart haben (heute öffnen ihn nur `core.members.read` und `core.roles.read`; `vos export imkerei.hives` geht auch ohne), das Bestandsbuch der Imkerei als zweite Modulart, übersetzte Statuswerte der Völkerliste, Filter je Modulart, vereinsweite Exporte von Moduldaten mit eigenem Admin-Recht, ein eigenes Recht zum Exportieren, XLSX-Formatierung (fette, fixierte Kopfzeile, Spaltenbreiten), Kontaktfelder in der vCard, sobald der Kern sie speichert.
+Zeitraumfilter (`from`/`to`) für Termine in API, Assistent und Kommandozeile, Rollentermine je Rolle für Konten mit `core.roles.read`, der Assistent für Konten, die nur das Recht einer Modulart haben (heute öffnen ihn nur `core.members.read` und `core.roles.read`; `vos export imkerei.hives` geht auch ohne), das Bestandsbuch der Imkerei als zweite Modulart, übersetzte Statuswerte der Völkerliste, Filter je Modulart, vereinsweite Exporte von Moduldaten mit eigenem Admin-Recht, ein eigenes Recht zum Exportieren, XLSX-Formatierung (fette, fixierte Kopfzeile, Spaltenbreiten), Kontaktfelder in der vCard.

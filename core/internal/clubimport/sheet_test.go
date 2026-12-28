@@ -7,6 +7,8 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"vereinos.org/vereinos/sdk/vostable"
 )
 
 // The preview names format and sheets and reads the sheet asked for; an
@@ -14,17 +16,21 @@ import (
 // (acceptance 1, 5).
 func TestSheetUpload(t *testing.T) {
 	e := newEnv(t)
+	three := func(file func(testing.TB, ...sheet) string, row func(...any) string) string {
+		return file(t, sheet{"Aktive", row("Name") + row("Erika")}, sheet{"Ausgetreten", row("Nachname") + row("Muster")},
+			sheet{"Dritte", row("Ort") + row("Görlitz") + row("Zwönitz")})
+	}
 	for _, f := range []struct {
 		format string
 		file   string
-	}{{FormatXLSX, string(threeSheets().bytes(t))}, {FormatODS, string(threeTables().bytes(t))}} {
+	}{{vostable.FormatXLSX, three(xlsxFile, xlsxRow)}, {vostable.FormatODS, three(odsFile, odsRow)}} {
 		t.Run(f.format, func(t *testing.T) {
 			rec := e.post(previewPath, form{file: f.file})
 			if rec.Code != 200 {
 				t.Fatalf("preview: %d %s", rec.Code, rec.Body)
 			}
 			body := rec.Body.String()
-			want := `"format":"` + f.format + `","sheets":["Aktive","Ausgetreten","Blatt` + strings.Repeat("x", MaxHeader-5) + `"],"sheet":0,"sep":"","header":["Name"]`
+			want := `"format":"` + f.format + `","sheets":["Aktive","Ausgetreten","Dritte"],"sheet":0,"sep":"","header":["Name"]`
 			if !strings.Contains(body, want) {
 				t.Fatalf("preview: %s\nwant %s", body, want)
 			}
@@ -41,9 +47,8 @@ func TestSheetUpload(t *testing.T) {
 	}
 
 	// The same header and rows on another sheet: the digest differs.
-	doc := odsOf(odsTable("A", odsRow(odsStr("Vorname"), odsStr("Nachname"), odsStr("Eintritt")), odsRow(odsStr("Erika"), odsStr("Muster"), odsStr("2020-01-01"))),
-		odsTable("B", odsRow(odsStr("Vorname"), odsStr("Nachname"), odsStr("Eintritt")), odsRow(odsStr("Erika"), odsStr("Muster"), odsStr("2020-01-01"))))
-	file := string(doc.bytes(t))
+	rows := odsRow("Vorname", "Nachname", "Eintritt") + odsRow("Erika", "Muster", "2020-01-01")
+	file := odsFile(t, sheet{"A", rows}, sheet{"B", rows})
 	p0 := e.preview(form{file: file})
 	p1 := e.preview(form{file: file, extra: map[string]string{"sheet": "1"}})
 	if p0.Digest == p1.Digest || p0.New != 1 || p1.New != 1 {
@@ -58,7 +63,7 @@ func TestSheetUpload(t *testing.T) {
 
 	// A sheet that is no number, below 0, beyond the sheets or of a CSV
 	// file is 422 with fields.sheet, on every endpoint that reads the file.
-	xlsx := string(threeSheets().bytes(t))
+	xlsx := three(xlsxFile, xlsxRow)
 	csv := "Vorname;Nachname;Eintritt\nErika;Muster;2020-01-01\n"
 	for _, tt := range []struct {
 		file, sheet, code string
@@ -89,7 +94,7 @@ func TestODSUpload(t *testing.T) {
 	e := newEnv(t)
 	previews := map[string]previewJSON{}
 	for _, name := range []string{"xlsx", "ods"} {
-		data, err := os.ReadFile("testdata/mitglieder-libreoffice." + name)
+		data, err := os.ReadFile("../../../sdk/vostable/testdata/mitglieder-libreoffice." + name)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -104,11 +109,11 @@ func TestODSUpload(t *testing.T) {
 	e.add("Erika", "Muster", "2020-01-01", "")
 	e.add("Jürgen", "Müller-Lüdenscheidt", "2019-05-17", year(-1)+"-06-30")
 	e.add("-Anna", "=Formel", "2021-02-03", year(1)+"-03-31")
-	tab, err := ReadXLSX([]byte(e.export("xlsx")))
+	tab, err := vostable.ReadXLSX([]byte(e.export("xlsx")))
 	if err != nil {
 		t.Fatal(err)
 	}
-	file := string(odsOfTable(t, tab))
+	file := odsOfTable(t, tab)
 	p := e.preview(form{file: file})
 	if p.Unchanged != 3 || p.New != 0 || p.Updated != 0 || p.Invalid != 0 || p.Mapping[FieldID] != "id" {
 		t.Fatalf("preview: %+v", p)
@@ -116,7 +121,7 @@ func TestODSUpload(t *testing.T) {
 	if rec := e.importFile(form{file: file}); rec.Code != 200 || strings.TrimSpace(rec.Body.String()) != `{"created":0,"updated":0,"skipped":3}` {
 		t.Fatalf("import: %d %s", rec.Code, rec.Body)
 	}
-	if d := e.entries(ActionMembers)[0].Details; d["format"] != FormatODS || d["sheet"] != "0" {
+	if d := e.entries(ActionMembers)[0].Details; d["format"] != vostable.FormatODS || d["sheet"] != "0" {
 		t.Fatalf("import.members: %v", d)
 	}
 
@@ -124,8 +129,8 @@ func TestODSUpload(t *testing.T) {
 	for _, tt := range []struct {
 		name, file, code string
 	}{
-		{"broken", string(odsOf(odsTable("M", "<table:table-row>")).bytes(t)), CodeInvalidODS},
-		{"too large", string(odsOf(odsTable("M", odsRow(odsStr("Name")), `<table:table-row table:number-rows-repeated="6000">`+odsStr("Erika")+`</table:table-row>`)).bytes(t)), CodeODSTooLarge},
+		{"broken", odsFile(t, sheet{"M", "<table:table-row>"}), vostable.CodeInvalidODS},
+		{"too large", odsFile(t, sheet{"M", odsRow("Name") + `<table:table-row table:number-rows-repeated="6000">` + odsStr("Erika") + `</table:table-row>`}), vostable.CodeODSTooLarge},
 	} {
 		if rec := e.post(previewPath, form{file: tt.file}); rec.Code != 422 || strings.TrimSpace(rec.Body.String()) != `{"error":"`+tt.code+`"}` {
 			t.Fatalf("%s: %d %s", tt.name, rec.Code, rec.Body)
@@ -136,11 +141,10 @@ func TestODSUpload(t *testing.T) {
 // odsOfTable writes t as ODS the way LibreOffice saves it: dates as date
 // cells, numbers as numbers, the rest as text, the rest of the sheet as
 // empty repetitions.
-func odsOfTable(t *testing.T, tab *Table) []byte {
+func odsOfTable(t *testing.T, tab *vostable.Table) string {
 	t.Helper()
 	date := regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
 	number := regexp.MustCompile(`^-?\d+(\.\d+)?$`)
-	esc := strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;").Replace
 	row := func(cells []string) string {
 		var b strings.Builder
 		b.WriteString("<table:table-row>")
@@ -153,7 +157,7 @@ func odsOfTable(t *testing.T, tab *Table) []byte {
 			case number.MatchString(c):
 				fmt.Fprintf(&b, `<table:table-cell office:value-type="float" office:value="%s" calcext:value-type="float"><text:p>%s</text:p></table:table-cell>`, c, c)
 			default:
-				b.WriteString(odsStr(esc(c)))
+				b.WriteString(odsStr(c))
 			}
 		}
 		b.WriteString(`<table:table-cell table:number-columns-repeated="1000"/></table:table-row>`)
@@ -164,5 +168,5 @@ func odsOfTable(t *testing.T, tab *Table) []byte {
 		rows = append(rows, row(r.Cells))
 	}
 	rows = append(rows, `<table:table-row table:number-rows-repeated="1048000"><table:table-cell table:number-columns-repeated="1024"/></table:table-row>`)
-	return odsOf(odsTable("Mitglieder", rows...)).bytes(t)
+	return odsFile(t, sheet{"Mitglieder", strings.Join(rows, "")})
 }

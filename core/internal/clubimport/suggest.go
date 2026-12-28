@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"vereinos.org/vereinos/core/internal/audit"
+	"vereinos.org/vereinos/sdk/vostable"
 )
 
 // SuggestStatus tells whether an AI suggestion of the mapping is
@@ -63,7 +64,7 @@ func (s *Service) SuggestStatus(ctx context.Context) (SuggestStatus, error) {
 // SuggestMapping asks the AI for a mapping of t. The names of members
 // that occur in the header go along as known values, so they leave only as
 // placeholders. Nothing is stored.
-func (s *Service) SuggestMapping(ctx context.Context, by audit.Actor, t *Table, headerConfirmed bool) (Mapping, error) {
+func (s *Service) SuggestMapping(ctx context.Context, by audit.Actor, t *vostable.Table, headerConfirmed bool) (Mapping, error) {
 	st, err := s.SuggestStatus(ctx)
 	if err != nil {
 		return nil, err

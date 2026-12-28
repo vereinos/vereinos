@@ -136,10 +136,15 @@ type Kind struct {
 // core.groups.read too, so members.read alone does not tell who is in
 // which group. The club events need no right: every account sees exactly
 // them in its calendar and its subscription link already.
+//
+// The contact data of the members (members.ImportOptional) needs no right
+// of its own: core.members.read for the whole club shows it in the member
+// list as well. Only fields that are turned on are offered, and none is
+// preselected. The date of birth has its own right and is not exported.
 var Kinds = []Kind{
 	{
 		Key: KindMembers, Path: "members",
-		Columns:      []string{"given_name", "family_name", "joined_on", "left_on", "status", "departments", "groups", "id"},
+		Columns:      []string{"given_name", "family_name", "joined_on", "left_on", "status", "member_number", "email", "phone", "street", "postal_code", "city", "country", "departments", "groups", "id"},
 		Preselected:  []string{"given_name", "family_name", "status"},
 		Formats:      []Format{FormatXLSX, FormatCSV, FormatJSON, FormatVCard},
 		Rights:       []access.Right{access.MembersRead},
@@ -245,6 +250,8 @@ const (
 	CodeEmpty     = "empty"
 	CodeRepeated  = "repeated"
 	CodeInvalid   = "invalid"
+	// CodeDisabled: a column of an optional field the club has turned off.
+	CodeDisabled = "disabled"
 )
 
 // ValidationError names the invalid fields with a code each; it never
@@ -400,6 +407,7 @@ func checkColumns(kind Kind, cols []string) string {
 // MemberSource reads the member register (members.Service).
 type MemberSource interface {
 	List(ctx context.Context, opt members.ListOptions) ([]members.Member, error)
+	Fields(ctx context.Context) (members.FieldConfig, error)
 	Count(ctx context.Context, status members.Status) (int, error)
 	Status(m members.Member) members.Status
 }

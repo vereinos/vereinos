@@ -13,6 +13,7 @@ import (
 	"vereinos.org/vereinos/core/internal/ai/pseudo"
 	"vereinos.org/vereinos/core/internal/audit"
 	"vereinos.org/vereinos/core/internal/clubimport"
+	"vereinos.org/vereinos/sdk/vostable"
 )
 
 // task is one thing the AI may be asked. known returns the values of the
@@ -146,12 +147,21 @@ func Shape(v string) string {
 
 // fieldMeanings explain the target fields to the model.
 var fieldMeanings = map[string]string{
-	clubimport.FieldGivenName:  "given name (first name) of the member",
-	clubimport.FieldFamilyName: "family name (last name) of the member",
-	clubimport.FieldJoinedOn:   "date the member joined the club",
-	clubimport.FieldLeftOn:     "date the member left the club",
-	clubimport.FieldStatus:     "membership status (for example active, passive, honorary)",
-	clubimport.FieldID:         "id of the member in VereinOS (a UUID), from an export of VereinOS",
+	clubimport.FieldGivenName:    "given name (first name) of the member",
+	clubimport.FieldFamilyName:   "family name (last name) of the member",
+	clubimport.FieldJoinedOn:     "date the member joined the club",
+	clubimport.FieldLeftOn:       "date the member left the club",
+	clubimport.FieldStatus:       "membership status (for example active, passive, honorary)",
+	clubimport.FieldDepartment:   "department (section) of the club the member belongs to",
+	clubimport.FieldFeeType:      "fee type (rate) of the member in the department",
+	clubimport.FieldMemberNumber: "membership number the club gave the member",
+	clubimport.FieldEmail:        "e-mail address of the member",
+	clubimport.FieldPhone:        "phone number of the member (landline or mobile)",
+	clubimport.FieldStreet:       "street and house number of the member",
+	clubimport.FieldPostalCode:   "postal code (ZIP) of the member",
+	clubimport.FieldCity:         "city or town the member lives in",
+	clubimport.FieldCountry:      "country the member lives in",
+	clubimport.FieldID:           "id of the member in VereinOS (a UUID), from an export of VereinOS",
 }
 
 const mappingSystem = `You map the columns of a member list of a club to target fields.
@@ -165,11 +175,11 @@ func mappingInput(input any) (MappingInput, error) {
 	if !ok {
 		return MappingInput{}, fmt.Errorf("%w: %s needs a MappingInput", ErrInvalidInput, TaskImportMapping)
 	}
-	if len(in.Header) == 0 || len(in.Header) > clubimport.MaxColumns {
-		return MappingInput{}, fmt.Errorf("%w: 1 to %d columns", ErrInvalidInput, clubimport.MaxColumns)
+	if len(in.Header) == 0 || len(in.Header) > vostable.MaxColumns {
+		return MappingInput{}, fmt.Errorf("%w: 1 to %d columns", ErrInvalidInput, vostable.MaxColumns)
 	}
 	for i, h := range in.Header {
-		if !utf8.ValidString(h) || utf8.RuneCountInString(h) > clubimport.MaxHeader {
+		if !utf8.ValidString(h) || utf8.RuneCountInString(h) > vostable.MaxHeader {
 			return MappingInput{}, fmt.Errorf("%w: header %d", ErrInvalidInput, i+1)
 		}
 		if h != "" && slices.Contains(in.Header[:i], h) {

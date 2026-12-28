@@ -1,4 +1,4 @@
-package clubimport
+package vostable
 
 import (
 	"archive/zip"
@@ -153,10 +153,7 @@ func TestReadXLSX(t *testing.T) {
 			if tab.Sep != 0 || fmt.Sprintf("%q", tab.Header) != fmt.Sprintf("%q", tt.header) {
 				t.Fatalf("sep %q header %q, want 0 %q", tab.Sep, tab.Header, tt.header)
 			}
-			rows := tab.Rows
-			if rows == nil {
-				rows = []Row{}
-			}
+			rows := plain(tab.Rows)
 			if got := fmt.Sprint(rows); got != tt.rows {
 				t.Fatalf("rows = %q, want %q", got, tt.rows)
 			}
@@ -216,7 +213,7 @@ func TestReadXLSXRefuses(t *testing.T) {
 	noSheet := sheetBook("")
 	noSheet.sheet = ""
 	escaping := sheetBook(`<row r="1"><c t="inlineStr"><is><t>a</t></is></c></row>`)
-	escaping.rels = strings.Replace(escaping.rels, "worksheets/sheet1.xml", "../../worksheets/sheet1.xml", 1)
+	escaping.rels = strings.Replace(escaping.rels, "worksheets/sheet1.xml", strings.Repeat("../", 2)+"worksheets/sheet1.xml", 1)
 	externalSheet := sheetBook(`<row r="1"><c t="inlineStr"><is><t>a</t></is></c></row>`)
 	externalSheet.rels = strings.Replace(externalSheet.rels, `Target="worksheets/sheet1.xml"`, `Target="https://example.org/s.xml" TargetMode="External"`, 1)
 	sharedOut := sheetBook(`<row r="1"><c t="s"><v>1</v></c></row>`)
@@ -394,9 +391,9 @@ func TestReadXLSXLibreOffice(t *testing.T) {
 var (
 	libreOfficeHeader = []string{"Mitgliedsnummer", "Vorname", "Nachname", "Eintritt", "Austritt", "Beitrag", "Ort"}
 	libreOfficeRows   = []Row{
-		{2, []string{"1", "Jürgen", "Müller-Lüdenscheidt", "2019-02-01", "", "12.5", "Görlitz"}},
-		{3, []string{"2", "Änne", "Straßburger", "2020-03-15", "2023-12-31", "24", "Zwönitz"}},
-		{5, []string{"3", "Zoë", "Öztürk", "2021-11-07", "", "0.5", "Ölsnitz"}},
+		{2, []string{"1", "Jürgen", "Müller-Lüdenscheidt", "2019-02-01", "", "12.5", "Görlitz"}, 1<<0 | 1<<5},
+		{3, []string{"2", "Änne", "Straßburger", "2020-03-15", "2023-12-31", "24", "Zwönitz"}, 1<<0 | 1<<5},
+		{5, []string{"3", "Zoë", "Öztürk", "2021-11-07", "", "0.5", "Ölsnitz"}, 1<<0 | 1<<5},
 	}
 )
 

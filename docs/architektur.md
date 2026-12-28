@@ -131,7 +131,7 @@ Regeln:
 - **Härtung:** rootless, read-only Root-Dateisystem, `no-new-privileges`, keine Capabilities, Speicher- und CPU-Grenzen, kein Internet außer bei `"egress": true` (dann sichtbar im Kern).
 - **Ausfall:** Der Kern ruft Module nur mit Zeitlimit und Circuit-Breaker auf. Ein hängendes Modul erscheint als „gestört“, der Rest läuft weiter.
 
-`sdk/` enthält neben Schema, Verträgen und Beschreibungen auch Go-Pakete, die Module importieren dürfen (ein eigenes Go-Modul `vereinos.org/vereinos/sdk` mit `sdk/go.mod` neben dem Wurzelmodul `vereinos.org/vereinos`; die Wurzel bindet es per `replace` auf `./sdk` ein, Anbieter außerhalb holen es mit `go get vereinos.org/vereinos/sdk@…` ohne die Abhängigkeiten des Kerns, Tags `sdk/v1.JJJJMM.N`). `sdk/vosauth` prüft Aufruf-Token, JWKS und ID-Token des Kerns und führt den Code-Flow der Anmeldung; `sdk/vosdatakey` leitet aus dem Datenschlüssel des Moduls je Zweck Schlüssel ab und verschlüsselt damit Felder (AES-256-GCM, HMAC, [Datenschlüssel](../sdk/datenschluessel.md#go-paket-sdkvosdatakey)); `sdk/vosconform` prüft die Antworten der Pflicht-Endpunkte. So hat jedes Modul dieselbe, gegen die Testvektoren geprüfte Sicherheitslogik statt einer eigenen Kopie. Diese Pakete nutzen nur die Standardbibliothek und importieren oder lesen nichts aus der Wurzel, `core/` oder `modules/` (`packaging/sdkmodule_test.go`).
+`sdk/` enthält neben Schema, Verträgen und Beschreibungen auch Go-Pakete, die Module importieren dürfen (ein eigenes Go-Modul `vereinos.org/vereinos/sdk` mit `sdk/go.mod` neben dem Wurzelmodul `vereinos.org/vereinos`; die Wurzel bindet es per `replace` auf `./sdk` ein, Anbieter außerhalb holen es mit `go get vereinos.org/vereinos/sdk@…` ohne die Abhängigkeiten des Kerns, Tags `sdk/v1.JJJJMM.N`). `sdk/vosauth` prüft Aufruf-Token, JWKS und ID-Token des Kerns und führt den Code-Flow der Anmeldung; `sdk/vosdatakey` leitet aus dem Datenschlüssel des Moduls je Zweck Schlüssel ab und verschlüsselt damit Felder (AES-256-GCM, HMAC, [Datenschlüssel](../sdk/datenschluessel.md#go-paket-sdkvosdatakey)); `sdk/vosconform` prüft die Antworten der Pflicht-Endpunkte; `sdk/vostable` liest Tabellen aus CSV, XLSX und ODS mit festen Grenzen und Schutz vor Zip-Bomben ([Import](import.md#datei)). So hat jedes Modul dieselbe, gegen die Testvektoren geprüfte Sicherheitslogik statt einer eigenen Kopie. Diese Pakete nutzen nur die Standardbibliothek und importieren oder lesen nichts aus der Wurzel, `core/` oder `modules/` (`packaging/sdkmodule_test.go`).
 
 ## 5. Datenaustausch zwischen Komponenten
 
@@ -219,7 +219,7 @@ CSV, XLSX, JSON, vCard, iCalendar, SEPA-XML (pain.008 für Lastschriften), REST/
 
 ```
 core/            Go: Kern (vos-core), Supervisor, CLI, vos-upgrade, Testkern   → cmd/, internal/
-sdk/             Modul-Vertrag: module.schema.json, contracts/, Go-Pakete für Module (vosauth, vosdatakey, vosconform)
+sdk/             Modul-Vertrag: module.schema.json, contracts/, Go-Pakete für Module (vosauth, vosdatakey, vosconform, vostable)
 modules/<id>/    ein Ordner je Modul: Manifest, Go-Code, Dockerfile, Oberfläche (web/)
 web/             Oberflächen (React) des Kerns (app), obere Leiste (topbar), gemeinsames UI-Paket (ui), Browserprüfung (e2e); pnpm-Workspace auch für modules/<id>/web
 packaging/       Debian-Paket, systemd-Units, install.sh

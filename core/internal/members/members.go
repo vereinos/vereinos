@@ -491,7 +491,7 @@ func (s *Service) create(ctx context.Context, by audit.Actor, nm NewMember, scop
 	ts := s.timestamp()
 	m := Member{ID: newID(), GivenName: given, FamilyName: family, JoinedOn: nm.JoinedOn}
 	for f, v := range optional {
-		m.Details.set(f, v)
+		m.Details.Put(f, v)
 	}
 	m.CreatedAt, _ = time.Parse(time.RFC3339, ts)
 	m.UpdatedAt = m.CreatedAt
@@ -774,7 +774,7 @@ func (s *Service) UpdateIn(ctx context.Context, by audit.Actor, id string, c Cha
 			if !ok || v == m.Details.Get(f) {
 				continue
 			}
-			m.Details.set(f, v)
+			m.Details.Put(f, v)
 			changed = append(changed, f)
 		}
 		if len(changed) == 0 {
@@ -1109,7 +1109,7 @@ func scanMember(sc scanner) (Member, error) {
 	}
 	m.LeftOn = left.String
 	for i, f := range OptionalFields {
-		m.Details.set(f, opt[i].String)
+		m.Details.Put(f, opt[i].String)
 	}
 	var err error
 	if m.CreatedAt, err = time.Parse(time.RFC3339, created); err != nil {
