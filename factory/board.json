@@ -9458,14 +9458,14 @@
       "note": "",
       "backlog": "- [~] Datenbankfehler „disk I/O error“ beim Browsercheck (Pflicht, Maintainer 2026-12-28): Ursache finden und beheben, nicht nur wiederholen. Paket 3. Bisher: vereinzelt, vos-core läuft dort mit --read-only ohne /tmp (Vermutung); 2026-12-28 beim Browsercheck zu Paket 1a HTTP 500, „audit: append: disk I/O error (6410)“, Wiederholung grün. (job datenbankfehler-disk-i-o-error-beheben-33b8)",
       "created": "2026-12-28T15:25:47Z",
-      "updated": "2026-12-29T08:10:00Z",
-      "merge_commit": null,
+      "updated": "2026-12-29T08:18:41Z",
+      "merge_commit": "006435a07",
       "migration": null
     },
     {
       "id": "import-dienst-1-vertrag-schutz-und-pruef-3ef1",
       "title": "Import-Dienst 1: Vertrag, Schutz und Pruefwerkzeug",
-      "status": "approve",
+      "status": "merged",
       "round": 3,
       "branch": "factory/import-dienst-1-vertrag-schutz-und-pruef-3ef1",
       "worktree": ".worktrees/import-dienst-1-vertrag-schutz-und-pruef-3ef1",
@@ -9475,11 +9475,11 @@
         "ui": "ok",
         "ux": "ok"
       },
-      "decision": null,
-      "note": "wartet auf Ja des Maintainers vor dem Merge",
+      "decision": "merge",
+      "note": "",
       "backlog": null,
       "created": "2026-12-28T19:38:15Z",
-      "updated": "2026-12-28T22:04:55Z",
+      "updated": "2026-12-29T10:50:15Z",
       "merge_commit": null,
       "migration": "0058"
     }
