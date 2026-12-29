@@ -11,6 +11,7 @@ export function FileStep({
   error,
   again,
   sep,
+  notice,
   onFile,
   onSep,
 }: {
@@ -18,6 +19,8 @@ export function FileStep({
   error: string;
   again: boolean;
   sep: Separator;
+  /** Above the file; null for none. */
+  notice: string | null;
   onFile: (file: File | null) => void;
   onSep: (sep: Separator) => void;
 }) {
@@ -26,7 +29,7 @@ export function FileStep({
   return (
     <>
       {again && <p className="text-body-large">{t('clubImport.file.again')}</p>}
-      <p className="text-body-medium text-on-surface-variant">{t('clubImport.file.erased')}</p>
+      {notice && <p className="text-body-medium text-on-surface-variant">{notice}</p>}
       <div className="flex flex-col gap-2">
         <label htmlFor={ids.file} className="text-title-small text-on-surface-variant">
           {t('clubImport.file.label')}

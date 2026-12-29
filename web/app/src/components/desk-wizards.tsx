@@ -4,6 +4,7 @@ import { Button } from '@vereinos/ui/components/button';
 import { saveWizard } from '@/lib/club';
 import { deleteWizard as deleteExportWizard, EXPORT_SOURCE } from '@/lib/club-export';
 import { deleteWizard as deleteImportWizard, IMPORT_SOURCE } from '@/lib/club-import';
+import { deleteListWizard, listOfPath } from '@/lib/list-import';
 import { useClubWizard } from '@/lib/club-wizard-context';
 import { deskText, type DeskItem } from '@/lib/desk';
 import { CONSENT_SOURCE, setPrompt } from '@/lib/inbox';
@@ -82,6 +83,8 @@ function WizardCard({ item, onDismissed }: { item: DeskItem; onDismissed: () => 
   const setup = item.source === SETUP_SOURCE;
   const exporting = item.source === EXPORT_SOURCE;
   const importing = item.source === IMPORT_SOURCE;
+  // The import has a card per list of a module besides the one of the member list.
+  const list = importing ? listOfPath(item.url) : null;
   const dismissable = setup || exporting || importing || item.source === CONSENT_SOURCE;
 
   async function dismiss() {
@@ -91,7 +94,7 @@ function WizardCard({ item, onDismissed }: { item: DeskItem; onDismissed: () => 
     try {
       if (setup) setWizard(await saveWizard({ state: 'dismissed', step: item.step?.done ?? 0 }));
       else if (exporting) await deleteExportWizard();
-      else if (importing) await deleteImportWizard();
+      else if (importing) await (list ? deleteListWizard(list) : deleteImportWizard());
       else await setPrompt('dismissed');
       onDismissed();
     } catch {

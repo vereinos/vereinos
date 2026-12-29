@@ -24,6 +24,7 @@ import { RoleHintsDialog, RoleHintsOutcome } from '@/components/module-role-hint
 import { PageHeading } from '@/components/page-heading';
 import { ReauthCancelled, useReauth } from '@/components/reauth-dialog';
 import { CapabilityGraceHint, ModuleCapabilities, useCapabilityConsent } from '@/components/module-capabilities';
+import { ImportConsents } from '@/components/list-import/consent';
 import { ModulePublishers } from '@/components/module-publishers';
 import { useCatalogRefresh } from '@/components/use-catalog-refresh';
 import { Tabs } from '@/components/tabs';
@@ -1043,6 +1044,12 @@ export function AdminModulesPage() {
                       refresh();
                     }}
                   />
+                ) : null
+              }
+              importConsents={
+                m.importConsents.length > 0 ? (
+                  // Also on a phone, unlike other changes: taking a consent back must not wait.
+                  <ImportConsents module={m} canAct={mayManage} run={withReauth} reload={refresh} />
                 ) : null
               }
               previous={

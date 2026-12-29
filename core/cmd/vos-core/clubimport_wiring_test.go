@@ -96,7 +96,7 @@ func TestClubImportWiring(t *testing.T) {
 	state := map[string]any{"step": 1, "sep": ";", "mapping": map[string]string{"given_name": "Vorname"}}
 	admin.want(admin.do("PUT", clubimport.Prefix+"/wizard", state), http.StatusOK)
 	got := importCard()
-	if len(got) != 1 || got[0]["url"] != clubimport.PagePath {
+	if len(got) != 1 || got[0]["url"] != clubimport.MembersPagePath {
 		t.Fatalf("card: %v", got)
 	}
 	if step, _ := got[0]["step"].(map[string]any); step["done"] != float64(1) || step["total"] != float64(4) {

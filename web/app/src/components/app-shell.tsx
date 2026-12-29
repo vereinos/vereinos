@@ -9,6 +9,7 @@ import { useSettings } from '@/lib/settings-context';
 import { ClubWizardProvider } from '@/lib/club-wizard-context';
 import { reloadPage } from '@/lib/reload';
 import { ExportAccessProvider } from './export-access';
+import { ImportAccessProvider } from './import-access';
 import { Navigation } from './navigation';
 import { PushRenew } from './push';
 import { SecondFactorNoticeProvider } from './second-factor-notice';
@@ -49,33 +50,35 @@ export function AppShell() {
 
   return (
     <ExportAccessProvider>
-      <ClubWizardProvider>
-        <SecondFactorNoticeProvider>
-          <div className="min-h-dvh bg-background text-foreground">
-            <a
-              href="#main"
-              className={cn(skipLinkClass, 'focus:fixed focus:top-2 focus:left-2')}
-            >
-              {t('shell.skipToContent')}
-            </a>
-            <TopBar barRef={bar} admin={admin} displayName={displayName} profileExpanded={settingsOpen} onProfile={toggleSettings} />
-            <SettingsMenu open={settingsOpen} onClose={closeSettings} isTrigger={isTrigger} />
-            <Navigation />
-            <main
-              id="main"
-              tabIndex={-1}
-              className={cn(
-                'mx-auto w-full max-w-5xl px-4 pt-6 pb-28 focus:outline-hidden medium:pb-8 medium:pr-6 motion-safe:transition-[padding]',
-                // The rail is 96px with labels, 80px without (Navigation); 24px to spare either way.
-                settings.rail === 'icons' ? 'medium:pl-26' : 'medium:pl-30',
-              )}
-            >
-              <Outlet />
-            </main>
-            <PushRenew />
-          </div>
-        </SecondFactorNoticeProvider>
-      </ClubWizardProvider>
+      <ImportAccessProvider>
+        <ClubWizardProvider>
+          <SecondFactorNoticeProvider>
+            <div className="min-h-dvh bg-background text-foreground">
+              <a
+                href="#main"
+                className={cn(skipLinkClass, 'focus:fixed focus:top-2 focus:left-2')}
+              >
+                {t('shell.skipToContent')}
+              </a>
+              <TopBar barRef={bar} admin={admin} displayName={displayName} profileExpanded={settingsOpen} onProfile={toggleSettings} />
+              <SettingsMenu open={settingsOpen} onClose={closeSettings} isTrigger={isTrigger} />
+              <Navigation />
+              <main
+                id="main"
+                tabIndex={-1}
+                className={cn(
+                  'mx-auto w-full max-w-5xl px-4 pt-6 pb-28 focus:outline-hidden medium:pb-8 medium:pr-6 motion-safe:transition-[padding]',
+                  // The rail is 96px with labels, 80px without (Navigation); 24px to spare either way.
+                  settings.rail === 'icons' ? 'medium:pl-26' : 'medium:pl-30',
+                )}
+              >
+                <Outlet />
+              </main>
+              <PushRenew />
+            </div>
+          </SecondFactorNoticeProvider>
+        </ClubWizardProvider>
+      </ImportAccessProvider>
     </ExportAccessProvider>
   );
 }

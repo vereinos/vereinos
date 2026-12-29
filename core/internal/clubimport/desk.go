@@ -47,7 +47,7 @@ func (d deskSource) Items(ctx context.Context, req desk.Request) ([]desk.Item, e
 				ID:    "import",
 				Title: desk.Text{Key: "import.title"},
 				Text:  &desk.Text{Key: "import.text"},
-				URL:   PagePath,
+				URL:   MembersPagePath,
 				Step:  &desk.Progress{Done: w.Step, Total: WizardSteps},
 			})
 		}

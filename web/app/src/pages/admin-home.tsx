@@ -6,6 +6,7 @@ import { Button } from '@vereinos/ui/components/button';
 import { cn } from '@vereinos/ui/lib/utils';
 import { ADMIN_DESTINATIONS, ADMIN_TILES, type Destination } from '@/components/destinations';
 import { useExportAccess } from '@/components/export-access';
+import { useImportAccess } from '@/components/import-access';
 import { allowedDestinations } from '@/components/navigation';
 import { PageHeading } from '@/components/page-heading';
 import { wrapButtonClass } from '@/components/wrap-button';
@@ -54,12 +55,12 @@ export function AdminHomePage() {
   const grants = useGrants();
   const reload = useReloadGrants();
   const { wizard } = useClubWizard();
-  const exportAccess = useExportAccess() === true;
+  const access = { export: useExportAccess() === true, import: useImportAccess() === true };
   const areas = [
     ...allowedDestinations(ADMIN_DESTINATIONS, grants)
       .flatMap((d) => d.sections ?? [d])
       .filter((d) => d.hint),
-    ...allowedDestinations(ADMIN_TILES, grants, exportAccess),
+    ...allowedDestinations(ADMIN_TILES, grants, access),
   ];
   const printOpen = usePrintOpen(grantsHave(grants, RIGHT_INBOX_MANAGE));
   const coreFailed = useCoreFailed(grantsHave(grants, RIGHT_TRANSPORT_APPLY));

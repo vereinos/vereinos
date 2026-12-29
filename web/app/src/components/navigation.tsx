@@ -8,7 +8,7 @@ import { ADMIN_PATH, hasAnyRight, hasAnyRightSomewhere, isAdminPath } from '@/li
 import { useCoreVersion } from '@/lib/core-version';
 import { useGrants, type GrantsState } from '@/lib/grants-context';
 import { useSettings } from '@/lib/settings-context';
-import { ADMIN_DESTINATIONS, MEMBER_DESTINATIONS, type Destination } from './destinations';
+import { ADMIN_DESTINATIONS, MEMBER_DESTINATIONS, type Destination, type DestinationAccess } from './destinations';
 import { navIndicatorClass, navItemClass } from './nav-styles';
 
 /**
@@ -16,10 +16,10 @@ import { navIndicatorClass, navItemClass } from './nav-styles';
  * everyone. A destination with sections keeps the allowed ones and leads
  * to the first of them.
  */
-export function allowedDestinations(list: Destination[], grants: GrantsState, exportAccess = false): Destination[] {
+export function allowedDestinations(list: Destination[], grants: GrantsState, access: Partial<Record<DestinationAccess, boolean>> = {}): Destination[] {
   const allowed = (d: Destination) =>
-    d.exportAccess
-      ? exportAccess
+    d.access
+      ? access[d.access] === true
       : !d.anyOf || (grants.state === 'ready' && (d.somewhere ? hasAnyRightSomewhere : hasAnyRight)(grants.grants, d.anyOf));
   return list.flatMap((d) => {
     if (!d.sections) return allowed(d) ? [d] : [];

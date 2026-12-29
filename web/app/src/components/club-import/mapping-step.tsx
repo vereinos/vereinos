@@ -17,6 +17,7 @@ export function MappingStep<F extends string>({
   hints,
   label,
   preview,
+  note,
   mapping,
   suggested,
   error,
@@ -29,7 +30,9 @@ export function MappingStep<F extends string>({
   required: readonly F[];
   hints: Partial<Record<F, string>>;
   label: (field: F) => string;
-  preview: Preview;
+  preview: Pick<Preview, 'sheets' | 'sheet' | 'header' | 'sample'>;
+  /** Below the fields; "" for none. */
+  note: string;
   mapping: Partial<Record<F, string>>;
   /** Fields the AI filled. */
   suggested: ReadonlySet<F>;
@@ -111,7 +114,7 @@ export function MappingStep<F extends string>({
             </div>
           );
         })}
-        <p className="text-body-medium text-on-surface-variant">{t('clubImport.mapping.dates')}</p>
+        {note && <p className="text-body-medium text-on-surface-variant">{note}</p>}
         {error && (
           <p id={ids.error} className="text-body-small text-error">
             {error}
