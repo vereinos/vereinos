@@ -127,7 +127,7 @@ func (m *Manifest) validateImports(fail func(format string, args ...any)) {
 		seen[k.Kind] = true
 		validateImportText(fail, at, "name", k.Name, maxImportNameLen)
 		for _, lang := range []string{"de", "en"} {
-			key := [2]string{lang, columnKey(k.Name[lang])}
+			key := [2]string{lang, ColumnKey(k.Name[lang])}
 			if key[1] != "" && names[key] {
 				fail("%s: the name %q in %q is used by two lists (upper and lower case count as the same)", at, k.Name[lang], lang)
 			}
@@ -144,9 +144,9 @@ func (m *Manifest) validateImports(fail func(format string, args ...any)) {
 	m.validateImportOrder(fail)
 }
 
-// columnKey is how column names are compared: without the spaces around
-// them and whatever their case.
-func columnKey(name string) string { return strings.ToLower(strings.TrimSpace(name)) }
+// ColumnKey is how column names are compared, by the validation and by the
+// import service: without the spaces around them and whatever their case.
+func ColumnKey(name string) string { return strings.ToLower(strings.TrimSpace(name)) }
 
 // validateImportColumns makes sure every column of a file can belong to
 // one field only: the names of the fields are the columns of the template,
@@ -157,7 +157,7 @@ func validateImportColumns(fail func(format string, args ...any), at string, fie
 	owner := map[string]int{}
 	for i, f := range fields {
 		for _, lang := range []string{"de", "en"} {
-			key := columnKey(f.Name[lang])
+			key := ColumnKey(f.Name[lang])
 			if key == "" {
 				continue
 			}
@@ -170,12 +170,12 @@ func validateImportColumns(fail func(format string, args ...any), at string, fie
 	}
 	for i, f := range fields {
 		for _, h := range f.Headers {
-			if o, taken := owner[columnKey(h)]; taken && o != i {
+			if o, taken := owner[ColumnKey(h)]; taken && o != i {
 				fail("%s: field %q: headers: column name %q is the name of field %q", at, f.Key, h, fields[o].Key)
 			}
 		}
 		for _, h := range f.NumberHeaders {
-			if o, taken := owner[columnKey(h)]; taken {
+			if o, taken := owner[ColumnKey(h)]; taken {
 				fail("%s: field %q: number_headers: column name %q is the name of field %q", at, f.Key, h, fields[o].Key)
 			}
 		}
@@ -199,7 +199,7 @@ func validateImportFields(fail func(format string, args ...any), at string, k Im
 			if !validLabel(h, maxImportHeaderLen) {
 				fail("%s: %s: a column name must have 1–%d characters, not only spaces, and no control or format characters", at, field, maxImportHeaderLen)
 			}
-			key := columnKey(h)
+			key := ColumnKey(h)
 			if headers[key] {
 				fail("%s: %s: column name %q is used twice in the list (upper and lower case count as the same)", at, field, h)
 			}

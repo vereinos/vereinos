@@ -40,9 +40,11 @@ type WizardState struct {
 // Validate returns a ValidationError for every field out of its values.
 // The headers of the mapping are not checked against a file, there is
 // none.
-func (w WizardState) Validate() error {
+func (w WizardState) Validate() error { return w.validate(MemberTargets, WizardSteps) }
+
+func (w WizardState) validate(targets []Target, steps int) error {
 	fields := map[string]string{}
-	if w.Step < 0 || w.Step >= WizardSteps {
+	if w.Step < 0 || w.Step >= steps {
 		fields["step"] = CodeUnknown
 	}
 	if !slices.Contains(Separators, w.Sep) {
@@ -51,7 +53,7 @@ func (w WizardState) Validate() error {
 	if w.Sheet < 0 || w.Sheet >= vostable.MaxSheets {
 		fields["sheet"] = CodeUnknown
 	}
-	for f, code := range w.Mapping.check(MemberTargets, nil) {
+	for f, code := range w.Mapping.check(targets, nil) {
 		fields["mapping."+f] = code
 	}
 	if len(fields) > 0 {
@@ -65,7 +67,11 @@ var ErrTooLarge = errors.New("clubimport: wizard state too large")
 
 // encode validates w and returns its stored form.
 func (w WizardState) encode() (string, error) {
-	if err := w.Validate(); err != nil {
+	return w.encodeFor(MemberTargets, WizardSteps, MaxWizardState)
+}
+
+func (w WizardState) encodeFor(targets []Target, steps, limit int) (string, error) {
+	if err := w.validate(targets, steps); err != nil {
 		return "", err
 	}
 	if w.Mapping == nil {
@@ -75,7 +81,7 @@ func (w WizardState) encode() (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if len(b) > MaxWizardState {
+	if len(b) > limit {
 		return "", ErrTooLarge
 	}
 	return string(b), nil
@@ -139,14 +145,25 @@ func (s *Service) DeleteWizard(ctx context.Context, accountID string) error {
 	return nil
 }
 
-// Purge deletes every state older than WizardTTL and returns how many.
+// Purge deletes every state older than WizardTTL, of the member list and of
+// lists of modules, and returns how many; and the locks that ran out.
 func (s *Service) Purge(ctx context.Context) (int, error) {
-	res, err := s.st.DB().ExecContext(ctx, `DELETE FROM import_wizard WHERE updated_at < ?`, s.cutoff())
-	if err != nil {
-		return 0, fmt.Errorf("clubimport: purge: %w", err)
+	total := 0
+	for _, q := range []string{`DELETE FROM import_wizard WHERE updated_at < ?`, `DELETE FROM import_list_wizard WHERE updated_at < ?`} {
+		res, err := s.st.DB().ExecContext(ctx, q, s.cutoff())
+		if err != nil {
+			return total, fmt.Errorf("clubimport: purge: %w", err)
+		}
+		n, err := res.RowsAffected()
+		if err != nil {
+			return total, fmt.Errorf("clubimport: purge: %w", err)
+		}
+		total += int(n)
 	}
-	n, err := res.RowsAffected()
-	return int(n), err
+	if s.lists == nil {
+		return total, nil
+	}
+	return total, s.lists.Locks.Purge(ctx)
 }
 
 // ImportWizard is the stored state of an account for the access report
@@ -168,10 +185,15 @@ func ExportOf(ctx context.Context, st *store.Store, accountID string) (*ImportWi
 	if err != nil {
 		return nil, fmt.Errorf("clubimport: export: %w", err)
 	}
-	if json.Valid([]byte(raw)) {
-		e.State = json.RawMessage(raw)
-	} else {
-		e.State, _ = json.Marshal(raw)
-	}
+	e.State = rawState(raw)
 	return &e, nil
+}
+
+// rawState is a stored state as JSON, as a string if it is none.
+func rawState(raw string) json.RawMessage {
+	if json.Valid([]byte(raw)) {
+		return json.RawMessage(raw)
+	}
+	b, _ := json.Marshal(raw)
+	return b
 }

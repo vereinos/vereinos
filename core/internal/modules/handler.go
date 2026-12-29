@@ -95,6 +95,8 @@ type Provisioner interface {
 // Auditor records and reads entries of the audit log; *audit.Log is one.
 type Auditor interface {
 	Append(ctx context.Context, e audit.Entry) (int64, error)
+	// AppendTx is Append in the transaction of the change it records.
+	AppendTx(ctx context.Context, tx *sql.Tx, e audit.Entry) (int64, error)
 	// List returns the matching records, newest first.
 	List(ctx context.Context, f audit.Filter) ([]audit.Record, error)
 }
@@ -295,6 +297,8 @@ func NewHandler(opts Options, auth access.Authorizer) (*Handler, error) {
 	h.mux.HandleFunc("POST "+Prefix+"/{id}/role-hints", h.manage(true, h.roleHints))
 	h.mux.HandleFunc("PUT "+Prefix+"/{id}/capabilities/{capability}", h.manage(true, h.setCapability))
 	h.mux.HandleFunc("DELETE "+Prefix+"/{id}/capabilities/{capability}", h.manage(true, h.deleteCapability))
+	h.mux.HandleFunc("PUT "+Prefix+"/{id}/import-consents/{kind}", h.manage(true, h.setImportConsent))
+	h.mux.HandleFunc("DELETE "+Prefix+"/{id}/import-consents/{kind}", h.manage(true, h.deleteImportConsent))
 	h.mux.HandleFunc("POST "+Prefix+"/{id}/start", h.manage(false, h.moduleJob(ActionStart)))
 	h.mux.HandleFunc("POST "+Prefix+"/{id}/stop", h.manage(false, h.moduleJob(ActionStop)))
 	h.mux.HandleFunc("POST "+BackupsPath, h.manage(false, h.backupJob))
@@ -359,6 +363,9 @@ type moduleJSON struct {
 	// takeover left out or that lost it since (ReconcileOrigins), unless
 	// the administration switched it off; "" otherwise.
 	OfflineHint string `json:"offline_hint"`
+	// ImportConsents are the lists of provides.imports with a field of type
+	// member and whether the administration allowed them pseudonyms.
+	ImportConsents []importConsentJSON `json:"import_consents"`
 }
 
 type capabilitiesJSON struct {
@@ -508,6 +515,11 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 	h.addSetup(r.Context(), p, out.Modules, registered, urls)
 	if err := h.addCapabilities(r.Context(), &out, installed, registered); err != nil {
 		h.log.ErrorContext(r.Context(), "modules api: reading the capabilities failed", "err", err)
+		writeError(w, http.StatusInternalServerError, "internal")
+		return
+	}
+	if err := h.addImportConsents(r.Context(), &out, installed, registered); err != nil {
+		h.log.ErrorContext(r.Context(), "modules api: reading the consents for import lists failed", "err", err)
 		writeError(w, http.StatusInternalServerError, "internal")
 		return
 	}

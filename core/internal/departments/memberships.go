@@ -740,11 +740,6 @@ func MembersInScope(ctx context.Context, q Querier, deptIDs []string, day string
 	return membersWhere(ctx, q, effectiveFrom, deptIDs, nil, day)
 }
 
-// MembersInScope is MembersInScope on today.
-func (s *Service) MembersInScope(ctx context.Context, deptIDs []string) ([]string, error) {
-	return MembersInScope(ctx, s.st.DB(), deptIDs, s.today())
-}
-
 // MemberScope tells, in one query in q (*sql.DB or the writing *sql.Tx),
 // how the member memberID stands to a scope over the departments deptIDs
 // (sub-departments already included) on day (YYYY-MM-DD). in: the scope

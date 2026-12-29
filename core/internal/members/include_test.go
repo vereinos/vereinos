@@ -42,7 +42,7 @@ func TestListIncludeDepartments(t *testing.T) {
 		asked = append(asked, slices.Sorted(slices.Values(memberIDs)))
 		return map[string][]string{ids["Anna"]: {"fb", "jugend", "tennis"}, ids["Bert"]: {"tennis"}}, nil
 	})
-	svc.SetScopeFilter(func(context.Context, []string) ([]string, error) { return []string{ids["Anna"]}, nil })
+	svc.SetScopeFilter(func(context.Context, Querier, []string, string) ([]string, error) { return []string{ids["Anna"]}, nil })
 
 	type row struct {
 		ID          string    `json:"id"`

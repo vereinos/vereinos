@@ -27,7 +27,9 @@ func newDepartments(st *store.Store, log *audit.Log, retentionYears int, m *memb
 		return nil, err
 	}
 	m.SetDepartmentFilter(departmentFilter(d))
-	m.SetScopeFilter(d.MembersInScope)
+	m.SetScopeFilter(func(ctx context.Context, q members.Querier, deptIDs []string, day string) ([]string, error) {
+		return departments.MembersInScope(ctx, q, deptIDs, day)
+	})
 	m.SetDepartmentsOf(d.DepartmentsOfMembers)
 	m.SetMemberScope(func(ctx context.Context, q members.Querier, id string, deptIDs []string, day string) (bool, bool, error) {
 		return departments.MemberScope(ctx, q, id, deptIDs, day)

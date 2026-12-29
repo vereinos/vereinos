@@ -15,7 +15,9 @@
 // /vos/erase of the module through modcall and retries a failure with a
 // growing pause, without ever giving up. A part of a module without route
 // waits until the module is back, or until ModulePurged reports that its
-// data was deleted. A done part is deleted at once, subject and all, the
+// data was deleted. A part of a module the core is saving an import into
+// waits for the save (importgate), else its rows could bring the erased
+// person back. A done part is deleted at once, subject and all, the
 // erasure with its last part. Every step is recorded in the audit log as
 // system/erasure, never with the subject.
 package erasure
@@ -39,6 +41,7 @@ import (
 	"unicode/utf8"
 
 	"vereinos.org/vereinos/core/internal/audit"
+	"vereinos.org/vereinos/core/internal/importgate"
 	"vereinos.org/vereinos/core/internal/ingress"
 	"vereinos.org/vereinos/core/internal/modcall"
 	"vereinos.org/vereinos/core/internal/store"
@@ -125,6 +128,9 @@ type Options struct {
 	Audit    *audit.Log
 	Subjects Subjects
 	Caller   Caller
+	// Locks are the modules an import is being saved into; the end of a lock
+	// wakes the worker.
+	Locks *importgate.Locks
 	// Now returns the current time; nil means time.Now.
 	Now func() time.Time
 	// Logger gets the lines of the worker, never a subject; nil means
@@ -141,6 +147,7 @@ type Service struct {
 	log      *audit.Log
 	subjects Subjects
 	caller   Caller
+	locks    *importgate.Locks
 	now      func() time.Time
 	logger   *slog.Logger
 	interval time.Duration
@@ -153,11 +160,11 @@ type Service struct {
 
 // New returns a Service.
 func New(opts Options) (*Service, error) {
-	if opts.Store == nil || opts.Audit == nil || opts.Subjects == nil || opts.Caller == nil {
-		return nil, errors.New("erasure: store, audit log, subjects and caller are required")
+	if opts.Store == nil || opts.Audit == nil || opts.Subjects == nil || opts.Caller == nil || opts.Locks == nil {
+		return nil, errors.New("erasure: store, audit log, subjects, caller and locks are required")
 	}
 	s := &Service{
-		st: opts.Store, log: opts.Audit, subjects: opts.Subjects, caller: opts.Caller,
+		st: opts.Store, log: opts.Audit, subjects: opts.Subjects, caller: opts.Caller, locks: opts.Locks,
 		now: opts.Now, logger: opts.Logger, interval: opts.Interval, kick: make(chan struct{}, 1),
 	}
 	if s.now == nil {
@@ -169,6 +176,7 @@ func New(opts Options) (*Service, error) {
 	if s.interval <= 0 {
 		s.interval = Interval
 	}
+	s.locks.OnEnd(s.Kick)
 	return s, nil
 }
 
@@ -418,6 +426,12 @@ func (s *Service) RunOnce(ctx context.Context) (int, error) {
 		case !ok:
 			continue // due selects only modules with a route
 		default:
+			// Again right before the call: a save may have started since due
+			// read the parts. One that starts later no longer finds the
+			// deleted person, so it cannot bring it back.
+			if s.locks.Locked(p.part) {
+				continue
+			}
 			o = s.call(ctx, p, up)
 		}
 		if ctx.Err() != nil {
@@ -454,15 +468,16 @@ func (s *Service) RunOnce(ctx context.Context) (int, error) {
 // (routed) in a write transaction: a deletion that kicked the worker
 // before its commit holds the write lock, so this waits for it and sees
 // its parts. A part whose module (or core) has a failed part in its
-// pause is not due: one failed part at a time tests a broken module.
+// pause is not due: one failed part at a time tests a broken module. Nor
+// is one of a module an import is being saved into.
 func (s *Service) due(ctx context.Context, now time.Time, routed []string) ([]part, error) {
-	ids, err := json.Marshal(append([]string{}, routed...))
-	if err != nil {
-		return nil, fmt.Errorf("erasure: due parts: %w", err)
-	}
 	at := formatTime(now)
 	var parts []part
-	err = s.st.Tx(ctx, func(tx *sql.Tx) error {
+	err := s.st.Tx(ctx, func(tx *sql.Tx) error {
+		ids, err := json.Marshal(slices.DeleteFunc(append([]string{}, routed...), s.locks.Locked))
+		if err != nil {
+			return err
+		}
 		rows, err := tx.QueryContext(ctx, `SELECT p.erasure_id, p.part, coalesce(p.subject, ''), p.subject_kind, p.attempts, p.first_failed_at IS NOT NULL,
 				e.target_type, e.target_id
 			FROM erasure_parts p JOIN erasures e ON e.id = p.erasure_id

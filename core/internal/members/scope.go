@@ -21,13 +21,14 @@ import (
 // members only there (4-iii). Everything else stays club-wide.
 
 // ScopeFilter returns the ids of the members a scope over the departments
-// deptIDs (sub-departments included) covers today: a membership there
-// effective today or later, and not left. vos-core sets it from package
-// departments (MembersInScope), so this package does not depend on it.
-type ScopeFilter func(ctx context.Context, deptIDs []string) ([]string, error)
+// deptIDs (sub-departments included) covers: a membership there
+// effective on day (YYYY-MM-DD) or later, and not left; read in q. vos-core
+// sets it from package departments (MembersInScope), so this package does
+// not depend on it.
+type ScopeFilter func(ctx context.Context, q Querier, deptIDs []string, day string) ([]string, error)
 
-// SetScopeFilter sets the filter behind ListOptions.Scoped. Without it a
-// scope lists no member. Call it before the service is used.
+// SetScopeFilter sets the filter behind ListOptions.Scoped and ActiveIn.
+// Without it a scope lists no member. Call it before the service is used.
 func (s *Service) SetScopeFilter(f ScopeFilter) { s.scopeFilter = f }
 
 // Querier is *sql.DB or *sql.Tx.
@@ -60,13 +61,13 @@ type AddMembershipFunc func(ctx context.Context, tx *sql.Tx, by audit.Actor, sc 
 // before the service is used.
 func (s *Service) SetAddMembership(f AddMembershipFunc) { s.addMembership = f }
 
-// inScope returns the members the scope over deptIDs covers; none without
-// a filter.
-func (s *Service) inScope(ctx context.Context, deptIDs []string) ([]string, error) {
+// inScope returns the members the scope over deptIDs covers today, read in
+// q; none without a filter.
+func (s *Service) inScope(ctx context.Context, q Querier, deptIDs []string) ([]string, error) {
 	if s.scopeFilter == nil || len(deptIDs) == 0 {
 		return []string{}, nil
 	}
-	ids, err := s.scopeFilter(ctx, deptIDs)
+	ids, err := s.scopeFilter(ctx, q, deptIDs, s.today())
 	if err != nil {
 		return nil, fmt.Errorf("members: scope filter: %w", err)
 	}
@@ -140,7 +141,7 @@ func (s *Service) changeable(ctx context.Context, q Querier, id string, sc acces
 
 // scopeCond is the condition of filter for opt.Scoped.
 func (s *Service) scopeCond(ctx context.Context, opt ListOptions) (string, any, error) {
-	ids, err := s.inScope(ctx, opt.ScopeDepartments)
+	ids, err := s.inScope(ctx, s.st.DB(), opt.ScopeDepartments)
 	if err != nil {
 		return "", nil, err
 	}

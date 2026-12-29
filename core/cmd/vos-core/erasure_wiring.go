@@ -11,6 +11,7 @@ import (
 	"vereinos.org/vereinos/core/internal/audit"
 	"vereinos.org/vereinos/core/internal/desk"
 	"vereinos.org/vereinos/core/internal/erasure"
+	"vereinos.org/vereinos/core/internal/importgate"
 	"vereinos.org/vereinos/core/internal/modcall"
 	"vereinos.org/vereinos/core/internal/oidc"
 	"vereinos.org/vereinos/core/internal/store"
@@ -23,12 +24,12 @@ const ErasuresPath = AdminPath + "/loeschungen"
 // newErasure builds the erasure queue (docs/datenschutz/loeschung.md): it
 // calls /vos/erase with call tokens of the OIDC signing key, which
 // oidc.New has made by now.
-func newErasure(ctx context.Context, st *store.Store, log *audit.Log, provider *oidc.Provider, publicURL string, key []byte, opts modcall.Options) (*erasure.Service, error) {
+func newErasure(ctx context.Context, st *store.Store, log *audit.Log, provider *oidc.Provider, publicURL string, key []byte, locks *importgate.Locks, opts modcall.Options) (*erasure.Service, error) {
 	signer, err := oidc.NewCallSigner(ctx, st, oidc.CallSignerOptions{PublicURL: publicURL, Key: key})
 	if err != nil {
 		return nil, fmt.Errorf("erasure: %w", err)
 	}
-	return erasure.New(erasure.Options{Store: st, Audit: log, Subjects: provider, Caller: modcall.New(signer, opts)})
+	return erasure.New(erasure.Options{Store: st, Audit: log, Subjects: provider, Caller: modcall.New(signer, opts), Locks: locks})
 }
 
 // accountDeleteHook queues the erasure of an account in the transaction

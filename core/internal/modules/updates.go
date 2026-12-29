@@ -279,13 +279,14 @@ func (h *Handler) applyUpdate(ctx context.Context, u pendingUpdate) {
 	case err != nil:
 	case m.ID != u.module || m.Version != u.version || ManifestSHA256(u.manifest) != u.sha:
 		err = errors.New("the stored manifest is not the one agreed to")
-	case h.opts.Provisioner != nil:
-		// The new code runs already: grants of another publisher go
+	default:
+		// The new code runs already: what was allowed another publisher goes
 		// before its manifest takes effect.
 		h.dropForeignGrants(ctx, u)
+		err = h.dropForeignImportConsents(ctx, u)
+	}
+	if err == nil && h.opts.Provisioner != nil {
 		err = h.opts.Provisioner.UpdateManifest(ctx, audit.Actor{Type: audit.ActorUser, ID: u.accountID}, m)
-	default:
-		h.dropForeignGrants(ctx, u)
 	}
 	if err != nil {
 		// Settling runs with every poll of the jobs: an error that stays

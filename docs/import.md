@@ -4,6 +4,8 @@ Vereine, die von Excel, LibreOffice, OpenJVerein oder einem anderen Programm ums
 
 Datenschutz (Zweck, Daten, Löschfrist des Assistenten-Stands): [Verarbeitungsverzeichnis: Import](datenschutz/import.md).
 
+Tabellen in die Listen eines Moduls übernehmen: [Import in Module](#import-in-module).
+
 ## Bedienung
 
 Sichtbar mit dem Recht `core.members.write` („Mitglieder ändern“), das auch das Anlegen einzelner Mitglieder erlaubt. Der Assistent hat drei Schritte, mit [Rückfragen](#rückfragen) vier, jeder mit „Zurück“, „Weiter“, „Später“ und „Jetzt nicht“:
@@ -205,7 +207,7 @@ Die Vorschau antwortet mit einem `digest`: SHA-256 über die Zuordnung, die Antw
 
 ## API
 
-Präfix `/api/v1/club-import`, jede Antwort `Cache-Control: no-store`. Alle Endpunkte brauchen `core.members.write` (ohne Anmeldung `401 unauthenticated`, ohne Recht `403 forbidden`).
+Präfix `/api/v1/club-import`, jede Antwort `Cache-Control: no-store`. Alle Endpunkte dieses Abschnitts brauchen `core.members.write` (ohne Anmeldung `401 unauthenticated`, ohne Recht `403 forbidden`).
 
 | Endpunkt | Antwort |
 | --- | --- |
@@ -246,13 +248,102 @@ Ein Import schreibt in derselben Transaktion, wenn er Angaben einschaltet, `memb
 
 Logs nennen nach einem Import nur die Zahlen, Format und Blattindex, bei Fehlern Methode, Pfad und einen Fehler ohne Werte und ohne IDs.
 
+## Import in Module
+
+Ein Modul kann Listen anmelden, die der Verein aus einer Tabelle übernimmt, etwa Hunde oder Nachweise ([Vertrag](../sdk/pflicht-endpunkte.md#import-von-listen-optional)). Der Kern liest die Datei, sucht die Mitglieder, prüft jede Zeile und ruft dann das Modul; das prüft noch einmal und legt alles an oder nichts. Vorhandene Einträge ändert es nie. **Die Oberfläche dafür fehlt noch.** Bis sie da ist, kann niemand im Browser zustimmen, und Listen mit Mitgliedern bleiben gesperrt.
+
+### Wer darf einlesen
+
+| Nötig | Wofür | Sonst |
+| --- | --- | --- |
+| das Recht der Liste (`right` im Manifest) | jeder Aufruf | `403 forbidden` mit dem Recht in `rights` |
+| `core.members.read`, für alle oder für Abteilungen | Vorschau und Speichern einer Liste mit Mitgliedsfeld | `403 forbidden` |
+| die [Zustimmung](#zustimmung-für-mitglieder) für diese Liste | Vorschau und Speichern einer Liste mit Mitgliedsfeld | `409 consent_missing` |
+| frisch bestätigte Sitzung | Speichern | `403 reauth_required` |
+
+Der Kern prüft das bei jedem Aufruf, bevor er die Datei liest, und noch einmal unmittelbar vor jedem Aufruf des Moduls. Gäste und gesperrte Konten kommen nicht hinein (`401`). Das Modul erfährt von den Rechten der Person nur seine eigenen.
+
+### Zustimmung für Mitglieder
+
+Eine Liste mit einem Feld `type: member` gibt dem Modul für jedes Mitglied in der Tabelle eine Kennung. Bevor das zum ersten Mal geschieht, stimmt eine Person mit `core.modules.manage` in frisch bestätigter Sitzung zu. Das gilt auch für Module, die schon installiert waren, und für solche, die Mitglieder über ein anderes Recht kennen: Die Migration 0059 trägt nichts ein.
+
+Der Text dazu (die Oberfläche zeigt ihn mit dem nächsten Schritt):
+
+> „{Modul}“ von {Anbieter} bekommt beim Einlesen der Liste „{Liste}“ für jedes Mitglied in deiner Tabelle eine Kennung, dazu diese Angaben: {Felder}. Aus dem Feld {Mitgliedsfeld} gehen weder Name noch Mitgliedsnummer an das Modul. An der Kennung erkennt es das Mitglied wieder; andere Module bekommen eine andere. Löschst du ein Mitglied, meldet VereinOS das auch diesem Modul. Du kannst die Erlaubnis zurücknehmen; schon Eingelesenes bleibt im Modul.
+>
+> Häkchen: „Ich erlaube das für diese Liste.“
+
+Englisch:
+
+> When you import the list “{list}”, “{module}” by {publisher} receives an identifier for each member in your table, together with these details: {fields}. From the field {member field}, neither name nor membership number goes to the module. It recognises the member by the identifier; other modules receive a different one. If you delete a member, VereinOS tells this module as well. You can withdraw the permission; what has already been imported stays in the module.
+>
+> Checkbox: “I allow this for this list.”
+
+- **Genau eine Liste** eines Moduls eines Anbieters und einer [Herkunft](modul-faehigkeiten.md#herkunft). `shown_sha256` hält fest, was der Text nennt: Schlüssel, Name und Recht der Liste, dazu Schlüssel, Name und Art aller Felder.
+- **Update:** Ändert es etwas davon, gilt die Zustimmung nicht mehr (`changed`), und der nächste Import wartet auf eine neue. Andere Updates lassen sie bestehen. Das Ja zum Update ersetzt sie nicht. Solange ein Update oder Zurücksetzen nicht abgeschlossen ist, gilt sie nur, wenn sie auch zur neuen Version passt; beim Zurücksetzen gilt sie so lange nicht.
+- **Anderer Anbieter** oder **entferntes Modul:** Die Zustimmung wird gelöscht.
+- **Andere Herkunft:** Ein von Hand installiertes Modul nennt denselben Anbieter wie das aus dem Katalog von VereinOS, erbt dessen Zustimmung aber nie. Eine Zustimmung zählt nur für die Herkunft, für die sie gegeben wurde, oder wenn das Modul inzwischen geprüft aus dem Katalog kommt. Meldet der Supervisor ein Modul als von Hand installiert oder ungeprüft, löscht der Kern unpassende Zustimmungen beim [Abgleich](modul-faehigkeiten.md#wechsel-der-herkunft); schon vorher gelten sie nicht. Nennt er gar keine Herkunft, bleibt die Zeile stehen. Das Ja für ein von Hand installiertes Modul gilt auch für ein anderes von Hand installiertes mit gleicher Kennung und gleicher Liste; so ein Austausch braucht Zugang zum Server, und VereinOS kann die Herkunft dann nicht prüfen.
+- **Jedes Mal bestätigt:** Vor jeder Vorschau und jedem Speichern fragt der Kern den Supervisor, von welchem Anbieter und woher das installierte Modul stammt. Nur wenn beides zur Zustimmung passt, geht etwas hinaus. Passt es nicht oder antwortet der Supervisor nicht (Zeitlimit 15 Sekunden), gilt die Zustimmung nicht und erscheint überall als `missing`; antwortet er wieder und passt beides, gilt sie wieder. Seine Angabe ist in der Regel höchstens 10 Sekunden alt, auf einem langsamen Server bis rund 22: Er hält eine Antwort 10 Sekunden vor, und sie zusammenzustellen darf 12 Sekunden dauern. So lange kann nach einem Austausch auf dem Server noch die alte Angabe gelten.
+- **Nach einer Wiederherstellung** aus einem Backup gelten die Zustimmungen von damals wieder, auch solche, die seitdem zurückgenommen wurden: Prüfe sie und nimm sie bei Bedarf erneut zurück.
+- **Zurücknehmen** wirkt ab dem nächsten Aufruf des Moduls. Was schon dort ist, bleibt.
+- **Nur im Browser:** nicht über `vos`, Umzug oder Transport. Ein Modul, das der Supervisor nicht kennt (nur mit `vos-core oidc-client set` eingerichtet), kann keine bekommen, weil seine Herkunft unbekannt ist.
+
+Die Endpunkte stehen unter [Supervisor, Verwaltung im Kern](supervisor-schnittstelle.md#zustimmung-für-import-listen).
+
+### Mitglieder finden
+
+Ein Mitgliedsfeld hat zwei Ziele in der Zuordnung, `<feld>.number` und `<feld>.name`. Ist es Pflicht, genügt eines.
+
+- Steht eine Mitgliedsnummer in der Zeile, zählt nur sie. Eine unbekannte Nummer ist ein Fehler, auch wenn der Name passt. Passt der Name nicht zur Nummer, gibt es den Hinweis `name_differs`; er sperrt nicht.
+- Ohne Nummer zählt der Name als „Vorname Nachname“ oder „Nachname, Vorname“. Groß- und Kleinschreibung und doppelte Leerzeichen sind egal, ähnliche Namen gelten nie.
+- Ausgetretene Mitglieder findet der Import nicht.
+- Wer Mitglieder nur in seinen Abteilungen lesen darf, findet nur dort welche. Für jemanden in einer anderen Abteilung lautet die Antwort wie für jemanden, den es nicht gibt.
+- Sind Mitgliedsnummern im Verein ausgeschaltet, schlägt der Kern keine Spalte dafür vor.
+
+Zeilenfehler des Kerns: `required`, `invalid_date`, `too_long`, `member_not_found`, `member_ambiguous`, `duplicate_row` (gleiches eindeutiges Merkmal weiter oben). Fehler des Moduls haben den Code `module` und seinen Text in `message`.
+
+### Was an das Modul geht
+
+Ohne `mapping` in der Anfrage ruft der Kern das Modul nie: Erst muss die Person die Zuordnung gesehen und bestätigt haben. Danach gehen nur die zugeordneten Spalten der fehlerfreien Zeilen hinaus, dazu ihre Zeilennummern, die Kennung der importierenden Person bei diesem Modul und ihre Rechte dort. Aus einem Mitgliedsfeld wird das Pseudonym, das das Modul auch bei Löschung und Auskunft bekommt. Eine zugeordnete Freitextspalte geht mit, wie sie ist, auch wenn Namen darin stehen.
+
+Nur eine Funktion im Kern bildet diese Pseudonyme und ruft das Modul (`callModule` in `core/internal/clubimport/modulecall.go`, gesichert durch `TestOneWayToModule`). Unmittelbar davor fragt sie den Supervisor nach Anbieter und Herkunft und liest die Zustimmung aus der Datenbank; ein Fehler heißt nein.
+
+### Speichern
+
+Der Kern liest und prüft die Datei neu und vergleicht den `digest` der Vorschau (Datei, Zuordnung, Liste, gefundene Mitglieder, `state` des Moduls). Dann prüft eine Transaktion noch einmal Rechte, Zustimmung, Manifest und alle gefundenen Mitglieder, schreibt `import.module_started` und sperrt das Modul. Scheitert etwas davon, wird nichts gesendet. Schließt jemand den Browser, läuft das Speichern zu Ende.
+
+| Antwort | Bedeutung |
+| --- | --- |
+| `200 {"created":…,"existing":…}` | gespeichert; der Stand für „Später“ ist gelöscht |
+| `409 changed` | Datei, Liste, Mitglieder oder Modulstand haben sich geändert; nichts gespeichert, neue Vorschau nötig |
+| `409 busy` | in dieses Modul speichert gerade jemand, oder es laufen schon 4 Vorschauen und Speichervorgänge für Listen (dann auch bei der Vorschau); kurz warten |
+| `502 module_unavailable` | Modul nicht erreicht, nichts gespeichert |
+| `504 unclear` | Ausgang unklar. Der Kern sendet nie von selbst noch einmal. Eine neue Vorschau zeigt, was schon da ist |
+
+**Sperre:** Solange ein Speichern läuft, nimmt der Kern kein zweites für dieses Modul an und ruft dessen `/vos/erase` nicht auf; [Löschungen](datenschutz/loeschung.md#ablauf) warten. Nach einem klaren Ergebnis endet sie sofort, sonst 40 Sekunden nach dem Beginn; dann laufen wartende Löschungen gleich an. Der laufende Kern misst die Zeit selbst: Wird die Uhr des Servers umgestellt, endet die Sperre weder früher noch später. Sie steht auch in der Datenbank. Nach einem Neustart gilt, was davon übrig ist, höchstens 40 Sekunden ab dem Start. Grenze: Geht die Uhr beim Neustart um mehr als diesen Rest vor, gilt sie als abgelaufen.
+
+### API für Listen
+
+Präfix `/api/v1/club-import`, `no-store`.
+
+| Endpunkt | Antwort |
+| --- | --- |
+| `GET /lists` | `{"lists":[…]}`: die Listen laufender Module, deren Recht die Person hat, mit `module`, `module_name`, `kind`, `name`, `description`, `right`, `after`, `unique`, `fields` (je `key`, `name`, `description`, `type`, `required`, `max_length`, `targets` = Schlüssel für `mapping`). `blocked` nennt, was vor dem Hochladen fehlt, und das Recht, mit dem jemand helfen kann, nie eine Person: `members_read_missing` (`core.roles.write`), `consent_missing` (`core.modules.manage`). Bei einem Mitgliedsfeld dazu `members`: `can_consent` (die Person darf selbst zustimmen), `consent` (`missing`, `given`, `changed`; `missing` auch, solange der Supervisor Anbieter und Herkunft nicht bestätigt), `numbers` (Mitgliedsnummern eingeschaltet), `visible` (sieht mindestens ein Mitglied; `null` ohne `core.members.read`) |
+| `POST /lists/{module}/{kind}/preview` | `multipart/form-data` mit `file`, `sep`, `sheet` wie oben und `mapping` (höchstens 32 KiB). Ohne `mapping` nur Kopfzeile, Vorschlag, `missing` und Muster. Mit `mapping` und ohne fehlende Pflichtfelder `checked: true`, `new`, `existing`, `failed`, `errors` (je `line`, `field`, `code`, `value`, `message`; höchstens 500, sonst `errors_truncated`), `warnings` (höchstens 100) und `sample` (5 Zeilen, in `members` der Name des gefundenen Mitglieds je Feld). Ohne Fehler `state` und `digest`. `422 too_large_for_module`, wenn die Anfrage an das Modul größer als 4 MiB wäre; `502 module_unavailable` |
+| `POST /lists/{module}/{kind}` | Speichern: dasselbe mit `mapping`, `digest` und `state` der Vorschau, alle Pflicht (sonst `400 invalid`) |
+| `GET`, `PUT`, `DELETE /lists/{module}/{kind}/wizard` | Stand für „Später“ je Konto und Liste, wie `/wizard`, `step` 0–2, höchstens 8 KB. Es genügt das Recht der Liste, auch solange die Liste gesperrt ist: Der Stand enthält weder Datei noch Zeilen und erreicht das Modul nicht |
+
+Eine Liste, die es nicht gibt oder deren Modul nicht läuft, ergibt `404 not_found`.
+
+**Protokoll:** `import.module_started` vor dem Senden, `import.module` danach mit dem Ausgang ([Prüfprotokoll](datenschutz/pruefprotokoll.md)). Die Vorschau schreibt nichts. Logs nennen Modul, Liste, Ausgang, Anzahlen und HTTP-Status, nie Zellen, Namen, Kennungen oder Texte des Moduls.
+
 ## Technik
 
-Datei-Leser `sdk/vostable`, auch für Module (CSV-Leser `csv.go` mit Tabelle für Windows-1252, XLSX-Leser `xlsx.go` und ODS-Leser `ods.go` nur mit `archive/zip` und `encoding/xml` samt Fuzz-Tests `FuzzReadXLSX` und `FuzzReadODS`, die in `./scripts/check` je 10 s laufen, und mit LibreOffice gespeicherten Testdateien mit erfundenen Daten in `testdata/` (`mitglieder-libreoffice.xlsx` und dieselbe Liste mit `soffice --convert-to ods` als `.ods`)). Paket `core/internal/clubimport` (Zielfelder und Vorschlag `targets.go`, Prüfung `clubimport.go`, Antworten und Kontaktdaten `answers.go`, KI-Vorschlag `suggest.go` mit der Schnittstelle `Suggester`, Assistenten-Stand `wizard.go`, API `http.go`, Schreibtisch-Quelle `desk.go`), Verdrahtung samt Adapter `aiSuggester` auf das KI-Gateway in `core/cmd/vos-core/clubimport_wiring.go`, `members.Service.Import`, `CheckImport`, `DiffImport`, `ImportRegister`, `NamesIn` in `core/internal/members/import.go`, Tabelle `import_wizard` (Migration `0034_import_wizard.sql`), Oberfläche `web/app/src/pages/admin-import.tsx` mit den Bausteinen in `components/club-import/` (Datei, Zuordnung, Rückfragen, Vorschau) und `lib/club-import.ts`, Kommandozeile `core/cmd/vos/import.go`. Nur Go-Standardbibliothek (`encoding/csv`, `archive/zip`, `encoding/xml`, `mime/multipart`, `crypto/sha256`), kein neues Recht, keine neue Abhängigkeit und keine Migration für das Aktualisieren (die Spalte `id` gibt es, ein neuer Schlüssel ist nicht nötig).
+Datei-Leser `sdk/vostable`, auch für Module (CSV-Leser `csv.go` mit Tabelle für Windows-1252, XLSX-Leser `xlsx.go` und ODS-Leser `ods.go` nur mit `archive/zip` und `encoding/xml` samt Fuzz-Tests `FuzzReadXLSX` und `FuzzReadODS`, die in `./scripts/check` je 10 s laufen, und mit LibreOffice gespeicherten Testdateien mit erfundenen Daten in `testdata/` (`mitglieder-libreoffice.xlsx` und dieselbe Liste mit `soffice --convert-to ods` als `.ods`)). Paket `core/internal/clubimport` (Zielfelder und Vorschlag `targets.go`, Prüfung `clubimport.go`, Antworten und Kontaktdaten `answers.go`, KI-Vorschlag `suggest.go` mit der Schnittstelle `Suggester`, Assistenten-Stand `wizard.go`, API `http.go`, Schreibtisch-Quelle `desk.go`; für Module Prüfung `lists.go`, Aufruf `modulecall.go`, Stand `lists_wizard.go`, API `lists_http.go`), Zustimmung und Sperre in `core/internal/importgate` (Migration `0059_module_imports.sql`), Verdrahtung samt Adapter `aiSuggester` auf das KI-Gateway in `core/cmd/vos-core/clubimport_wiring.go`, `members.Service.Import`, `CheckImport`, `DiffImport`, `ImportRegister`, `NamesIn` in `core/internal/members/import.go`, Tabelle `import_wizard` (Migration `0034_import_wizard.sql`), Oberfläche `web/app/src/pages/admin-import.tsx` mit den Bausteinen in `components/club-import/` (Datei, Zuordnung, Rückfragen, Vorschau) und `lib/club-import.ts`, Kommandozeile `core/cmd/vos/import.go`. Nur Go-Standardbibliothek (`encoding/csv`, `archive/zip`, `encoding/xml`, `mime/multipart`, `crypto/sha256`), kein neues Recht, keine neue Abhängigkeit und keine Migration für das Aktualisieren (die Spalte `id` gibt es, ein neuer Schlüssel ist nicht nötig).
 
 ## Später
 
-- **Import für Module** auf `sdk/vostable` (Issue 37); die Bausteine der Oberfläche ziehen dann nach `web/ui`.
+- **Oberfläche für den Import in Module** (Issue 37), auch zum Zustimmen und Zurücknehmen; die Bausteine ziehen dann nach `web/ui`. Danach: Vor- und Nachname aus zwei Spalten, führende Nullen bei Mitgliedsnummern, KI-Zuordnung, Kommandozeile.
 - **Kommandozeile:** KI-Vorschlag in `vos import members` (`--suggest` mit Rückfrage zur Kopfzeile) und Zuordnung als Datei speichern und wiederverwenden (`--save-mapping`, `--mapping datei.json`).
 - **Weitere Datenarten** (Rollen, Kontakte, Kalender), je mit Zweck, Löschfrist und Zielmodell; eigenes Recht „KI nutzen“.
 - **Blätter:** Ist das erste Blatt leer oder kaputt, schlägt im Assistenten schon die erste Vorschau fehl und die Blattauswahl erscheint nicht; die Fehlermeldung nennt dann bei XLSX und ODS den Ausweg (`vos import members --sheet` oder das Blatt nach vorn schieben). Eine Blattauswahl ohne gelungene Vorschau fehlt noch. Mehrere Blätter in einem Import zusammenführen und Flat-ODS (`.fods`) sind nicht vorgesehen.

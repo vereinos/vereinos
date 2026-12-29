@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"vereinos.org/vereinos/core/internal/audit"
+	"vereinos.org/vereinos/core/internal/importgate"
 	"vereinos.org/vereinos/core/internal/manifest"
 )
 
@@ -105,8 +106,17 @@ func TestSetListRemoveClient(t *testing.T) {
 	e.code(accMember, "imkerei")
 	e.exchange(accMember, "imkerei")
 	e.exchange(accMember, "kasse")
+	// The consent for an import list goes with an entry of its own.
+	if _, err := e.st.DB().Exec(`INSERT INTO module_import_consents (module_id, kind, publisher, origin, shown_sha256, granted_at, granted_by)
+		VALUES ('imkerei', 'dogs', 'acme', 'publisher', lower(hex(zeroblob(32))), '2026-12-29T08:00:00Z', 'a')`); err != nil {
+		t.Fatal(err)
+	}
 	if err := RemoveClient(ctx, e.st, e.log, cliActor, "imkerei"); err != nil {
 		t.Fatal(err)
+	}
+	if recs, err := e.log.List(ctx, audit.Filter{Action: importgate.ActionRevoked}); err != nil || len(recs) != 1 || recs[0].Target.ID != "imkerei" ||
+		!maps.Equal(recs[0].Details, map[string]string{"kind": "dogs", "publisher": "acme", "reason": importgate.ReasonRemoved}) {
+		t.Fatalf("revoked %+v (%v)", recs, err)
 	}
 	var n int
 	if err := e.st.DB().QueryRow(`SELECT (SELECT COUNT(*) FROM oidc_codes WHERE client_id = 'imkerei') + (SELECT COUNT(*) FROM oidc_tokens WHERE client_id = 'imkerei')`).Scan(&n); err != nil || n != 0 {

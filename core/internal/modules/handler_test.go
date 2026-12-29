@@ -2,6 +2,7 @@ package modules
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -214,6 +215,10 @@ func (a *fakeAudit) Append(_ context.Context, e audit.Entry) (int64, error) {
 	}
 	a.entries = append(a.entries, e)
 	return int64(len(a.entries)), nil
+}
+
+func (a *fakeAudit) AppendTx(ctx context.Context, _ *sql.Tx, e audit.Entry) (int64, error) {
+	return a.Append(ctx, e)
 }
 
 func (a *fakeAudit) List(_ context.Context, f audit.Filter) ([]audit.Record, error) {

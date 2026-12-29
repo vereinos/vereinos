@@ -1045,6 +1045,69 @@ var Core = &Doc{
 			RecipientCategories:   []string{},
 			ThirdCountryTransfers: []Transfer{},
 		},
+		{
+			ID:      "import_list_wizard",
+			Storage: "import_list_wizard",
+			Purpose: Text{De: "Den Import in die Liste eines Moduls dort fortsetzen, wo die Person „Später“ gewählt hat.", En: "Continuing the import into a list of a module where the account chose \"Later\"."},
+			DataCategories: Text{
+				De: "Modul, Liste, Schritt, Trennzeichen, Nummer des Tabellenblatts und Zuordnung der Felder zu Spaltenüberschriften (keine Datei, keine Zeilen, keine Namen oder Kennungen von Mitgliedern) und Zeitpunkt der letzten Speicherung.",
+				En: "Module, list, step, separator, number of the sheet and mapping of fields to column headers (no file, no rows, no names or identifiers of members) and time of the last save.",
+			},
+			DataSubjects: Text{De: "Personen mit einem Zugang und dem Recht einer Import-Liste.", En: "Persons with an account and the right of an import list."},
+			LegalBasis:   Text{De: "Art. 6 Abs. 1 lit. f DSGVO.", En: "Art. 6(1)(f) GDPR."},
+			Retention: Text{
+				De: "90 Tage nach der letzten Speicherung; sofort nach dem Import, mit „Jetzt nicht“, mit dem Zugang oder mit dem Modul.",
+				En: "90 days after the last save; at once after the import, with \"Not now\", with the account or with the module.",
+			},
+			RetentionDays:         days(90),
+			Recipients:            Text{De: "Keine.", En: "None."},
+			RecipientCategories:   []string{},
+			ThirdCountryTransfers: []Transfer{},
+		},
+		{
+			// Not part of the access report, like module_capability_grants.
+			ID:      "module_import_consents",
+			Storage: "module_import_consents",
+			Purpose: Text{
+				De: "Einem Modul Kennungen von Mitgliedern beim Einlesen einer Liste nur geben, wenn eine Person in der Administration das für diese Liste ausdrücklich erlaubt hat, und das nachweisen.",
+				En: "Giving a module identifiers of members during the import of a list only when a person in the administration explicitly allowed it for that list, and proving that.",
+			},
+			DataCategories: Text{
+				De: "Modul, Liste, Herausgeber, Herkunft des Moduls, Prüfsumme des Gezeigten, Zeitpunkt und Zugang der Person, die zugestimmt hat.",
+				En: "Module, list, publisher, origin of the module, checksum of what was shown, time and account of the person who agreed.",
+			},
+			DataSubjects: Text{De: "Personen mit dem Recht, Module zu installieren und zu entfernen (core.modules.manage), die einer Liste zustimmen.", En: "Persons with the right to install and remove modules (core.modules.manage) who agree to a list."},
+			LegalBasis:   Text{De: "Art. 6 Abs. 1 lit. f DSGVO (Nachvollziehbarkeit, wer einem Modul Kennungen von Mitgliedern erlaubt hat).", En: "Art. 6(1)(f) GDPR (traceability of who allowed a module identifiers of members)."},
+			Retention: Text{
+				De: "Bis zum Zurücknehmen, zum Entfernen des Moduls oder zu einem Wechsel des Herausgebers oder der Herkunft. Die Einträge module.import_members_allowed und module.import_members_revoked bleiben so lange wie das Prüfprotokoll.",
+				En: "Until it is withdrawn, the module is removed or its publisher or origin changes. The entries module.import_members_allowed and module.import_members_revoked stay as long as the audit log.",
+			},
+			Recipients:            Text{De: "Keine. Module und Supervisor sehen den Zugang nicht.", En: "None. Modules and the supervisor do not see the account."},
+			RecipientCategories:   []string{},
+			ThirdCountryTransfers: []Transfer{},
+		},
+		{
+			ID:      "module_import",
+			Storage: "memory",
+			Purpose: Text{
+				De: "Eine Tabelle des Vereins in die Liste eines Moduls einlesen: Der Kern liest die Datei, findet die genannten Mitglieder und gibt die zugeordneten Spalten an das Modul.",
+				En: "Importing a table of the club into a list of a module: the core reads the file, finds the members it names and passes the mapped columns to the module.",
+			},
+			DataCategories: Text{
+				De: "Was in den zugeordneten Spalten steht (auch Freitext), Zeilennummern, statt Name und Mitgliedsnummer aus einem Mitgliedsfeld das Pseudonym des Mitglieds beim Modul, dazu pseudonyme Kennung und Rechte der importierenden Person bei diesem Modul.",
+				En: "What the mapped columns hold (free text too), row numbers, instead of name and membership number of a member field the pseudonym of the member at the module, and the pseudonymous identifier and rights of the importing person at that module.",
+			},
+			DataSubjects: Text{De: "Personen, die in der Tabelle vorkommen; die importierende Person.", En: "Persons who appear in the table; the importing person."},
+			LegalBasis:   Text{De: "Die des Moduls, in das eingelesen wird (siehe seinen Beitrag); für das Einlesen selbst Art. 6 Abs. 1 lit. f DSGVO.", En: "That of the module imported into (see its part); for the import itself Art. 6(1)(f) GDPR."},
+			Retention: Text{
+				De: "Im Kern nicht gespeichert: Datei und Zeilen liegen nur im Arbeitsspeicher der Anfrage. Das Prüfprotokoll hält Modul, Liste, Ergebnis und Anzahlen fest. Was das Modul speichert, steht in seinem Beitrag.",
+				En: "Not stored in the core: file and rows are only in the memory of the request. The audit log records module, list, result and counts. What the module stores is in its part.",
+			},
+			RetentionDays:         days(0),
+			Recipients:            Text{De: "Das Modul, dem die Liste gehört; das Pseudonym von Mitgliedern nur mit Zustimmung der Administration für diese Liste.", En: "The module the list belongs to; the pseudonym of members only with the consent of the administration for that list."},
+			RecipientCategories:   []string{CategoryInternal},
+			ThirdCountryTransfers: []Transfer{},
+		},
 	},
 }
 

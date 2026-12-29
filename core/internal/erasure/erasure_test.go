@@ -17,9 +17,11 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"vereinos.org/vereinos/core/internal/audit"
+	"vereinos.org/vereinos/core/internal/importgate"
 	"vereinos.org/vereinos/core/internal/modcall"
 	"vereinos.org/vereinos/core/internal/store"
 	"vereinos.org/vereinos/core/internal/store/storetest"
@@ -141,6 +143,7 @@ type env struct {
 	clock *clock
 	logs  *bytes.Buffer
 	svc   *Service
+	locks *importgate.Locks
 	hang  chan struct{}
 }
 
@@ -167,12 +170,16 @@ func (e *env) open() {
 		e.t.Fatal(err)
 	}
 	caller := modcall.New(noSigner{}, modcall.Options{ResponseHeaderTimeout: 300 * time.Millisecond, TotalTimeout: 500 * time.Millisecond})
-	svc, err := New(Options{Store: st, Audit: log, Subjects: subjects{}, Caller: caller, Now: e.clock.now,
+	locks, err := importgate.NewLocks(context.Background(), st, e.clock.now())
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	svc, err := New(Options{Store: st, Audit: log, Subjects: subjects{}, Caller: caller, Locks: locks, Now: e.clock.now,
 		Logger: slog.New(slog.NewTextHandler(syncWriter{e}, &slog.HandlerOptions{Level: slog.LevelDebug})), Interval: time.Hour})
 	if err != nil {
 		e.t.Fatal(err)
 	}
-	e.st, e.log, e.svc = st, log, svc
+	e.st, e.log, e.svc, e.locks = st, log, svc, locks
 }
 
 var logMu sync.Mutex
@@ -879,6 +886,117 @@ func TestAddRetained(t *testing.T) {
 			if _, err := e.log.Append(context.Background(), entry(ActionPart, account, d)); err != nil {
 				t.Fatal(err)
 			}
+		})
+	}
+}
+
+// While the core saves an import into a module, the module is not asked to
+// erase, also after a restart; others are. The part goes out once the save
+// ended.
+func TestImportSaveHoldsErasure(t *testing.T) {
+	e := newEnv(t)
+	bees, chat := e.addModule("imkerei", erased("imkerei")), e.addModule("chat", erased("chat"))
+	e.lock("imkerei")
+	e.enqueue(account, "test")
+	e.runOnce()
+	if err := e.st.Close(); err != nil {
+		t.Fatal(err)
+	}
+	e.open()
+	e.runOnce()
+	if len(bees.calls()) != 0 || len(chat.calls()) != 1 {
+		t.Fatalf("calls during the save: %d and %d, want 0 and 1", len(bees.calls()), len(chat.calls()))
+	}
+	if attempts, _, lastErr := e.part("imkerei"); attempts != 0 || lastErr.Valid {
+		t.Fatalf("waiting counts as a failure: %d %v", attempts, lastErr)
+	}
+	// A core started after the lock ran out.
+	e.clock.advance(importgate.LockFor)
+	if err := e.st.Close(); err != nil {
+		t.Fatal(err)
+	}
+	e.open()
+	e.runOnce()
+	if len(bees.calls()) != 1 || e.count("erasure_parts") != 0 {
+		t.Fatalf("after the save: %d calls, %d parts", len(bees.calls()), e.count("erasure_parts"))
+	}
+}
+
+// lock is the lock of a save into module.
+func (e *env) lock(module string) *importgate.Lock {
+	e.t.Helper()
+	var k *importgate.Lock
+	if err := e.st.Tx(context.Background(), func(tx *sql.Tx) (err error) {
+		k, err = e.locks.LockTx(context.Background(), tx, module, e.clock.now())
+		return err
+	}); err != nil {
+		e.t.Fatal(err)
+	}
+	return k
+}
+
+// eraseTimes answers every erase and keeps when it came.
+type eraseTimes struct {
+	mu sync.Mutex
+	at []time.Time
+}
+
+func (c *eraseTimes) Erase(_ context.Context, module, _, _, _ string) (*modcall.Response, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.at = append(c.at, time.Now())
+	return &modcall.Response{Status: http.StatusOK, Body: []byte(`{"contract":"vos-erase.v1","module":"` + module + `","status":"erased","retained":[]}`)}, nil
+}
+
+// After a save without a clear result the erasure goes out at the end of the
+// lock, not only with the next run of the worker, and never before, also if
+// the clock of the server was set meanwhile. A clear result lets it go at
+// once.
+func TestErasureAtTheEndOfTheLock(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		clock time.Duration
+		clear time.Duration // when the save ended clearly; 0 for never
+		want  time.Duration
+	}{
+		{name: "unclear", want: importgate.LockFor},
+		{name: "clock a second back", clock: -time.Second, want: importgate.LockFor},
+		{name: "clock an hour back", clock: -time.Hour, want: importgate.LockFor},
+		{name: "clock an hour ahead", clock: time.Hour, want: importgate.LockFor},
+		{name: "clear", clear: 5 * time.Second, want: 5 * time.Second},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newEnv(t)
+			e.addModule("imkerei", erased("imkerei"))
+			synctest.Test(t, func(t *testing.T) {
+				caller := &eraseTimes{}
+				locks, err := importgate.NewLocks(t.Context(), e.st, e.clock.now())
+				if err != nil {
+					t.Fatal(err)
+				}
+				e.locks = locks
+				// The interval is far longer than the lock.
+				if e.svc, err = New(Options{Store: e.st, Audit: e.log, Subjects: subjects{}, Caller: caller, Locks: locks, Now: e.clock.now, Interval: time.Hour}); err != nil {
+					t.Fatal(err)
+				}
+				ctx, stop := context.WithCancel(t.Context())
+				var worker sync.WaitGroup
+				worker.Go(func() { e.svc.Run(ctx) })
+				start := time.Now()
+				k := e.lock("imkerei")
+				e.clock.advance(tc.clock)
+				e.enqueue(account, "test")
+				if tc.clear > 0 {
+					time.Sleep(tc.clear)
+					locks.Release(k)
+				}
+				time.Sleep(time.Minute)
+				stop()
+				worker.Wait()
+				if len(caller.at) != 1 || caller.at[0].Sub(start) != tc.want {
+					t.Fatalf("erased at %v after %v, want once after %v", caller.at, start, tc.want)
+				}
+			})
 		})
 	}
 }
