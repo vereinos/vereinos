@@ -9,7 +9,6 @@ import (
 	"slices"
 	"time"
 
-	"vereinos.org/vereinos/core/internal/importgate"
 	"vereinos.org/vereinos/core/internal/store"
 	"vereinos.org/vereinos/sdk/vostable"
 )
@@ -161,7 +160,10 @@ func (s *Service) Purge(ctx context.Context) (int, error) {
 		}
 		total += int(n)
 	}
-	return total, importgate.PurgeLocks(ctx, s.st.DB(), s.now())
+	if s.lists == nil {
+		return total, nil
+	}
+	return total, s.lists.Locks.Purge(ctx)
 }
 
 // ImportWizard is the stored state of an account for the access report

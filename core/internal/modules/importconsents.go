@@ -33,7 +33,7 @@ type importConsentJSON struct {
 	// ShownSHA256 is what PUT wants back.
 	ShownSHA256 string `json:"shown_sha256"`
 	// State is importgate.StateMissing, StateGiven or StateChanged; missing
-	// also while the supervisor does not tell the publisher.
+	// also while the supervisor does not tell where the module comes from.
 	State string `json:"state"`
 	// GrantedAt is when a person agreed, also in StateChanged; "" without.
 	GrantedAt string `json:"granted_at"`
@@ -45,8 +45,23 @@ type importFieldJSON struct {
 	Type string            `json:"type"`
 }
 
+// ImportSource is where s comes from for the consents of its import lists:
+// shownOrigin, but a module of another publisher, too, that did not come
+// from a checked catalog is told apart.
+func ImportSource(s Status, published map[string]map[string]bool) importgate.Source {
+	origin := shownOrigin(s, published)
+	if origin == ShownPublisher && originLost(s) {
+		origin = ShownUnknown
+	}
+	return importgate.Source{Publisher: s.Publisher, Origin: origin}
+}
+
 // addImportConsents fills in the lists with members of the modules of out.
-func (h *Handler) addImportConsents(ctx context.Context, out *listJSON, registered []Registered) error {
+func (h *Handler) addImportConsents(ctx context.Context, out *listJSON, installed []Status, registered []Registered) error {
+	from := make(map[string]importgate.Source, len(installed))
+	for _, s := range installed {
+		from[s.ID] = ImportSource(s, h.opts.Published)
+	}
 	return h.opts.Store.ReadTx(ctx, func(tx *sql.Tx) error {
 		for i := range out.Modules {
 			m := &out.Modules[i]
@@ -59,7 +74,7 @@ func (h *Handler) addImportConsents(ctx context.Context, out *listJSON, register
 				if !k.HasMemberField() {
 					continue
 				}
-				state, c, err := importgate.Read(ctx, tx, m.ID, k, m.Publisher)
+				state, c, err := importgate.Read(ctx, tx, m.ID, k, from[m.ID])
 				if err != nil {
 					return err
 				}
@@ -78,9 +93,10 @@ func (h *Handler) addImportConsents(ctx context.Context, out *listJSON, register
 }
 
 // setImportConsent answers PUT Prefix/{id}/import-consents/{kind} with
-// {"publisher", "shown_sha256"}, both what the person saw: the publisher
-// must be the one the supervisor binds the module to (409
-// publisher_differs), the hash the one of the list as it is now (409
+// {"publisher", "origin", "shown_sha256"}, all what the person saw: the
+// publisher must be the one the supervisor binds the module to (409
+// publisher_differs), the origin the one that follows from its answer
+// (shownOrigin, 409 origin_differs), the hash the one of the list as it is now (409
 // list_changed). Consent and audit entry are stored together or not at
 // all.
 func (h *Handler) setImportConsent(w http.ResponseWriter, r *http.Request, p access.Principal) {
@@ -94,9 +110,10 @@ func (h *Handler) setImportConsent(w http.ResponseWriter, r *http.Request, p acc
 	}
 	var in struct {
 		Publisher   string `json:"publisher"`
+		Origin      string `json:"origin"`
 		ShownSHA256 string `json:"shown_sha256"`
 	}
-	if err := decodeStrict(body, &in); err != nil || !validPublisher(in.Publisher) || !shownPattern.MatchString(in.ShownSHA256) {
+	if err := decodeStrict(body, &in); err != nil || !validPublisher(in.Publisher) || !validShownOrigin(in.Origin) || !shownPattern.MatchString(in.ShownSHA256) {
 		writeError(w, http.StatusBadRequest, "invalid_request")
 		return
 	}
@@ -136,7 +153,11 @@ func (h *Handler) setImportConsent(w http.ResponseWriter, r *http.Request, p acc
 		writeError(w, http.StatusConflict, "publisher_differs")
 		return
 	}
-	c := importgate.Consent{Module: id, Kind: kind, Publisher: in.Publisher, ShownSHA256: in.ShownSHA256,
+	if shownOrigin(mods[i], h.opts.Published) != in.Origin {
+		writeError(w, http.StatusConflict, "origin_differs")
+		return
+	}
+	c := importgate.Consent{Module: id, Kind: kind, Publisher: in.Publisher, Origin: ImportSource(mods[i], h.opts.Published).Origin, ShownSHA256: in.ShownSHA256,
 		GrantedAt: h.opts.Now().UTC().Format(time.RFC3339), GrantedBy: p.ID}
 	if err := h.opts.Store.Tx(r.Context(), func(tx *sql.Tx) error {
 		return importgate.AllowTx(r.Context(), tx, h.opts.Audit, audit.Actor{Type: audit.ActorUser, ID: p.ID}, c)
@@ -211,34 +232,36 @@ func (h *Handler) dropForeignImportConsents(ctx context.Context, u pendingUpdate
 }
 
 // reconcileImportConsents takes back the consents of a module that now
-// comes from another publisher, however it got there: replaced by hand on
+// comes from another publisher or origin, however it got there: replaced by hand on
 // the server, or a core.db restored next to it. Without an answer of the
-// supervisor it takes back nothing, but then no consent counts
-// (importgate.Read). before are the consents read before it was asked.
+// supervisor, and for a module without a stored origin, it takes back
+// nothing, but then no consent counts (importgate.Read). before are the consents read before it was asked.
 func (h *Handler) reconcileImportConsents(ctx context.Context, before []importgate.Consent, modules func() ([]Status, error)) {
 	if len(before) == 0 {
 		return
 	}
 	mods, err := modules()
 	if err != nil {
-		h.originsUnread(ctx, err)
 		return
 	}
 	h.updates.Lock()
 	defer h.updates.Unlock()
-	h.originsFailed = false
 	for _, c := range before {
 		i := slices.IndexFunc(mods, func(s Status) bool { return s.ID == c.Module })
-		if i < 0 || mods[i].Publisher == c.Publisher {
+		if i < 0 {
+			continue
+		}
+		reason := c.LostTo(ImportSource(mods[i], h.opts.Published))
+		if reason == "" || reason == importgate.ReasonOriginChanged && !originLost(mods[i]) {
 			continue
 		}
 		// Only the row read before the answer: a newer one was checked
 		// against a newer answer.
-		if err := h.revokeImportConsents(ctx, audit.Actor{Type: audit.ActorSystem, ID: "modules"}, importgate.ReasonPublisherChanged,
+		if err := h.revokeImportConsents(ctx, audit.Actor{Type: audit.ActorSystem, ID: "modules"}, reason,
 			`module_id = ? AND kind = ? AND publisher = ? AND granted_at = ?`, c.Module, c.Kind, c.Publisher, c.GrantedAt); err != nil {
 			h.log.ErrorContext(ctx, "modules api: taking back the consent for an import list failed", "module", c.Module, "kind", c.Kind, "err", err)
 			continue
 		}
-		h.log.WarnContext(ctx, "modules api: took back the consent for an import list: the module comes from another publisher", "module", c.Module, "kind", c.Kind)
+		h.log.WarnContext(ctx, "modules api: took back the consent for an import list: the module comes from elsewhere now", "module", c.Module, "kind", c.Kind, "reason", reason)
 	}
 }

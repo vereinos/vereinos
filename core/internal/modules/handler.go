@@ -518,7 +518,7 @@ func (h *Handler) list(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "internal")
 		return
 	}
-	if err := h.addImportConsents(r.Context(), &out, registered); err != nil {
+	if err := h.addImportConsents(r.Context(), &out, installed, registered); err != nil {
 		h.log.ErrorContext(r.Context(), "modules api: reading the consents for import lists failed", "err", err)
 		writeError(w, http.StatusInternalServerError, "internal")
 		return

@@ -7,11 +7,17 @@
 
 -- Consent that a module gets the pseudonyms of members through one of its
 -- lists with a field of type member (package importgate). It holds for one
--- list of one module of one publisher and for what the text named then.
+-- list of one module of one publisher and origin and for what the text
+-- named then.
 CREATE TABLE module_import_consents (
 	module_id    TEXT NOT NULL REFERENCES oidc_clients (id) ON DELETE CASCADE,
 	kind         TEXT NOT NULL CHECK (length(kind) BETWEEN 1 AND 32),
 	publisher    TEXT NOT NULL CHECK (length(publisher) BETWEEN 1 AND 64),
+	-- Where the module came from when the person agreed, as in
+	-- module_capability_grants (0057): a module installed by hand has the
+	-- publisher of the project, too, but never takes over a consent given
+	-- for the one of the catalog.
+	origin       TEXT NOT NULL CHECK (origin IN ('project', 'publisher', 'manual', 'unknown')),
 	-- Hash of what the person saw: name and right of the list, key, name and
 	-- type of every field (importgate.ShownSHA256).
 	shown_sha256 TEXT NOT NULL CHECK (length(shown_sha256) = 64 AND shown_sha256 NOT GLOB '*[^0-9a-f]*'),
@@ -41,7 +47,8 @@ CREATE INDEX import_list_wizard_module_id ON import_list_wizard (module_id);
 
 -- A save the core may still be waiting for. Until locked_until (Unix time in
 -- milliseconds) the core starts no second save into the module and does not
--- call its /vos/erase. In the database, so it holds after a restart.
+-- call its /vos/erase. While the core runs it keeps the time itself, on a
+-- clock nobody sets (importgate.Locks); the row is what a restart takes over.
 CREATE TABLE module_import_saves (
 	module_id    TEXT NOT NULL PRIMARY KEY REFERENCES oidc_clients (id) ON DELETE CASCADE,
 	locked_until INTEGER NOT NULL

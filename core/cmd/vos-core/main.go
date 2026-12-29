@@ -84,6 +84,7 @@ import (
 	"vereinos.org/vereinos/core/internal/erasure"
 	"vereinos.org/vereinos/core/internal/groups"
 	"vereinos.org/vereinos/core/internal/guests"
+	"vereinos.org/vereinos/core/internal/importgate"
 	"vereinos.org/vereinos/core/internal/inbox"
 	"vereinos.org/vereinos/core/internal/ingress"
 	"vereinos.org/vereinos/core/internal/invitemail"
@@ -719,6 +720,9 @@ type core struct {
 	inbox *inbox.Service
 	// erasure carries final deletions into the modules (erasure_wiring.go).
 	erasure *erasure.Service
+	// importLocks are the modules an import is being saved into; erasures
+	// wait for them.
+	importLocks *importgate.Locks
 	// guests keeps relations and guest links (guests_wiring.go).
 	guests *guests.Service
 	// exports builds the access reports (Art. 15 GDPR).
@@ -943,7 +947,11 @@ func newCore(st *store.Store, cfg config.Config, key []byte, setupLog *slog.Logg
 	if err != nil {
 		return nil, err
 	}
-	erasureSvc, err := newErasure(context.Background(), st, auditLog, oidcProvider, cfg.PublicURL, key, modcall.Options{})
+	importLocks, err := importgate.NewLocks(context.Background(), st, time.Now())
+	if err != nil {
+		return nil, err
+	}
+	erasureSvc, err := newErasure(context.Background(), st, auditLog, oidcProvider, cfg.PublicURL, key, importLocks, modcall.Options{})
 	if err != nil {
 		return nil, err
 	}
@@ -983,7 +991,7 @@ func newCore(st *store.Store, cfg config.Config, key []byte, setupLog *slog.Logg
 		return nil, err
 	}
 	c := &core{st: st, moduleDataKey: func(id string) ([]byte, error) { return oidc.ModuleDataKey(key, id) }, members: membersSvc, departments: departmentsSvc, groups: groupsSvc, audit: auditLog, roles: rolesSvc, auth: authSvc, club: clubSvc, mail: mailSvc, broadcast: broadcastSvc, modmail: modmailSvc, inviteMail: inviteMailer, ai: aiSvc, clients: clientaddr.New(proxies), oidc: oidcProvider, ingress: ingressProxy,
-		notify: notifySvc, push: pushSvc, inbox: inboxSvc, guests: guestsSvc, erasure: erasureSvc, exports: exportsSvc, records: recordsSvc, moduleCalls: moduleCalls, controller: controllerSvc, mods: mods, publicURL: cfg.PublicURL, tlsMode: cfg.TLS,
+		notify: notifySvc, push: pushSvc, inbox: inboxSvc, guests: guestsSvc, erasure: erasureSvc, importLocks: importLocks, exports: exportsSvc, records: recordsSvc, moduleCalls: moduleCalls, controller: controllerSvc, mods: mods, publicURL: cfg.PublicURL, tlsMode: cfg.TLS,
 		supervisorSocket: cfg.SupervisorSocket, devRelayPorts: cfg.DevRelayPorts, cfg: cfg}
 	c.setup = newModSetup(c)
 	// The MCP gateway lists the events of the calendar (my_events).

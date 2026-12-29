@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"testing"
-	"time"
 
 	"vereinos.org/vereinos/core/internal/audit"
 	"vereinos.org/vereinos/core/internal/manifest"
@@ -84,10 +83,10 @@ func TestShownSHA256(t *testing.T) {
 func TestConsent(t *testing.T) {
 	ctx := context.Background()
 	st, log, k := newStore(t), &fakeLog{}, dogs()
-	publisher := "acme"
+	from := Source{"acme", "publisher"}
 	state := func() string {
 		t.Helper()
-		s, _, err := Read(ctx, st.DB(), "hunde", k, publisher)
+		s, _, err := Read(ctx, st.DB(), "hunde", k, from)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -95,7 +94,7 @@ func TestConsent(t *testing.T) {
 	}
 	allow := func(publisher string) error {
 		return st.Tx(ctx, func(tx *sql.Tx) error {
-			return AllowTx(ctx, tx, log, by, Consent{Module: "hunde", Kind: "dogs", Publisher: publisher, ShownSHA256: ShownSHA256(k), GrantedAt: "2026-12-29T09:00:00Z", GrantedBy: "acc"})
+			return AllowTx(ctx, tx, log, by, Consent{Module: "hunde", Kind: "dogs", Publisher: publisher, Origin: "publisher", ShownSHA256: ShownSHA256(k), GrantedAt: "2026-12-29T09:00:00Z", GrantedBy: "acc"})
 		})
 	}
 	if s := state(); s != StateMissing {
@@ -116,12 +115,12 @@ func TestConsent(t *testing.T) {
 	}
 
 	// Only the publisher the supervisor confirms now counts.
-	for _, publisher = range []string{"other", ""} {
+	for _, from = range []Source{{"other", "publisher"}, {"", "unknown"}, {}} {
 		if s := state(); s != StateMissing {
-			t.Fatalf("publisher %q: %q", publisher, s)
+			t.Fatalf("from %+v: %q", from, s)
 		}
 	}
-	publisher = "acme"
+	from = Source{"acme", "publisher"}
 
 	// While an update is not settled, only one that keeps publisher and
 	// list leaves the consent as it is.
@@ -172,7 +171,7 @@ func TestConsent(t *testing.T) {
 	if err := allow("other"); err != nil {
 		t.Fatal(err)
 	}
-	publisher = "other"
+	from.Publisher = "other"
 	if n := len(log.entries); n != 3 || log.entries[1].Action != ActionRevoked || log.entries[1].Details["reason"] != ReasonPublisherChanged || log.entries[2].Details["publisher"] != "other" {
 		t.Fatalf("entries %+v", log.entries)
 	}
@@ -193,61 +192,56 @@ func TestConsent(t *testing.T) {
 	if _, err := st.DB().Exec(`DROP TABLE module_import_consents`); err != nil {
 		t.Fatal(err)
 	}
-	if s, _, err := Read(ctx, st.DB(), "hunde", k, publisher); err == nil || s == StateGiven {
+	if s, _, err := Read(ctx, st.DB(), "hunde", k, from); err == nil || s == StateGiven {
 		t.Fatalf("unreadable consent: %q, %v", s, err)
 	}
 }
 
-func TestLock(t *testing.T) {
+// A module installed by hand reports the publisher of the project as well:
+// it never takes over the consent for the module of the catalog. The other
+// way round the person agreed to less certainty than there is now.
+func TestConsentOrigin(t *testing.T) {
 	ctx := context.Background()
-	st, now := newStore(t), time.Date(2026, 12, 29, 9, 0, 0, 0, time.UTC)
-	lock := func(at time.Time) (until int64, err error) {
-		err = st.Tx(ctx, func(tx *sql.Tx) error { until, err = LockTx(ctx, tx, "hunde", at); return err })
-		return until, err
-	}
-	locked := func(at time.Time) bool {
-		t.Helper()
-		m, err := Locked(ctx, st.DB(), at)
-		if err != nil {
-			t.Fatal(err)
+	k := dogs()
+	for _, tc := range []struct{ given, now, want, reason string }{
+		{"project", "project", StateGiven, ""},
+		{"project", "manual", StateMissing, ReasonOriginChanged},
+		{"project", "unknown", StateMissing, ReasonOriginChanged},
+		{"project", "", StateMissing, ReasonOriginChanged},
+		{"unknown", "manual", StateMissing, ReasonOriginChanged},
+		{"manual", "unknown", StateMissing, ReasonOriginChanged},
+		{"manual", "manual", StateGiven, ""},
+		{"manual", "project", StateGiven, ""},
+		{"publisher", "unknown", StateMissing, ReasonOriginChanged},
+	} {
+		st, log := newStore(t), &fakeLog{}
+		allow := func(origin string) {
+			t.Helper()
+			if err := st.Tx(ctx, func(tx *sql.Tx) error {
+				return AllowTx(ctx, tx, log, by, Consent{Module: "hunde", Kind: "dogs", Publisher: "vereinos", Origin: origin, ShownSHA256: ShownSHA256(k), GrantedAt: "2026-12-29T09:00:00Z", GrantedBy: "acc"})
+			}); err != nil {
+				t.Fatal(err)
+			}
 		}
-		return m["hunde"]
-	}
-	first, err := lock(now)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := lock(now.Add(LockFor - time.Millisecond)); !errors.Is(err, ErrBusy) {
-		t.Fatalf("second lock: %v", err)
-	}
-	if !locked(now) || locked(now.Add(LockFor)) || locked(now.Add(-time.Minute)) {
-		t.Fatal("the lock must hold for LockFor and not after the clock was set far back")
-	}
-	// A clock set back a little, or read just before the lock was taken.
-	for _, d := range []time.Duration{time.Millisecond, time.Second, LockFor} {
-		if err := PurgeLocks(ctx, st.DB(), now.Add(-d)); err != nil || !locked(now.Add(-d)) {
-			t.Fatalf("lock gone %v before it was taken: %v", d, err)
+		allow(tc.given)
+		now := Source{"vereinos", tc.now}
+		if s, _, err := Read(ctx, st.DB(), "hunde", k, now); err != nil || s != tc.want {
+			t.Errorf("%s, now %q: %q, want %q (%v)", tc.given, tc.now, s, tc.want, err)
 		}
-	}
-	second, err := lock(now.Add(LockFor))
-	if err != nil {
-		t.Fatal(err)
-	}
-	unlock := func(l int64) {
-		t.Helper()
-		if err := st.Tx(ctx, func(tx *sql.Tx) error { return UnlockTx(ctx, tx, "hunde", l) }); err != nil {
-			t.Fatal(err)
+		if tc.now == "" {
+			continue
 		}
-	}
-	unlock(first)
-	if !locked(now.Add(LockFor)) {
-		t.Fatal("an old save ended the lock of a newer one")
-	}
-	if err := PurgeLocks(ctx, st.DB(), now.Add(LockFor)); err != nil || !locked(now.Add(LockFor)) {
-		t.Fatalf("purge took a running lock: %v", err)
-	}
-	unlock(second)
-	if locked(now.Add(LockFor)) {
-		t.Fatal("still locked")
+		// Agreeing again takes back what does not count first.
+		allow(tc.now)
+		if s, _, err := Read(ctx, st.DB(), "hunde", k, now); err != nil || s != StateGiven {
+			t.Errorf("%s, agreed again as %s: %q (%v)", tc.given, tc.now, s, err)
+		}
+		if tc.reason == "" {
+			if len(log.entries) != 1 {
+				t.Errorf("%s, now %s: entries %+v, want one", tc.given, tc.now, log.entries)
+			}
+		} else if len(log.entries) != 3 || log.entries[1].Action != ActionRevoked || log.entries[1].Details["reason"] != tc.reason {
+			t.Errorf("%s, now %s: entries %+v", tc.given, tc.now, log.entries)
+		}
 	}
 }

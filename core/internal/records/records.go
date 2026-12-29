@@ -1073,14 +1073,14 @@ var Core = &Doc{
 				En: "Giving a module identifiers of members during the import of a list only when a person in the administration explicitly allowed it for that list, and proving that.",
 			},
 			DataCategories: Text{
-				De: "Modul, Liste, Herausgeber, Prüfsumme des Gezeigten, Zeitpunkt und Zugang der Person, die zugestimmt hat.",
-				En: "Module, list, publisher, checksum of what was shown, time and account of the person who agreed.",
+				De: "Modul, Liste, Herausgeber, Herkunft des Moduls, Prüfsumme des Gezeigten, Zeitpunkt und Zugang der Person, die zugestimmt hat.",
+				En: "Module, list, publisher, origin of the module, checksum of what was shown, time and account of the person who agreed.",
 			},
 			DataSubjects: Text{De: "Personen mit dem Recht, Module zu installieren und zu entfernen (core.modules.manage), die einer Liste zustimmen.", En: "Persons with the right to install and remove modules (core.modules.manage) who agree to a list."},
 			LegalBasis:   Text{De: "Art. 6 Abs. 1 lit. f DSGVO (Nachvollziehbarkeit, wer einem Modul Kennungen von Mitgliedern erlaubt hat).", En: "Art. 6(1)(f) GDPR (traceability of who allowed a module identifiers of members)."},
 			Retention: Text{
-				De: "Bis zum Zurücknehmen, zum Entfernen des Moduls oder zu einem Wechsel des Herausgebers. Die Einträge module.import_members_allowed und module.import_members_revoked bleiben so lange wie das Prüfprotokoll.",
-				En: "Until it is withdrawn, the module is removed or the publisher changes. The entries module.import_members_allowed and module.import_members_revoked stay as long as the audit log.",
+				De: "Bis zum Zurücknehmen, zum Entfernen des Moduls oder zu einem Wechsel des Herausgebers oder der Herkunft. Die Einträge module.import_members_allowed und module.import_members_revoked bleiben so lange wie das Prüfprotokoll.",
+				En: "Until it is withdrawn, the module is removed or its publisher or origin changes. The entries module.import_members_allowed and module.import_members_revoked stay as long as the audit log.",
 			},
 			Recipients:            Text{De: "Keine. Module und Supervisor sehen den Zugang nicht.", En: "None. Modules and the supervisor do not see the account."},
 			RecipientCategories:   []string{},

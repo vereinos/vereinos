@@ -1,6 +1,7 @@
 package modules
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"maps"
@@ -91,8 +92,8 @@ func originLost(s Status) bool {
 // module.capability_revoked and builds the ingress again. Without an
 // answer of the supervisor, and for a module without a stored origin, it
 // takes back nothing. It also takes back the consents for import lists of a
-// module from another publisher (reconcileImportConsents). vos-core calls it
-// before it listens, the handler after every job; ReconcileOriginsSlow
+// module from another publisher or origin (reconcileImportConsents).
+// vos-core calls it before it listens, the handler after every job; ReconcileOriginsSlow
 // follows every minute.
 func (h *Handler) ReconcileOrigins(ctx context.Context) {
 	if h.opts.Supervisor != nil {
@@ -116,12 +117,36 @@ func (h *Handler) reconcile(ctx context.Context, modules func(context.Context) (
 	if err != nil {
 		h.log.ErrorContext(ctx, "modules api: comparing the consents for import lists with the publishers failed", "err", err)
 	}
-	once := sync.OnceValues(func() ([]Status, error) { return modules(ctx) })
-	h.reconcileOrigins(ctx, once)
+	asked := false
+	var failed error
+	note := func(err error) {
+		asked = true
+		failed = cmp.Or(failed, err)
+	}
+	once := sync.OnceValues(func() ([]Status, error) {
+		mods, err := modules(ctx)
+		note(err)
+		return mods, err
+	})
+	h.reconcileOrigins(ctx, once, func() ([]Job, error) {
+		jobs, err := h.opts.Supervisor.Jobs(ctx)
+		note(err)
+		return jobs, err
+	})
 	h.reconcileImportConsents(ctx, consents, once)
+	// Only after both: one answer must not hide that the other failed, else
+	// the warning comes back every minute.
+	switch {
+	case failed != nil:
+		h.originsUnread(ctx, failed)
+	case asked:
+		h.updates.Lock()
+		h.originsFailed = false
+		h.updates.Unlock()
+	}
 }
 
-func (h *Handler) reconcileOrigins(ctx context.Context, modules func() ([]Status, error)) {
+func (h *Handler) reconcileOrigins(ctx context.Context, modules func() ([]Status, error), listJobs func() ([]Job, error)) {
 	// In this order: a grant or a finished job read here is older than the
 	// state of the modules it is compared with. The supervisor is asked
 	// without h.updates, so a slow answer holds up no install or consent.
@@ -131,14 +156,12 @@ func (h *Handler) reconcileOrigins(ctx context.Context, modules func() ([]Status
 	}
 	var jobs []Job
 	if tied {
-		if jobs, err = h.opts.Supervisor.Jobs(ctx); err != nil {
-			h.originsUnread(ctx, err)
+		if jobs, err = listJobs(); err != nil {
 			return
 		}
 	}
 	mods, err := modules()
 	if err != nil {
-		h.originsUnread(ctx, err)
 		return
 	}
 	h.updates.Lock()
@@ -152,7 +175,6 @@ func (h *Handler) reconcileOrigins(ctx context.Context, modules func() ([]Status
 	for id, grants := range project {
 		maps.DeleteFunc(grants, func(c string, g capability.Grant) bool { return before[id][c] != g })
 	}
-	h.originsFailed = false
 	by := audit.Actor{Type: audit.ActorSystem, ID: "modules"}
 	revoked := false
 	for _, s := range mods {

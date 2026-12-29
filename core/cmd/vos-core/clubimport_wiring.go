@@ -9,9 +9,12 @@ import (
 	"vereinos.org/vereinos/core/internal/access"
 	"vereinos.org/vereinos/core/internal/ai"
 	"vereinos.org/vereinos/core/internal/audit"
+	"vereinos.org/vereinos/core/internal/capability"
 	"vereinos.org/vereinos/core/internal/clubimport"
+	"vereinos.org/vereinos/core/internal/importgate"
 	"vereinos.org/vereinos/core/internal/modules"
 	"vereinos.org/vereinos/core/internal/server"
+	"vereinos.org/vereinos/packaging"
 )
 
 // newClubImport builds the import of the member list and into the lists of
@@ -26,27 +29,29 @@ func newClubImport(c *core) (*clubimport.Service, error) {
 	if c.departments != nil {
 		opts.Departments = c.departments
 	}
-	opts.Lists = &clubimport.ListOptions{Identifier: c.auth, Rights: c.roles, Caller: c.moduleCalls, Subjects: c.oidc, Audit: c.audit}
+	opts.Lists = &clubimport.ListOptions{Identifier: c.auth, Rights: c.roles, Caller: c.moduleCalls, Subjects: c.oidc, Audit: c.audit, Locks: c.importLocks}
 	if c.supervisorSocket != "" {
-		opts.Lists.Publishers = modulePublishers(modules.NewClient(c.supervisorSocket, slog.Default()))
-	}
-	if c.erasure != nil {
-		opts.Lists.Unlocked = c.erasure.Kick
+		published, err := capability.ParsePublished(packaging.PublishedModuleDigests)
+		if err != nil {
+			return nil, fmt.Errorf("published module digests: %w", err)
+		}
+		opts.Lists.Sources = moduleSources(modules.NewClient(c.supervisorSocket, slog.Default()), published)
 	}
 	return clubimport.New(opts)
 }
 
-// modulePublishers returns the publisher of every installed module, with the
-// longer limit: on a slow server the short one could fail every time.
-func modulePublishers(sup *modules.Client) func(context.Context) (map[string]string, error) {
-	return func(ctx context.Context) (map[string]string, error) {
+// moduleSources returns where every installed module comes from, judged as
+// the modules API does (modules.ImportSource), with the longer limit: on a
+// slow server the short one could fail every time.
+func moduleSources(sup *modules.Client, published map[string]map[string]bool) func(context.Context) (map[string]importgate.Source, error) {
+	return func(ctx context.Context) (map[string]importgate.Source, error) {
 		mods, err := sup.ModulesSlow(ctx)
 		if err != nil {
 			return nil, err
 		}
-		out := make(map[string]string, len(mods))
+		out := make(map[string]importgate.Source, len(mods))
 		for _, m := range mods {
-			out[m.ID] = m.Publisher
+			out[m.ID] = modules.ImportSource(m, published)
 		}
 		return out, nil
 	}

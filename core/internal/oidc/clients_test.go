@@ -107,8 +107,8 @@ func TestSetListRemoveClient(t *testing.T) {
 	e.exchange(accMember, "imkerei")
 	e.exchange(accMember, "kasse")
 	// The consent for an import list goes with an entry of its own.
-	if _, err := e.st.DB().Exec(`INSERT INTO module_import_consents (module_id, kind, publisher, shown_sha256, granted_at, granted_by)
-		VALUES ('imkerei', 'dogs', 'acme', lower(hex(zeroblob(32))), '2026-12-29T08:00:00Z', 'a')`); err != nil {
+	if _, err := e.st.DB().Exec(`INSERT INTO module_import_consents (module_id, kind, publisher, origin, shown_sha256, granted_at, granted_by)
+		VALUES ('imkerei', 'dogs', 'acme', 'publisher', lower(hex(zeroblob(32))), '2026-12-29T08:00:00Z', 'a')`); err != nil {
 		t.Fatal(err)
 	}
 	if err := RemoveClient(ctx, e.st, e.log, cliActor, "imkerei"); err != nil {

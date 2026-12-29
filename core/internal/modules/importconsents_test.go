@@ -1,9 +1,11 @@
 package modules
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"net/http"
 	"strings"
 	"testing"
@@ -77,7 +79,12 @@ func (e *importEnv) shown(t *testing.T) string {
 
 func (e *importEnv) body(t *testing.T, publisher string) string {
 	t.Helper()
-	return `{"publisher":"` + publisher + `","shown_sha256":"` + e.shown(t) + `"}`
+	return e.bodyFrom(t, publisher, ShownPublisher)
+}
+
+func (e *importEnv) bodyFrom(t *testing.T, publisher, origin string) string {
+	t.Helper()
+	return `{"publisher":"` + publisher + `","origin":"` + origin + `","shown_sha256":"` + e.shown(t) + `"}`
 }
 
 // listed is the consent of dogs in GET /api/v1/modules.
@@ -114,7 +121,7 @@ func TestImportConsentEndpoints(t *testing.T) {
 		len(l.Fields) != 2 || l.Fields[1].Type != manifest.ImportMember || l.Fields[1].Name["de"] != "Halter" || l.GrantedAt != "" {
 		t.Fatalf("listed %+v", l)
 	}
-	good, old := e.body(t, "acme"), `{"publisher":"acme","shown_sha256":"`+strings.Repeat("0", 64)+`"}`
+	good, old := e.body(t, "acme"), `{"publisher":"acme","origin":"publisher","shown_sha256":"`+strings.Repeat("0", 64)+`"}`
 	for _, tc := range []struct {
 		name, who, method, path, body string
 		status                        int
@@ -126,12 +133,15 @@ func TestImportConsentEndpoints(t *testing.T) {
 		{"revoke without right", "viewer", http.MethodDelete, dogsConsent, "", http.StatusForbidden, "forbidden"},
 		{"revoke not fresh", "stale", http.MethodDelete, dogsConsent, "", http.StatusForbidden, "reauth_required"},
 		{"other publisher", "admin", http.MethodPut, dogsConsent, e.body(t, "other"), http.StatusConflict, "publisher_differs"},
+		{"other origin", "admin", http.MethodPut, dogsConsent, e.bodyFrom(t, "acme", ShownManual), http.StatusConflict, "origin_differs"},
+		{"no origin", "admin", http.MethodPut, dogsConsent, strings.Replace(good, `"origin":"publisher",`, "", 1), http.StatusBadRequest, "invalid_request"},
+		{"invalid origin", "admin", http.MethodPut, dogsConsent, e.bodyFrom(t, "acme", "catalog"), http.StatusBadRequest, "invalid_request"},
 		{"old list", "admin", http.MethodPut, dogsConsent, old, http.StatusConflict, "list_changed"},
 		{"list without members", "admin", http.MethodPut, Prefix + "/imkerei/import-consents/stock", good, http.StatusConflict, "not_requested"},
 		{"unknown list", "admin", http.MethodPut, Prefix + "/imkerei/import-consents/cats", good, http.StatusConflict, "not_requested"},
 		{"unknown module", "admin", http.MethodPut, Prefix + "/chat/import-consents/dogs", good, http.StatusNotFound, "not_installed"},
-		{"no publisher", "admin", http.MethodPut, dogsConsent, `{"shown_sha256":"` + e.shown(t) + `"}`, http.StatusBadRequest, "invalid_request"},
-		{"no hash", "admin", http.MethodPut, dogsConsent, `{"publisher":"acme"}`, http.StatusBadRequest, "invalid_request"},
+		{"no publisher", "admin", http.MethodPut, dogsConsent, `{"origin":"publisher","shown_sha256":"` + e.shown(t) + `"}`, http.StatusBadRequest, "invalid_request"},
+		{"no hash", "admin", http.MethodPut, dogsConsent, `{"publisher":"acme","origin":"publisher"}`, http.StatusBadRequest, "invalid_request"},
 		{"unknown field", "admin", http.MethodPut, dogsConsent, strings.Replace(good, "{", `{"all":true,`, 1), http.StatusBadRequest, "invalid_request"},
 	} {
 		rec := do(t, e.h, tc.who, tc.method, tc.path, tc.body)
@@ -300,5 +310,82 @@ func TestImportConsentAfterInstallFromAnotherPublisher(t *testing.T) {
 	en := e.importEntries(importgate.ActionRevoked)
 	if len(en) != 1 || en[0].Details["reason"] != importgate.ReasonPublisherChanged || e.listed(t).State != importgate.StateMissing {
 		t.Fatalf("revoked %+v, state %q", en, e.listed(t).State)
+	}
+}
+
+// A module installed by hand under the same ID reports the same publisher:
+// the consent for the one of the catalog does not count from the first
+// answer on, and the comparison takes it back.
+func TestImportConsentAfterInstallByHand(t *testing.T) {
+	for _, tc := range []struct {
+		name, publisher, shown, stored string
+		revoked                        bool
+	}{
+		{"by hand", "vereinos", ShownProject, OriginManual, true},
+		{"not checked", "vereinos", ShownProject, OriginUnverified, true},
+		{"other publisher, not checked", "acme", ShownPublisher, OriginUnverified, true},
+		{"origin unknown", "vereinos", ShownProject, "", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newImportEnv(t)
+			e.sup.mods[0].Publisher, e.sup.mods[0].Origin = tc.publisher, OriginCatalog
+			if rec := do(t, e.h, "admin", http.MethodPut, dogsConsent, e.bodyFrom(t, tc.publisher, tc.shown)); rec.Code != http.StatusNoContent {
+				t.Fatalf("allow: %d %s", rec.Code, rec.Body)
+			}
+			e.h.ReconcileOrigins(t.Context())
+			if s := e.listed(t).State; s != importgate.StateGiven {
+				t.Fatalf("from the catalog: %q", s)
+			}
+			e.sup.mods[0].Origin = tc.stored
+			if s := e.listed(t).State; s != importgate.StateMissing || len(e.importEntries(importgate.ActionRevoked)) != 0 {
+				t.Fatalf("before the comparison: %q", s)
+			}
+			e.h.ReconcileOriginsSlow(t.Context())
+			en := e.importEntries(importgate.ActionRevoked)
+			if (len(en) == 1) != tc.revoked || e.listed(t).State != importgate.StateMissing {
+				t.Fatalf("after the comparison: %q, %+v", e.listed(t).State, en)
+			}
+			if !tc.revoked {
+				return
+			}
+			if en[0].Actor.Type != audit.ActorSystem || en[0].Details["reason"] != importgate.ReasonOriginChanged {
+				t.Fatalf("revoked %+v", en)
+			}
+			// Back in the catalog the old consent does not return.
+			e.sup.mods[0].Origin = OriginCatalog
+			if s := e.listed(t).State; s != importgate.StateMissing {
+				t.Fatalf("back in the catalog: %q", s)
+			}
+		})
+	}
+}
+
+// While the jobs cannot be read but the modules can, the warning comes once,
+// not with every comparison; after an answer to both it may come again.
+func TestReconcileWarnsOnce(t *testing.T) {
+	e := newImportEnv(t)
+	var logs bytes.Buffer
+	e.h.log = slog.New(slog.NewTextHandler(&logs, nil))
+	if rec := do(t, e.h, "admin", http.MethodPut, dogsConsent, e.body(t, "acme")); rec.Code != http.StatusNoContent {
+		t.Fatalf("allow: %d %s", rec.Code, rec.Body)
+	}
+	e.addGrantFor(t, "offline", "acme", capability.SourceConsent, ShownProject)
+	if _, err := e.st.DB().Exec(`UPDATE module_capability_grants SET job_id = 'job'`); err != nil {
+		t.Fatal(err)
+	}
+	warned := func() int { return strings.Count(logs.String(), "the origin of the modules is unavailable") }
+	e.sup.jobsErr = ErrUnreachable
+	for range 3 {
+		e.h.ReconcileOrigins(t.Context())
+	}
+	if n := warned(); n != 1 {
+		t.Fatalf("%d warnings, want 1:\n%s", n, logs.String())
+	}
+	e.sup.jobsErr = nil
+	e.h.ReconcileOrigins(t.Context())
+	e.sup.jobsErr = ErrUnreachable
+	e.h.ReconcileOrigins(t.Context())
+	if n := warned(); n != 2 {
+		t.Fatalf("%d warnings after a second outage, want 2", n)
 	}
 }

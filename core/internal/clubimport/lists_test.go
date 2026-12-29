@@ -160,9 +160,10 @@ type listEnv struct {
 	rights   *fakeRights
 	mod      *fakeModule
 	unlocked int
-	// publisher of hunde as the supervisor tells it; supErr fails that.
-	publisher string
-	supErr    error
+	// from is where hunde comes from as the supervisor tells it; supErr
+	// fails that.
+	from   importgate.Source
+	supErr error
 	// kinds are the lists of the module hunde.
 	kinds []manifest.ImportKind
 }
@@ -172,7 +173,7 @@ type listEnv struct {
 // reader only core.members.read, other only the right of the lists.
 func newListEnv(t *testing.T) *listEnv {
 	t.Helper()
-	e := &listEnv{env: newEnv(t), mod: &fakeModule{entries: map[string]bool{}, states: map[string]bool{}}, publisher: "acme"}
+	e := &listEnv{env: newEnv(t), mod: &fakeModule{entries: map[string]bool{}, states: map[string]bool{}}, from: importgate.Source{Publisher: "acme", Origin: "publisher"}}
 	e.auth.rights[admin] = append(e.auth.rights[admin], care, access.ModulesManage)
 	e.auth.rights[other] = []access.Right{care}
 	e.members.SetScopeFilter(func(ctx context.Context, q members.Querier, depts []string, day string) ([]string, error) {
@@ -191,12 +192,16 @@ func newListEnv(t *testing.T) *listEnv {
 // start builds service and handler, like a start of the core.
 func (e *listEnv) start() {
 	e.t.Helper()
+	locks, err := importgate.NewLocks(context.Background(), e.st, e.now)
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	locks.OnEnd(func() { e.unlocked++ })
 	opts := Options{Store: e.st, Members: e.members, Departments: e.depts, Now: func() time.Time { return e.now }, Logger: e.s.log,
-		Lists: &ListOptions{Identifier: e.rights, Rights: e.rights, Caller: e.mod, Subjects: fakeSubjects{}, Audit: e.log, Unlocked: func() { e.unlocked++ },
-			Publishers: func(context.Context) (map[string]string, error) {
-				return map[string]string{"hunde": e.publisher}, e.supErr
+		Lists: &ListOptions{Identifier: e.rights, Rights: e.rights, Caller: e.mod, Subjects: fakeSubjects{}, Audit: e.log, Locks: locks,
+			Sources: func(context.Context) (map[string]importgate.Source, error) {
+				return map[string]importgate.Source{"hunde": e.from}, e.supErr
 			}}}
-	var err error
 	if e.s, err = New(opts); err != nil {
 		e.t.Fatal(err)
 	}
@@ -240,7 +245,7 @@ func (e *listEnv) setKinds(kinds ...manifest.ImportKind) {
 func (e *listEnv) allow() {
 	e.t.Helper()
 	if err := e.st.Tx(context.Background(), func(tx *sql.Tx) error {
-		return importgate.AllowTx(context.Background(), tx, e.log, by, importgate.Consent{Module: "hunde", Kind: "dogs", Publisher: "acme",
+		return importgate.AllowTx(context.Background(), tx, e.log, by, importgate.Consent{Module: "hunde", Kind: "dogs", Publisher: "acme", Origin: "publisher",
 			ShownSHA256: importgate.ShownSHA256(e.kinds[0]), GrantedAt: "2026-12-29T09:00:00Z", GrantedBy: admin})
 	}); err != nil {
 		e.t.Fatal(err)
@@ -323,7 +328,8 @@ func TestListWithoutConsentSendsNothing(t *testing.T) {
 			k.Fields[0].Name = label("Nummer")
 			e.setKinds(k, stockKind())
 		}, http.StatusConflict, "consent_missing"},
-		{"other publisher", func(e *listEnv) { e.publisher = "other" }, http.StatusConflict, "consent_missing"},
+		{"other publisher", func(e *listEnv) { e.from.Publisher = "other" }, http.StatusConflict, "consent_missing"},
+		{"other origin", func(e *listEnv) { e.from.Origin = "manual" }, http.StatusConflict, "consent_missing"},
 		{"unknown publisher", func(e *listEnv) { e.supErr = errors.New("down") }, http.StatusConflict, "consent_missing"},
 		{"unreadable", func(e *listEnv) { e.exec(`DROP TABLE module_import_consents`) }, http.StatusInternalServerError, "internal"},
 	} {
@@ -360,7 +366,8 @@ func TestCallModuleChecksAgain(t *testing.T) {
 		want  error
 	}{
 		{"consent taken back", func(e *listEnv, _ string) { e.revoke() }, errConsentMissing},
-		{"other publisher", func(e *listEnv, _ string) { e.publisher = "other" }, errConsentMissing},
+		{"other publisher", func(e *listEnv, _ string) { e.from.Publisher = "other" }, errConsentMissing},
+		{"other origin", func(e *listEnv, _ string) { e.from.Origin = "manual" }, errConsentMissing},
 		{"unknown publisher", func(e *listEnv, _ string) { e.supErr = errors.New("down") }, errConsentMissing},
 		{"unreadable consent", func(e *listEnv, _ string) { e.exec(`DROP TABLE module_import_consents`) }, nil},
 		{"right of the list gone", func(e *listEnv, _ string) { e.auth.rights[admin] = []access.Right{access.MembersRead} }, access.ErrForbidden},
@@ -394,7 +401,7 @@ func TestCallModuleChecksAgain(t *testing.T) {
 				m := e.erika()
 				var a listAccess
 				if err := e.st.ReadTx(t.Context(), func(tx *sql.Tx) (err error) {
-					a, err = e.s.openList(t.Context(), tx, admin, "hunde", "dogs", "acme", true)
+					a, err = e.s.openList(t.Context(), tx, admin, "hunde", "dogs", e.from, true)
 					return err
 				}); err != nil {
 					t.Fatal(err)
@@ -1031,6 +1038,7 @@ func TestListSaveUnclearThenAgain(t *testing.T) {
 	}
 	e.wantStatus(e.post(dogsPath, saveForm(p, dogsMapping, csv)), 409, "busy")
 	e.now = e.now.Add(importgate.LockFor)
+	e.start() // nothing is left of the lock
 	if rec := e.post(dogsPath, saveForm(p, dogsMapping, csv)); rec.Code != 200 || !strings.Contains(rec.Body.String(), `"created":0,"existing":2`) || len(e.mod.entries) != 2 {
 		t.Fatalf("again: %d %s, %v", rec.Code, rec.Body, e.mod.entries)
 	}

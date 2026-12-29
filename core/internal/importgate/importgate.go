@@ -15,7 +15,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"time"
 
 	"vereinos.org/vereinos/core/internal/audit"
 	"vereinos.org/vereinos/core/internal/manifest"
@@ -32,6 +31,9 @@ const (
 const (
 	ReasonWithdrawn        = "withdrawn"
 	ReasonPublisherChanged = "publisher_changed"
+	// ReasonOriginChanged: same publisher, but the installed module no
+	// longer comes from where it came from when the person agreed.
+	ReasonOriginChanged = "origin_changed"
 	// ReasonRemoved: the module was removed.
 	ReasonRemoved = "removed"
 )
@@ -56,10 +58,37 @@ type Auditor interface {
 	AppendTx(ctx context.Context, tx *sql.Tx, e audit.Entry) (int64, error)
 }
 
-// Consent is a row of module_import_consents.
+// Source is where an installed module comes from: its publisher and one of
+// the origins of a module (package modules, "origin" of its answer). The
+// publisher alone does not tell a module installed by hand from the one of
+// the catalog of the project. Empty means unknown.
+type Source struct{ Publisher, Origin string }
+
+// Origins of a module from a catalog whose image was checked.
+const (
+	originProject   = "project"
+	originPublisher = "publisher"
+)
+
+// Consent is a row of module_import_consents. Publisher and Origin are the
+// Source it was given for.
 type Consent struct {
-	Module, Kind, Publisher, ShownSHA256 string
-	GrantedAt, GrantedBy                 string
+	Module, Kind, Publisher, Origin, ShownSHA256 string
+	GrantedAt, GrantedBy                         string
+}
+
+// LostTo returns why the consent does not count for a module that now comes
+// from s, "" if it does. One given for another origin counts only if the
+// module comes from a checked catalog now: that is no worse than what the
+// person agreed to. Everything that shows or uses a consent asks this.
+func (c Consent) LostTo(s Source) string {
+	switch {
+	case s.Publisher == "" || c.Publisher != s.Publisher:
+		return ReasonPublisherChanged
+	case c.Origin != s.Origin && s.Origin != originProject && s.Origin != originPublisher:
+		return ReasonOriginChanged
+	}
+	return ""
 }
 
 // ShownSHA256 is the hash of what the text of the consent names of the list
@@ -95,7 +124,7 @@ func Consents(ctx context.Context, q Querier) ([]Consent, error) {
 }
 
 func consents(ctx context.Context, q Querier, where string, args ...any) ([]Consent, error) {
-	rows, err := q.QueryContext(ctx, `SELECT module_id, kind, publisher, shown_sha256, granted_at, granted_by
+	rows, err := q.QueryContext(ctx, `SELECT module_id, kind, publisher, origin, shown_sha256, granted_at, granted_by
 		FROM module_import_consents `+where+` ORDER BY module_id, kind`, args...)
 	if err != nil {
 		return nil, fmt.Errorf("importgate: read consents: %w", err)
@@ -104,7 +133,7 @@ func consents(ctx context.Context, q Querier, where string, args ...any) ([]Cons
 	var out []Consent
 	for rows.Next() {
 		var c Consent
-		if err := rows.Scan(&c.Module, &c.Kind, &c.Publisher, &c.ShownSHA256, &c.GrantedAt, &c.GrantedBy); err != nil {
+		if err := rows.Scan(&c.Module, &c.Kind, &c.Publisher, &c.Origin, &c.ShownSHA256, &c.GrantedAt, &c.GrantedBy); err != nil {
 			return nil, fmt.Errorf("importgate: read consents: %w", err)
 		}
 		out = append(out, c)
@@ -119,21 +148,21 @@ func consents(ctx context.Context, q Querier, where string, args ...any) ([]Cons
 // q, and the consent if there is one. Only StateGiven with a nil error
 // allows pseudonyms.
 //
-// publisher is the one the supervisor binds the installed module to now. A
-// consent for another one is none, and so is every consent while publisher
-// is unknown (""): the row alone does not tell that the module was replaced
-// on the server or core.db restored next to another one.
+// from is where the installed module comes from now, as the supervisor says.
+// A consent that is lost to it (LostTo) is none, and so is every consent
+// while from is unknown: the row alone does not tell that the module was
+// replaced on the server or core.db restored next to another one.
 //
 // While an update or rollback is not settled, the new code may run already
 // though the core still has the old manifest: then the consent counts only
 // if it covers the new version as well. The publisher of a rollback is not
 // known, so none counts until it is settled.
-func Read(ctx context.Context, q Querier, module string, k manifest.ImportKind, publisher string) (string, *Consent, error) {
+func Read(ctx context.Context, q Querier, module string, k manifest.ImportKind, from Source) (string, *Consent, error) {
 	list, err := consents(ctx, q, `WHERE module_id = ? AND kind = ?`, module, k.Kind)
 	if err != nil {
 		return StateMissing, nil, err
 	}
-	if len(list) == 0 || publisher == "" || list[0].Publisher != publisher {
+	if len(list) == 0 || list[0].LostTo(from) != "" {
 		return StateMissing, nil, nil
 	}
 	c := &list[0]
@@ -160,17 +189,25 @@ func Read(ctx context.Context, q Querier, module string, k manifest.ImportKind, 
 }
 
 // AllowTx stores c in tx and records ActionAllowed; if the entry cannot be
-// written, tx must abort. The same consent again changes nothing. One for
-// another publisher is revoked first.
+// written, tx must abort. The same consent again changes nothing. One that
+// does not count for the publisher and origin of c is revoked first.
 func AllowTx(ctx context.Context, tx *sql.Tx, log Auditor, by audit.Actor, c Consent) error {
-	if err := RevokeTx(ctx, tx, log, by, ReasonPublisherChanged, `module_id = ? AND kind = ? AND publisher <> ?`, c.Module, c.Kind, c.Publisher); err != nil {
+	old, err := consents(ctx, tx, `WHERE module_id = ? AND kind = ?`, c.Module, c.Kind)
+	if err != nil {
 		return err
 	}
-	res, err := tx.ExecContext(ctx, `INSERT INTO module_import_consents (module_id, kind, publisher, shown_sha256, granted_at, granted_by)
-		VALUES (?, ?, ?, ?, ?, ?)
-		ON CONFLICT (module_id, kind) DO UPDATE SET shown_sha256 = excluded.shown_sha256, granted_at = excluded.granted_at, granted_by = excluded.granted_by
+	for _, o := range old {
+		if reason := o.LostTo(Source{c.Publisher, c.Origin}); reason != "" {
+			if err := RevokeTx(ctx, tx, log, by, reason, `module_id = ? AND kind = ?`, c.Module, c.Kind); err != nil {
+				return err
+			}
+		}
+	}
+	res, err := tx.ExecContext(ctx, `INSERT INTO module_import_consents (module_id, kind, publisher, origin, shown_sha256, granted_at, granted_by)
+		VALUES (?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT (module_id, kind) DO UPDATE SET origin = excluded.origin, shown_sha256 = excluded.shown_sha256, granted_at = excluded.granted_at, granted_by = excluded.granted_by
 		WHERE module_import_consents.shown_sha256 <> excluded.shown_sha256`,
-		c.Module, c.Kind, c.Publisher, c.ShownSHA256, c.GrantedAt, c.GrantedBy)
+		c.Module, c.Kind, c.Publisher, c.Origin, c.ShownSHA256, c.GrantedAt, c.GrantedBy)
 	if err != nil {
 		return fmt.Errorf("importgate: store consent: %w", err)
 	}
@@ -201,74 +238,6 @@ func RevokeTx(ctx context.Context, tx *sql.Tx, log Auditor, by audit.Actor, reas
 func record(ctx context.Context, tx *sql.Tx, log Auditor, by audit.Actor, action, module string, details map[string]string) error {
 	if _, err := log.AppendTx(ctx, tx, audit.Entry{Actor: by, Action: action, Target: audit.Target{Type: "module", ID: module}, Details: details}); err != nil {
 		return fmt.Errorf("importgate: record %s: %w", action, err)
-	}
-	return nil
-}
-
-// LockFor is how long a save locks its module when its result stays
-// unclear: a module gives up after 30 seconds, the core after 35
-// (modcall.ImportTimeout).
-const LockFor = 40 * time.Second
-
-// ErrBusy means another save into the module has not ended.
-var ErrBusy = errors.New("importgate: a save into the module is running")
-
-// LockTx locks module in tx from now on for LockFor and returns the lock
-// for UnlockTx; ErrBusy while it is locked.
-func LockTx(ctx context.Context, tx *sql.Tx, module string, now time.Time) (int64, error) {
-	locked, err := Locked(ctx, tx, now)
-	if err != nil {
-		return 0, err
-	}
-	if locked[module] {
-		return 0, ErrBusy
-	}
-	until := now.Add(LockFor).UnixMilli()
-	if _, err := tx.ExecContext(ctx, `INSERT INTO module_import_saves (module_id, locked_until) VALUES (?, ?)
-		ON CONFLICT (module_id) DO UPDATE SET locked_until = excluded.locked_until`, module, until); err != nil {
-		return 0, fmt.Errorf("importgate: lock: %w", err)
-	}
-	return until, nil
-}
-
-// UnlockTx ends the lock LockTx returned, not a later one of the module.
-func UnlockTx(ctx context.Context, tx *sql.Tx, module string, lock int64) error {
-	if _, err := tx.ExecContext(ctx, `DELETE FROM module_import_saves WHERE module_id = ? AND locked_until = ?`, module, lock); err != nil {
-		return fmt.Errorf("importgate: unlock: %w", err)
-	}
-	return nil
-}
-
-// Locked returns the modules locked at now. A lock set just before the clock
-// went back still counts, so the limit is twice LockFor; one that would last
-// longer does not, so it never holds up an erasure for long.
-func Locked(ctx context.Context, q Querier, now time.Time) (map[string]bool, error) {
-	rows, err := q.QueryContext(ctx, `SELECT module_id FROM module_import_saves WHERE locked_until > ? AND locked_until <= ?`,
-		now.UnixMilli(), now.Add(2*LockFor).UnixMilli())
-	if err != nil {
-		return nil, fmt.Errorf("importgate: read locks: %w", err)
-	}
-	defer rows.Close()
-	out := map[string]bool{}
-	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			return nil, fmt.Errorf("importgate: read locks: %w", err)
-		}
-		out[id] = true
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("importgate: read locks: %w", err)
-	}
-	return out, nil
-}
-
-// PurgeLocks deletes the locks that ran out before now. It leaves those
-// further ahead than Locked counts: a save may have set one after now was
-// read, and the next LockTx overwrites a stale one.
-func PurgeLocks(ctx context.Context, db *sql.DB, now time.Time) error {
-	if _, err := db.ExecContext(ctx, `DELETE FROM module_import_saves WHERE locked_until <= ?`, now.UnixMilli()); err != nil {
-		return fmt.Errorf("importgate: purge locks: %w", err)
 	}
 	return nil
 }

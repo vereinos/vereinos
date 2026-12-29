@@ -71,14 +71,14 @@ func (h *Handler) list(withData, fresh bool, next listAction) http.HandlerFunc {
 	return h.identified(func(w http.ResponseWriter, r *http.Request, p access.Principal) {
 		ctx := r.Context()
 		module, kind := r.PathValue("module"), r.PathValue("kind")
-		publisher := ""
+		var from importgate.Source
 		if withData {
-			publisher = h.s.publisher(ctx, module, kind)
+			from = h.s.source(ctx, module, kind)
 		}
 		var a listAccess
 		err := h.s.st.ReadTx(ctx, func(tx *sql.Tx) error {
 			var err error
-			a, err = h.s.openList(ctx, tx, p.ID, module, kind, publisher, withData)
+			a, err = h.s.openList(ctx, tx, p.ID, module, kind, from, withData)
 			return err
 		})
 		if err != nil {

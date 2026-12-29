@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
-	"time"
 
 	"vereinos.org/vereinos/core/internal/audit"
 	"vereinos.org/vereinos/core/internal/importgate"
@@ -59,19 +58,18 @@ type listResult struct {
 // callModule is the only way to a module for an import: the one place that
 // makes pseudonyms for it and calls ImportCheck and ImportSave
 // (TestOneWayToModule). Right before, it asks the supervisor for the
-// publisher the consent must belong to and reads in one transaction
-// whether the account still has its rights, the list its consent, the
-// module this list and the core every member found; any doubt, an error
+// publisher and origin the consent must belong to and reads in one
+// transaction whether the account still has its rights, the list its
+// consent, the module this list and the core every member found; any doubt, an error
 // included, sends nothing. A save also takes the lock of the module and its
 // audit entry in that transaction.
 func (s *Service) callModule(ctx context.Context, c listCall) (listResult, error) {
 	module := c.access.Module
 	call := modcall.ImportCall{Module: module, Upstream: c.access.Upstream}
-	var lock int64
-	var lockedAt time.Time
-	publisher := s.publisher(ctx, module, c.access.Kind.Kind)
+	var lock *importgate.Lock
+	from := s.source(ctx, module, c.access.Kind.Kind)
 	prepare := func(tx *sql.Tx) error {
-		now, err := s.openList(ctx, tx, c.account, module, c.access.Kind.Kind, publisher, true)
+		now, err := s.openList(ctx, tx, c.account, module, c.access.Kind.Kind, from, true)
 		if err != nil {
 			if errors.Is(err, errListUnknown) {
 				return errListChanged
@@ -93,8 +91,7 @@ func (s *Service) callModule(ctx context.Context, c listCall) (listResult, error
 		if !c.save {
 			return nil
 		}
-		lockedAt = time.Now()
-		if lock, err = importgate.LockTx(ctx, tx, module, s.now()); err != nil {
+		if lock, err = s.lists.Locks.LockTx(ctx, tx, module, s.now()); err != nil {
 			return err
 		}
 		return s.recordImport(ctx, tx, ActionModuleStarted, c, nil)
@@ -112,10 +109,11 @@ func (s *Service) callModule(ctx context.Context, c listCall) (listResult, error
 	}
 
 	if err := s.st.Tx(ctx, prepare); err != nil {
+		s.lists.Locks.Release(lock)
 		return listResult{}, err
 	}
 	// Never beyond the lock: after it the module may be asked to erase.
-	sendCtx, cancel := context.WithDeadline(ctx, lockedAt.Add(importgate.LockFor))
+	sendCtx, cancel := context.WithDeadline(ctx, lock.Until)
 	defer cancel()
 	res := s.lists.Caller.ImportSave(sendCtx, call)
 	s.endSave(ctx, c, lock, res)
@@ -206,12 +204,12 @@ func checkSize(req vosconform.ImportRequest) error {
 // keeps the lock until it runs out, since the module may still be at work.
 // The module has decided by now: a failure here is logged, the lock then
 // runs out on its own.
-func (s *Service) endSave(ctx context.Context, c listCall, lock int64, res modcall.ImportSaveResult) {
+func (s *Service) endSave(ctx context.Context, c listCall, lock *importgate.Lock, res modcall.ImportSaveResult) {
 	module, kind := c.access.Module, c.access.Kind.Kind
 	unclear := res.Outcome != modcall.ImportSaved && res.Outcome != modcall.ImportChanged && res.Outcome != modcall.ImportNotSent
 	err := s.st.Tx(ctx, func(tx *sql.Tx) error {
 		if !unclear {
-			if err := importgate.UnlockTx(ctx, tx, module, lock); err != nil {
+			if err := importgate.UnlockTx(ctx, tx, lock); err != nil {
 				return err
 			}
 		}
@@ -219,6 +217,8 @@ func (s *Service) endSave(ctx context.Context, c listCall, lock int64, res modca
 	})
 	if err != nil {
 		s.log.ErrorContext(ctx, "clubimport: recording the end of an import into a module failed", "module", module, "kind", kind, "outcome", res.Outcome, "err", err)
+	} else if !unclear {
+		s.lists.Locks.Release(lock)
 	}
 	if res.Outcome == modcall.ImportSaved {
 		if err := s.DeleteListWizard(ctx, c.account, module, kind); err != nil {
@@ -228,9 +228,6 @@ func (s *Service) endSave(ctx context.Context, c listCall, lock int64, res modca
 	}
 	s.log.InfoContext(ctx, "clubimport: import into a module ended", "module", module, "kind", kind, "outcome", res.Outcome, "rows", len(c.check.rows),
 		"created", res.Created, "existing", res.Existing, "status", statusOf(res.Err))
-	if !unclear && s.lists.Unlocked != nil {
-		s.lists.Unlocked()
-	}
 }
 
 func (s *Service) recordImport(ctx context.Context, tx *sql.Tx, action string, c listCall, res *modcall.ImportSaveResult) error {

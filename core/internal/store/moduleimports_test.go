@@ -38,14 +38,15 @@ func TestMigration0059ModuleImports(t *testing.T) {
 			t.Fatalf("%s has %d rows after the migration", table, n)
 		}
 	}
-	consent := func(module, sha string) string {
-		return `INSERT INTO module_import_consents (module_id, kind, publisher, shown_sha256, granted_at, granted_by)
-			VALUES ('` + module + `', 'dogs', 'acme', ` + sha + `, ` + stamp + `, 'aaaaaaaa-0000-4000-8000-000000000001')`
+	consent := func(module, origin, sha string) string {
+		return `INSERT INTO module_import_consents (module_id, kind, publisher, origin, shown_sha256, granted_at, granted_by)
+			VALUES ('` + module + `', 'dogs', 'acme', '` + origin + `', ` + sha + `, ` + stamp + `, 'aaaaaaaa-0000-4000-8000-000000000001')`
 	}
 	for name, q := range map[string]string{
-		"consent of an unknown module": consent("chat", `lower(hex(zeroblob(32)))`),
-		"consent without a hash":       consent("hunde", `'x'`),
-		"consent with a wrong hash":    consent("hunde", `replace(hex(zeroblob(32)), '0', 'G')`),
+		"consent of an unknown module": consent("chat", "project", `lower(hex(zeroblob(32)))`),
+		"consent without a hash":       consent("hunde", "project", `'x'`),
+		"consent with a wrong hash":    consent("hunde", "project", `replace(hex(zeroblob(32)), '0', 'G')`),
+		"consent of an unknown origin": consent("hunde", "catalog", `lower(hex(zeroblob(32)))`),
 		"state over 8 KB": `INSERT INTO import_list_wizard (account_id, module_id, kind, state, updated_at)
 			VALUES ('aaaaaaaa-0000-4000-8000-000000000001', 'hunde', 'dogs', hex(zeroblob(4097)), ` + stamp + `)`,
 		"state of an unknown account": `INSERT INTO import_list_wizard (account_id, module_id, kind, state, updated_at)
@@ -56,7 +57,7 @@ func TestMigration0059ModuleImports(t *testing.T) {
 		}
 	}
 	state := `INSERT INTO import_list_wizard (account_id, module_id, kind, state, updated_at) VALUES ('aaaaaaaa-0000-4000-8000-000000000001', 'hunde', 'dogs', '{}', ` + stamp + `)`
-	mustExec(t, db, consent("hunde", `lower(hex(zeroblob(32)))`), state, `INSERT INTO module_import_saves (module_id, locked_until) VALUES ('hunde', 1)`)
+	mustExec(t, db, consent("hunde", "project", `lower(hex(zeroblob(32)))`), state, `INSERT INTO module_import_saves (module_id, locked_until) VALUES ('hunde', 1)`)
 	mustExec(t, db, `DELETE FROM accounts WHERE id = 'aaaaaaaa-0000-4000-8000-000000000001'`)
 	if count("import_list_wizard") != 0 || count("module_import_consents") != 1 {
 		t.Fatal("the account takes its state along, not the consent it gave")

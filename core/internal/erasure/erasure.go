@@ -128,6 +128,9 @@ type Options struct {
 	Audit    *audit.Log
 	Subjects Subjects
 	Caller   Caller
+	// Locks are the modules an import is being saved into; the end of a lock
+	// wakes the worker.
+	Locks *importgate.Locks
 	// Now returns the current time; nil means time.Now.
 	Now func() time.Time
 	// Logger gets the lines of the worker, never a subject; nil means
@@ -144,6 +147,7 @@ type Service struct {
 	log      *audit.Log
 	subjects Subjects
 	caller   Caller
+	locks    *importgate.Locks
 	now      func() time.Time
 	logger   *slog.Logger
 	interval time.Duration
@@ -156,11 +160,11 @@ type Service struct {
 
 // New returns a Service.
 func New(opts Options) (*Service, error) {
-	if opts.Store == nil || opts.Audit == nil || opts.Subjects == nil || opts.Caller == nil {
-		return nil, errors.New("erasure: store, audit log, subjects and caller are required")
+	if opts.Store == nil || opts.Audit == nil || opts.Subjects == nil || opts.Caller == nil || opts.Locks == nil {
+		return nil, errors.New("erasure: store, audit log, subjects, caller and locks are required")
 	}
 	s := &Service{
-		st: opts.Store, log: opts.Audit, subjects: opts.Subjects, caller: opts.Caller,
+		st: opts.Store, log: opts.Audit, subjects: opts.Subjects, caller: opts.Caller, locks: opts.Locks,
 		now: opts.Now, logger: opts.Logger, interval: opts.Interval, kick: make(chan struct{}, 1),
 	}
 	if s.now == nil {
@@ -172,6 +176,7 @@ func New(opts Options) (*Service, error) {
 	if s.interval <= 0 {
 		s.interval = Interval
 	}
+	s.locks.OnEnd(s.Kick)
 	return s, nil
 }
 
@@ -424,12 +429,7 @@ func (s *Service) RunOnce(ctx context.Context) (int, error) {
 			// Again right before the call: a save may have started since due
 			// read the parts. One that starts later no longer finds the
 			// deleted person, so it cannot bring it back.
-			locked, err := importgate.Locked(ctx, s.st.DB(), s.now())
-			if err != nil {
-				errs = append(errs, err)
-				continue
-			}
-			if locked[p.part] {
+			if s.locks.Locked(p.part) {
 				continue
 			}
 			o = s.call(ctx, p, up)
@@ -474,11 +474,7 @@ func (s *Service) due(ctx context.Context, now time.Time, routed []string) ([]pa
 	at := formatTime(now)
 	var parts []part
 	err := s.st.Tx(ctx, func(tx *sql.Tx) error {
-		locked, err := importgate.Locked(ctx, tx, s.now())
-		if err != nil {
-			return err
-		}
-		ids, err := json.Marshal(slices.DeleteFunc(append([]string{}, routed...), func(id string) bool { return locked[id] }))
+		ids, err := json.Marshal(slices.DeleteFunc(append([]string{}, routed...), s.locks.Locked))
 		if err != nil {
 			return err
 		}

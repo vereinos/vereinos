@@ -126,12 +126,13 @@ type listFixture struct {
 
 func newListFixture(t *testing.T) *listFixture {
 	t.Helper()
-	return newListFixtureOf(t, supervisorSocket(t, supervisedBy("acme")))
+	return newListFixtureOf(t, supervisorSocket(t, supervisedBy("acme", "catalog")))
 }
 
-// supervisedBy is the answer of the supervisor for hunde from publisher.
-func supervisedBy(publisher string) string {
-	return `{"modules":[{"id":"hunde","name":{"de":"Hunde","en":"Dogs"},"version":"2026.10.0","installed_at":"2026-12-28T10:00:00Z","publisher":"` + publisher + `",
+// supervisedBy is the answer of the supervisor for hunde from publisher with
+// the stored origin.
+func supervisedBy(publisher, origin string) string {
+	return `{"modules":[{"id":"hunde","name":{"de":"Hunde","en":"Dogs"},"version":"2026.10.0","installed_at":"2026-12-28T10:00:00Z","publisher":"` + publisher + `","origin":"` + origin + `",
 		"database":"","state":"running","health":"","db_state":"","db_health":"",
 		"resources":{"memory_limit_mb":64,"cpu_limit":0.5,"memory_used_bytes":1048576,"cpu_percent":0.5}}]}`
 }
@@ -180,9 +181,15 @@ func newListFixtureOf(t *testing.T, socket string) *listFixture {
 
 func (f *listFixture) allow() {
 	f.t.Helper()
+	f.allowFrom("acme", modules.ShownPublisher)
+}
+
+// allowFrom gives the consent for a module that came from there.
+func (f *listFixture) allowFrom(publisher, origin string) {
+	f.t.Helper()
 	if err := f.c.st.Tx(f.t.Context(), func(tx *sql.Tx) error {
 		return importgate.AllowTx(f.t.Context(), tx, f.c.audit, audit.Actor{Type: audit.ActorUser, ID: "admin"}, importgate.Consent{Module: "hunde", Kind: "dogs",
-			Publisher: "acme", ShownSHA256: importgate.ShownSHA256(f.kind), GrantedAt: "2026-12-29T09:00:00Z", GrantedBy: "admin"})
+			Publisher: publisher, Origin: origin, ShownSHA256: importgate.ShownSHA256(f.kind), GrantedAt: "2026-12-29T09:00:00Z", GrantedBy: "admin"})
 	}); err != nil {
 		f.t.Fatal(err)
 	}
@@ -297,7 +304,7 @@ func TestImportIntoModule(t *testing.T) {
 }
 
 // The row of a consent alone is not enough: while the supervisor names
-// another publisher, before any comparison took the row back, or does not
+// another publisher or origin, before any comparison took the row back, or does not
 // answer, also after the start of the core, nothing goes out, and both
 // overviews say so.
 func TestImportNeedsConfirmedPublisher(t *testing.T) {
@@ -306,15 +313,23 @@ func TestImportNeedsConfirmedPublisher(t *testing.T) {
 		socket func(t *testing.T) string
 		start  bool
 		want   string
+		// The consent was given for a module of the project catalog.
+		project bool
 	}{
-		{"same publisher", func(t *testing.T) string { return supervisorSocket(t, supervisedBy("acme")) }, true, importgate.StateGiven},
-		{"another publisher", func(t *testing.T) string { return supervisorSocket(t, supervisedBy("other")) }, false, importgate.StateMissing},
-		{"not reachable", func(t *testing.T) string { return filepath.Join(t.TempDir(), "gone.sock") }, true, importgate.StateMissing},
-		{"no supervisor", func(*testing.T) string { return "" }, true, importgate.StateMissing},
+		{"same publisher", func(t *testing.T) string { return supervisorSocket(t, supervisedBy("acme", "catalog")) }, true, importgate.StateGiven, false},
+		{"another publisher", func(t *testing.T) string { return supervisorSocket(t, supervisedBy("other", "catalog")) }, false, importgate.StateMissing, false},
+		{name: "installed by hand", socket: func(t *testing.T) string { return supervisorSocket(t, supervisedBy("vereinos", "manual")) }, want: importgate.StateMissing, project: true},
+		{name: "project catalog", socket: func(t *testing.T) string { return supervisorSocket(t, supervisedBy("vereinos", "catalog")) }, start: true, want: importgate.StateGiven, project: true},
+		{"not reachable", func(t *testing.T) string { return filepath.Join(t.TempDir(), "gone.sock") }, true, importgate.StateMissing, false},
+		{"no supervisor", func(*testing.T) string { return "" }, true, importgate.StateMissing, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newListFixtureOf(t, tc.socket(t))
-			f.allow()
+			if tc.project {
+				f.allowFrom("vereinos", modules.ShownProject)
+			} else {
+				f.allow()
+			}
 			if tc.start {
 				f.c.modulesAPI.ReconcileOrigins(t.Context())
 			}
@@ -436,9 +451,17 @@ func TestImportUnclear(t *testing.T) {
 	}
 }
 
+// expireLock lets a core start after the lock ran out.
 func (f *listFixture) expireLock() {
 	f.t.Helper()
 	if _, err := f.c.st.DB().Exec(`UPDATE module_import_saves SET locked_until = 1`); err != nil {
+		f.t.Fatal(err)
+	}
+	var err error
+	if f.c.importLocks, err = importgate.NewLocks(f.t.Context(), f.c.st, time.Now()); err != nil {
+		f.t.Fatal(err)
+	}
+	if f.h, _, err = newHandler(f.c); err != nil {
 		f.t.Fatal(err)
 	}
 }
