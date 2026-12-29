@@ -9479,9 +9479,30 @@
       "note": "",
       "backlog": null,
       "created": "2026-12-28T19:38:15Z",
-      "updated": "2026-12-29T10:50:15Z",
-      "merge_commit": null,
+      "updated": "2026-12-29T10:59:30Z",
+      "merge_commit": "cea3e9c12",
       "migration": "0058"
+    },
+    {
+      "id": "import-dienst-2-kern-liest-ein-prueft-re-2ad5",
+      "title": "Import-Dienst 2: Kern liest ein, prueft Rechte und speichert",
+      "status": "merged",
+      "round": 3,
+      "branch": "factory/import-dienst-2-kern-liest-ein-prueft-re-2ad5",
+      "worktree": ".worktrees/import-dienst-2-kern-liest-ein-prueft-re-2ad5",
+      "reviews": {
+        "code": "ok",
+        "security": "ok",
+        "ui": "skip",
+        "ux": "skip"
+      },
+      "decision": "merge",
+      "note": "",
+      "backlog": null,
+      "created": "2026-12-29T10:59:41Z",
+      "updated": "2026-12-29T15:40:00Z",
+      "merge_commit": null,
+      "migration": "0059"
     }
   ]
 }
