@@ -759,6 +759,22 @@ func TestListRowErrors(t *testing.T) {
 	if p := e.check(dogsPath, dogsMapping, many); len(p.Errors) != MaxListErrors || !p.ErrorsTruncated || p.Failed != MaxListErrors+1 {
 		t.Errorf("%d errors, truncated %v, %d failed", len(p.Errors), p.ErrorsTruncated, p.Failed)
 	}
+	// So does a module that found more than it may list.
+	e.mod.check = func(r vosconform.ImportRequest) (*vosconform.ImportCheckAnswer, error) {
+		a := &vosconform.ImportCheckAnswer{Existing: []int{}, Failed: len(r.Rows)}
+		for _, row := range r.Rows[:vosconform.MaxImportErrors] {
+			a.Errors = append(a.Errors, vosconform.ImportRowError{Row: row.Row, Message: map[string]string{"de": "x", "en": "x"}})
+		}
+		return a, nil
+	}
+	var good strings.Builder
+	good.WriteString("Chip;Nr;Halter;Geboren\n")
+	for i := range vosconform.MaxImportErrors + 1 {
+		fmt.Fprintf(&good, "%d;A-1;;\n", i)
+	}
+	if p := e.check(dogsPath, dogsMapping, good.String()); len(p.Errors) != MaxListErrors || !p.ErrorsTruncated || p.Failed != MaxListErrors+1 {
+		t.Errorf("module: %d errors, truncated %v, %d failed", len(p.Errors), p.ErrorsTruncated, p.Failed)
+	}
 }
 
 func TestListTooLargeForModule(t *testing.T) {
