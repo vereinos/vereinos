@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -615,8 +616,10 @@ func TestListRequest(t *testing.T) {
 			t.Fatalf("rows %+v", r.Rows)
 		}
 		b, _ := json.Marshal(r)
+		// Without the pseudonym: its random id may hold "a-1".
+		sent := strings.ReplaceAll(string(b), pseudonym, "")
 		for _, s := range []string{"Erika", "Muster", "A-1", "a-1", "Tierarzt", "Weiteres", "Geheim", "Besitzer"} {
-			if strings.Contains(string(b), s) {
+			if strings.Contains(sent, s) {
 				t.Errorf("the module got %q: %s", s, b)
 			}
 		}
@@ -906,7 +909,8 @@ func (e *listEnv) stockSave() form {
 // members, the module or the ids at it (criterion 10).
 func (e *listEnv) noSecrets() {
 	e.t.Helper()
-	texts := e.logs.String()
+	// Without the times: their milliseconds may look like a chip.
+	texts := regexp.MustCompile(`(?m)^time=\S+ `).ReplaceAllString(e.logs.String(), "")
 	recs, err := e.log.List(context.Background(), audit.Filter{Limit: audit.MaxLimit})
 	if err != nil {
 		e.t.Fatal(err)
