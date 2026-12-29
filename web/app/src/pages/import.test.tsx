@@ -1,6 +1,7 @@
 import { act } from 'react';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { listPath, startMapping, type ListInfo } from '@/lib/list-import';
+import de from '@/locales/de.json';
 import { deskBody } from '@/test/desk';
 import { calls, click, expectForbidden, flush, jsonResponse, renderApp, rightsOnly, settingsButton, stubApi, unmountAll } from '@/test/render';
 import { stubWebAuthn } from '@/test/webauthn';
@@ -77,7 +78,7 @@ const checkedBody = (over: Json = {}) =>
 const error = (code: string, status: number) => () => jsonResponse({ error: code }, status);
 
 /** The API with one list; forms are the uploads by route, in their order. */
-function listApi({ lists = [dogs()], stored = null as unknown, check = [() => jsonResponse(checkedBody())], save = [() => jsonResponse({ created: 2, existing: 0 })] as (() => Response | Promise<Response>)[] } = {}) {
+function listApi({ lists = [dogs()], stored = null as unknown, check = [() => jsonResponse(checkedBody())] as (() => Response | Promise<Response>)[], save = [() => jsonResponse({ created: 2, existing: 0 })] as (() => Response | Promise<Response>)[] } = {}) {
   const state = { lists, uploads: [] as { path: string; form: FormData }[], puts: [] as Json[], deletes: 0 };
   let checks = 0;
   let saves = 0;
@@ -122,6 +123,9 @@ function button(root: ParentNode, text: string): HTMLElement {
 const has = (root: ParentNode, text: string) => [...root.querySelectorAll('button, a')].some((e) => e.textContent?.trim() === text);
 const heading = (c: HTMLElement) => c.querySelector('h1')?.textContent;
 const message = (c: HTMLElement) => c.querySelector('[data-import-message]')?.textContent;
+const focused = () => document.activeElement?.getAttribute('name') ?? document.activeElement?.tagName;
+/** Whether the page says that nothing was saved. */
+const saysNothingSaved = (c: HTMLElement) => /nichts gespeichert|noch nichts|nichts wurde/i.test(c.textContent ?? '');
 const SEND = 'An „Rettungshunde“ schicken und prüfen';
 
 async function press(root: ParentNode, text: string) {
@@ -290,6 +294,40 @@ describe('list wizard: before the file', () => {
   });
 });
 
+describe('list wizard: the file', () => {
+  it('says what "Next" does with the file, and asks for it again only with remembered columns', async () => {
+    const c = await open(listApi({ stored: { step: 0, sep: '', sheet: 0, mapping: {} } }));
+    expect(c.textContent).toContain('Das Modul bekommt erst etwas, wenn du es in Schritt 3 abschickst.');
+    expect(c.textContent).not.toContain('Die Datei bleibt in deinem Browser');
+    expect(c.textContent).not.toContain('Wähle die Datei noch einmal');
+    unmountAll();
+    const d = await open(listApi({ stored: { step: 2, sep: '', sheet: 0, mapping: MAPPING } }));
+    expect(d.textContent).toContain('Wähle die Datei noch einmal');
+  });
+
+  it('drops the answer about a file when another was chosen meanwhile', async () => {
+    const api = listApi();
+    const answers: ((r: Response) => void)[] = [];
+    api.routes[PREVIEW] = () => new Promise((resolve) => answers.push(resolve));
+    const c = await open(api);
+    await chooseFile(c, 'a.csv');
+    await press(c, 'Weiter');
+    await chooseFile(c, 'b.csv');
+    await act(async () => answers[0]!(jsonResponse(describedBody())));
+    await flush();
+    expect(heading(c)).toBe('Datei wählen');
+    await press(c, 'Weiter');
+    await chooseFile(c, 'c.csv');
+    await act(async () => answers[1]!(jsonResponse({ error: 'empty_file' }, 422)));
+    await flush();
+    expect(message(c)).toBe('');
+    await press(c, 'Weiter');
+    await act(async () => answers[2]!(jsonResponse(describedBody())));
+    await flush();
+    expect(heading(c)).toBe('Spalten zuordnen');
+  });
+});
+
 describe('list wizard: what goes out', () => {
   it('sends no mapping before "send and check", also after another file and going back', async () => {
     const api = listApi();
@@ -321,7 +359,7 @@ describe('list wizard: what goes out', () => {
     const c = await toOut(api);
     expect(uploads(api)).toEqual(['preview']);
     expect(api.state.uploads[0]!.form.get('sep')).toBe(';');
-    expect([...c.querySelectorAll('[data-import-out-column]')].map((e) => e.getAttribute('data-import-out-column'))).toEqual(['Vorname', 'Nachname', 'Farbe']);
+    expect([...c.querySelectorAll('[data-import-out-column]')].map((e) => e.getAttribute('data-import-out-column'))).toEqual(['Vorname, Nachname', 'Farbe']);
   });
 
   it('sends no mapping for another sheet', async () => {
@@ -341,14 +379,15 @@ describe('list wizard: what goes out', () => {
     const out = c.querySelector('[data-import-out]')!;
     expect([...out.querySelectorAll('[data-import-out-column]')].map((e) => [e.getAttribute('data-import-out-column'), e.querySelector('[data-import-out-text]') !== null])).toEqual([
       ['Chip', true],
-      ['Vorname', false],
-      ['Nachname', false],
+      ['Vorname, Nachname', false],
       ['Notiz', true],
     ]);
     expect(out.querySelector('[data-import-out-warning]')?.textContent).toContain(
-      'Diese Spalten gehen so hinaus, wie sie in der Tabelle stehen. Darin dürfen keine Angaben zu Einsätzen oder gesuchten Personen stehen.',
+      'Markierte Spalten gehen so hinaus, wie sie in der Tabelle stehen. Darin dürfen keine Angaben zu Einsätzen oder gesuchten Personen stehen.',
     );
-    expect(out.querySelector('[data-import-out-column="Vorname"]')?.textContent).toBe('Spalte „Vorname“ für das Feld „Halter“Nur eine Kennung, weder Name noch Mitgliedsnummer.');
+    expect(out.querySelector('[data-import-out-column="Vorname, Nachname"]')?.textContent).toBe(
+      'Spalten „Vorname“ und „Nachname“ für das Feld „Halter“Daraus wird nur eine Kennung. Weder Name noch Mitgliedsnummer gehen hinaus.',
+    );
     expect(out.textContent).toContain('die Nummern der Zeilen, deine eigene Kennung und deine Rechte in diesem Modul');
     expect([...c.querySelectorAll('[data-import-stays] li')].map((e) => e.textContent)).toEqual(['Farbe']);
   });
@@ -356,7 +395,7 @@ describe('list wizard: what goes out', () => {
   it('leaves out the reminder without a text column', async () => {
     const lists = [dogs({ fields: (dogs().fields as Json[]).slice(1, 3) })];
     const c = await toOut(listApi({ lists }));
-    expect(c.querySelectorAll('[data-import-out-column]')).toHaveLength(2);
+    expect(c.querySelectorAll('[data-import-out-column]')).toHaveLength(1);
     expect(c.querySelector('[data-import-out-warning]')).toBeNull();
   });
 });
@@ -367,18 +406,25 @@ describe('list wizard: columns', () => {
     const c = await open(api);
     await chooseFile(c);
     await press(c, 'Weiter');
-    expect(c.querySelector('label[for="vos-import-map-holder.given_name"]')?.textContent).toBe('Halter: Vorname');
+    expect(c.querySelector('label[for="vos-import-map-holder.given_name"]')?.textContent).toBe('Vorname');
+    const group = c.querySelector('[data-import-group="holder"]')!;
+    expect(group.querySelector('legend')?.textContent).toBe('Halter');
+    expect(document.getElementById(group.getAttribute('aria-describedby')!)?.textContent).toBe('Pflichtfeld: Es genügt die Mitgliedsnummer, Vorname und Nachname oder der ganze Name.');
+    expect(group.querySelectorAll('select')).toHaveLength(4);
     expect(c.textContent).toContain('Die Nummer im Heimtierausweis.');
-    for (const [set, want] of [
-      [{ 'holder.family_name': '' }, 'Für „Halter“ fehlt noch die Spalte mit dem Nachnamen.'],
-      [{ 'holder.given_name': '' }, 'Wähle für „Halter“ die Spalte mit der Mitgliedsnummer, die Spalten mit Vorname und Nachname oder die mit dem ganzen Namen.'],
-      [{ 'holder.name': 'Farbe', 'holder.family_name': 'Nachname' }, 'Wähle für „Halter“ entweder den ganzen Namen oder Vorname und Nachname, nicht beides.'],
-      [{ 'holder.family_name': '', chip: '' }, 'Wähle eine Spalte für „Chip“.'],
-      [{ chip: 'Farbe' }, 'Jede Spalte passt nur zu einem Feld.'],
+    for (const [set, want, at] of [
+      [{ 'holder.family_name': '' }, 'Für „Halter“ fehlt noch die Spalte mit dem Nachnamen.', 'holder.family_name'],
+      [{ 'holder.given_name': '' }, 'Wähle für „Halter“ die Spalte mit der Mitgliedsnummer, die Spalten mit Vorname und Nachname oder die mit dem ganzen Namen.', 'holder.number'],
+      [{ 'holder.name': 'Farbe', 'holder.family_name': 'Nachname' }, 'Wähle für „Halter“ entweder den ganzen Namen oder Vorname und Nachname, nicht beides.', 'holder.name'],
+      [{ 'holder.family_name': '', chip: '' }, 'Wähle eine Spalte für „Chip“.', 'chip'],
+      [{ chip: 'Farbe' }, 'Jede Spalte passt nur zu einem Feld.', 'holder.name'],
     ] as const) {
       for (const [k, v] of Object.entries(set)) await select(c, `vos-import-map-${k}`, v);
       await press(c, 'Weiter');
       expect(message(c)).toBe(want);
+      expect(focused()).toBe(`vos-import-map-${at}`);
+      expect([...c.querySelectorAll('select[aria-invalid]')].map((e) => e.getAttribute('name'))).toContain(`vos-import-map-${at}`);
+      expect(document.activeElement?.getAttribute('aria-describedby')?.split(' ').map((id) => document.getElementById(id)?.textContent)).toContain(want);
       expect(heading(c)).toBe('Spalten zuordnen');
     }
     // "Later" keeps a column once: the core refuses it twice.
@@ -391,6 +437,24 @@ describe('list wizard: columns', () => {
     await chooseFile(c);
     await press(c, 'Weiter');
     expect(c.querySelector('select[name="vos-import-map-holder.number"]')).toBeNull();
+    expect(c.querySelector('[data-import-group="holder"]')?.textContent).not.toContain('Mitgliedsnummer');
+    await select(c, 'vos-import-map-holder.given_name', '');
+    await select(c, 'vos-import-map-holder.family_name', '');
+    await press(c, 'Weiter');
+    expect(message(c)).toBe('Wähle für „Halter“ die Spalten mit Vorname und Nachname oder die mit dem ganzen Namen.');
+  });
+
+  it('asks for no membership number in the errors of rows either', async () => {
+    const errors = [
+      { line: 2, field: 'holder', code: 'member_ambiguous', value: 'Max Muster' },
+      { line: 3, field: 'holder', code: 'required', value: '' },
+    ];
+    const lists = [dogs({ members: { can_consent: false, consent: 'given', numbers: false, visible: true } })];
+    const c = await toPreview(listApi({ lists, check: [() => jsonResponse(checkedBody({ new: 0, failed: 2, digest: '', errors }))] }));
+    expect([...c.querySelectorAll('[data-import-errors] li')].map((e) => e.textContent)).toEqual([
+      'Zeile 2, Halter: „Max Muster“ gibt es in eurer Mitgliederliste mehrmals. Lass die Zeile weg und trage diesen Eintrag im Modul von Hand ein.',
+      'Zeile 3, Halter: Hier fehlt das Mitglied. Trage den Namen ein.',
+    ]);
   });
 
   it('completes what fits of a remembered mapping by the suggestion', () => {
@@ -457,13 +521,14 @@ describe('list wizard: preview', () => {
     expect(c.querySelector('[data-import-warnings]')?.textContent).toContain('Es gilt die Nummer.');
     expect([...c.querySelectorAll('[data-import-sample] tbody td')].map((e) => e.textContent)).toEqual(['2', '111', 'Erika Muster', 'brav']);
     expect(has(c, 'Einlesen')).toBe(false);
-    expect(has(c, 'Andere Datei wählen')).toBe(true);
+    expect(has(c, 'Korrigierte Datei wählen')).toBe(true);
   });
 
   it('offers no import when everything is there', async () => {
     const c = await toPreview(listApi({ check: [() => jsonResponse(checkedBody({ new: 0, existing: 2 }))] }));
     expect(c.textContent).toContain('Alles ist schon da.');
     expect(has(c, 'Einlesen')).toBe(false);
+    expect(has(c, 'Andere Datei wählen')).toBe(true);
   });
 
   it('imports after a fresh confirmation', async () => {
@@ -482,6 +547,8 @@ describe('list wizard: preview', () => {
     await press(dialog, 'Mit Passkey bestätigen');
     await flush();
     expect(c.querySelector('[data-import-result] [role="status"]')?.textContent).toBe('2 Einträge in „Rettungshunde“ angelegt. 1 war schon da.');
+    expect(document.activeElement?.tagName).toBe('H1');
+    expect(document.getElementById(document.activeElement!.getAttribute('aria-describedby')!)?.textContent).toContain('2 Einträge');
     const form = api.state.uploads.at(-1)!.form;
     expect([form.get('digest'), form.get('state'), JSON.parse(String(form.get('mapping')))]).toEqual(['d1', 'state-0123456789', MAPPING]);
   });
@@ -489,6 +556,12 @@ describe('list wizard: preview', () => {
 
 describe('list wizard: answers of the save', () => {
   const saves = (api: ReturnType<typeof listApi>) => uploads(api).filter((u) => u.startsWith('save')).length;
+  afterEach(() => vi.restoreAllMocks());
+  /** So long after the save that it cannot be running any more. */
+  const later = (ms = 60_000) => {
+    const now = Date.now();
+    vi.spyOn(Date, 'now').mockReturnValue(now + ms);
+  };
 
   it.each([
     ['unclear', error('unclear', 504)],
@@ -520,15 +593,134 @@ describe('list wizard: answers of the save', () => {
     await press(c, 'Neu prüfen');
     expect(heading(c)).toBe('Unklar, ob gespeichert');
     expect(message(c)).toContain('antwortet nicht');
+    later();
     await press(c, 'Neu prüfen');
     expect(c.querySelector('[data-import-recheck]')?.textContent).toBe('Es wurde nichts gespeichert, du kannst noch einmal einlesen.');
+    expect(document.activeElement?.getAttribute('aria-describedby')).toBe(c.querySelector('[data-import-recheck]')!.id);
     expect(has(c, 'Einlesen')).toBe(true);
     expect(saves(api)).toBe(1);
   });
 
+  it('does not take rows that are still new for unsaved while the save may be running', async () => {
+    const c = await toPreview(listApi({ save: [error('unclear', 504)] }));
+    await press(c, 'Einlesen');
+    await press(c, 'Neu prüfen');
+    expect(heading(c)).toBe('Unklar, ob gespeichert');
+    expect(message(c)).toContain('Vielleicht läuft das Einlesen noch. Warte eine Minute');
+    expect(has(c, 'Einlesen')).toBe(false);
+    expect(saysNothingSaved(c)).toBe(false);
+    later();
+    await press(c, 'Neu prüfen');
+    expect(has(c, 'Einlesen')).toBe(true);
+  });
+
+  const FILE_CODES = ['too_large', 'too_many_rows', 'too_many_columns', 'invalid_csv', 'invalid_xlsx', 'xlsx_too_large', 'invalid_ods', 'ods_too_large', 'invalid_sheet', 'empty_file', 'header_too_long', 'duplicate_header'];
+  it.each<[string, () => Response | Promise<Response>, string]>([
+    ['busy', error('busy', 409), 'Warte eine Minute'],
+    ['module_unavailable', error('module_unavailable', 502), 'die bei euch die Module verwaltet'],
+    ['unclear', error('unclear', 504), 'nicht klar geantwortet'],
+    ['changed', error('changed', 409), 'Schau noch einmal, was hinausgeht'],
+    ['consent_missing', error('consent_missing', 409), 'Erlauben kann sie eine Person, die bei euch Module verwaltet.'],
+    ['forbidden', error('forbidden', 403), 'Bitte eine Person darum, die bei euch Funktionen vergibt.'],
+    ['not_found', error('not_found', 404), 'Bitte die Person um Hilfe'],
+    ['too_large_for_module', error('too_large_for_module', 422), 'Teile die Tabelle in zwei Dateien'],
+    ['invalid', error('invalid', 400), 'Prüfe die Spalten.'],
+    ['too_many', error('too_many', 429), 'Das hat nicht geklappt.'],
+    ['internal', error('internal', 500), 'Das hat nicht geklappt.'],
+    ['a code of tomorrow', error('something_new', 409), 'Das hat nicht geklappt.'],
+    ['a proxy', () => new Response('<html>', { status: 502 }), 'Das hat nicht geklappt.'],
+    ['an answer cut off', () => new Response('{"head', { status: 200 }), 'Das hat nicht geklappt.'],
+    ['a broken connection', () => Promise.reject(new TypeError('failed to fetch')), 'Die Verbindung ist abgebrochen.'],
+    ...FILE_CODES.map((c): [string, () => Response, string] => [c, error(c, 422), (de.clubImport.error as Record<string, string>)[c]!]),
+  ])('never says after unclear that nothing was saved when checking again ends with %s', async (code, answer, want) => {
+    const api = listApi({ save: [error('unclear', 504)], check: [() => jsonResponse(checkedBody()), answer] });
+    const c = await toPreview(api);
+    await press(c, 'Einlesen');
+    later();
+    await press(c, 'Neu prüfen');
+    expect(message(c)).toMatch(/^Ob gespeichert wurde, ist weiter offen\. /);
+    expect(message(c)).toContain(want);
+    expect(saysNothingSaved(c)).toBe(false);
+    // Only "changed" leads back to what goes out; the question stays there as well.
+    expect(heading(c)).toBe(code === 'changed' ? 'Das geht hinaus' : 'Unklar, ob gespeichert');
+    if (code !== 'changed') await press(c, 'Zurück');
+    expect(c.querySelector('[data-import-doubt]')).toBeTruthy();
+    await press(c, SEND);
+    expect(message(c)).toMatch(/^Ob gespeichert wurde, ist weiter offen\. /);
+    expect(saysNothingSaved(c)).toBe(false);
+    expect(saves(api)).toBe(1);
+  });
+
+  it('keeps the question open when checking again finds errors or the list is gone', async () => {
+    const failing = checkedBody({ new: 1, failed: 1, digest: '', state: '', errors: [{ line: 3, field: 'chip', code: 'required', value: '' }] });
+    const c = await toPreview(listApi({ save: [error('unclear', 504)], check: [() => jsonResponse(checkedBody()), () => jsonResponse(failing)] }));
+    await press(c, 'Einlesen');
+    later();
+    await press(c, 'Neu prüfen');
+    expect(heading(c)).toBe('Vorschau prüfen');
+    expect(c.querySelector('[data-import-doubt]')).toBeTruthy();
+    expect(saysNothingSaved(c)).toBe(false);
+    unmountAll();
+
+    const gone = listApi({ save: [error('unclear', 504)], check: [() => jsonResponse(checkedBody()), error('forbidden', 403)] });
+    const d = await toPreview(gone);
+    await press(d, 'Einlesen');
+    gone.state.lists = [];
+    await press(d, 'Neu prüfen');
+    expect(heading(d)).toBe('Unklar, ob gespeichert');
+    expect(message(d)).toContain('Dir fehlt das Recht');
+  });
+
+  it('after unclear lets whoever may consent do it on the spot; other fields lead back to the file', async () => {
+    const blocked = { blocked: [{ reason: 'consent_missing', right: 'core.modules.manage' }], members: { can_consent: true, consent: 'missing', numbers: true, visible: true } };
+    const api = listApi({ save: [error('unclear', 504)], check: [() => jsonResponse(checkedBody()), error('consent_missing', 409)] });
+    const c = await toPreview(api);
+    await press(c, 'Einlesen');
+    api.state.lists = [dogs(blocked)];
+    await press(c, 'Neu prüfen');
+    expect(heading(c)).toBe('Unklar, ob gespeichert');
+    expect(has(c, 'Lesen und erlauben')).toBe(true);
+    api.state.lists = [dogs({ ...blocked, fields: (dogs().fields as Json[]).slice(0, 2) })];
+    const before = api.state.uploads.length;
+    await press(c, 'Neu prüfen');
+    expect(heading(c)).toBe('Datei wählen');
+    expect(api.state.uploads).toHaveLength(before + 1);
+    expect(c.querySelector('[data-import-doubt]')).toBeTruthy();
+    expect(saysNothingSaved(c)).toBe(false);
+  });
+
+  it('forbidden says who can help, reads the lists again and leads back', async () => {
+    const api = listApi({ save: [error('forbidden', 403)] });
+    const c = await toPreview(api);
+    api.state.lists = [dogs({ blocked: [{ reason: 'members_read_missing', right: 'core.roles.write' }], members: { can_consent: false, consent: 'given', numbers: true, visible: null } })];
+    await press(c, 'Einlesen');
+    expect(heading(c)).toBe('Datei wählen');
+    expect(message(c)).toBe('Es wurde nichts gespeichert. Dir fehlt das Recht, diese Liste einzulesen oder Mitglieder zu sehen. Bitte eine Person darum, die bei euch Funktionen vergibt.');
+    expect(c.querySelector('[data-import-blocked]')?.textContent).toContain('Dir fehlt das Recht, Mitglieder zu sehen.');
+    expect(saves(api)).toBe(1);
+  });
+
+  it.each([
+    ['the list is gone', []],
+    ['there is a second one', [dogs(), proofs()]],
+  ])('the only list keeps its wizard and message when %s', async (_, lists) => {
+    const api = listApi({ save: [error('forbidden', 403)] });
+    stub(api);
+    const { container: c } = await renderApp({ path: '/verwaltung/import' });
+    await flush();
+    await flush();
+    await chooseFile(c);
+    await press(c, 'Weiter');
+    await press(c, 'Weiter');
+    await press(c, SEND);
+    api.state.lists = lists;
+    await press(c, 'Einlesen');
+    expect(message(c)).toContain('Dir fehlt das Recht');
+  });
+
   it.each([
     ['busy', 409, 'Warte eine Minute und klick noch einmal.'],
-    ['module_unavailable', 502, 'Es wurde nichts gespeichert. Versuch es in ein paar Minuten noch einmal.'],
+    ['module_unavailable', 502, 'Es wurde nichts gespeichert. „Rettungshunde“ antwortet nicht. Versuch es in ein paar Minuten noch einmal.'],
     ['too_large_for_module', 422, 'Teile die Tabelle in zwei Dateien'],
     ['not_found', 404, 'Vielleicht läuft „Rettungshunde“ nicht.'],
   ])('%s stays at the preview with the next step', async (code, status, want) => {
@@ -562,8 +754,9 @@ describe('list wizard: answers of the save', () => {
     gone.state.lists = [dogs({ blocked: [{ reason: 'consent_missing', right: 'core.modules.manage' }], members: { can_consent: false, consent: 'changed', numbers: true, visible: true } })];
     await press(d, SEND);
     expect(heading(d)).toBe('Datei wählen');
-    expect(message(d)).toContain('Die Erlaubnis für diese Liste gilt gerade nicht.');
-    expect(d.querySelector('[data-import-blocked]')?.textContent).toContain('Die Liste hat sich geändert, bitte lies den Text noch einmal.');
+    expect(message(d)).toBe('Die Erlaubnis für diese Liste gilt gerade nicht. Erlauben kann sie eine Person, die bei euch Module verwaltet.');
+    expect(d.querySelector('[data-import-blocked]')?.textContent).toContain('Die Liste hat sich geändert. Deshalb muss jemand sie noch einmal erlauben.Das kann eine Person, die bei euch Module verwaltet.');
+    expect(d.querySelector('[data-import-blocked]')?.textContent).not.toContain('lies den Text');
   });
 });
 

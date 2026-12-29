@@ -11,7 +11,8 @@ import { rowErrorText } from './errors';
 const boxClass = 'flex flex-col gap-3 rounded-large bg-surface-container-low p-4';
 
 /**
- * What goes to the module: every mapped column with its field, and what
+ * What goes to the module: every mapped column with its field, the columns
+ * of one member together because they become one identifier, and what
  * stays. A text column goes out as it is, so it is marked, with one
  * reminder of what must not be in it.
  */
@@ -21,12 +22,17 @@ export function OutStep({ list: l, header, mapping }: { list: ListInfo; header: 
   const lang = i18n.language;
   const module = nameIn(l.moduleName, lang, l.module);
   // In the order of the file, as the person knows it.
-  const out = header.flatMap((h, i) => {
+  const out: { field: ListInfo['fields'][number]; columns: string[] }[] = [];
+  const stays: { h: string; i: number }[] = [];
+  header.forEach((h, i) => {
     const target = Object.keys(mapping).find((k) => h !== '' && mapping[k] === h);
     const field = target === undefined ? undefined : fieldOf(l, target);
-    return field ? [{ column: h, index: i, field }] : [];
+    const same = out.find((o) => o.field === field);
+    if (!field) stays.push({ h, i });
+    else if (same) same.columns.push(h);
+    else out.push({ field, columns: [h] });
   });
-  const stays = header.map((h, i) => ({ h, i })).filter(({ i }) => !out.some((o) => o.index === i));
+  const quoted = (columns: string[]) => new Intl.ListFormat(lang, { type: 'conjunction' }).format(columns.map((name) => t('listImport.hint.quoted', { name })));
   return (
     <>
       <section aria-labelledby={ids.out} className={boxClass} data-import-out="">
@@ -36,14 +42,14 @@ export function OutStep({ list: l, header, mapping }: { list: ListInfo; header: 
         {out.some((o) => o.field.type === 'text') && (
           <p className="flex items-start gap-2 rounded-medium bg-tertiary-container p-3 text-body-medium text-on-tertiary-container" data-import-out-warning="">
             <TriangleAlert aria-hidden="true" className="mt-0.5 size-5 shrink-0" />
-            {t('listImport.out.textWarning', { mark: t('listImport.out.mark') })}
+            {t('listImport.out.textWarning')}
           </p>
         )}
         <ul className="flex flex-col gap-3">
-          {out.map(({ column, field }) => (
-            <li key={column} className="flex flex-col items-start gap-1 border-t border-outline-variant pt-3" data-import-out-column={column}>
+          {out.map(({ columns, field }) => (
+            <li key={field.key} className="flex flex-col items-start gap-1 border-t border-outline-variant pt-3" data-import-out-column={columns.join(', ')}>
               <span className="text-body-large wrap-anywhere">
-                {t('listImport.out.column', { column, field: nameIn(field.name, lang, field.key) })}
+                {t('listImport.out.column', { count: columns.length, columns: quoted(columns), field: nameIn(field.name, lang, field.key) })}
               </span>
               {field.type === 'text' && (
                 <span className="rounded-small bg-tertiary-container px-2 py-0.5 text-label-large text-on-tertiary-container" data-import-out-text="">
@@ -115,7 +121,13 @@ function RowErrors({ list: l, errors, truncated, title, name, children }: {
 }
 
 /** What the import would do: the counts, errors and hints with what to do, and the first rows with the member found. */
-export function ListPreviewStep({ list: l, preview: p, mapping, note }: { list: ListInfo; preview: ListPreview; mapping: ListMapping; note: string }) {
+export function ListPreviewStep({ list: l, preview: p, mapping, note, noteId }: {
+  list: ListInfo;
+  preview: ListPreview;
+  mapping: ListMapping;
+  note: string;
+  noteId: string;
+}) {
   const { t, i18n } = useTranslation();
   const sampleId = useId();
   const lang = i18n.language;
@@ -126,7 +138,7 @@ export function ListPreviewStep({ list: l, preview: p, mapping, note }: { list: 
     <>
       <section className={boxClass}>
         {note && (
-          <p className="text-body-large" data-import-recheck="">
+          <p id={noteId} className="text-body-large" data-import-recheck="">
             {note}
           </p>
         )}

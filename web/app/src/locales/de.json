@@ -3894,22 +3894,26 @@
       "title": "Datei wählen",
       "intro": "Oben in der Tabelle stehen die Überschriften, darunter in jeder Zeile ein Eintrag. Verbundene Zellen löst du vorher auf.",
       "template": "Vorlage herunterladen",
-      "templateHint": "Eine leere Excel-Tabelle mit den passenden Überschriften. Du brauchst sie nur, wenn du noch keine Liste hast."
+      "templateHint": "Eine leere Excel-Tabelle mit den passenden Überschriften. Du brauchst sie nur, wenn du noch keine Liste hast.",
+      "hint": "Höchstens 2 MiB, 5000 Zeilen und 50 Spalten. Hat die Datei mehrere Tabellenblätter, wählst du das Blatt im nächsten Schritt. Beim Weiterklicken liest VereinOS nur die Datei. Das Modul bekommt erst etwas, wenn du es in Schritt 3 abschickst."
     },
     "columns": {
       "title": "Spalten zuordnen",
       "intro": "Wähle für jedes Feld die passende Spalte deiner Tabelle. Bisher hat „{{module}}“ nichts davon bekommen.",
       "part": {
-        "number": "{{field}}: Mitgliedsnummer",
-        "given_name": "{{field}}: Vorname",
-        "family_name": "{{field}}: Nachname",
-        "name": "{{field}}: ganzer Name in einer Spalte"
+        "number": "Mitgliedsnummer",
+        "given_name": "Vorname",
+        "family_name": "Nachname",
+        "name": "Ganzer Name in einer Spalte"
       },
       "memberRequired": "Pflichtfeld: Es genügt die Mitgliedsnummer, Vorname und Nachname oder der ganze Name.",
+      "memberRequiredNoNumber": "Pflichtfeld: Es genügen Vorname und Nachname oder der ganze Name.",
       "memberOptional": "Es genügt die Mitgliedsnummer, Vorname und Nachname oder der ganze Name.",
+      "memberOptionalNoNumber": "Es genügen Vorname und Nachname oder der ganze Name.",
       "dates": "Ein Datum schreibst du wie 01.03.2024 oder 2024-03-01.",
       "missing": "Wähle eine Spalte für „{{field}}“.",
       "missingMember": "Wähle für „{{field}}“ die Spalte mit der Mitgliedsnummer, die Spalten mit Vorname und Nachname oder die mit dem ganzen Namen.",
+      "missingMemberNoNumber": "Wähle für „{{field}}“ die Spalten mit Vorname und Nachname oder die mit dem ganzen Namen.",
       "both": "Wähle für „{{field}}“ entweder den ganzen Namen oder Vorname und Nachname, nicht beides.",
       "half": {
         "given": "Für „{{field}}“ fehlt noch die Spalte mit dem Vornamen.",
@@ -3920,10 +3924,11 @@
       "title": "Das geht hinaus",
       "intro": "Prüfe, was „{{module}}“ bekommt. Bis du unten auf den Knopf klickst, geht nichts hinaus.",
       "goes": "Das bekommt „{{module}}“",
-      "textWarning": "Spalten mit der Markierung „{{mark}}“: Diese Spalten gehen so hinaus, wie sie in der Tabelle stehen. Darin dürfen keine Angaben zu Einsätzen oder gesuchten Personen stehen.",
+      "textWarning": "Markierte Spalten gehen so hinaus, wie sie in der Tabelle stehen. Darin dürfen keine Angaben zu Einsätzen oder gesuchten Personen stehen.",
       "mark": "Geht hinaus wie in der Tabelle",
-      "column": "Spalte „{{column}}“ für das Feld „{{field}}“",
-      "member": "Nur eine Kennung, weder Name noch Mitgliedsnummer.",
+      "column_one": "Spalte {{columns}} für das Feld „{{field}}“",
+      "column_other": "Spalten {{columns}} für das Feld „{{field}}“",
+      "member": "Daraus wird nur eine Kennung. Weder Name noch Mitgliedsnummer gehen hinaus.",
       "more": "Außerdem gehen mit: die Nummern der Zeilen, deine eigene Kennung und deine Rechte in diesem Modul.",
       "stays": "Bleibt hier",
       "staysNone": "Keine Spalte. Alle sind zugeordnet.",
@@ -3932,14 +3937,15 @@
     },
     "preview": {
       "title": "Vorschau prüfen",
-      "intro": "„{{module}}“ hat die Zeilen geprüft. Gespeichert ist noch nichts.",
+      "intro": "„{{module}}“ hat die Zeilen geprüft. Eingelesen wird erst, wenn du auf „Einlesen“ klickst.",
       "existing": "Was schon vorhanden ist, bleibt, wie es ist.",
       "allThere": "Alles ist schon da. Du musst nichts mehr einlesen.",
       "empty": "In der Tabelle stehen nur die Überschriften.",
       "confirm": "Vor dem Einlesen bestätigst du dich, falls deine letzte Bestätigung schon etwas her ist.",
       "confirmDetail_one": "Dieser Import legt {{count}} Eintrag in „{{module}}“ an.",
       "confirmDetail_other": "Dieser Import legt {{count}} Einträge in „{{module}}“ an.",
-      "errorsIntro": "Korrigiere diese Zeilen in deiner Tabelle, speichere sie und wähle die Datei noch einmal. Die Zuordnung bleibt erhalten. Einlesen geht erst ohne Fehler.",
+      "errorsIntro": "Korrigiere diese Zeilen in deiner Tabelle, speichere sie und wähle dann die korrigierte Datei. Die Zuordnung bleibt erhalten. Einlesen geht erst ohne Fehler.",
+      "fixedFile": "Korrigierte Datei wählen",
       "warnings": "Bitte kurz prüfen",
       "truncated": "Es gibt noch mehr. VereinOS zeigt die ersten {{count}}.",
       "sample": "So liest VereinOS die ersten Zeilen",
@@ -3950,7 +3956,9 @@
       "text": "Wir wissen nicht, ob alles gespeichert ist. Warte eine Minute und prüfe neu. Doppelt angelegt wird nichts.",
       "check": "Neu prüfen",
       "nothing": "Es wurde nichts gespeichert, du kannst noch einmal einlesen.",
-      "changed": "So sieht es jetzt aus:"
+      "soon": "Bisher ist in „{{module}}“ nichts Neues angekommen. Vielleicht läuft das Einlesen noch. Warte eine Minute und klick noch einmal auf „Neu prüfen“.",
+      "open": "Ob gespeichert wurde, ist weiter offen.",
+      "banner": "Ob dein letzter Versuch gespeichert wurde, ist weiter offen. Prüfe dieselbe Datei mit denselben Spalten noch einmal, dann siehst du es."
     },
     "done": {
       "created_one": "{{count}} Eintrag in „{{module}}“ angelegt.",
@@ -3967,6 +3975,7 @@
     "code": {
       "required": "Hier fehlt etwas. Trage es in der Tabelle ein.",
       "required_member": "Hier fehlt das Mitglied. Trage die Mitgliedsnummer oder den Namen ein.",
+      "required_memberNoNumber": "Hier fehlt das Mitglied. Trage den Namen ein.",
       "required_given_name": "Der Vorname fehlt. Trage ihn in der Tabelle ein.",
       "required_family_name": "Der Nachname fehlt. Trage ihn in der Tabelle ein.",
       "invalid_date": "„{{value}}“ ist kein Datum. Schreib es wie 01.03.2024 oder 2024-03-01.",
@@ -3975,25 +3984,28 @@
       "not_found_number": "Mitgliedsnummer {{value}} nicht gefunden. Vergleiche sie mit eurer Mitgliederliste oder ordne statt der Nummer den Namen zu.",
       "not_found_name": "„{{value}}“ nicht gefunden. Schreib den Namen genau wie in eurer Mitgliederliste. Ausgetretene Mitglieder und solche, die du nicht sehen darfst, findet der Import nicht.",
       "member_ambiguous": "„{{value}}“ gibt es in eurer Mitgliederliste mehrmals. Trage in dieser Zeile die Mitgliedsnummer ein oder lass die Zeile weg.",
+      "member_ambiguousNoNumber": "„{{value}}“ gibt es in eurer Mitgliederliste mehrmals. Lass die Zeile weg und trage diesen Eintrag im Modul von Hand ein.",
       "duplicate_row": "Das steht weiter oben schon einmal. Lösche eine der beiden Zeilen.",
       "name_differs": "Die Mitgliedsnummer gehört nicht zu „{{value}}“. Es gilt die Nummer. Prüfe, wer gemeint ist.",
       "module": "„{{module}}“ meldet: {{message}}",
       "unknown": "Mit dieser Zeile stimmt etwas nicht. Vergleiche sie mit den anderen Zeilen."
     },
     "error": {
-      "changed": "Seit der Prüfung hat sich etwas geändert: deine Datei, die Mitglieder oder das Modul. Es wurde nichts gespeichert. Schau noch einmal, was hinausgeht, und prüfe neu.",
-      "busy": "In „{{module}}“ wird gerade schon etwas eingelesen. Es wurde nichts gespeichert. Warte eine Minute und klick noch einmal.",
-      "module_unavailable": "„{{module}}“ antwortet nicht. Es wurde nichts gespeichert. Versuch es in ein paar Minuten noch einmal. Hilft das nicht, bitte die Person um Hilfe, die bei euch die Module verwaltet.",
+      "nothing": "Es wurde nichts gespeichert.",
+      "changed": "Seit der Prüfung hat sich etwas geändert: deine Datei, die Mitglieder oder das Modul. Schau noch einmal, was hinausgeht, und prüfe neu.",
+      "busy": "In „{{module}}“ wird gerade schon etwas eingelesen. Warte eine Minute und klick noch einmal.",
+      "module_unavailable": "„{{module}}“ antwortet nicht. Versuch es in ein paar Minuten noch einmal. Hilft das nicht, bitte die Person um Hilfe, die bei euch die Module verwaltet.",
       "too_large_for_module": "Das ist zu viel auf einmal für „{{module}}“. Teile die Tabelle in zwei Dateien und lies sie nacheinander ein.",
-      "consent_missing": "Die Erlaubnis für diese Liste gilt gerade nicht. Es wurde nichts gespeichert.",
+      "consent_missing": "Die Erlaubnis für diese Liste gilt gerade nicht. Erlauben kann sie eine Person, die bei euch Module verwaltet.",
       "not_found": "Diese Liste gibt es gerade nicht. Vielleicht läuft „{{module}}“ nicht. Bitte die Person um Hilfe, die bei euch die Module verwaltet.",
-      "unclear": "„{{module}}“ hat nicht klar geantwortet. Warte eine Minute und prüfe neu.",
-      "forbidden": "Dir fehlt das Recht, diese Liste einzulesen oder Mitglieder zu sehen. Es wurde nichts gespeichert. Bitte eine Person darum, die bei euch Funktionen vergibt.",
+      "unclear": "„{{module}}“ hat nicht klar geantwortet. Warte eine Minute und klick noch einmal auf den Knopf.",
+      "forbidden": "Dir fehlt das Recht, diese Liste einzulesen oder Mitglieder zu sehen. Bitte eine Person darum, die bei euch Funktionen vergibt.",
       "network": "Die Verbindung ist abgebrochen. Prüfe dein Internet und versuch es noch einmal."
     },
     "consent": {
       "section": "Mitglieder beim Einlesen",
-      "intro": "In diesen Listen stehen Mitglieder. Das Modul bekommt beim Einlesen für jedes eine Kennung, aber nur, wenn du es für die Liste erlaubst.",
+      "intro": "In diesen Listen stehen Mitglieder. Das Modul bekommt beim Einlesen für jedes eine Kennung, aber nur, wenn es für die Liste erlaubt ist.",
+      "phone": "Das geht auch am Handy.",
       "title": "Erlaubnis für die Liste „{{list}}“",
       "start": {
         "project": "„{{module}}“ von {{publisher}} bekommt beim Einlesen der Liste „{{list}}“ für jedes Mitglied in deiner Tabelle eine Kennung",
@@ -4013,9 +4025,11 @@
       "read": "Lesen und erlauben",
       "allowed": "Erlaubt. Die Liste „{{list}}“ lässt sich jetzt einlesen.",
       "changed": "Die Liste hat sich geändert, bitte lies den Text noch einmal.",
+      "changedOther": "Die Liste hat sich geändert. Deshalb muss jemand sie noch einmal erlauben.",
       "state": {
         "given": "Erlaubt.",
         "changed": "Die Liste hat sich geändert, bitte lies den Text noch einmal. Bis dahin lässt sie sich nicht einlesen.",
+        "changedOther": "Die Liste hat sich geändert. Deshalb muss eine Person, die bei euch Module verwaltet, sie noch einmal erlauben. Bis dahin lässt sie sich nicht einlesen.",
         "missing": "Nicht erlaubt. Das steht auch hier, wenn du es schon erlaubt hast und VereinOS gerade nicht prüfen kann, woher das Modul kommt. Dann sieh in ein paar Minuten noch einmal nach."
       },
       "withdraw": "Erlaubnis zurücknehmen",

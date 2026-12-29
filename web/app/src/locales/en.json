@@ -3894,22 +3894,26 @@
       "title": "Choose a file",
       "intro": "The table has its headers at the top and one entry in each row below. Undo merged cells first.",
       "template": "Download template",
-      "templateHint": "An empty Excel table with the right headers. You only need it if you do not have a list yet."
+      "templateHint": "An empty Excel table with the right headers. You only need it if you do not have a list yet.",
+      "hint": "At most 2 MiB, 5000 rows and 50 columns. If the file has several sheets, you choose the sheet in the next step. When you click on, VereinOS only reads the file. The module receives nothing until you send it in step 3."
     },
     "columns": {
       "title": "Match the columns",
       "intro": "Choose the matching column of your table for each field. So far “{{module}}” has received nothing of it.",
       "part": {
-        "number": "{{field}}: membership number",
-        "given_name": "{{field}}: given name",
-        "family_name": "{{field}}: family name",
-        "name": "{{field}}: whole name in one column"
+        "number": "Membership number",
+        "given_name": "Given name",
+        "family_name": "Family name",
+        "name": "Whole name in one column"
       },
       "memberRequired": "Required: the membership number, given name and family name, or the whole name is enough.",
+      "memberRequiredNoNumber": "Required: given name and family name, or the whole name is enough.",
+      "memberOptionalNoNumber": "Given name and family name, or the whole name is enough.",
       "memberOptional": "The membership number, given name and family name, or the whole name is enough.",
       "dates": "Write a date like 2024-03-01 or 01.03.2024.",
       "missing": "Choose a column for “{{field}}”.",
       "missingMember": "For “{{field}}”, choose the column with the membership number, the columns with given name and family name, or the one with the whole name.",
+      "missingMemberNoNumber": "For “{{field}}”, choose the columns with given name and family name, or the one with the whole name.",
       "both": "For “{{field}}”, choose either the whole name or given name and family name, not both.",
       "half": {
         "given": "For “{{field}}” the column with the given name is still missing.",
@@ -3920,10 +3924,11 @@
       "title": "This goes out",
       "intro": "Check what “{{module}}” receives. Nothing goes out until you click the button below.",
       "goes": "“{{module}}” receives",
-      "textWarning": "Columns marked “{{mark}}”: these columns go out exactly as they are in the table. They must not contain details about operations or missing persons.",
+      "textWarning": "Marked columns go out exactly as they are in the table. They must not contain details about operations or missing persons.",
       "mark": "Goes out as in the table",
-      "column": "Column “{{column}}” for the field “{{field}}”",
-      "member": "Only an identifier, neither name nor membership number.",
+      "column_one": "Column {{columns}} for the field “{{field}}”",
+      "column_other": "Columns {{columns}} for the field “{{field}}”",
+      "member": "This becomes an identifier only. Neither name nor membership number goes out.",
       "more": "These go along too: the numbers of the rows, your own identifier and your rights in this module.",
       "stays": "Stays here",
       "staysNone": "No column. All of them are matched.",
@@ -3932,14 +3937,15 @@
     },
     "preview": {
       "title": "Check the preview",
-      "intro": "“{{module}}” has checked the rows. Nothing is saved yet.",
+      "intro": "“{{module}}” has checked the rows. They are imported only when you click “Import”.",
       "existing": "What is there already stays as it is.",
       "allThere": "Everything is there already. There is nothing left to import.",
       "empty": "The table has headers only.",
       "confirm": "Before the import you confirm that it is you, if your last confirmation was a while ago.",
       "confirmDetail_one": "This import creates {{count}} entry in “{{module}}”.",
       "confirmDetail_other": "This import creates {{count}} entries in “{{module}}”.",
-      "errorsIntro": "Correct these rows in your table, save it and choose the file again. The columns stay matched. You can import once there are no errors.",
+      "errorsIntro": "Correct these rows in your table, save it and then choose the corrected file. The columns stay matched. You can import once there are no errors.",
+      "fixedFile": "Choose the corrected file",
       "warnings": "Please take a quick look",
       "truncated": "There are more. VereinOS shows the first {{count}}.",
       "sample": "How VereinOS reads the first rows",
@@ -3950,7 +3956,9 @@
       "text": "We do not know whether everything is saved. Wait a minute and check again. Nothing is created twice.",
       "check": "Check again",
       "nothing": "Nothing was saved, you can import again.",
-      "changed": "This is how it looks now:"
+      "soon": "So far nothing new has arrived in “{{module}}”. Maybe the import is still running. Wait a minute and click “Check again” once more.",
+      "open": "Whether it was saved is still open.",
+      "banner": "Whether your last attempt was saved is still open. Check the same file with the same columns again and you will see."
     },
     "done": {
       "created_one": "{{count}} entry created in “{{module}}”.",
@@ -3967,6 +3975,7 @@
     "code": {
       "required": "Something is missing here. Add it in the table.",
       "required_member": "The member is missing here. Enter the membership number or the name.",
+      "required_memberNoNumber": "The member is missing here. Enter the name.",
       "required_given_name": "The given name is missing. Add it in the table.",
       "required_family_name": "The family name is missing. Add it in the table.",
       "invalid_date": "“{{value}}” is not a date. Write it like 2024-03-01 or 01.03.2024.",
@@ -3975,25 +3984,28 @@
       "not_found_number": "Membership number {{value}} not found. Compare it with your member list, or match the name instead of the number.",
       "not_found_name": "“{{value}}” not found. Write the name exactly as in your member list. The import does not find members who have left or whom you may not see.",
       "member_ambiguous": "“{{value}}” is in your member list several times. Enter the membership number in this row or leave the row out.",
+      "member_ambiguousNoNumber": "“{{value}}” is in your member list several times. Leave the row out and add this entry by hand in the module.",
       "duplicate_row": "This is already further up. Delete one of the two rows.",
       "name_differs": "The membership number does not belong to “{{value}}”. The number counts. Check who is meant.",
       "module": "“{{module}}” says: {{message}}",
       "unknown": "Something is wrong with this row. Compare it with the other rows."
     },
     "error": {
-      "changed": "Something has changed since the check: your file, the members or the module. Nothing was saved. Look once more at what goes out and check again.",
-      "busy": "Something is already being imported into “{{module}}”. Nothing was saved. Wait a minute and click again.",
-      "module_unavailable": "“{{module}}” does not answer. Nothing was saved. Try again in a few minutes. If that does not help, ask the person who manages the modules in your club.",
+      "nothing": "Nothing was saved.",
+      "changed": "Something has changed since the check: your file, the members or the module. Look once more at what goes out and check again.",
+      "busy": "Something is already being imported into “{{module}}”. Wait a minute and click again.",
+      "module_unavailable": "“{{module}}” does not answer. Try again in a few minutes. If that does not help, ask the person who manages the modules in your club.",
       "too_large_for_module": "This is too much at once for “{{module}}”. Split the table into two files and import them one after the other.",
-      "consent_missing": "The permission for this list does not count right now. Nothing was saved.",
+      "consent_missing": "The permission for this list does not count right now. A person who manages the modules in your club can allow it.",
       "not_found": "This list is not there right now. Maybe “{{module}}” is not running. Ask the person who manages the modules in your club.",
-      "unclear": "“{{module}}” gave no clear answer. Wait a minute and check again.",
-      "forbidden": "You lack the right to import this list or to see members. Nothing was saved. Ask a person who hands out roles in your club.",
+      "unclear": "“{{module}}” gave no clear answer. Wait a minute and click the button again.",
+      "forbidden": "You lack the right to import this list or to see members. Ask a person who hands out roles in your club.",
       "network": "The connection broke. Check your internet and try again."
     },
     "consent": {
       "section": "Members in imported lists",
-      "intro": "These lists contain members. On an import the module receives an identifier for each of them, but only if you allow it for the list.",
+      "intro": "These lists contain members. On an import the module receives an identifier for each of them, but only if it is allowed for the list.",
+      "phone": "This works on a phone too.",
       "title": "Permission for the list “{{list}}”",
       "start": {
         "project": "When you import the list “{{list}}”, “{{module}}” by {{publisher}} receives an identifier for each member in your table",
@@ -4013,9 +4025,11 @@
       "read": "Read and allow",
       "allowed": "Allowed. The list “{{list}}” can be imported now.",
       "changed": "The list has changed, please read the text again.",
+      "changedOther": "The list has changed. That is why somebody has to allow it once more.",
       "state": {
         "given": "Allowed.",
         "changed": "The list has changed, please read the text again. Until then it cannot be imported.",
+        "changedOther": "The list has changed. That is why a person who manages the modules in your club has to allow it once more. Until then it cannot be imported.",
         "missing": "Not allowed. You also see this if you allowed it before and VereinOS cannot check right now where the module comes from. Then look again in a few minutes."
       },
       "withdraw": "Withdraw permission",

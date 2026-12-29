@@ -36,14 +36,17 @@ import {
   nameIn,
   offeredTargets,
   partOf,
+  runOf,
   saveList,
   saveListWizard,
+  SETTLE_MS,
   startMapping,
   templateHref,
   type ListChoice,
   type ListInfo,
   type ListMapping,
   type ListPreview,
+  type MappingProblem,
 } from '@/lib/list-import';
 import { getModules, type ModuleInfo } from '@/lib/modules';
 import { useApiError } from '@/lib/use-api-error';
@@ -84,6 +87,10 @@ type Done = { created: number; existing: number } | 'there';
  * to the module. It runs from the button of step 3, which names what goes
  * out, and once more after an unclear result with exactly the same file
  * and mapping. Everything that changes them leads back through step 3.
+ *
+ * After an unclear save (doubt) nothing here says that nothing was saved
+ * until a check of the same file and columns shows it: failed puts the
+ * sentence about it before every error, and only there.
  */
 export function ListWizard({
   list: l,
@@ -104,6 +111,8 @@ export function ListWizard({
 }) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
+  // Texts for a club that keeps no membership numbers.
+  const noNumber = l.members?.numbers === false ? 'NoNumber' : '';
   const names = { list: nameIn(l.name, lang, l.kind), module: nameIn(l.moduleName, lang, l.module) };
   const navigate = useNavigate();
   const onError = useApiError();
@@ -114,21 +123,26 @@ export function ListWizard({
   const [choice, setChoice] = useState<ListChoice>(defaultListChoice);
   const [file, setFile] = useState<File | null>(null);
   const [fileError, setFileError] = useState('');
-  const [mappingError, setMappingError] = useState('');
+  const [mappingError, setMappingError] = useState<{ text: string; target?: string } | null>(null);
   // What the core read from the file, without anything checked.
   const [described, setDescribed] = useState<ListPreview | null>(null);
   // Of exactly the file and mapping of choice.
   const [checked, setChecked] = useState<ListPreview | null>(null);
+  // The page that asks to check again after an unclear save.
   const [unclear, setUnclear] = useState(false);
+  // The save nobody knows the end of, also on the other pages.
+  const [doubt, setDoubt] = useState<{ run: string; since: number } | null>(null);
   const [recheckNote, setRecheckNote] = useState('');
   const [done, setDone] = useState<Done | null>(null);
   const [message, setMessage] = useState('');
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
+  // Counts the choices of file and separator: an answer about an earlier one is dropped.
+  const picks = useRef(0);
   const [consenting, setConsenting] = useState<ModuleInfo | null>(null);
   const afterConsent = useRef<HTMLParagraphElement>(null);
-  const blockedId = useId();
+  const ids = { blocked: useId(), intro: useId(), recheck: useId(), result: useId() };
   const { withReauth, dialog } = useReauth(totp, checked ? t('listImport.preview.confirmDetail', { count: checked.new, ...names }) : undefined);
 
   // The key of the wizard is the list, so this runs once per list.
@@ -159,6 +173,10 @@ export function ListWizard({
     if (note) afterConsent.current?.focus();
   }, [note]);
 
+  useEffect(() => {
+    if (mappingError?.target) document.getElementById(`vos-import-map-${mappingError.target}`)?.focus();
+  }, [mappingError]);
+
   const step = choice.step;
 
   function goToStep(next: number) {
@@ -184,43 +202,54 @@ export function ListWizard({
     }
   }
 
-  function failed(err: unknown) {
+  /** saving: the core refused the save, so nothing was stored by it. */
+  function failed(err: unknown, saving = false) {
     if (err instanceof ReauthCancelled) return;
     if (onError(err) === 'unauthenticated') return;
-    if (!(err instanceof ApiError)) setMessage(t('clubImport.error.generic'));
-    else if (err.code === 'invalid_csv' && err.fields.line) setMessage(t('clubImport.error.invalid_csvLine', { line: err.fields.line }));
-    else if (FILE_CODES.includes(err.code)) {
-      setMessage(t(`clubImport.error.${err.code}`) + (file && isWorkbook(file) ? ` ${t('listImport.sheetFailed')}` : ''));
-    } else if (LIST_CODES.includes(err.code)) setMessage(t(`listImport.error.${err.code}`, names));
-    else if (err.status === 403) setMessage(t('listImport.error.forbidden', names));
-    else if (err.status === 400) setMessage(t('clubImport.error.invalid'));
-    else setMessage(t(err.code === 'network' ? 'listImport.error.network' : 'clubImport.error.generic'));
+    const stored = doubt ? t('listImport.unclear.open') : saving ? t('listImport.error.nothing') : '';
+    setMessage([stored, errorText(err)].filter(Boolean).join(' '));
+  }
+
+  /** What went wrong and what to do; never whether something was saved. */
+  function errorText(err: unknown): string {
+    if (!(err instanceof ApiError)) return t('clubImport.error.generic');
+    if (err.code === 'invalid_csv' && err.fields.line) return t('clubImport.error.invalid_csvLine', { line: err.fields.line });
+    if (FILE_CODES.includes(err.code)) return t(`clubImport.error.${err.code}`) + (file && isWorkbook(file) ? ` ${t('listImport.sheetFailed')}` : '');
+    if (LIST_CODES.includes(err.code)) return t(`listImport.error.${err.code}`, names);
+    if (err.status === 403) return t('listImport.error.forbidden', names);
+    if (err.status === 400) return t('clubImport.error.invalid');
+    return t(err.code === 'network' ? 'listImport.error.network' : 'clubImport.error.generic');
   }
 
   /**
    * The list, the consent or the rights are others now: reads them again.
    * Then the person looks at what goes out once more, or starts over if
-   * the fields changed or something is missing. Nothing is sent.
+   * the fields changed or something is missing. An unclear save stays the
+   * topic while the columns mean the same. Nothing is sent.
    */
-  async function lookAgain(err: ApiError) {
-    setChecked(null);
+  async function lookAgain(err: ApiError, saving = false) {
     let now: ListInfo | null = l;
     try {
       now = await reload(l);
     } catch {
       // The message of err stays.
     }
-    // Without described the file was only being read.
-    const same = described !== null && now !== null && now.blocked.length === 0 && JSON.stringify(now.fields) === JSON.stringify(l.fields);
-    if (!same) setDescribed(null);
-    goToStep(same ? LIST_OUT : 0);
-    failed(err);
+    const sameFields = now === null || JSON.stringify(now.fields) === JSON.stringify(l.fields);
+    if (!(unclear && sameFields && err.code !== 'changed')) {
+      setChecked(null);
+      // Without described the file was only being read.
+      const same = described !== null && now !== null && now.blocked.length === 0 && sameFields;
+      if (!same) setDescribed(null);
+      goToStep(same ? LIST_OUT : 0);
+    }
+    failed(err, saving);
   }
 
   const mustLookAgain = (err: unknown): err is ApiError =>
     err instanceof ApiError && (['changed', 'consent_missing'].includes(err.code) || (err.status === 403 && err.code === 'forbidden'));
 
   function chooseFile(f: File | null) {
+    picks.current++;
     setFile(f);
     setDescribed(null);
     setChecked(null);
@@ -241,6 +270,7 @@ export function ListWizard({
         setFileError(t(`clubImport.file.${problem}`));
         return;
       }
+      const pick = picks.current;
       try {
         let p: ListPreview;
         try {
@@ -250,13 +280,14 @@ export function ListWizard({
           if (!(err instanceof ApiError && err.code === 'invalid_sheet' && choice.sheet > 0)) throw err;
           p = await describeList(l, file, choice.sep, 0);
         }
+        if (pick !== picks.current) return;
         setDescribed(p);
         setChecked(null);
-        setMappingError('');
+        setMappingError(null);
         setChoice((c) => ({ ...c, step: LIST_COLUMNS, sheet: p.sheet, mapping: startMapping(l, c.mapping, p) }));
       } catch (err) {
         if (mustLookAgain(err)) await lookAgain(err);
-        else failed(err);
+        else if (pick === picks.current) failed(err);
       }
     });
 
@@ -268,7 +299,7 @@ export function ListWizard({
         const p = await describeList(l, file, choice.sep, sheet);
         setDescribed(p);
         setChecked(null);
-        setMappingError('');
+        setMappingError(null);
         setChoice((c) => ({ ...c, sheet: p.sheet, mapping: startMapping(l, {}, p) }));
       } catch (err) {
         failed(err);
@@ -276,7 +307,7 @@ export function ListWizard({
     });
 
   function setColumn(target: string, header: string) {
-    setMappingError('');
+    setMappingError(null);
     setMessage('');
     setChecked(null);
     setChoice((c) => {
@@ -287,25 +318,28 @@ export function ListWizard({
     });
   }
 
-  function problemText(): string {
-    const p = mappingProblem(l, choice.mapping);
-    if (!p) return '';
+  function problemText(p: MappingProblem): string {
     if (p.kind === 'repeated') return t('clubImport.mapping.repeated');
     const field = nameIn(p.field.name, lang, p.field.key);
-    if (p.kind === 'half') return t(`listImport.columns.half.${partOf(p.field, p.target!) === 'given_name' ? 'given' : 'family'}`, { field });
-    return t(`listImport.columns.${p.kind === 'missing' && p.field.type === 'member' ? 'missingMember' : p.kind}`, { field });
+    if (p.kind === 'half') return t(`listImport.columns.half.${partOf(p.field, p.target) === 'given_name' ? 'given' : 'family'}`, { field });
+    return t(`listImport.columns.${p.kind === 'missing' && p.field.type === 'member' ? `missingMember${noNumber}` : p.kind}`, { field });
   }
 
   /** Step 2 → 3: nothing is sent. */
   function toOut() {
-    const problem = problemText();
-    setMappingError(problem);
-    if (problem) setMessage(problem);
-    else goToStep(LIST_OUT);
+    const problem = mappingProblem(l, choice.mapping);
+    if (!problem) {
+      setMappingError(null);
+      goToStep(LIST_OUT);
+      return;
+    }
+    const text = problemText(problem);
+    setMappingError({ text, target: problem.target });
+    setMessage(text);
   }
 
   /** Step 3 → 4, and "Check again": the mapped columns go to the module. */
-  const check = (again: boolean) =>
+  const check = () =>
     run(async () => {
       if (!file) return;
       try {
@@ -316,16 +350,26 @@ export function ListWizard({
           setMessage(t('listImport.columns.missing', { field: p.missing.map((k) => nameIn(fieldOf(l, k)?.name ?? {}, lang, k)).join(', ') }));
           return;
         }
+        const again = doubt !== null && doubt.run === runOf(file, choice);
         if (again && allThere(p)) {
           setDone('there');
           // As after an import: nothing left to remind of.
           void deleteListWizard(l).catch(() => {});
           return;
         }
-        setChecked(p);
         goToStep(LIST_PREVIEW);
-        // A save stores all rows or none, so rows that are still new mean none.
-        if (again) setRecheckNote(t(canSaveList(p) ? 'listImport.unclear.nothing' : 'listImport.unclear.changed'));
+        // A save stores all rows or none, so rows that are still new mean none, once it has ended.
+        const nothing = again && canSaveList(p);
+        if (nothing && Date.now() - doubt.since < SETTLE_MS) {
+          setUnclear(true);
+          setMessage(t('listImport.unclear.soon', names));
+          return;
+        }
+        setChecked(p);
+        if (nothing) {
+          setDoubt(null);
+          setRecheckNote(t('listImport.unclear.nothing'));
+        }
       } catch (err) {
         if (mustLookAgain(err)) await lookAgain(err);
         else failed(err);
@@ -338,9 +382,11 @@ export function ListWizard({
       try {
         setDone(await withReauth(() => saveList(l, file, choice, checked)));
       } catch (err) {
-        if (isUnclear(err)) setUnclear(true);
-        else if (mustLookAgain(err)) await lookAgain(err);
-        else failed(err);
+        if (isUnclear(err)) {
+          setUnclear(true);
+          setDoubt({ run: runOf(file, choice), since: Date.now() });
+        } else if (mustLookAgain(err)) await lookAgain(err, true);
+        else failed(err, true);
       }
     });
 
@@ -394,8 +440,8 @@ export function ListWizard({
     if (busy) return;
     if (step === 0) void readFile();
     else if (step === LIST_COLUMNS) toOut();
-    else if (step === LIST_OUT) void check(false);
-    else if (unclear) void check(true);
+    else if (step === LIST_OUT) void check();
+    else if (unclear) void check();
     else void save();
   }
 
@@ -410,8 +456,8 @@ export function ListWizard({
   if (done) {
     return (
       <div className="flex max-w-3xl flex-col items-start gap-4" data-import-result="">
-        <PageHeading>{t('clubImport.done.title')}</PageHeading>
-        <p role="status" className="text-body-large">
+        <PageHeading describedBy={ids.result}>{t('clubImport.done.title')}</PageHeading>
+        <p id={ids.result} role="status" className="text-body-large">
           {done === 'there'
             ? t('listImport.done.there', names)
             : t('listImport.done.created', { count: done.created, ...names }) +
@@ -431,15 +477,18 @@ export function ListWizard({
     const field = fieldOf(l, target)!;
     const part = partOf(field, target);
     const name = nameIn(field.name, lang, field.key);
-    return part ? t(`listImport.columns.part.${part}`, { field: name }) : name;
+    // A part stands in the group of its field.
+    return part ? t(`listImport.columns.part.${part}`) : name;
   };
-  const hints: Record<string, string> = {};
-  for (const f of l.fields) {
-    const need = f.type === 'member' ? t(f.required ? 'listImport.columns.memberRequired' : 'listImport.columns.memberOptional') : '';
-    const text = [nameIn(f.description, lang), need].filter(Boolean).join(' ');
-    // Once per field: at its first target.
-    if (text) hints[offeredTargets(l, f)[0]!] = text;
-  }
+  const hints = Object.fromEntries(l.fields.filter((f) => f.type !== 'member').map((f) => [f.key, nameIn(f.description, lang)]));
+  const groups = l.fields
+    .filter((f) => f.type === 'member')
+    .map((f) => ({
+      key: f.key,
+      title: nameIn(f.name, lang, f.key),
+      hint: [nameIn(f.description, lang), t(`listImport.columns.${f.required ? 'memberRequired' : 'memberOptional'}${noNumber}`)].filter(Boolean).join(' '),
+      fields: offeredTargets(l, f),
+    }));
 
   return (
     <>
@@ -450,24 +499,31 @@ export function ListWizard({
             {t('clubImport.progress', { step: step + 1, total: LIST_STEPS })}
           </p>
           {/* A new heading per step takes the focus, so screen readers announce the step. */}
-          <PageHeading key={unclear ? 'unclear' : key}>{t(unclear ? 'listImport.unclear.title' : `listImport.${key}.title`)}</PageHeading>
-          <p className="text-body-large text-on-surface-variant" data-import-intro="">
+          <PageHeading key={unclear ? 'unclear' : key} describedBy={unclear ? ids.intro : recheckNote ? ids.recheck : undefined}>{t(unclear ? 'listImport.unclear.title' : `listImport.${key}.title`)}</PageHeading>
+          <p id={ids.intro} className="text-body-large text-on-surface-variant" data-import-intro="">
             {t(unclear ? 'listImport.unclear.text' : `listImport.${key}.intro`, names)}
           </p>
         </header>
 
-        {step === 0 && (
+        {doubt && !unclear && (
+          <p className="text-body-large" data-import-doubt="">
+            {t('listImport.unclear.banner')}
+          </p>
+        )}
+
+        {/* What is missing can also turn up when checking again. */}
+        {(step === 0 || unclear) && (
           <>
             {l.blocked.length > 0 && (
-              <section aria-labelledby={blockedId} className="flex flex-col items-start gap-3 rounded-large bg-secondary-container p-4 text-on-secondary-container" data-import-blocked="">
-                <h2 id={blockedId} className="text-title-medium">
+              <section aria-labelledby={ids.blocked} className="flex flex-col items-start gap-3 rounded-large bg-secondary-container p-4 text-on-secondary-container" data-import-blocked="">
+                <h2 id={ids.blocked} className="text-title-medium">
                   {t('listImport.blocked.title')}
                 </h2>
                 {l.blocked.includes('members_read_missing') && <p className="text-body-large">{t('listImport.blocked.read')}</p>}
                 {l.blocked.includes('consent_missing') && (
                   <>
                     <p className="text-body-large wrap-anywhere">
-                      {t(l.members?.consent === 'changed' ? 'listImport.consent.changed' : 'listImport.blocked.consent', names)}
+                      {t(l.members?.consent !== 'changed' ? 'listImport.blocked.consent' : l.members.canConsent ? 'listImport.consent.changed' : 'listImport.consent.changedOther', names)}
                     </p>
                     {l.members?.canConsent ? (
                       <Button type="button" className={wrapButtonClass} aria-disabled={busy || undefined} onClick={() => void askConsent()} data-import-consent-read="">
@@ -484,6 +540,11 @@ export function ListWizard({
             <p ref={afterConsent} role="status" tabIndex={-1} className="text-body-large focus:outline-hidden empty:hidden" data-import-note="">
               {note}
             </p>
+          </>
+        )}
+
+        {step === 0 && (
+          <>
             {l.members?.visible === false && (
               <p className="text-body-large" data-import-no-members="">
                 {t(members ? 'listImport.hint.noMembers' : 'listImport.hint.noMembersOther')}{' '}
@@ -509,11 +570,13 @@ export function ListWizard({
             <FileStep
               file={file}
               error={fileError}
-              again={resumed && !file}
+              again={resumed && !file && Object.keys(choice.mapping).length > 0}
               sep={choice.sep}
               notice={null}
+              hint={t('listImport.file.hint')}
               onFile={chooseFile}
               onSep={(sep) => {
+                picks.current++;
                 setDescribed(null);
                 setChecked(null);
                 setChoice((c) => ({ ...c, sep }));
@@ -527,12 +590,14 @@ export function ListWizard({
             fields={targets}
             required={l.fields.filter((f) => f.required && f.type !== 'member').map((f) => f.key)}
             hints={hints}
+            groups={groups}
             label={label}
             preview={{ ...described, sample: described.sample.map((s) => s.cells) }}
             note={l.fields.some((f) => f.type === 'date') ? t('listImport.columns.dates') : ''}
             mapping={choice.mapping}
             suggested={NO_FIELDS}
-            error={mappingError}
+            error={mappingError?.text ?? ''}
+            invalid={mappingError?.target}
             busy={busy}
             onColumn={setColumn}
             onSheet={(sheet) => void chooseSheet(sheet)}
@@ -541,7 +606,7 @@ export function ListWizard({
 
         {step === LIST_OUT && described && <OutStep list={l} header={described.header} mapping={choice.mapping} />}
 
-        {saving && checked && <ListPreviewStep list={l} preview={checked} mapping={choice.mapping} note={recheckNote} />}
+        {saving && checked && <ListPreviewStep list={l} preview={checked} mapping={choice.mapping} note={recheckNote} noteId={ids.recheck} />}
 
         <p role="status" className="text-body-medium empty:hidden" data-import-busy="">
           {busy && step >= LIST_OUT ? t('listImport.busy', names) : ''}
@@ -600,7 +665,7 @@ export function ListWizard({
                   goToStep(0);
                 }}
               >
-                {t('clubImport.otherFile')}
+                {t(checked.failed > 0 ? 'listImport.preview.fixedFile' : 'clubImport.otherFile')}
               </Button>
             )}
           </div>

@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { TriangleAlert } from 'lucide-react';
 import { Button } from '@vereinos/ui/components/button';
@@ -192,15 +192,18 @@ export function ImportConsentDialog({
  * "Members on an import" on the page of a module: per list with members
  * whether it is allowed, "Allow" while it is not, and "Withdraw" in every
  * state: also a consent VereinOS cannot confirm right now shows as missing.
+ * phone says that this works there, unlike the other changes of the page.
  */
 export function ImportConsents({
   module: m,
   canAct,
+  phone = false,
   run,
   reload,
 }: {
   module: ModuleInfo;
   canAct: boolean;
+  phone?: boolean;
   run: Run;
   reload: () => void;
 }) {
@@ -211,11 +214,18 @@ export function ImportConsents({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [done, setDone] = useState('');
+  const result = useRef<HTMLParagraphElement>(null);
+  const id = useId();
   const lang = i18n.language;
   const listName = (kind: string | null) => {
     const c = m.importConsents.find((x) => x.kind === kind);
     return c ? nameIn(c.name, lang, c.kind) : '';
   };
+
+  // "Read and allow" is gone after the consent and would lose the focus.
+  useEffect(() => {
+    if (done) result.current?.focus();
+  }, [done]);
 
   async function withdraw() {
     if (busy || withdrawing === null) return;
@@ -236,16 +246,22 @@ export function ImportConsents({
   return (
     <div className="flex flex-col gap-3" data-import-consents={m.id}>
       <p className="text-body-medium text-on-surface-variant">{t('listImport.consent.intro')}</p>
+      {phone && canAct && (
+        <p className="text-body-medium" data-import-consents-phone="">
+          {t('listImport.consent.phone')}
+        </p>
+      )}
       <ul className="flex flex-col gap-4">
         {m.importConsents.map((c) => (
           <li key={c.kind} className="flex flex-col items-start gap-2" data-import-consent-list={c.kind} data-import-consent-state={c.state}>
-            <h3 className="text-title-medium wrap-anywhere">{nameIn(c.name, lang, c.kind)}</h3>
-            <p className="text-body-medium">{t(`listImport.consent.state.${c.state}`)}</p>
+            <h3 id={`${id}-${c.kind}`} className="text-title-medium wrap-anywhere">{nameIn(c.name, lang, c.kind)}</h3>
+            <p className="text-body-medium">{t(`listImport.consent.state.${c.state === 'changed' && !canAct ? 'changedOther' : c.state}`)}</p>
             {canAct && (
               <div className="flex max-w-full flex-wrap gap-2">
                 {c.state !== 'given' && (
                   <Button
                     className={wrapButtonClass}
+                    aria-describedby={`${id}-${c.kind}`}
                     onClick={() => {
                       setDone('');
                       setAllowing(c.kind);
@@ -258,6 +274,7 @@ export function ImportConsents({
                 <Button
                   variant="outline"
                   className={wrapButtonClass}
+                  aria-describedby={`${id}-${c.kind}`}
                   onClick={() => {
                     setDone('');
                     setError('');
@@ -272,7 +289,7 @@ export function ImportConsents({
           </li>
         ))}
       </ul>
-      <p role="status" className="text-body-medium empty:hidden" data-import-consent-done="">
+      <p ref={result} role="status" tabIndex={-1} className="text-body-medium focus:outline-hidden empty:hidden" data-import-consent-done="">
         {done}
       </p>
       <ImportConsentDialog

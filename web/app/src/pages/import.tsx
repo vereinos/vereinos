@@ -75,6 +75,8 @@ function Lists({ members, wanted }: { members: boolean; wanted?: { module: strin
   const [lists, setLists] = useState<ListInfo[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  // The list of the wizard that read the lists again: it stays open even if there is a second one now.
+  const [kept, setKept] = useState<{ module: string; kind: string } | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -89,24 +91,33 @@ function Lists({ members, wanted }: { members: boolean; wanted?: { module: strin
     return () => controller.abort();
   }, [attempt, onError]);
 
-  /** Reads the lists again behind an open wizard and returns its list, null if it is gone. */
+  /**
+   * Reads the lists again behind an open wizard and returns its list. If it
+   * is gone, null, and the page stays as it is: the wizard says why.
+   */
   const reload = useCallback(async (l: ListInfo) => {
     const next = await getLists();
+    const now = next.find((x) => x.module === l.module && x.kind === l.kind);
+    if (!now) return null;
     setLists(next);
-    return next.find((x) => x.module === l.module && x.kind === l.kind) ?? null;
+    setKept({ module: l.module, kind: l.kind });
+    return now;
   }, []);
 
   const lang = i18n.language;
   const chooser = members || (lists !== null && lists.length > 1);
-  const open = wanted
-    ? lists?.find((l) => l.module === wanted.module && l.kind === wanted.kind)
+  const named = wanted ?? kept;
+  const open = named
+    ? lists?.find((l) => l.module === named.module && l.kind === named.kind)
     : !members && lists?.length === 1
       ? lists[0]
       : undefined;
   if (lists && open) {
     // Only lists of the same module can come before; one the account has no right for is not named.
     const after = lists.filter((l) => l.module === open.module && open.after.includes(l.kind)).map((l) => nameIn(l.name, lang, l.kind));
-    return <ListWizard list={open} after={after} members={members} back={chooser ? IMPORT_PATH : null} reload={reload} />;
+    // Without a list in the address there was nothing to choose.
+    const back = wanted && chooser ? IMPORT_PATH : null;
+    return <ListWizard key={`${open.module}/${open.kind}`} list={open} after={after} members={members} back={back} reload={reload} />;
   }
   if (lists && lists.length === 0 && !wanted) return members ? <AdminImportPage /> : <Forbidden />;
 

@@ -31,7 +31,7 @@ Eine feste Liste, gleich in `DESKTOP_ONLY_AREAS` (Oberfläche) und `auth.Desktop
 |---|---|---|
 | `roles` | `pages/roles.tsx`, `pages/role-edit.tsx` | Anlegen, Bearbeiten, Umbenennen, Löschen; der Editor zeigt über `EditorPage blocked` nur den Hinweis |
 | `accounts` | `pages/accounts.tsx` | Sperren, Entsperren, Löschen (`AccountActionButtons`), Rollen vergeben und entziehen (`AccountRoles`); die Auskunft bleibt |
-| `modules` | `pages/admin-modules.tsx` | Hinzufügen, Aktualisieren, Entfernen, Starten, Anhalten, Sichern, Anmeldung einrichten, Rollen-Vorschläge, Gäste-Rechte. Frei bleibt „Mitglieder beim Einlesen“: Zurücknehmen soll nicht warten, und dieselbe Erlaubnis gibt es im [Import](import.md#der-assistent-für-listen) |
+| `modules` | `pages/admin-modules.tsx` | Hinzufügen, Aktualisieren, Entfernen, Starten, Anhalten, Sichern, Anmeldung einrichten, Rollen-Vorschläge, Gäste-Rechte. Frei bleibt „Mitglieder beim Einlesen“: Zurücknehmen soll nicht warten, und dieselbe Erlaubnis gibt es im [Import](import.md#der-assistent-für-listen). Am Handy steht dort „Das geht auch am Handy.“ |
 | `transport` | `pages/admin-transport.tsx` | Transport starten, Kern-Update freigeben; Datei wählen und Plan ansehen bleiben |
 | `domain` | `pages/domain.tsx` | `DomainSetup` |
 | `club` | `pages/admin-club.tsx` | Schalter „Gäste zulassen“; die übrigen Vereinsangaben bleiben |

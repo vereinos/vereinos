@@ -235,6 +235,54 @@ func TestListTemplate(t *testing.T) {
 	e.wantStatus(e.json("", "GET", dogsPath+"/template?lang=de", ""), 401, "unauthenticated")
 }
 
+// A template never has more columns than the core reads, whatever the
+// contract allows, and is suggested completely in every case.
+func TestListTemplateFits(t *testing.T) {
+	fields := func(member, text int) manifest.ImportKind {
+		var k manifest.ImportKind
+		for i := range member {
+			k.Fields = append(k.Fields, field(fmt.Sprintf("m%d", i), manifest.ImportMember, fmt.Sprintf("Person %d", i)))
+		}
+		for i := range text {
+			k.Fields = append(k.Fields, field(fmt.Sprintf("t%d", i), manifest.ImportText, fmt.Sprintf("Text %d", i)))
+		}
+		return k
+	}
+	for member := range manifest.MaxImportFields + 1 {
+		k := fields(member, manifest.MaxImportFields-member)
+		for _, lang := range languages {
+			for _, numbers := range []bool{true, false} {
+				header := templateHeader(k, lang, numbers)
+				if len(header) > vostable.MaxColumns {
+					t.Fatalf("%d members, numbers %v: %d columns", member, numbers, len(header))
+				}
+				if got := suggestList(k, header, numbers); len(got) != len(header) {
+					t.Errorf("%d members, %s, numbers %v: %d of %d columns suggested", member, lang, numbers, len(got), len(header))
+				}
+				if _, missing := mappedFields(k, suggestList(k, header, numbers)); len(missing) > 0 {
+					t.Errorf("%d members, %s, numbers %v: missing %v", member, lang, numbers, missing)
+				}
+			}
+		}
+	}
+	for _, tc := range []struct {
+		member, text int
+		numbers      bool
+		want         []string
+	}{
+		{16, 2, true, []string{"Person 0 Mitgliedsnummer", "Person 0 Vorname", "Person 0 Nachname"}},
+		{16, 3, true, []string{"Person 0 Mitgliedsnummer", "Person 0", "Person 1 Mitgliedsnummer"}},
+		{25, 0, true, []string{"Person 0 Mitgliedsnummer", "Person 0", "Person 1 Mitgliedsnummer"}},
+		{26, 0, true, []string{"Person 0", "Person 1", "Person 2"}},
+		{25, 0, false, []string{"Person 0 Vorname", "Person 0 Nachname", "Person 1 Vorname"}},
+		{26, 0, false, []string{"Person 0", "Person 1", "Person 2"}},
+	} {
+		if got := templateHeader(fields(tc.member, tc.text), "de", tc.numbers); !slices.Equal(got[:3], tc.want) {
+			t.Errorf("%d members, %d texts, numbers %v: %q", tc.member, tc.text, tc.numbers, got[:3])
+		}
+	}
+}
+
 // GET /access follows the right of a list and never asks the supervisor.
 func TestListsAccess(t *testing.T) {
 	e := newListEnv(t)
@@ -301,7 +349,7 @@ func TestListDesk(t *testing.T) {
 	put(other, dogsPath+"/wizard", `{"step":3,"sep":"","mapping":{"holder.given_name":"V"}}`)
 	put(other, stockPath+"/wizard", `{"step":1,"sep":"","mapping":{}}`)
 	got := items(other)
-	if len(got) != 2 || got[0].ID == got[1].ID || len(got[0].ID) > 64 || got[0].Title.ByLang["de"] != "Liste „Hunde“ einlesen" || !strings.Contains(got[0].Text.ByLang["en"], "Rettungshunde (en)") ||
+	if len(got) != 2 || got[0].ID == got[1].ID || len(got[0].ID) > 64 || got[0].Title.ByLang["de"] != "Liste „Hunde“ einlesen" || !strings.Contains(got[0].Text.ByLang["en"], "Rettungshunde (en)") || strings.Contains(got[0].Text.ByLang["de"], "noch einmal") ||
 		got[0].URL != PagePath+"?liste=dogs&modul=hunde" || *got[0].Step != (desk.Progress{Done: 3, Total: ListWizardSteps}) {
 		t.Fatalf("cards %+v", got)
 	}

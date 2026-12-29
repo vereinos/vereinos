@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { createI18n } from '@/i18n';
 import { AuthProvider } from '@/lib/auth-context';
 import { toModule, type ModuleInfo } from '@/lib/modules';
-import { calls, flush, jsonResponse, render, stubApi } from '@/test/render';
+import { calls, flush, jsonResponse, render, stubApi, unmountAll } from '@/test/render';
 import { ImportConsents } from './consent';
 
 const PATH = '/api/v1/modules/hunde/import-consents/dogs';
@@ -29,7 +29,7 @@ const click = async (el: Element | null | undefined) => {
   await flush();
 };
 
-async function show(m: ModuleInfo, { next = m, answer = () => new Response(null, { status: 204 }), lang = 'de' as 'de' | 'en' } = {}) {
+async function show(m: ModuleInfo, { next = m, answer = () => new Response(null, { status: 204 }), lang = 'de' as 'de' | 'en', canAct = true, phone = false } = {}) {
   const sent: unknown[] = [];
   const mock = stubApi({
     routes: {
@@ -42,7 +42,7 @@ async function show(m: ModuleInfo, { next = m, answer = () => new Response(null,
   });
   function Page() {
     const [shown, setShown] = useState(m);
-    return <ImportConsents module={shown} canAct run={(f) => f()} reload={() => setShown(next)} />;
+    return <ImportConsents module={shown} canAct={canAct} phone={phone} run={(f) => f()} reload={() => setShown(next)} />;
   }
   const r = await render(
     <I18nextProvider i18n={createI18n(lang)}>
@@ -93,6 +93,24 @@ describe('consent for a list with members', () => {
     expect(p.sent).toEqual([{ publisher: 'acme', origin: 'manual', shown_sha256: 'a'.repeat(64) }]);
     expect(p.q('dialog[open]')).toBeNull();
     expect(p.q('[data-import-consent-list]')?.getAttribute('data-import-consent-state')).toBe('given');
+    expect(document.activeElement).toBe(p.q('[data-import-consent-done]'));
+  });
+
+  it('tells whoever may not allow it who has to', async () => {
+    const p = await show(module('publisher', 'changed'), { canAct: false, phone: true });
+    expect(p.q('[data-import-consent-list]')?.textContent).toContain('Deshalb muss eine Person, die bei euch Module verwaltet, sie noch einmal erlauben.');
+    expect(p.container.textContent).not.toContain('lies den Text');
+    expect(p.q('button')).toBeNull();
+    expect(p.q('[data-import-consents-phone]')).toBeNull();
+  });
+
+  it('says on a phone that it works there, and names the list at the buttons', async () => {
+    const p = await show(module('publisher', 'changed'), { phone: true });
+    expect(p.q('[data-import-consents-phone]')?.textContent).toBe('Das geht auch am Handy.');
+    for (const b of p.container.querySelectorAll('[data-import-consent-action]')) expect(document.getElementById(b.getAttribute('aria-describedby')!)?.textContent).toBe('Hunde');
+    unmountAll();
+    const desktop = await show(module('publisher', 'changed'));
+    expect(desktop.q('[data-import-consents-phone]')).toBeNull();
   });
 
   it.each(['list_changed', 'origin_differs', 'publisher_differs'])('%s shows the new text and waits for a new tick', async (code) => {

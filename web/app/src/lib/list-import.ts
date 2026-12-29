@@ -298,20 +298,27 @@ export function fieldOf(l: ListInfo, target: string): ListField | undefined {
   return l.fields.find((f) => f.key === target || f.targets.includes(target));
 }
 
-export type MappingProblem = { kind: 'repeated' } | { kind: 'both' | 'missing' | 'half'; field: ListField; target?: string };
+/** target is the select to correct. */
+export type MappingProblem = { kind: 'repeated' | 'both' | 'missing' | 'half'; field: ListField; target: string };
 
 /** What the core would refuse in m, so nothing is sent for it. */
 export function mappingProblem(l: ListInfo, m: ListMapping): MappingProblem | null {
-  const used = Object.values(m);
-  if (new Set(used).size !== used.length) return { kind: 'repeated' };
+  const used = new Set<string>();
+  for (const field of l.fields) {
+    for (const target of offeredTargets(l, field)) {
+      const header = m[target];
+      if (header && used.has(header)) return { kind: 'repeated', field, target };
+      if (header) used.add(header);
+    }
+  }
   for (const field of l.fields) {
     if (field.type === 'member') {
       const given = `${field.key}.given_name`;
       const family = `${field.key}.family_name`;
-      if (m[`${field.key}.name`] && (m[given] || m[family])) return { kind: 'both', field };
+      if (m[`${field.key}.name`] && (m[given] || m[family])) return { kind: 'both', field, target: `${field.key}.name` };
       if (!m[given] !== !m[family]) return { kind: 'half', field, target: m[given] ? family : given };
     }
-    if (field.required && !field.targets.some((t) => m[t])) return { kind: 'missing', field };
+    if (field.required && !field.targets.some((t) => m[t])) return { kind: 'missing', field, target: offeredTargets(l, field)[0]! };
   }
   return null;
 }
@@ -340,6 +347,18 @@ export function startMapping(l: ListInfo, remembered: ListMapping, p: ListPrevie
 /** Whether p can be saved: every row is fine and something is new. */
 export function canSaveList(p: ListPreview): boolean {
   return p.checked && p.failed === 0 && p.new > 0 && p.digest !== '';
+}
+
+/**
+ * How long a save the browser lost may still run in the core: 15 seconds
+ * for the supervisor and 40 for the module (importgate.LockFor). Until then
+ * rows that are still new do not mean that nothing was saved.
+ */
+export const SETTLE_MS = 60_000;
+
+/** What a check or save sends, to tell whether a check repeats a save; the same file may have been chosen again. */
+export function runOf(file: File, c: ListChoice): string {
+  return JSON.stringify([file.name, file.size, file.lastModified, c.sep, c.sheet, Object.entries(c.mapping).sort(([a], [b]) => (a < b ? -1 : 1))]);
 }
 
 /** Every row is in the module already. */

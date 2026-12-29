@@ -40,7 +40,7 @@ Some modules accept lists of their own, such as your dogs. **Administration → 
 - **Members in the table** are recognised by their membership number or name. Given name and family name may be in two columns. Write the name exactly as in your member list.
 - **Number not found?** Excel drops zeros at the start and turns 0012 into 12. Enter the number as text or use the name. The template keeps the zeros.
 - **This goes out** shows every column the module receives. It receives nothing until you click the button there. Free text goes out as it is in the table: it must not contain details about operations or missing persons.
-- **Not sure whether it was saved?** Then the connection broke. Wait a minute and click **Check again**. Nothing is created twice.
+- **Not sure whether it was saved?** Then no clear answer arrived. Wait a minute and click **Check again**. Nothing is created twice.
 
 Either everything is imported or nothing. The import does not change what is already there.
 

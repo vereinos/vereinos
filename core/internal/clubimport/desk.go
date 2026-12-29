@@ -126,8 +126,8 @@ func listItem(l moduleList, w *WizardState) desk.Item {
 			"de": "Liste „" + l.Kind.Name["de"] + "“ einlesen",
 			"en": "Import the list “" + l.Kind.Name["en"] + "”"}},
 		Text: &desk.Text{ByLang: map[string]string{
-			"de": "Für „" + module("de") + "“. Wähle die Datei noch einmal aus.",
-			"en": "For “" + module("en") + "”. Choose the file again."}},
+			"de": "Für „" + module("de") + "“. Mach dort weiter, wo du aufgehört hast. Die Datei wählst du dabei aus.",
+			"en": "For “" + module("en") + "”. Continue where you left off. You choose the file on the way."}},
 		URL:  PagePath + "?" + url.Values{"modul": {l.Module}, "liste": {l.Kind.Kind}}.Encode(),
 		Step: &desk.Progress{Done: w.Step, Total: ListWizardSteps},
 	}

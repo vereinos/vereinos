@@ -40,7 +40,7 @@ Manche Module nehmen eigene Listen an, etwa eure Hunde. Dann fragt **Verwaltung 
 - **Mitglieder in der Tabelle** erkennt VereinOS an der Mitgliedsnummer oder am Namen. Vorname und Nachname dürfen in zwei Spalten stehen. Schreib den Namen genau wie in eurer Mitgliederliste.
 - **Nummer nicht gefunden?** Excel lässt Nullen am Anfang weg und macht aus 0012 eine 12. Trage die Nummer als Text ein oder nimm den Namen. In der Vorlage bleiben die Nullen stehen.
 - **Das geht hinaus** zeigt dir jede Spalte, die das Modul bekommt. Bis du dort auf den Knopf klickst, bekommt es nichts. Freie Texte gehen so hinaus, wie sie in der Tabelle stehen: Darin dürfen keine Angaben zu Einsätzen oder gesuchten Personen stehen.
-- **Unklar, ob gespeichert?** Dann ist die Verbindung abgerissen. Warte eine Minute und klick auf **Neu prüfen**. Doppelt angelegt wird nichts.
+- **Unklar, ob gespeichert?** Dann kam keine klare Antwort an. Warte eine Minute und klick auf **Neu prüfen**. Doppelt angelegt wird nichts.
 
 Eingelesen wird alles oder nichts. Was schon da ist, ändert der Import nicht.
 

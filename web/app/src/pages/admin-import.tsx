@@ -602,6 +602,7 @@ export function AdminImportPage() {
             again={resumed && !file}
             sep={choice.sep}
             notice={t('clubImport.file.erased')}
+            hint={t('clubImport.file.hint')}
             onFile={chooseFile}
             onSep={(sep) => {
               setPreview(null);

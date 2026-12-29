@@ -1049,7 +1049,7 @@ export function AdminModulesPage() {
               importConsents={
                 m.importConsents.length > 0 ? (
                   // Also on a phone, unlike other changes: taking a consent back must not wait.
-                  <ImportConsents module={m} canAct={mayManage} run={withReauth} reload={refresh} />
+                  <ImportConsents module={m} canAct={mayManage} phone={phone} run={withReauth} reload={refresh} />
                 ) : null
               }
               previous={

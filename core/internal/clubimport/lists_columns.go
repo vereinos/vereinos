@@ -10,6 +10,7 @@ import (
 	"vereinos.org/vereinos/core/internal/manifest"
 	"vereinos.org/vereinos/core/internal/members"
 	"vereinos.org/vereinos/core/internal/xlsx"
+	"vereinos.org/vereinos/sdk/vostable"
 )
 
 // The names of the columns of a list: which the core suggests a field for,
@@ -133,8 +134,30 @@ func suggestList(k manifest.ImportKind, header []string, numbers bool) Mapping {
 }
 
 // templateHeader are the columns of the template of k: one per field, for a
-// member given and family name and, with numbers, the membership number.
+// member given and family name and, with numbers, the membership number. A
+// list with so many members that this is more than a file may have
+// (vostable.MaxColumns) gets fewer columns for each of them: the whole name
+// instead of two parts, then without the number. The contract allows 30
+// fields, so one column per field always fits.
 func templateHeader(k manifest.ImportKind, lang string, numbers bool) []string {
+	parts := []memberPart{givenPart, familyPart}
+	if numbers {
+		parts = append([]memberPart{numberPart}, parts...)
+	}
+	header := templateColumns(k, lang, parts, false)
+	if len(header) > vostable.MaxColumns && numbers {
+		header = templateColumns(k, lang, []memberPart{numberPart}, true)
+	}
+	if len(header) > vostable.MaxColumns {
+		header = templateColumns(k, lang, nil, true)
+	}
+	return header
+}
+
+// templateColumns are the columns of the fields of k, for a member one for
+// each of parts and, with whole, one for the whole name, called like the
+// field.
+func templateColumns(k manifest.ImportKind, lang string, parts []memberPart, whole bool) []string {
 	owners := columnOwners(k)
 	var out []string
 	for _, f := range k.Fields {
@@ -142,10 +165,12 @@ func templateHeader(k manifest.ImportKind, lang string, numbers bool) []string {
 			out = append(out, f.Name[lang])
 			continue
 		}
-		if numbers {
-			out = append(out, memberColumn(owners, f, numberPart, lang))
+		for _, p := range parts {
+			out = append(out, memberColumn(owners, f, p, lang))
 		}
-		out = append(out, memberColumn(owners, f, givenPart, lang), memberColumn(owners, f, familyPart, lang))
+		if whole {
+			out = append(out, f.Name[lang])
+		}
 	}
 	return out
 }
