@@ -3872,7 +3872,7 @@
       "members": "Mitglieder",
       "membersText": "Die Mitgliederliste deines Vereins.",
       "for": "Für das Modul „{{module}}“.",
-      "blocked": "Dafür fehlt noch etwas. Wähle die Liste, dann steht dort, wer helfen kann.",
+      "blocked": "Dafür fehlt noch etwas. Wähle die Liste, dann steht dort, wie es weitergeht.",
       "open": "Auswählen"
     },
     "blocked": {

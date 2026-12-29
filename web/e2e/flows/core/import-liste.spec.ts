@@ -102,6 +102,7 @@ async function play(page: Page, { allowed = false } = {}) {
   );
   await page.route('**/api/v1/modules/catalog', (route) => route.fulfill({ json: { modules: [] } }));
   await page.route('**/api/v1/modules/jobs', (route) => route.fulfill({ json: { jobs: [] } }));
+  await page.route('**/api/v1/modules/publishers/refresh', (route) => route.fulfill({ json: { results: {} } }));
   await page.route('**/api/v1/modules/publishers', (route) => route.fulfill({ json: { publishers: [] } }));
   await page.route('**/api/v1/modules/rettungshunde/import-consents/dogs', (route) => {
     core.allowed = route.request().method() === 'PUT';
@@ -163,7 +164,7 @@ test('Import in eine Liste', async ({ page, vos }) => {
   await expect(page.locator('[data-import-choice]')).toBeVisible();
   await vos.check('Auswahl');
 
-  await page.locator('[data-import-list="rettungshunde/dogs"]').click();
+  await page.locator('[data-import-list="rettungshunde/dogs"]').getByRole('link', { name: t('listImport.choice.open') }).click();
   await expect(page.locator('[data-import-blocked]')).toBeVisible();
   await vos.check('Erlaubnis fehlt');
 
@@ -172,7 +173,7 @@ test('Import in eine Liste', async ({ page, vos }) => {
   await expect(consent.locator('[data-import-consent-text]')).toBeVisible();
   await vos.check('Erlaubnis lesen');
   await consent.locator('[data-import-consent-check]').check();
-  await consent.locator('[data-import-consent-allow]').click();
+  await page.locator('[data-import-consent-allow]').click();
   await expect(page.locator('[data-import-note]')).toBeVisible();
   await expect(page.locator('[data-import-blocked]')).toHaveCount(0);
   await vos.check('Datei');
@@ -191,6 +192,10 @@ test('Import in eine Liste', async ({ page, vos }) => {
   await expect(page.locator('[data-import-stays]')).toContainText('Futter');
   expect(core.requests).toEqual(['read']);
   await vos.check('Das geht hinaus');
+  await page.locator('[data-import-stays]').scrollIntoViewIfNeeded();
+  await vos.look('Das bleibt hier');
+  await page.locator('[data-import-send]').scrollIntoViewIfNeeded();
+  await vos.look('Schicken und prüfen');
 
   await page.locator('[data-import-send]').click();
   await expect(page.locator('[data-import-errors]')).toBeVisible();
@@ -218,6 +223,7 @@ test('Import in eine Liste: Unklar und Später', async ({ page, vos }) => {
   const core = await play(page, { allowed: true });
   core.errors = false;
   core.save = 'unclear';
+  vos.expectAnswer('/api/v1/club-import/lists/rettungshunde/dogs', 504);
   const path = '/verwaltung/import?modul=rettungshunde&liste=dogs';
   await page.goto(path);
   await page.getByLabel(t('clubImport.file.label')).setInputFiles(file('hunde.csv'));
@@ -253,6 +259,8 @@ test('Erlaubnis auf der Seite des Moduls', async ({ page, vos }) => {
   const entry = page.locator('[data-import-consent-list="dogs"]');
   await expect(entry).toHaveAttribute('data-import-consent-state', 'given');
   await vos.check('Erlaubt');
+  await entry.locator('[data-import-consent-action="withdraw"]').scrollIntoViewIfNeeded();
+  await vos.look('Erlaubt, Knopf');
   await entry.locator('[data-import-consent-action="withdraw"]').click();
   const confirm = page.locator('[data-import-consent-withdraw]');
   await expect(confirm).toBeVisible();
