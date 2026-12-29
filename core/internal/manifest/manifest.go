@@ -52,8 +52,9 @@ const DepartmentsRead = "core.departments.read"
 // MembershipsRead and RegisterRead let a module read the department
 // memberships and the member register over the back channel
 // (GET /api/v1/module/memberships and /register, sdk/kern-erreichen.md).
-// A module that ever had one of them gets the erasure and the data export
-// of members under their pseudonym (erasure_member_modules).
+// A module that ever had one of them, or an import list with a member
+// field (HasMemberImport), gets the erasure and the data export of members
+// under their pseudonym (erasure_member_modules).
 const (
 	MembershipsRead = "core.memberships.read"
 	RegisterRead    = "core.register.read"
@@ -166,7 +167,7 @@ func ValidIngressPath(p string) bool {
 
 // MaxContract is the highest module contract this core understands
 // (docs/architektur.md, section 4).
-const MaxContract = 2
+const MaxContract = 3
 
 // ErrContractTooNew marks a manifest whose contract is above MaxContract:
 // it needs a newer VereinOS, it is not invalid. Find it with errors.Is.
@@ -245,6 +246,9 @@ type Provides struct {
 	// Exports are the kinds of data the export wizard of the core offers
 	// from the module (GET /vos/club-export/{kind}, docs/export.md).
 	Exports []ExportKind `json:"exports,omitempty"`
+	// Imports are the lists the import service of the core may fill in the
+	// module (imports.go); only with contract 3 or higher.
+	Imports []ImportKind `json:"imports,omitempty"`
 	// Tools are the reading tools for AI applications the MCP gateway of
 	// the core offers from the module (GET /vos/mcp-tool/{name},
 	// docs/mcp.md).
@@ -655,6 +659,7 @@ func (m *Manifest) Validate() error {
 	m.validateTiles(fail)
 	m.validateCounters(fail)
 	m.validateExports(fail)
+	m.validateImports(fail)
 	m.validateTools(fail)
 	m.validateSetup(fail)
 	m.validateGroup(fail)

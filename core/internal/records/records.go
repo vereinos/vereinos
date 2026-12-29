@@ -643,13 +643,13 @@ var Core = &Doc{
 			DataSubjects: Text{De: "Mitglieder des Vereins, mit oder ohne Zugang.", En: "Members of the club, with or without an account."},
 			LegalBasis:   Text{De: "Art. 6 Abs. 1 lit. b DSGVO (Mitgliedschaft nach der Satzung, etwa Beiträge).", En: "Art. 6(1)(b) GDPR (membership under the statutes, such as fees)."},
 			Retention: Text{
-				De: "Im Kern nicht gespeichert, bei jedem Abruf neu berechnet. Was ein Modul davon speichert, steht in seinem Beitrag. Wird ein Mitglied gelöscht, löscht jedes Modul, das eine der Berechtigungen je hatte, seine Daten unter dem Pseudonym; der Kern merkt sich diese Module, bis ihre Daten gelöscht sind.",
-				En: "Not stored in the core, computed anew on every call. What a module stores of it is in its part. When a member is erased, every module that ever had one of the permissions erases its data under the pseudonym; the core keeps these modules in mind until their data is deleted.",
+				De: "Im Kern nicht gespeichert, bei jedem Abruf neu berechnet. Was ein Modul davon speichert, steht in seinem Beitrag. Wird ein Mitglied gelöscht, löscht jedes Modul, das eine der Berechtigungen oder eine Import-Liste mit Mitgliedern je hatte, seine Daten unter dem Pseudonym; der Kern merkt sich diese Module, bis ihre Daten gelöscht sind.",
+				En: "Not stored in the core, computed anew on every call. What a module stores of it is in its part. When a member is erased, every module that ever had one of the permissions or an import list with members erases its data under the pseudonym; the core keeps these modules in mind until their data is deleted.",
 			},
 			RetentionDays: days(0),
 			Recipients: Text{
-				De: "Nur installierte Module mit der Berechtigung „Mitgliederregister lesen“ (core.register.read) oder „Abteilungszugehörigkeiten lesen“ (core.memberships.read).",
-				En: "Only installed modules with the permission \"read the member register\" (core.register.read) or \"read department memberships\" (core.memberships.read).",
+				De: "Installierte Module mit der Berechtigung „Mitgliederregister lesen“ (core.register.read) oder „Abteilungszugehörigkeiten lesen“ (core.memberships.read). Außerdem Module mit einer Import-Liste, in der Mitglieder vorkommen: Beim Import erhalten sie für die Mitglieder in der eingelesenen Tabelle nur das Pseudonym, keine anderen Angaben aus dem Register.",
+				En: "Installed modules with the permission \"read the member register\" (core.register.read) or \"read department memberships\" (core.memberships.read). Also modules with an import list that names members: during the import they receive only the pseudonym for the members in the imported table, nothing else from the register.",
 			},
 			RecipientCategories:   []string{CategoryInternal},
 			ThirdCountryTransfers: []Transfer{},

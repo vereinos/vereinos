@@ -82,7 +82,8 @@ export function CalendarPage() {
   const todayKey = isoDay(new Date());
   const month = params.get(VIEW_PARAM) === MONTH_VIEW;
   const chosen = parseDay(params.get(DATE_PARAM));
-  const anchor = chosen ?? new Date();
+  // Midnight: onDay takes the start of a day.
+  const anchor = chosen ?? addDays(new Date(), 0);
   const days = month ? monthDays(anchor) : Array.from({ length: 7 }, (_, i) => addDays(weekStart(anchor), i));
   const first = days[0]!;
   const firstKey = isoDay(first);

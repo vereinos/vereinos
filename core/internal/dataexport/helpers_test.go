@@ -42,7 +42,7 @@ func newSigner(t *testing.T) *testSigner {
 	return &testSigner{priv: priv}
 }
 
-func (s *testSigner) CallToken(moduleID, method, target string) (string, error) {
+func (s *testSigner) CallToken(moduleID, method, target string, _ []byte) (string, error) {
 	jti := make([]byte, 16)
 	_, _ = rand.Read(jti)
 	now := time.Now().Unix()

@@ -28,13 +28,17 @@ type signer struct {
 	tokens []string
 }
 
-func (s *signer) CallToken(moduleID, method, target string) (string, error) {
+func (s *signer) CallToken(moduleID, method, target string, body []byte) (string, error) {
 	jti := make([]byte, 16)
 	_, _ = rand.Read(jti)
 	now := time.Now().Unix()
-	tok, err := jws.SignES256Typed(s.key.priv, TokenType, s.key.kid, map[string]any{
+	claims := map[string]any{
 		"iss": vecIssuer, "aud": moduleID, "iat": now, "exp": now + 60, "jti": b64.EncodeToString(jti), "htm": method, "vos_path": target,
-	})
+	}
+	if body != nil {
+		claims["vos_body_sha256"] = bodyHash(body)
+	}
+	tok, err := jws.SignES256Typed(s.key.priv, TokenType, s.key.kid, claims)
 	s.mu.Lock()
 	s.tokens = append(s.tokens, tok)
 	s.mu.Unlock()

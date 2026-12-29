@@ -176,6 +176,7 @@ Fund bei der Abnahme auf dem Testserver mit Domain. Nicht in 2026.12.6; kommt in
 4. **Für Entwickler:** #38, #39, #40.
 5. **Rettungshunde Etappe 1 und Release** (#41, #49): Worker-Sperre; Änderungsprotokoll und Installationsbefehle; vor der Gesamtabnahme zu klären: Gäste-Voreinstellung, erster Zugang und Person, Rolle beim Imkerei-Helfer (Modul-Update), Name im Chat bei Zugang ohne Person.
 
+- [ ] Zustimmung vor dem ersten Mitglieds-Pseudonym beim Import (Pflicht vor dem nächsten Release, Maintainer 2026-12-29): Bevor ein Modul beim Import das erste Pseudonym bekommt, muss jemand zustimmen, auch bei schon installierten Modulen. Zwischen Job 1 und Job 2 des Import-Dienstes erscheint kein Release. Wird in Job 2 gebaut.
 - [x] Mitgliederimport mit Kontaktdaten (#36, Kurz-Spec am 2026-12-23 freigegeben): E-Mail, Telefon, Anschrift und Mitgliedsnummer kommen beim Import mit und stehen im Vereins-Export. (job mitgliederimport-mit-kontaktdaten-d89d)
 - [ ] Hinweis „Offline-Betrieb bleibt erhalten“ auch nach `get.sh` und `apt` (Lücke aus #32, Maintainer 2026-12-23): Den Satz zeigt nur das Kern-Update über den Transport-Weg (`web/app/src/components/transport-core-update.tsx`, `transport.core.offlineKept`). Nach einem Update mit `get.sh` oder `apt` fehlt er, Abnahmeschritt 12.2 (d) in `docs/abnahme-debian-vm.md` würde daran scheitern. Soll: Die Verwaltung nennt nach jedem Kern-Update einmal die Module, deren Offline-Betrieb übernommen wurde. Texte de + en, Test.
 - [ ] Browsertests zu Modul-Erlaubnissen (Lücke aus #32, Maintainer 2026-12-23): Es fehlen Abläufe für (a) die Warteschlange der Imkerei bleibt nach dem Ausschalten des Offline-Betriebs erhalten, (b) Update ohne Unterbrechung, (c) der Zustimmungsdialog beim Hinzufügen eines Moduls. Was ohne echten Server nicht prüfbar ist, als Schritt in die Abnahme-Anleitung.
@@ -220,6 +221,7 @@ Fund bei der Abnahme auf dem Testserver mit Domain. Nicht in 2026.12.6; kommt in
   Stand 2026-12-23: teilweise (c927ac80c: Schritt 9). Offen: `vos status` in Schritt 7.5, Terminal-Hilfe nur englisch.
 
 ## Nachträglich prüfen
+- [ ] Import-Dienst 1: Vertrag, Schutz und Pruefwerkzeug – e60687edb – Zugang und Rechte (core/internal/oidc), Migration, Löschung/Auskunft, Module (chat 2026.12.1)
 - [ ] Datenbankfehler disk I/O error beheben – ecb80e749 – Deployment (scripts/readonlycheck)
 - [ ] Paket 1b: Texte, Hilfe und kleine Anzeigefehler – a1e488336 – Deployment (install.sh, get.sh)
 - [ ] Paket 1a: Import und Export, offene Punkte vom 28.12. – 8ac8f0053 – Nutzerdaten, Lösch- und Exportwege

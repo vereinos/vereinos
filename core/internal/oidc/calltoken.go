@@ -3,6 +3,7 @@ package oidc
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -39,6 +40,8 @@ type callClaims struct {
 	Jti     string `json:"jti"`
 	Htm     string `json:"htm"`
 	VosPath string `json:"vos_path"`
+	// BodySHA256 binds the body of the request; only calls with one have it.
+	BodySHA256 string `json:"vos_body_sha256,omitempty"`
 }
 
 // CallSigner issues call tokens with the active signing key. It is safe
@@ -99,16 +102,18 @@ func NewCallSigner(ctx context.Context, st *store.Store, opts CallSignerOptions)
 func (s *CallSigner) Issuer() string { return s.issuer }
 
 // CallToken returns a new call token for one request of method to target
-// (path with query, exactly as sent) at module moduleID. Every request
+// (path with query, exactly as sent) at module moduleID. body are the raw
+// bytes of the request, bound by the claim vos_body_sha256; nil means a
+// request without a body, whose token has no such claim. Every request
 // needs its own token.
-func (s *CallSigner) CallToken(moduleID, method, target string) (string, error) {
+func (s *CallSigner) CallToken(moduleID, method, target string, body []byte) (string, error) {
 	if moduleID == "" || method == "" || !strings.HasPrefix(target, "/") {
 		return "", errors.New("oidc: call token needs module, method and a target starting with /")
 	}
 	jti := make([]byte, 16)
 	_, _ = rand.Read(jti) // never fails; crashes the program if the OS has no randomness
 	now := s.now()
-	tok, err := jws.SignES256Typed(s.key.priv, CallTokenType, s.key.kid, callClaims{
+	claims := callClaims{
 		Iss:     s.issuer,
 		Aud:     moduleID,
 		Iat:     now.Unix(),
@@ -116,7 +121,12 @@ func (s *CallSigner) CallToken(moduleID, method, target string) (string, error) 
 		Jti:     b64.EncodeToString(jti),
 		Htm:     method,
 		VosPath: target,
-	})
+	}
+	if body != nil {
+		sum := sha256.Sum256(body)
+		claims.BodySHA256 = b64.EncodeToString(sum[:])
+	}
+	tok, err := jws.SignES256Typed(s.key.priv, CallTokenType, s.key.kid, claims)
 	if err != nil {
 		return "", fmt.Errorf("oidc: %w", err)
 	}

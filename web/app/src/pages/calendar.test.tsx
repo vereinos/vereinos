@@ -372,6 +372,14 @@ describe('month view', () => {
     expect(titles(app.container)).toEqual(['Titel m']);
   });
 
+  it('still lists the events of today that are over', async () => {
+    vi.setSystemTime(new Date(2026, 9, 28, 23, 30));
+    stubCalendar({ events: [timed('k', 'brett', '2026-10-28T10:00:00Z', '2026-10-28T11:00:00Z')] });
+    const app = await renderApp({ path: `${CALENDAR_PATH}?ansicht=monat` });
+    await flush();
+    expect(titles(app.container)).toEqual(['Titel k']);
+  });
+
   it('moves back, forward and to today', async () => {
     const fetchMock = stubCalendar({ events: [] });
     const app = await renderApp({ path: `${CALENDAR_PATH}?ansicht=monat&datum=2026-11-11` });

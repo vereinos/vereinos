@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://vereinos.org/vereinos/sdk/contracts/vos-import-check.v1.json",
+  "title": "VereinOS result of checking the rows of an import (vos-import-check.v1)",
+  "description": "Answer 200 of POST <module>/vos/import/{kind}/check?subject=… (sdk/pflicht-endpunkte.md). Nothing is stored. Every row counts exactly once: new + existing + failed is the number of rows. At most 1 MiB; sums, row numbers, columns and messages are checked by vosconform.ValidateImportCheck.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["contract", "module", "kind", "new", "existing", "failed", "errors", "state"],
+  "properties": {
+    "contract": { "const": "vos-import-check.v1" },
+    "module": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$", "description": "The id of the module from its manifest." },
+    "kind": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,31}$" },
+    "new": { "type": "integer", "minimum": 0, "maximum": 5000, "description": "Number of rows a save would create." },
+    "existing": { "type": "array", "maxItems": 5000, "items": { "$ref": "#/$defs/row" }, "description": "Rows whose unique fields the module already has; a save leaves those entries as they are." },
+    "failed": { "type": "integer", "minimum": 0, "maximum": 5000, "description": "Number of rows with at least one error." },
+    "errors": {
+      "type": "array",
+      "maxItems": 500,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["row", "column", "message"],
+        "properties": {
+          "row": { "$ref": "#/$defs/row" },
+          "column": { "type": ["string", "null"], "pattern": "^[a-z][a-z0-9_]{0,31}$", "description": "A column of the request, null for an error of the whole row." },
+          "message": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["de", "en"],
+            "properties": {
+              "de": { "$ref": "#/$defs/message" },
+              "en": { "$ref": "#/$defs/message" }
+            }
+          }
+        }
+      }
+    },
+    "state": { "type": ["string", "null"], "pattern": "^[A-Za-z0-9_-]{16,128}$", "description": "Opaque fingerprint of the rows and of the state of the module, null exactly when failed is above 0." }
+  },
+  "$defs": {
+    "row": { "type": "integer", "minimum": 1, "maximum": 2147483647 },
+    "message": { "type": "string", "minLength": 1, "maxLength": 200, "description": "For the importing person. Never the pseudonym of a member." }
+  }
+}

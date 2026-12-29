@@ -42,10 +42,18 @@
         "required": ["contract"],
         "properties": { "contract": { "minimum": 2 } }
       }
+    },
+    {
+      "if": { "required": ["provides"], "properties": { "provides": { "required": ["imports"] } } },
+      "then": {
+        "description": "provides.imports needs contract 3 or higher.",
+        "required": ["contract"],
+        "properties": { "contract": { "minimum": 3 } }
+      }
     }
   ],
   "properties": {
-    "contract": { "type": "integer", "minimum": 1, "maximum": 2, "description": "The lowest module contract a core must understand to run the module; absent counts as 1. Every new field, right or value of a fixed list raises it (docs/architektur.md, section 4). A core that knows a lower contract skips the module as needing a newer VereinOS." },
+    "contract": { "type": "integer", "minimum": 1, "maximum": 3, "description": "The lowest module contract a core must understand to run the module; absent counts as 1. Every new field, right or value of a fixed list raises it (docs/architektur.md, section 4). A core that knows a lower contract skips the module as needing a newer VereinOS." },
     "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{1,31}$", "not": { "const": "core" } },
     "version": { "type": "string", "pattern": "^\\d{4}\\.\\d{1,2}\\.\\d+$" },
     "name": {
@@ -256,6 +264,49 @@
             }
           }
         },
+        "imports": {
+          "type": "array",
+          "description": "Lists the import service of the core may fill in the module (POST /vos/import/{kind}/check and /save, sdk/pflicht-endpunkte.md). Needs \"contract\": 3. Kinds and field keys must be unique, right must be listed in provides.rights, after must name other lists of the module without a cycle, unique must name required fields, a column name may appear once per list, and names must be distinct: no two lists share a name in one language, and the name of a field, in either language, must not be the name or a column name of another field of the list, nor one of its own number_headers. Upper and lower case count as the same; the core checks that (vos module validate). No list for missions or for data of a missing person.",
+          "minItems": 1,
+          "maxItems": 10,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["kind", "name", "right", "fields", "unique"],
+            "properties": {
+              "kind": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,31}$" },
+              "name": { "$ref": "#/$defs/importName" },
+              "description": { "$ref": "#/$defs/importDescription" },
+              "right": { "type": "string", "description": "A right of provides.rights; an import needs it." },
+              "after": { "type": "array", "minItems": 1, "maxItems": 9, "uniqueItems": true, "items": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,31}$" }, "description": "Lists of the module that should be imported before this one." },
+              "fields": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 30,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["key", "name", "type"],
+                  "properties": {
+                    "key": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,31}$" },
+                    "name": { "$ref": "#/$defs/importName" },
+                    "description": { "$ref": "#/$defs/importDescription", "description": "Short help for the importing person: what belongs in the field, 1–200 characters per language." },
+                    "type": { "enum": ["text", "date", "member"], "description": "member: the core finds the member by number or name and sends its pseudonym for this module." },
+                    "required": { "type": "boolean" },
+                    "max_length": { "type": "integer", "minimum": 1, "maximum": 1000, "description": "Most characters of a text, 200 if absent." },
+                    "headers": { "$ref": "#/$defs/importHeaders", "description": "Usual column names; for type member those of the name." },
+                    "number_headers": { "$ref": "#/$defs/importHeaders", "description": "Usual column names of the membership number, only for type member." }
+                  },
+                  "allOf": [
+                    { "if": { "properties": { "type": { "enum": ["date", "member"] } } }, "then": { "not": { "required": ["max_length"] } } },
+                    { "if": { "properties": { "type": { "enum": ["text", "date"] } } }, "then": { "not": { "required": ["number_headers"] } } }
+                  ]
+                }
+              },
+              "unique": { "type": "array", "minItems": 1, "maxItems": 3, "uniqueItems": true, "items": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,31}$" }, "description": "Required fields that together tell an entry from all others." }
+            }
+          }
+        },
         "ledger": {
           "type": "object",
           "description": "Booking suggestions the module offers the cash book of the club (GET /vos/ledger and /vos/ledger/ids, vos-ledger.v1, sdk/pflicht-endpunkte.md). The core forwards them to a module with core.ledger.read; a source needs no core permission. personal marks kinds whose entries are single items of a person (pseudonymous personal data). Kinds must be unique and names must not hold format characters such as bidi overrides; the core checks that (vos module validate).",
@@ -437,6 +488,26 @@
     }
   },
   "$defs": {
-    "label": { "type": "string", "description": "A name the core shows next to its own texts: 1–64 characters, not only spaces, no control or format characters (Cf of the Basic Multilingual Plane).", "minLength": 1, "maxLength": 64, "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u202A-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*[^\\s\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u202A-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB][^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u202A-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$" }
+    "text": { "type": "string", "description": "Text the core shows next to its own: not only spaces, no control or format characters (Cf of the Basic Multilingual Plane).", "minLength": 1, "pattern": "^[^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u202A-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*[^\\s\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u202A-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB][^\\u0000-\\u001F\\u007F-\\u009F\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u0890\\u0891\\u08E2\\u180E\\u200B-\\u200F\\u202A-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF\\uFFF9-\\uFFFB]*$" },
+    "label": { "$ref": "#/$defs/text", "description": "A name the core shows next to its own texts, 1–64 characters.", "maxLength": 64 },
+    "importName": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["de", "en"],
+      "properties": {
+        "de": { "$ref": "#/$defs/text", "maxLength": 60 },
+        "en": { "$ref": "#/$defs/text", "maxLength": 60 }
+      }
+    },
+    "importDescription": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["de", "en"],
+      "properties": {
+        "de": { "$ref": "#/$defs/text", "maxLength": 200 },
+        "en": { "$ref": "#/$defs/text", "maxLength": 200 }
+      }
+    },
+    "importHeaders": { "type": "array", "minItems": 1, "maxItems": 10, "uniqueItems": true, "items": { "$ref": "#/$defs/text", "maxLength": 100 } }
   }
 }

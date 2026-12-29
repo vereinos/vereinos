@@ -36,6 +36,7 @@ Claims:
 | `jti` | 16 Byte Zufall, base64url |
 | `htm` | HTTP-Methode, etwa `GET` |
 | `vos_path` | Pfad samt Query, genau so, wie er gesendet wird, etwa `/vos/export?subject=Xy3…` |
+| `vos_body_sha256` | nur bei Aufrufen mit Inhalt: SHA-256 der gesendeten Bytes, base64url ohne Auffüllung (43 Zeichen) |
 
 Ein Aufruf-Token hat bewusst kein `sub`, `nonce` und `auth_time`: Es ist kein gültiges ID-Token. Umgekehrt ist ein ID-Token (`typ` `JWT`, ohne `htm` und `vos_path`) kein gültiges Aufruf-Token, obwohl beide mit demselben Schlüssel signiert sind und dasselbe `aud` tragen (explizite Typisierung nach RFC 8725 §3.11).
 
@@ -43,16 +44,17 @@ Ein Aufruf-Token hat bewusst kein `sub`, `nonce` und `auth_time`: Es ist kein g�
 
 Das Modul prüft in dieser Reihenfolge, **vor** jedem Datenzugriff. Scheitert ein Schritt, lehnt es ab (siehe [Ablehnung](#ablehnung)).
 
-Go-Module schreiben diese Prüfung nicht selbst, sondern nutzen das Paket [`sdk/vosauth`](vosauth) (`vereinos.org/vereinos/sdk/vosauth`): `CallGuard` bzw. `VerifyCall` setzen die Schritte 1 bis 5 um, `Reject` die Ablehnung. `CallGuard` nimmt den Aussteller fest (`Issuer`) oder je Anfrage (`IssuerFrom`, etwa `*vosauth.Issuer` aus dem Discovery-Dokument); genau eines von beiden muss gesetzt sein, sonst und bei einem Fehler von `IssuerFrom` lehnt er alles ab. `Refused` wird vor jeder Ablehnung mit der Anfrage aufgerufen, etwa für eine Logzeile mit dem Pfad (nie Query, Token oder Grund). Schlüssel, JWKS und Tokens für Tests liefert `sdk/vosauth/vosauthtest`; es gelangt nie in ein Programm oder einen Image-Build-Kontext (`packaging/vosauthtest_test.go` im Wurzelmodul prüft `go list -deps` aller Programme und jede `modules/*/Dockerfile.dockerignore`). Es läuft gegen die [Testvektoren](#testvektoren) und enthält auch die Prüfung des ID-Tokens und den Code-Flow der Anmeldung.
+Go-Module schreiben diese Prüfung nicht selbst, sondern nutzen das Paket [`sdk/vosauth`](vosauth) (`vereinos.org/vereinos/sdk/vosauth`): `CallGuard` bzw. `VerifyCall` setzen die Schritte 1 bis 6 um, `Reject` die Ablehnung. `CallGuard` nimmt den Aussteller fest (`Issuer`) oder je Anfrage (`IssuerFrom`, etwa `*vosauth.Issuer` aus dem Discovery-Dokument); genau eines von beiden muss gesetzt sein, sonst und bei einem Fehler von `IssuerFrom` lehnt er alles ab. `Refused` wird vor jeder Ablehnung mit der Anfrage aufgerufen, etwa für eine Logzeile mit dem Pfad (nie Query, Token oder Grund). Schlüssel, JWKS und Tokens für Tests liefert `sdk/vosauth/vosauthtest`; es gelangt nie in ein Programm oder einen Image-Build-Kontext (`packaging/vosauthtest_test.go` im Wurzelmodul prüft `go list -deps` aller Programme und jede `modules/*/Dockerfile.dockerignore`). Es läuft gegen die [Testvektoren](#testvektoren) und enthält auch die Prüfung des ID-Tokens und den Code-Flow der Anmeldung.
 
 Das SDK ist ein eigenes Go-Modul, `vereinos.org/vereinos/sdk` (`sdk/go.mod`), ohne Abhängigkeiten außer der Standardbibliothek; den Kern und seine Abhängigkeiten ziehst du damit nicht mit. Das SDK hat eigene Tags `sdk/v1.JJJJMM.N`, der erste ist `sdk/v1.202612.0`. Ein Modul außerhalb dieses Repositorys bezieht es mit `go get vereinos.org/vereinos/sdk@v1.202612.0`; `@main` oder `@<commit>` (eine Pseudo-Version im `go.mod`) nur, wenn du noch nicht veröffentlichte Änderungen brauchst. Die Release-Tags `vYYYY.M.N` des Kerns sind keine gültigen Go-Modulversionen (Hauptversion 2026 bräuchte `/v2026` im Pfad) und gelten nicht für das SDK.
 
 1. **Token und Header:** Genau ein Header `Authorization` mit dem Schema `Bearer` (Groß- und Kleinschreibung des Schemas egal), ein Leerzeichen, dann das Token, höchstens 4096 Zeichen. Das Token hat drei Teile in base64url ohne Auffüllung. Im Header ist `alg` genau `ES256`, `typ` genau `vos-call+jwt`, `kid` ein nicht leerer String. Ein Header mit `crit` wird abgelehnt, alle anderen Header-Parameter (etwa `jwk`, `jku`, `x5u`) werden nicht beachtet.
 2. **Schlüssel:** Nur aus dem JWKS des konfigurierten Ausstellers, nie aus dem Token. Der JWKS darf zwischengespeichert werden. Bei einem unbekannten `kid` lädt das Modul ihn höchstens einmal je 60 Sekunden neu; bleibt der `kid` unbekannt, lehnt es ab.
-3. **Signatur und Claims:** Die Signatur ist R ‖ S mit je 32 Byte (RFC 7518 §3.4) und passt zum Schlüssel. Alle Claims der Tabelle sind vorhanden: `iss`, `aud`, `jti`, `htm`, `vos_path` als String, `iat` und `exp` als ganze Zahl, und zwar schon im JSON-Text: ohne Bruchteil und ohne Exponent (`1793016000`, nicht `1793016000.0` oder `1.79301606e9`). `JSON.parse` macht aus `1.0` und `1e3` Ganzzahlen; eine Umsetzung in JavaScript muss deshalb den Rohtext des Payloads prüfen, die Go-Referenz lehnt beides ab. `iss` ist genau der konfigurierte Aussteller, `aud` genau die eigene Modul-ID (`VOS_MODULE_ID`), `jti` nicht leer. Claim-Namen zählen genau, nicht ohne Rücksicht auf Groß- und Kleinschreibung.
+3. **Signatur und Claims:** Die Signatur ist R ‖ S mit je 32 Byte (RFC 7518 §3.4) und passt zum Schlüssel. Alle Claims der Tabelle außer `vos_body_sha256` sind vorhanden: `iss`, `aud`, `jti`, `htm`, `vos_path` als String, `iat` und `exp` als ganze Zahl, und zwar schon im JSON-Text: ohne Bruchteil und ohne Exponent (`1793016000`, nicht `1793016000.0` oder `1.79301606e9`). `JSON.parse` macht aus `1.0` und `1e3` Ganzzahlen; eine Umsetzung in JavaScript muss deshalb den Rohtext des Payloads prüfen, die Go-Referenz lehnt beides ab. `iss` ist genau der konfigurierte Aussteller, `aud` genau die eigene Modul-ID (`VOS_MODULE_ID`), `jti` nicht leer. Claim-Namen zählen genau, nicht ohne Rücksicht auf Groß- und Kleinschreibung.
 4. **Zeit:** zuerst `0 ≤ iat` und `exp ≤ 2^53 − 1` (9007199254740991): So kann `exp − iat` nicht überlaufen, und jeder zulässige Wert ist auch in JavaScript exakt (`Number.isSafeInteger`), eine Umsetzung in TypeScript entscheidet also genau wie die Go-Referenz. Dann `0 < exp − iat ≤ 300` Sekunden. Gültig, wenn `iat ≤ jetzt + 30 s` und `jetzt < exp + 30 s` (30 Sekunden für abweichende Uhren).
 5. **Bindung an die Anfrage:** `htm` ist genau die Methode der Anfrage, `vos_path` genau das rohe Request-Target, Byte für Byte, so wie es in der Anfragezeile steht: nicht dekodiert, nicht normalisiert, mit Query. Eine andere Query, eine andere Kodierung (`/vos/%65xport`) oder eine fehlende Query sind ein anderer Pfad.
-6. **Optional, Wiederholung:** Das Modul merkt sich `jti` bis `exp` + 30 Sekunden und lehnt ein zweites Token mit demselben `jti` ab. `/vos/erase` muss ohnehin idempotent sein; eine Wiederholung innerhalb der Gültigkeit richtet dort keinen Schaden an.
+6. **Inhalt:** Erst jetzt liest das Modul den Inhalt der Anfrage. Hat das Token den Claim `vos_body_sha256`, ist er ein String mit genau 43 Zeichen base64url, der 32 Byte ergibt; das Modul liest höchstens 4 MiB, und deren SHA-256 ist genau dieser Wert. Weiter arbeitet es nur mit den geprüften Bytes. Ein falscher Wert, ein anderer oder unvollständiger Inhalt und mehr als 4 MiB führen zur üblichen Ablehnung mit `401`. **Fehlt der Claim, gilt die Anfrage als leer:** Einen mitgeschickten Inhalt liest das Modul nicht. `CallGuard` und `VerifyCall` geben dem Handler dann einen leeren `Body`, sonst genau die geprüften Bytes. Der Kern sendet den Inhalt unkomprimiert als `application/json`.
+7. **Optional, Wiederholung:** Das Modul merkt sich `jti` bis `exp` + 30 Sekunden und lehnt ein zweites Token mit demselben `jti` ab. `/vos/erase` muss ohnehin idempotent sein; eine Wiederholung innerhalb der Gültigkeit richtet dort keinen Schaden an.
 
 ### Ablehnung
 
@@ -75,12 +77,13 @@ Das Modul loggt nie das Token und nie den `subject`. In ein Log darf höchstens 
 
 - `jwks.json`: JWKS mit drei öffentlichen Schlüsseln (der private Teil ist nirgends gespeichert). `k-raw` signiert nur die Fälle, deren `iat` oder `exp` mit Bruchteil oder Exponent geschrieben ist.
 - `cases.json`: `issuer` und `module_id` für alle Fälle, dann je Fall `name`, `method`, `target` (rohes Request-Target), `authorization` (Werte des Headers `Authorization`, `null` heißt: kein Header), `now` (das feste „jetzt“ in Sekunden seit 1970) und `valid` (erwartetes Ergebnis).
+- `body-jwks.json` und `body-cases.json`: dasselbe für Aufrufe mit Inhalt (Schritt 6). Je Fall zusätzlich `body` (gesendeter Inhalt in base64), `body_repeat` (so oft hintereinander, fehlt es, einmal) und `handler_body` (ob der Handler den Inhalt liest oder nichts). Wer keinen Aufruf mit Inhalt anbietet, braucht sie nicht zu bestehen, darf dann aber auch nie einen Inhalt lesen.
 
-Abgelehnte Fälle unterscheiden sich nicht im Grund; eine Umsetzung muss nur `valid` treffen. Die Vektoren erzeugt `go test ./core/internal/modcall -update` mit frischen Schlüsseln neu; `-add` hängt nur fehlende Fälle mit Zahlen im Rohtext samt neuem Schlüssel `k-raw` an und lässt alle übrigen Schlüssel und Fälle unverändert. Der normale Testlauf prüft sie gegen die Go-Referenz.
+Abgelehnte Fälle unterscheiden sich nicht im Grund; eine Umsetzung muss nur `valid` treffen. Die Vektoren erzeugt `go test ./core/internal/modcall -update` mit frischen Schlüsseln neu; `-add` hängt nur fehlende Fälle mit Zahlen im Rohtext samt neuem Schlüssel `k-raw` an und lässt alle übrigen Schlüssel und Fälle unverändert; `-update-body` erzeugt nur die beiden Dateien für Aufrufe mit Inhalt neu. Der normale Testlauf prüft sie gegen die Go-Referenz.
 
 ## Go-Referenz
 
-`Verify` im Kern-Paket `core/internal/modcall` setzt die Schritte 1 bis 5 um, `Reject` die Ablehnung. Module importieren nichts aus `core/internal`; das Paket ist Vorlage und Maßstab für die Prüfung in anderen Sprachen (eine TypeScript-Referenz im SDK folgt). Für Module in Go ist `sdk/vosauth` die importierbare Umsetzung.
+`Verify` im Kern-Paket `core/internal/modcall` setzt die Schritte 1 bis 6 um, `Reject` die Ablehnung. Module importieren nichts aus `core/internal`; das Paket ist Vorlage und Maßstab für die Prüfung in anderen Sprachen (eine TypeScript-Referenz im SDK folgt). Für Module in Go ist `sdk/vosauth` die importierbare Umsetzung.
 
 ## Formen der Antworten
 
@@ -96,6 +99,8 @@ Export, Löschung, Verarbeitungsverzeichnis und ihre Fehler haben feste, version
 | `GET /vos/club-export/{kind}?subject=…&columns=a,b[&cursor=…]` (optional, nur mit `provides.exports`) | `{"contract":"vos-club-export.v1","module":"<id>","kind":"<kind>","total":…,"rows":[[…]],"next":…}` | [`vos-club-export.v1.json`](contracts/vos-club-export.v1.json) |
 | `GET /vos/mcp-tool/{name}?subject=…&input=…` (optional, nur mit `provides.tools`) | `{"contract":"vos-mcp-tool.v1","module":"<id>","tool":"<name>","result":{…},"is_error":false}` | [`vos-mcp-tool.v1.json`](contracts/vos-mcp-tool.v1.json) |
 | `GET /vos/setup` (optional, nur mit `provides.setup`, ohne `subject`) | `{"contract":"vos-setup.v1","module":"<id>","state":"open","steps":{"done":1,"total":3}}` | [`vos-setup.v1.json`](contracts/vos-setup.v1.json) |
+| `POST /vos/import/{kind}/check?subject=…` (optional, nur mit `provides.imports`, Inhalt [`vos-import-rows.v1`](contracts/vos-import-rows.v1.json)) | `{"contract":"vos-import-check.v1","module":"<id>","kind":"<kind>","new":…,"existing":[…],"failed":…,"errors":[…],"state":…}` | [`vos-import-check.v1.json`](contracts/vos-import-check.v1.json) |
+| `POST /vos/import/{kind}/save?subject=…` (optional, wie oben) | `{"contract":"vos-import-save.v1","module":"<id>","kind":"<kind>","status":"saved","created":…,"existing":…}` | [`vos-import-save.v1.json`](contracts/vos-import-save.v1.json) |
 | jeder Fehler (außer `401`) | `{"error":"<code>"}` | [`vos-error.v1.json`](contracts/vos-error.v1.json) |
 
 `module` ist die ID aus dem Manifest. Die Hüllen lassen keine weiteren Felder zu, außer dem optionalen `subject_kind` bei Export und Löschung (siehe [Mitglieder ohne Konto](#mitglieder-ohne-konto)).
@@ -360,9 +365,95 @@ Manche Module haben eine Seite für jedes Mitglied, auch ohne Recht im Modul, et
 
 **Mindest-Kernversion:** das erste Release mit K-S1, also das erste nach 2026.11.14. Ein älterer Kern oder Supervisor lehnt ein Manifest mit `self_service` ab (`provides` kennt dort das Feld nicht): Installation und Update scheitern dann sauber, die alte Version läuft weiter. Ein Manifest-Feld für die Mindest-Kernversion gibt es noch nicht; das Modul nennt sie in README, Hilfe und Release-Hinweis.
 
+### Import von Listen (optional)
+
+Ein Modul kann Listen anbieten, die der Verein aus einer Tabelle übernimmt (CSV, Excel, LibreOffice). Lesen der Datei, Zuordnen der Spalten, Suche nach Mitgliedern und Rückfragen macht der Import-Dienst des Kerns; das Modul prüft nur Zeilen und legt sie an. Es meldet seine Listen unter `provides.imports` an, nur mit `"contract": 3`:
+
+```json
+"contract": 3,
+"provides": {
+  "rights": ["hunde.lesen", "hunde.pflegen"],
+  "imports": [{
+    "kind": "dogs",
+    "name": { "de": "Hunde", "en": "Dogs" },
+    "right": "hunde.pflegen",
+    "fields": [
+      { "key": "chip", "name": { "de": "Chipnummer", "en": "Chip number" }, "description": { "de": "Die 15 Ziffern aus dem Heimtierausweis.", "en": "The 15 digits in the pet passport." }, "type": "text", "required": true, "max_length": 15, "headers": ["Chip", "Chip-Nr."] },
+      { "key": "born", "name": { "de": "Wurftag", "en": "Date of birth" }, "type": "date" },
+      { "key": "handler", "name": { "de": "Hundeführer", "en": "Handler" }, "type": "member", "required": true, "headers": ["Hundeführer"], "number_headers": ["Mitgliedsnummer"] }
+    ],
+    "unique": ["chip"]
+  }]
+}
+```
+
+| Feld | Inhalt |
+| --- | --- |
+| `kind`, `key` | Kennung der Liste (höchstens 10 je Modul) und des Feldes (1–30 je Liste): `^[a-z][a-z0-9_]{0,31}$`, eindeutig |
+| `name` | bei Liste und Feld, `de` und `en` mit je 1–60 Zeichen. Zwei Listen des Moduls heißen in keiner Sprache gleich. Aus den Namen der Felder entsteht die Vorlage für die Tabelle; darum darf ein Feldname, egal in welcher Sprache, weder Name noch Spaltenname (`headers`, `number_headers`) eines anderen Felds der Liste sein. Die eigenen `headers` dürfen ihn wiederholen, die eigenen `number_headers` nicht. Groß- und Kleinschreibung und Leerzeichen am Rand zählen nicht. |
+| `description` (optional) | bei Liste und Feld, `de` und `en` mit je 1–200 Zeichen, ohne Zeilenumbruch. Beim Feld ist es ein kurzer Hilfetext für die Person, die importiert: was hineingehört und wo es steht. |
+| `right` | das Recht aus `provides.rights`, das ein Import dieser Liste braucht |
+| `after` (optional) | Listen dieses Moduls, die vorher importiert werden sollen, ohne Kreis |
+| `type` | `text`, `date` oder `member` |
+| `required` (optional) | Die Datei muss die Spalte haben und jede Zeile dort einen Wert. |
+| `max_length` (optional, nur `text`) | 1–1000 Zeichen, sonst 200 |
+| `headers` (optional) | höchstens 10 übliche Spaltennamen mit je höchstens 100 Zeichen, jeder nur einmal je Liste, Groß- und Kleinschreibung egal. Bei `member` sind es die Spaltennamen des Namens. |
+| `number_headers` (optional, nur `member`) | übliche Spaltennamen der Mitgliedsnummer, dieselben Grenzen |
+| `unique` | 1–3 Pflichtfelder, die zusammen einen Eintrag eindeutig machen |
+
+**Keine Liste für Einsätze und keine für Daten einer gesuchten Person.** Solche Daten kommen nie aus einer Tabelle in ein Modul. Bei Modulen anderer Anbieter kann der Kern das nicht prüfen; die Verantwortung liegt beim Anbieter und beim Verein.
+
+Der Kern ruft zwei Adressen auf, beide mit dem paarweisen Subject des importierenden Kontos und einem Inhalt, den das Token schützt ([Prüfung im Modul](#prüfung-im-modul), Schritt 6):
+
+```
+POST /vos/import/{kind}/check?subject=…   prüft, speichert nichts
+POST /vos/import/{kind}/save?subject=…    legt alle Zeilen an oder keine
+```
+
+**Anfrage** (`vos-import-rows.v1`, höchstens 4 MiB):
+
+```json
+{ "contract": "vos-import-rows.v1", "kind": "dogs", "rights": ["hunde.pflegen"],
+  "columns": ["chip", "born", "handler"],
+  "rows": [{ "row": 2, "cells": ["276098100000001", "2022-05-01", "<pseudonym>"] }],
+  "state": "<nur bei save>" }
+```
+
+- `rights`: die Rechte des Kontos an diesem Modul in diesem Augenblick. `columns`: die zugeordneten Felder, zugleich die Reihenfolge der Zellen. `row`: Nummer der Zeile in der Datei, jede nur einmal; 1–5000 Zeilen.
+- Eine Zelle ist Text oder `null` (leer). `date` kommt immer als `YYYY-MM-DD`, `member` als [Pseudonym des Mitglieds](#mitglieder-ohne-konto) bei diesem Modul, dasselbe wie bei `subject_kind=member`.
+- `check` enthält unter Umständen nur die Zeilen, an denen der Kern nichts zu beanstanden hat; `save` immer alle.
+
+**Antwort auf `check`** (`vos-import-check.v1`, höchstens 1 MiB):
+
+```json
+{ "contract": "vos-import-check.v1", "module": "hunde", "kind": "dogs",
+  "new": 40, "existing": [7, 9], "failed": 1,
+  "errors": [{ "row": 12, "column": "chip", "message": { "de": "Die Chipnummer braucht 15 Ziffern. Bitte in der Tabelle ergänzen.", "en": "The chip number needs 15 digits. Please complete it in the table." } }],
+  "state": null }
+```
+
+- Jede Zeile zählt genau einmal: `new` + Länge von `existing` + `failed` = Zahl der Zeilen. `errors` nennt höchstens 500 Fehler, `column` ist `null`, wenn der Fehler die ganze Zeile betrifft. Eine Zeile darf mehrere Fehler haben und zählt in `failed` einmal.
+- `message` hat 1–200 Zeichen je Sprache, ohne Steuer- und Formatzeichen, und nennt **nie das Pseudonym** eines Mitglieds. Sie sagt in Alltagssprache, was in der Tabelle zu ändern ist, mit dem `name` des Felds statt seinem `key`; lesen werden sie Menschen aus Kasse und Vorstand.
+- `state` (`^[A-Za-z0-9_-]{16,128}$`) ist ein Fingerabdruck über die Zeilen und den Stand des Moduls, den nur das Modul versteht. Er ist genau dann `null`, wenn `failed` größer als 0 ist: Mit Fehlern gibt es kein Speichern.
+
+**Antwort auf `save`** (`vos-import-save.v1`, höchstens 64 KiB): `{"contract":"vos-import-save.v1","module":"hunde","kind":"dogs","status":"saved","created":40,"existing":2}`. Bei `saved` ergeben `created` und `existing` zusammen alle Zeilen. Passt `state` nicht mehr, ist die Antwort `"status":"changed"` mit zweimal 0, und nichts ist gespeichert. Findet `save` einen Zeilenfehler, ist die Antwort ebenfalls `changed`; die Fehler zeigt das nächste `check`.
+
+**Pflichten des Moduls:**
+
+1. **Nur anlegen, nie ändern.** Ob es einen Eintrag schon gibt, entscheiden allein die Felder aus `unique`. Weichen andere Zellen ab, bleibt der Eintrag trotzdem, wie er ist.
+2. Kommt dasselbe eindeutige Merkmal in einer Anfrage zweimal vor, ist das ein Fehler der späteren Zeile.
+3. `save` prüft Recht, Zeilen und `state` **noch einmal in derselben Transaktion**, in der es speichert. Ein eindeutiger Index der Datenbank sichert das Merkmal zusätzlich.
+4. Nach 30 Sekunden bricht das Modul ab und rollt zurück. Der Kern wartet 35 Sekunden, auch auf die Header.
+5. Ein Inhalt mit falschem Wert in einer Zelle (leeres Pflichtfeld, unmögliches Datum, zu lang) ist ein Fehler der Zeile, kein `400`. `400` gilt für eine Anfrage, die den Vertrag nicht einhält.
+6. Weder Zeilen noch Subject, `state` oder Meldungen gehören in ein Log.
+
+**Unklarer Ausgang:** Bricht die Verbindung nach dem Senden von `save` ab, weiß der Kern nicht, ob gespeichert wurde. Er wiederholt den Aufruf nie von selbst, sondern lässt neu prüfen: Sind die Zeilen da, stehen sie alle in `existing`, sonst alle in `new`. Das geht nur auf, wenn das Modul alle Zeilen in einer Transaktion speichert.
+
+Im Kern liegen die Aufrufe in `core/internal/modcall` (`ImportCheck`, `ImportSave`). Noch ruft sie niemand auf; der Import-Dienst folgt.
+
 ### Mitglieder ohne Konto
 
-Ein Modul mit `core.memberships.read` oder `core.register.read` kennt Mitglieder auch ohne Konto, unter ihrem Pseudonym für dieses Modul ([Kern erreichen](kern-erreichen.md#zugehörigkeiten)). Für sie ruft der Kern Export, Dateien und Löschung mit einem zweiten Parameter auf:
+Ein Modul mit `core.memberships.read`, `core.register.read` oder einer [Import-Liste](#import-von-listen-optional) mit einem Feld `type: member` kennt Mitglieder auch ohne Konto, unter ihrem Pseudonym für dieses Modul ([Kern erreichen](kern-erreichen.md#zugehörigkeiten)). Für sie ruft der Kern Export, Dateien und Löschung mit einem zweiten Parameter auf:
 
 ```
 GET  /vos/export?subject=<pseudonym>&subject_kind=member
@@ -373,8 +464,8 @@ POST /vos/erase?subject=<pseudonym>&subject_kind=member
 - **Vorgabe:** Fehlt `subject_kind`, ist `subject` das paarweise Subject eines Kontos (`account`), wie bei jedem Modul. Für Konten schickt der Kern den Parameter nie; die Aufrufe sind dieselben wie ohne Mitglieder.
 - **Unbekannter Wert:** Ein anderer Wert als `account` oder `member`, oder `subject_kind` mehrfach, ergibt `400 {"error":"invalid"}`.
 - **Rückmeldung:** Die Antwort auf einen Aufruf mit `subject_kind=member` enthält `"subject_kind":"member"` in der Hülle (`vos-export.v1`, `vos-erase.v1`). Fehlt es, wertet der Kern die Löschung als `invalid_response` und wiederholt sie, die Auskunft zeigt den Teil mit dem Status `error` (Code `subject_kind`). So meldet kein Modul „gelöscht“, das das Pseudonym als Subject eines Kontos gedeutet und darum nichts gefunden hat. Bei einem Konto darf die Antwort `"subject_kind":"account"` enthalten oder es weglassen.
-- **Welche Module:** Der Kern merkt sich jedes Modul, das eine der beiden Berechtigungen je angefordert hat, bis es mit seinen Daten entfernt ist (`remove --purge`). Es bekommt die Löschung jedes Mitglieds, auch nachdem die Berechtigung entzogen oder das Modul ohne `--purge` entfernt wurde. Ein Mitglied mit Konto wird zweimal gelöscht: das Konto mit seinem `sub`, das Mitglied mit seinem Pseudonym.
-- Ein Modul ohne diese Berechtigungen bekommt nie `subject_kind=member` und muss den Parameter nicht kennen.
+- **Welche Module:** Der Kern merkt sich jedes Modul, das eine der beiden Berechtigungen oder eine Import-Liste mit Mitgliedsfeld je im Manifest hatte, bis es mit seinen Daten entfernt ist (`remove --purge`). Es bekommt die Löschung jedes Mitglieds, auch nachdem die Berechtigung entzogen, die Liste weggefallen oder das Modul ohne `--purge` entfernt wurde. Ein Mitglied mit Konto wird zweimal gelöscht: das Konto mit seinem `sub`, das Mitglied mit seinem Pseudonym.
+- Ein Modul ohne diese Berechtigungen und ohne solche Liste bekommt nie `subject_kind=member` und muss den Parameter nicht kennen.
 
 ### Methoden, Subject und Fehler
 
@@ -388,6 +479,9 @@ Die Prüfung des Tokens kommt immer zuerst: Ohne gültiges Token gibt es die [Ab
 | `subject_kind` weder `account` noch `member` oder mehrfach da | `400 {"error":"invalid"}` |
 | `/vos/club-export/{kind}`: Spalte unbekannt oder doppelt | `400 {"error":"invalid"}` |
 | `/vos/mcp-tool/{name}`: `input` kaputt oder passt nicht zum Schema | `400 {"error":"invalid"}` |
+| `/vos/import/{kind}/…`: `rights` ohne das Recht der Liste | `403 {"error":"forbidden"}` |
+| `/vos/import/{kind}/…`: unbekannte Liste | `404 {"error":"not_found"}` |
+| `/vos/import/{kind}/…`: Inhalt fehlt oder passt nicht zum Schema, andere Liste als im Pfad, Spalte unbekannt oder doppelt, Pflichtfeld nicht in `columns`, Zeilennummer doppelt, `state` bei `check` oder keiner bei `save` | `400 {"error":"invalid"}` |
 | unbekanntes oder unmöglich geformtes Subject | `200` mit derselben Form wie bei einem bekannten (kein Rückschluss auf die Existenz) |
 | Fehler im Modul | `500 {"error":"internal"}` |
 | Modul vorübergehend nicht bereit | `503 {"error":"unavailable"}` |
@@ -397,8 +491,8 @@ Fehler tragen nur den Code: nie das Subject, Inhalte oder einen Grund in Worten.
 ### Header, Zeiten, Größen
 
 - Jede JSON-Antwort hat `Content-Type: application/json`, `Cache-Control: no-store` und `X-Content-Type-Options: nosniff`; Dateien aus `files` ebenfalls `no-store` und `nosniff`.
-- Das Modul antwortet binnen 30 Sekunden (`modcall.TotalTimeout`), die Header kommen binnen 15 Sekunden.
-- Höchstens 32 MiB Export-JSON, 1 MiB Verarbeitungsverzeichnis, 64 KiB Antwort der Löschung. Der Kern setzt Zeiten und Größen beim Einsammeln durch.
+- Das Modul antwortet binnen 30 Sekunden (`modcall.TotalTimeout`), die Header kommen binnen 15 Sekunden. Ausnahme [Import](#import-von-listen-optional): Das Modul bricht nach 30 Sekunden ab, der Kern wartet 35 Sekunden (`modcall.ImportTimeout`), auch auf die Header.
+- Höchstens 32 MiB Export-JSON, 1 MiB Verarbeitungsverzeichnis, 64 KiB Antwort der Löschung; beim Import 4 MiB Anfrage, 1 MiB Antwort der Prüfung und 64 KiB Antwort des Speicherns. Der Kern setzt Zeiten und Größen beim Einsammeln durch.
 
 ### Versionen
 
@@ -413,6 +507,7 @@ Das Go-Paket `sdk/vosconform` (nur Standardbibliothek, von Modulen importierbar)
 - `vosconform.ValidateMCPTool(body, module, tool)` prüft eine Antwort von `/vos/mcp-tool/{name}`: höchstens 64 KiB, Schema `vos-mcp-tool.v1`, `module` und `tool` wie verlangt und bei `is_error` nur eine Meldung von 1–500 Zeichen.
 - `vosconform.ValidateSetup(body, module)` prüft eine Antwort von `/vos/setup`: höchstens 4 KiB, Schema `vos-setup.v1` (Konstante `vosconform.Setup`), `module` wie verlangt und `steps.done` höchstens `steps.total`.
 - `vosconform.ValidateLedger(body, module, kinds, after, limit)` prüft eine Seite von `/vos/ledger`: höchstens 256 KiB (`vosconform.MaxLedgerAnswer`), Schema `vos-ledger.v1` (Konstante `vosconform.Ledger`), `module` wie verlangt, höchstens `limit` Einträge, `seq` streng steigend mit `after < seq ≤ head`, `kind` aus `kinds`, `text` ohne Steuer- und Formatzeichen, `date` ein echtes Datum, `reverses` nicht der Eintrag selbst und jedes Paar `(id, rev)` einmal. `vosconform.ValidateLedgerIDs(body, module, year, after, limit)` prüft eine Seite von `/vos/ledger/ids` ebenso (`year` wie verlangt, ohne `head`, `kind`, `text` und `date`). Die Grenzen stehen in `MaxLedgerPage` (200) und `MaxLedgerIDsPage` (2000).
+- `vosconform.ValidateImportRequest(body, kind, save)` prüft eine Anfrage an `/vos/import/{kind}/…`: höchstens 4 MiB, Schema `vos-import-rows.v1`, `kind` wie im Pfad, `state` genau bei `save`, jede Spalte und Zeilennummer einmal, eine Zelle je Spalte. Ein Modul nutzt sie direkt in seinem Handler; `vosconform.ParseImportList(manifest, kind)` und `ImportList.CheckColumns` prüfen dazu die Spalten gegen das eigene Manifest. `ValidateImportCheck` und `ValidateImportSave` prüfen die Antworten gegen die Anfrage, so wie es der Kern tut.
 - `conformtest.Run(t, call, opts)` aus dem Unterpaket `sdk/vosconform/conformtest` führt in einem Go-Test alle Prüfungen aus: Formen von Verzeichnis, Export und Löschung, gleiche Form für ein unbekanntes Subject, Fehler bei falschem Subject, falscher Methode und unbekanntem Pfad, zweifache Löschung mit gleicher Antwort, Export danach nur mit den Daten der `retained`-Einträge und die Dateien aus `files`. Das Verzeichnis prüft es gegen den Vertrag, den die Antwort nennt; mit `RequireRecordsV2: true` fällt ein Modul mit `vos-records.v1` durch. `call` schickt die Anfrage mit einem gültigen Aufruf-Token (signiert mit dem Test-Helfer des Moduls); `opts` nennt die Modul-ID, ein Subject mit Testdaten (es wird gelöscht), eines ohne und, falls etwas bleiben muss, die erwarteten `retained`-IDs mit den Schlüsseln in `data`, die danach noch Daten haben dürfen. Mit `Raw` (schickt Methode und Ziel mit genau dem übergebenen `Authorization`-Header, leer: keiner) prüft es vorher `GET /vos/health`, `/vos/records`, `/vos/export?subject=…` und `POST /vos/erase?subject=…` ohne Token und mit einem gefälschten: jeweils `401`, `WWW-Authenticate: Bearer` und genau `vosauth.RejectBody`; danach hat der Export des Subjects noch Daten, die abgelehnte Löschung hat also nichts gelöscht. Nennt `opts` dazu `Issuer` und `Kid` des Test-Kerns, unterscheidet sich das gefälschte Token nur in der Signatur. Ein Modul, das Mitglieder ohne Konto kennt, setzt `MemberSubject` (Pseudonym mit Testdaten, es wird gelöscht) und `UnknownMemberSubject` (eines ohne): Dann laufen Export, Dateien, gleiche Form, zweifache Löschung und Export danach auch mit `subject_kind=member`, jede Antwort muss `"subject_kind":"member"` zurückmelden, und ein unbekannter oder doppelter `subject_kind` muss `400 invalid` ergeben. Ein Modul, das den Parameter übergeht, fällt durch: Es findet unter dem Pseudonym keine Daten und meldet nichts zurück. Ohne die beiden Optionen läuft alles wie bisher; die Antworten für Konten dürfen dann nur nie `"subject_kind":"member"` enthalten. Es liegt in einem eigenen Paket, weil es `testing` braucht: So bindet der Kern, der mit `vosconform.Validate` Antworten prüft, `testing` nicht in sein Programm ein.
 
 ```go
@@ -436,6 +531,15 @@ Module mit `provides.tools` rufen je Werkzeug `conformtest.MCPTool(t, call, conf
 Module mit `provides.setup` rufen `conformtest.Setup(t, call, conformtest.SetupOptions{ModuleID, Raw})` auf: eine gültige Antwort auf `GET /vos/setup`, `405` für `POST` und mit `Raw` `401` ohne und mit gefälschtem Token (mit `Issuer`, `Kid` und `Now` wie bei `Options`). Der Lauf ändert nichts.
 
 Module mit `provides.ledger` rufen `conformtest.Ledger(t, call, conformtest.LedgerOptions{ModuleID, Kinds, Year, Raw, Issuer, Kid, Now})` auf: den Feed mit kleinem `limit` seitenweise bis `head` unter einer `epoch`, jede Seite mit `ValidateLedger`, `after=head` leer, die IDs von `Year` seitenweise bis zur kürzeren Seite mit genau den `(id, rev)` der Feed-Einträge dieses Jahres, `405` für `POST`, `400 invalid` für falsche Parameter und mit `Raw` `401` ohne und mit gefälschtem Token. `Year` muss mindestens einen Eintrag haben. `conformtest.LedgerTarget(after, limit)` und `conformtest.LedgerIDsTarget(year, after, limit)` bauen die Ziele so, wie der Kern sie schickt. Der Lauf ändert nichts.
+
+Module mit `provides.imports` rufen je Liste `conformtest.Import(t, call, conformtest.ImportOptions{Manifest, Kind, Subject, Rights, NewRow, InvalidRow, Count, Stored, Raw})` auf. `call` nimmt zusätzlich Kontext und Inhalt; das Token dafür macht `vosauthtest.Key.CallTokenBody`. Weil der Lauf Aufrufe abbricht, muss das Modul hinter einem echten Server laufen (`httptest.NewServer`) und `call` bei abgelaufenem Kontext `nil` zurückgeben. `NewRow` liefert jedes Mal eine neue gültige Zeile, `InvalidRow` ist eine, die das Modul ablehnen muss, `Count` zählt die Einträge, `Stored` gibt den gespeicherten Eintrag zu einer Zeile als Text (daran erkennt der Lauf eine unerlaubte Änderung), und `Raw` schickt einen Inhalt mit einem Token für einen anderen Inhalt oder ohne den Claim. Geprüft wird:
+
+- `check` speichert nichts, `save` legt genau die neuen Zeilen an, vorhandene Einträge bleiben unverändert; eine ungültige Zeile, ein doppeltes Merkmal oder ein alter `state` speichern nichts,
+- `403` ohne das Recht der Liste, die Fehler der Tabelle oben, und kein Speichern ohne oder mit falsch geschütztem Inhalt,
+- keine Antwort nennt das Subject oder ein Pseudonym,
+- der unklare Ausgang: Der Lauf verwirft eine Antwort von `save`, bricht andere zu verschiedenen Zeiten ab und schickt eine zweimal zugleich. Danach sind alle Zeilen da oder keine, und nach erneutem Prüfen und Speichern jede genau einmal.
+
+Die angelegten Zeilen bleiben im Test-Modul. Den Abbruch nach 30 Sekunden prüft der Lauf nicht.
 
 ## Ausprobieren
 

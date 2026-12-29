@@ -7,8 +7,9 @@
 // the target. For an account these are the modules with a route now or
 // with a route that went away without the data being deleted, each part
 // holding the pairwise subject of the account at that module. For a
-// member these are the modules that ever had core.memberships.read or
-// core.register.read (erasure_member_modules), each part holding the
+// member these are the modules that ever had core.memberships.read,
+// core.register.read or an import list with a member field
+// (erasure_member_modules), each part holding the
 // pseudonym of the member at that module, called with subject_kind=member.
 // A single worker (Run) works off the due parts: it calls POST
 // /vos/erase of the module through modcall and retries a failure with a
@@ -246,8 +247,8 @@ func (s *Service) ModulesWithData(ctx context.Context) ([]string, error) {
 }
 
 // MemberModules returns, sorted, the modules an erasure of a member queued
-// now would get a part for: those that ever had core.memberships.read or
-// core.register.read and were not removed with their data since.
+// now would get a part for: those that ever had core.memberships.read,
+// core.register.read or an import list with a member field and were not removed with their data since.
 func (s *Service) MemberModules(ctx context.Context) ([]string, error) {
 	return ListMemberModules(ctx, s.st)
 }

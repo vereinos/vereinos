@@ -3,10 +3,14 @@ package oidc
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/base64"
 	"errors"
+	"io"
 	"maps"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -38,7 +42,7 @@ func TestCallToken(t *testing.T) {
 	e := newEnv(t)
 	s := e.callSigner()
 	const target = "/vos/export?subject=s-1"
-	tok, err := s.CallToken("imkerei", "GET", target)
+	tok, err := s.CallToken("imkerei", "GET", target, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -56,7 +60,7 @@ func TestCallToken(t *testing.T) {
 	if jti, _ := claims["jti"].(string); len(jti) != 22 {
 		t.Fatalf("jti = %v, want 16 bytes base64url", claims["jti"])
 	}
-	tok2, _ := s.CallToken("imkerei", "GET", target)
+	tok2, _ := s.CallToken("imkerei", "GET", target, nil)
 	if _, claims2 := e.verifyIDToken(tok2); claims2["jti"] == claims["jti"] {
 		t.Fatal("two tokens share a jti")
 	}
@@ -65,6 +69,29 @@ func TestCallToken(t *testing.T) {
 	r.Header.Set("Authorization", "Bearer "+tok)
 	if _, err := modcall.Verify(r, e.jwksKeys(), issuer, "imkerei", e.now); err != nil {
 		t.Fatalf("modcall.Verify refuses a call token of the provider: %v", err)
+	}
+
+	// With a body the claim vos_body_sha256 comes on top, also for an empty
+	// one, and modcall.Verify hands on exactly that body.
+	for _, body := range []string{`{"a":1}`, ""} {
+		tok, err := s.CallToken("imkerei", "POST", target, []byte(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, claims := e.verifyIDToken(tok)
+		sum := sha256.Sum256([]byte(body))
+		if got := slices.Sorted(maps.Keys(claims)); !slices.Equal(got, []string{"aud", "exp", "htm", "iat", "iss", "jti", "vos_body_sha256", "vos_path"}) ||
+			claims["vos_body_sha256"] != base64.RawURLEncoding.EncodeToString(sum[:]) {
+			t.Fatalf("claims with body = %v", claims)
+		}
+		r := httptest.NewRequest("POST", target, strings.NewReader(body))
+		r.Header.Set("Authorization", "Bearer "+tok)
+		if _, err := modcall.Verify(r, e.jwksKeys(), issuer, "imkerei", e.now); err != nil {
+			t.Fatalf("modcall.Verify refuses a call token with body: %v", err)
+		}
+		if got, _ := io.ReadAll(r.Body); string(got) != body {
+			t.Fatalf("body = %q, want %q", got, body)
+		}
 	}
 
 	// An ID token of the provider for the same module, same key and
@@ -76,7 +103,7 @@ func TestCallToken(t *testing.T) {
 	}
 
 	for _, bad := range [][3]string{{"", "GET", target}, {"imkerei", "", target}, {"imkerei", "GET", "vos/health"}} {
-		if _, err := s.CallToken(bad[0], bad[1], bad[2]); err == nil {
+		if _, err := s.CallToken(bad[0], bad[1], bad[2], nil); err == nil {
 			t.Errorf("CallToken%q issued", bad)
 		}
 	}

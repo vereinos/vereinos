@@ -22,7 +22,9 @@ import (
 // testSigner hands out a fixed token; the fake modules do not check it.
 type testSigner struct{}
 
-func (testSigner) CallToken(moduleID, method, target string) (string, error) { return "token", nil }
+func (testSigner) CallToken(moduleID, method, target string, _ []byte) (string, error) {
+	return "token", nil
+}
 
 var testNow = time.Date(2026, 11, 4, 9, 30, 0, 0, time.UTC)
 
