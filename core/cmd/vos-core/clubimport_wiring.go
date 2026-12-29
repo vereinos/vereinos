@@ -13,7 +13,8 @@ import (
 	"vereinos.org/vereinos/core/internal/server"
 )
 
-// newClubImport builds the import of the member list (docs/import.md).
+// newClubImport builds the import of the member list and into the lists of
+// modules (docs/import.md).
 // It keeps no state besides the store, so the API, the desk and the purge
 // each build their own.
 func newClubImport(c *core) (*clubimport.Service, error) {
@@ -23,6 +24,10 @@ func newClubImport(c *core) (*clubimport.Service, error) {
 	}
 	if c.departments != nil {
 		opts.Departments = c.departments
+	}
+	opts.Lists = &clubimport.ListOptions{Identifier: c.auth, Rights: c.roles, Caller: c.moduleCalls, Subjects: c.oidc, Audit: c.audit}
+	if c.erasure != nil {
+		opts.Lists.Unlocked = c.erasure.Kick
 	}
 	return clubimport.New(opts)
 }

@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"vereinos.org/vereinos/core/internal/audit"
+	"vereinos.org/vereinos/core/internal/importgate"
 	"vereinos.org/vereinos/core/internal/modcall"
 	"vereinos.org/vereinos/core/internal/store"
 	"vereinos.org/vereinos/core/internal/store/storetest"
@@ -878,6 +879,53 @@ func TestAddRetained(t *testing.T) {
 			e := newEnv(t)
 			if _, err := e.log.Append(context.Background(), entry(ActionPart, account, d)); err != nil {
 				t.Fatal(err)
+			}
+		})
+	}
+}
+
+// While the core saves an import into a module, the module is not asked to
+// erase, also after a restart; others are. The part goes out once the save
+// ended or its lock ran out.
+func TestImportSaveHoldsErasure(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		end  func(e *env, lock int64)
+	}{
+		{"save ended", func(e *env, lock int64) {
+			if err := e.st.Tx(context.Background(), func(tx *sql.Tx) error { return importgate.UnlockTx(context.Background(), tx, "imkerei", lock) }); err != nil {
+				e.t.Fatal(err)
+			}
+		}},
+		{"lock ran out", func(e *env, _ int64) { e.clock.advance(importgate.LockFor) }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newEnv(t)
+			bees, chat := e.addModule("imkerei", erased("imkerei")), e.addModule("chat", erased("chat"))
+			var lock int64
+			if err := e.st.Tx(context.Background(), func(tx *sql.Tx) (err error) {
+				lock, err = importgate.LockTx(context.Background(), tx, "imkerei", e.clock.now())
+				return err
+			}); err != nil {
+				t.Fatal(err)
+			}
+			e.enqueue(account, "test")
+			e.runOnce()
+			if err := e.st.Close(); err != nil {
+				t.Fatal(err)
+			}
+			e.open()
+			e.runOnce()
+			if len(bees.calls()) != 0 || len(chat.calls()) != 1 {
+				t.Fatalf("calls during the save: %d and %d, want 0 and 1", len(bees.calls()), len(chat.calls()))
+			}
+			if attempts, _, lastErr := e.part("imkerei"); attempts != 0 || lastErr.Valid {
+				t.Fatalf("waiting counts as a failure: %d %v", attempts, lastErr)
+			}
+			tc.end(e, lock)
+			e.runOnce()
+			if len(bees.calls()) != 1 || e.count("erasure_parts") != 0 {
+				t.Fatalf("after the save: %d calls, %d parts", len(bees.calls()), e.count("erasure_parts"))
 			}
 		})
 	}

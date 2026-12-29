@@ -21,7 +21,7 @@ Der Assistenten-Stand enthält keine Datei, keine Namen und keine Kennungen von 
 
 **Löschung auf Antrag (Art. 17):** Der Kern merkt sich gelöschte Personen nicht, auch nicht als Kennung. Eine alte Liste, die eine auf Antrag gelöschte Person noch enthält, würde sie beim Import wieder anlegen. Wer importiert, muss die Quelldatei vorher um solche Personen bereinigen; der Assistent weist im ersten Schritt darauf hin. Trägt die Zeile eine ID, die das Register nicht kennt, zählt die Vorschau sie eigens („mit unbekannter ID“) und weist darauf hin, dass es auf Antrag gelöschte Personen sein können; eine Sperre gibt es bewusst nicht (Entscheidung 2026-11-09), die Person, die importiert, entscheidet.
 
-**Zugriff:** nur mit `core.members.write`, das auch das Anlegen und Ändern einzelner Mitglieder erlaubt, und für den Import selbst mit einer frisch bestätigten Sitzung (zweiter Faktor), weil viele Datensätze auf einmal entstehen oder sich ändern. Austritte prüft der Kern wie bei „Austritt eintragen“ (`leaveGuard`): keine Rechteausweitung über den Import, immer mindestens eine wirksame Verwaltung. Module sind nicht beteiligt; der Kern ruft kein Modul auf.
+**Zugriff:** nur mit `core.members.write`, das auch das Anlegen und Ändern einzelner Mitglieder erlaubt, und für den Import selbst mit einer frisch bestätigten Sitzung (zweiter Faktor), weil viele Datensätze auf einmal entstehen oder sich ändern. Austritte prüft der Kern wie bei „Austritt eintragen“ (`leaveGuard`): keine Rechteausweitung über den Import, immer mindestens eine wirksame Verwaltung. Am Import der Mitgliederliste sind Module nicht beteiligt.
 
 **Prüfprotokoll:** Schaltet der Import Angaben ein, `member.fields_set` (nur Feldnamen). Je übernommenem Mitglied `member.create` (mit den Namen der gesetzten Angaben in `fields`), je geändertem `member.update` (nur die Feldnamen in `fields`), je eingetragenem oder ersetztem Austritt `member.leave`, alle mit dem Detail `source=import`, einmal `import.members` (Auslöser `user/<konto-id>`, Details `count_created`, `count_updated`, `count_skipped`, `count_omitted`, `columns`, `rows`, `format`, `sheet`), in derselben Transaktion wie der Import. Nie Namen, Daten, alte oder neue Werte, Dateinamen oder Blattnamen. Vorschau und Assistenten-Stand schreiben nichts; der KI-Vorschlag schreibt nur `ai.call` des [KI-Gateways](ki.md). Siehe [Prüfprotokoll](pruefprotokoll.md).
 
@@ -32,3 +32,29 @@ Der Assistenten-Stand enthält keine Datei, keine Namen und keine Kennungen von 
 **Rechtsgrundlage:** Art. 6 Abs. 1 lit. b DSGVO (Mitgliederverwaltung nach der Satzung) für den Import, Art. 6 Abs. 1 lit. f DSGVO für den Assistenten-Stand.
 
 **Auskunft (Art. 15):** `GET /api/v1/club-import/wizard` zeigt dem Konto seinen Stand; die [DSGVO-Auskunft](auskunft.md) enthält ihn in `core/desk.json` unter `import_wizard` (Stand und Zeitpunkt), auch einen, der wegen seines Alters beim nächsten Lesen gelöscht würde. Eintrag im Verarbeitungsverzeichnis des Kerns: `import_wizard` in `records.Core`. Importierte Mitglieder erscheinen in der Auskunft wie alle anderen.
+
+## Import in Listen von Modulen
+
+**Zweck:** Eine Tabelle des Vereins in die Liste eines Moduls übernehmen ([Import in Module](../import.md#import-in-module)).
+
+**Betroffene:** die Personen in der Tabelle, die importierende Person und die Person, die zustimmt.
+
+| Daten | Zweck | Frist |
+| --- | --- | --- |
+| Die hochgeladene Datei und ihre Zeilen | Prüfen und Weitergeben der zugeordneten Spalten | **Im Kern nicht gespeichert:** nur im Speicher der Anfrage. Der Browser bekommt höchstens 500 Fehler und 100 Hinweise mit dem Inhalt der betroffenen Zelle, 5 Musterzeilen und den Namen der darin gefundenen Mitglieder (`no-store`) |
+| Name und Mitgliedsnummer der Mitglieder im Register | Mitglieder der Tabelle finden, nur im Bereich, den die Person lesen darf | Nur im Speicher der Anfrage |
+| Zustimmung (Tabelle `module_import_consents`): Modul, Liste, Anbieter, Prüfsumme des Gezeigten, Zeitpunkt, Konto | Kennungen von Mitgliedern nur nach einem Ja weitergeben und das nachweisen | Bis zum Zurücknehmen, zum Entfernen des Moduls oder zum Wechsel des Anbieters |
+| Stand für „Später“ (Tabelle `import_list_wizard`): Konto, Modul, Liste, Schritt, Trennzeichen, Nummer des Blatts, Zuordnung | Den Assistenten fortsetzen | **90 Tage** nach der letzten Speicherung; sofort nach dem Import, mit „Jetzt nicht“, mit dem Konto und mit dem Modul |
+| Sperre (Tabelle `module_import_saves`): Modul, Zeitpunkt | Kein zweites Speichern und keine Löschung während eines Speicherns | Höchstens 40 Sekunden gültig, danach mit der nächsten Bereinigung gelöscht; kein Personenbezug |
+
+**Empfänger:** das Modul, dem die Liste gehört, und nur nach bestätigter Zuordnung. Es bekommt die zugeordneten Spalten, Zeilennummern, die paarweise Kennung und die Modulrechte der importierenden Person und statt Name und Nummer das Pseudonym des Mitglieds. Andere Module bekommen ein anderes Pseudonym. Freitextspalten können Namen enthalten; sie gehen mit, wenn die Person sie zuordnet. Was das Modul speichert und wie lange, steht in seinem Beitrag zum Verarbeitungsverzeichnis.
+
+**Rechtsgrundlage:** die des Moduls für seine Daten; für Einlesen, Zustimmung und Stand Art. 6 Abs. 1 lit. f DSGVO.
+
+**Ausforschen:** Ohne `core.members.read` kommt niemand bis zur Suche. Wer nur Abteilungen lesen darf, bekommt für ein Mitglied in einer anderen Abteilung dieselbe Antwort wie für eine unbekannte Person.
+
+**Löschung:** Ein Mitglied, das vor dem Senden gelöscht wurde, geht nicht mehr hinaus. Eine Löschung während des Speicherns erreicht das Modul danach ([Löschung](loeschung.md#ablauf)).
+
+**Auskunft:** der Stand für „Später“ in `core/desk.json` unter `import_list_wizards`. Die Zustimmung erscheint über den Eintrag im Prüfprotokoll. Verarbeitungsverzeichnis: `import_list_wizard`, `module_import_consents` und `module_import` in `records.Core`.
+
+**Grenzen:** Der Kern kann nicht prüfen, was in einem Feld steht, und nicht, ob ein Modul wirklich alles oder nichts speichert. Listen für Einsätze und Daten gesuchter Personen sind nicht erlaubt; das ist eine Regel für Module, keine Sperre.

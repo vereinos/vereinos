@@ -19,6 +19,9 @@
 // Logs
 // and the audit log carry numbers, field names and codes only, never
 // names, dates or ids.
+//
+// The lists modules offer (provides.imports) are imported through the same
+// reader; lists.go, modulecall.go and lists_http.go hold what differs.
 package clubimport
 
 import (
@@ -140,6 +143,7 @@ type Register interface {
 	ImportWith(ctx context.Context, by audit.Actor, ms []members.ImportMember, us []members.ImportUpdate, enable []string, summary members.ImportSummary, after members.ImportAfter) (members.ImportResult, error)
 	Status(m members.Member) members.Status
 	NamesIn(ctx context.Context, texts []string) ([]string, error)
+	ActiveIn(ctx context.Context, q members.Querier, sc access.Scope) ([]members.Member, error)
 }
 
 // Structure is the club structure (departments.Service): the import
@@ -169,6 +173,9 @@ type Options struct {
 	// Departments resolves the columns department and fee type; without it
 	// a mapping of them is CodeUnknown.
 	Departments Structure
+	// Lists turns on the import into lists of modules; nil serves only the
+	// member list.
+	Lists *ListOptions
 }
 
 // Service previews and runs imports and keeps the wizard states.
@@ -179,6 +186,7 @@ type Service struct {
 	now       func() time.Time
 	suggester Suggester
 	structure Structure
+	lists     *ListOptions
 }
 
 // New returns a service on the options.
@@ -186,7 +194,12 @@ func New(opts Options) (*Service, error) {
 	if opts.Store == nil || opts.Members == nil {
 		return nil, errors.New("clubimport: store and members are required")
 	}
-	s := &Service{st: opts.Store, members: opts.Members, log: opts.Logger, now: opts.Now, suggester: opts.Suggester, structure: opts.Departments}
+	s := &Service{st: opts.Store, members: opts.Members, log: opts.Logger, now: opts.Now, suggester: opts.Suggester, structure: opts.Departments, lists: opts.Lists}
+	if s.lists != nil {
+		if err := s.lists.check(); err != nil {
+			return nil, err
+		}
+	}
 	if s.log == nil {
 		s.log = slog.Default()
 	}

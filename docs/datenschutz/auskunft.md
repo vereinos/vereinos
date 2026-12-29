@@ -12,7 +12,7 @@ Wer im Verein ein Konto hat, fordert unter *Konto → Meine Daten* (`/konto/mein
      - **Benachrichtigungen** (`core/notifications.json`): alle Benachrichtigungen des Kontos (Quelle, Art, Wichtigkeit, Titel, Text, Link, Eingang, gelesen) und die Stummschaltungen. Die Idempotenz-Schlüssel fehlen: Sie liegen nur als Hash aus Schlüssel und Empfänger vor, höchstens 7 Tage, und lassen sich ohne Schlüssel und Empfänger-Kennung keinem Konto zuordnen.
      - **Push-Geräte** (`core/push.json`): Bezeichnung, Sprache, eingeschaltet, letzte Meldung, letzte Zustellung und **nur der Host** des Push-Dienstes. Endpunkt-URL und die Schlüssel des Browsers fehlen: Sie sind Zustellschlüssel, mit denen jeder, der die ZIP hat, an das Gerät senden könnte. Die Warteschlange lebt höchstens 24 Stunden und fehlt; der Bericht nennt ihre Anzahl.
      - **Kalender** (`core/calendar.json`): nur Termine für dieses Konto allein (alle Felder außer der zufälligen ID) und ob ein Abo-Link besteht, mit Zeitpunkt, nie der Prüfwert des Tokens. Termine für Rollen oder alle sind keine Daten über die Person und fehlen.
-     - **Schreibtisch und Kacheln** (`core/desk.json`): die Anordnung des Schreibtischs (Kachel, Position, ausgeblendet), die Kachel-Daten der Module (Modul, Art, Inhalt, letzter Aufruf, Ablauf), auch abgelaufene, die noch nicht bereinigt sind, unter `export_wizard` der gespeicherte Stand des [Export-Assistenten](export.md) und unter `import_wizard` der des [Import-Assistenten](import.md), je mit Zeitpunkt (`null` ohne Stand).
+     - **Schreibtisch und Kacheln** (`core/desk.json`): die Anordnung des Schreibtischs (Kachel, Position, ausgeblendet), die Kachel-Daten der Module (Modul, Art, Inhalt, letzter Aufruf, Ablauf), auch abgelaufene, die noch nicht bereinigt sind, unter `export_wizard` der gespeicherte Stand des [Export-Assistenten](export.md) und unter `import_wizard` der des [Import-Assistenten](import.md), je mit Zeitpunkt (`null` ohne Stand), und unter `import_list_wizards` die Stände für [Listen von Modulen](import.md#import-in-listen-von-modulen) mit Modul und Liste.
      - **Zähler** (`core/counters.json`): Modul, Zähler, Zahl, letzte Meldung, Ablauf.
      - **Verbundene KI-Anwendungen** (`core/mcp.json`): je Verbindung Adresse, Name und Host der Anwendung, Zeitpunkt der Zustimmung und der letzten Nutzung, Zahl der Aufrufe; nie Token oder Prüfwerte (siehe [MCP-Gateway](mcp.md)).
      - **Abteilungen** (`core/department_memberships.json`, für ein Mitglied, auch ohne Konto): je Zugehörigkeit Kennung, Abteilungspfad (z. B. „Rehasport / Herzgruppe“), Beitragsart, Beginn, Ende und Status `current`/`future`/`past` (siehe [Abteilungen](abteilungen.md)).
@@ -68,7 +68,7 @@ Liefert ein Modul kein gültiges Verarbeitungsverzeichnis, nimmt der Kern die Da
 | `core/notifications.json` | Benachrichtigungen und Stummschaltungen |
 | `core/push.json` | Push-Geräte ohne Endpunkt-URL und Schlüssel, Anzahl wartender Zustellungen |
 | `core/calendar.json` | Termine nur für das Konto, Abo-Link (nur ob und seit wann) |
-| `core/desk.json` | Anordnung des Schreibtischs, Kachel-Daten der Module und Stand des Export- und des Import-Assistenten |
+| `core/desk.json` | Anordnung des Schreibtischs, Kachel-Daten der Module und Stand des Export- und des Import-Assistenten, auch für Listen von Modulen |
 | `core/counters.json` | Zähler der oberen Leiste |
 | `core/mcp.json` | Verbindungen zu KI-Anwendungen (MCP-Gateway), ohne Token |
 | `core/department_memberships.json` | Zugehörigkeiten zu Abteilungen mit Pfad, Beitragsart, Beginn, Ende und Status |

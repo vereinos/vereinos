@@ -3,6 +3,7 @@ package supervisor
 import (
 	"context"
 	"crypto/x509"
+	"database/sql"
 	"encoding/json"
 	"io"
 	"log/slog"
@@ -30,6 +31,10 @@ type auditList struct{ entries []audit.Entry }
 func (a *auditList) Append(_ context.Context, e audit.Entry) (int64, error) {
 	a.entries = append(a.entries, e)
 	return int64(len(a.entries)), nil
+}
+
+func (a *auditList) AppendTx(ctx context.Context, _ *sql.Tx, e audit.Entry) (int64, error) {
+	return a.Append(ctx, e)
 }
 
 func (a *auditList) List(context.Context, audit.Filter) ([]audit.Record, error) { return nil, nil }

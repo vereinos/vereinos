@@ -449,7 +449,11 @@ POST /vos/import/{kind}/save?subject=…    legt alle Zeilen an oder keine
 
 **Unklarer Ausgang:** Bricht die Verbindung nach dem Senden von `save` ab, weiß der Kern nicht, ob gespeichert wurde. Er wiederholt den Aufruf nie von selbst, sondern lässt neu prüfen: Sind die Zeilen da, stehen sie alle in `existing`, sonst alle in `new`. Das geht nur auf, wenn das Modul alle Zeilen in einer Transaktion speichert.
 
-Im Kern liegen die Aufrufe in `core/internal/modcall` (`ImportCheck`, `ImportSave`). Noch ruft sie niemand auf; der Import-Dienst folgt.
+**Zustimmung:** Eine Liste mit einem Feld `type: member` ruft der Kern erst auf, wenn die Verwaltung für genau diese Liste zugestimmt hat. Ändert ein Update Name oder Recht der Liste oder Schlüssel, Name oder Art eines Felds, braucht es eine neue Zustimmung; Hilfetexte, `headers` und Grenzen dürft ihr ohne sie ändern.
+
+**Löschung während `save`:** Solange der Kern auf `save` wartet, ruft er `/vos/erase` des Moduls nicht auf, bei unklarem Ausgang bis 40 Sekunden nach dem Beginn. Ein Modul, das nach 30 Sekunden abbricht (Pflicht 4), speichert deshalb nie ein schon gelöschtes Mitglied.
+
+Im Kern liegen die Aufrufe in `core/internal/modcall` (`ImportCheck`, `ImportSave`); nur der Import-Dienst ruft sie ([Import in Module](../docs/import.md#import-in-module)). Seine Oberfläche folgt.
 
 ### Mitglieder ohne Konto
 

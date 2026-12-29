@@ -14,6 +14,7 @@ import (
 	"vereinos.org/vereinos/core/internal/access"
 	"vereinos.org/vereinos/core/internal/audit"
 	"vereinos.org/vereinos/core/internal/capability"
+	"vereinos.org/vereinos/core/internal/importgate"
 	"vereinos.org/vereinos/core/internal/manifest"
 )
 
@@ -172,6 +173,9 @@ func (h *Handler) grantCapabilities(ctx context.Context, by audit.Actor, in JobR
 	defer h.updates.Unlock()
 	if err := h.revokeGrants(ctx, by, in.Module, capability.ReasonPublisherChanged, "publisher <> ?", in.Publisher); err != nil {
 		h.log.ErrorContext(ctx, "modules api: removing the capabilities of another publisher failed", "module", in.Module, "err", err)
+	}
+	if err := h.revokeImportConsents(ctx, by, importgate.ReasonPublisherChanged, "module_id = ? AND publisher <> ?", in.Module, in.Publisher); err != nil {
+		h.log.ErrorContext(ctx, "modules api: removing the import consents of another publisher failed", "module", in.Module, "err", err)
 	}
 	for _, c := range in.CapabilityConsent {
 		if err := h.storeCapabilityGrant(ctx, by, in.Module, c, in.Publisher, catalogOrigin(in.Publisher), job, capability.ViaInstall); err != nil {

@@ -110,7 +110,11 @@ func exportSections(st *store.Store, ib *inbox.Service, d *departments.Service, 
 			if err != nil {
 				return nil, err
 			}
-			return deskExport{Desk: d, Tiles: t, ExportWizard: w, ImportWizard: iw}, nil
+			il, err := clubimport.ExportListsOf(ctx, st, id)
+			if err != nil {
+				return nil, err
+			}
+			return deskExport{Desk: d, Tiles: t, ExportWizard: w, ImportWizard: iw, ImportListWizards: il}, nil
 		}),
 		accountSection("counters", func(ctx context.Context, id string) (any, error) { return counters.ExportOf(ctx, st, id) }),
 		accountSection("mcp", func(ctx context.Context, id string) (any, error) { return mcp.ExportOf(ctx, st, id) }),
@@ -143,6 +147,8 @@ type deskExport struct {
 	Tiles        []tiles.ExportTile       `json:"tiles"`
 	ExportWizard *clubexport.ExportWizard `json:"export_wizard"`
 	ImportWizard *clubimport.ImportWizard `json:"import_wizard"`
+	// ImportListWizards are those for lists of modules.
+	ImportListWizards []clubimport.ListWizardExport `json:"import_list_wizards"`
 }
 
 func (d deskExport) Counts() map[string]int {

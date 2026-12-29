@@ -161,6 +161,10 @@ func TestDataExportWiring(t *testing.T) {
 		return out
 	}
 
+	if _, err := st.DB().Exec(`INSERT INTO import_list_wizard (account_id, module_id, kind, state, updated_at)
+		VALUES (?, 'imkerei', 'hives', '{"step":1,"mapping":{"name":"Volk"}}', '2026-12-29T08:00:00Z')`, admin); err != nil {
+		t.Fatal(err)
+	}
 	b.want(b.do("POST", dataexport.Prefix, nil), http.StatusAccepted)
 	b.want(b.do("POST", dataexport.Prefix, nil), http.StatusConflict)
 	own := wait(dataexport.Prefix)
@@ -200,6 +204,9 @@ func TestDataExportWiring(t *testing.T) {
 		if _, ok := files[name]; !ok {
 			t.Errorf("own report misses %s", name)
 		}
+	}
+	if d := string(files["core/desk.json"]); !strings.Contains(d, `"import_list_wizards"`) || !strings.Contains(d, `"hives"`) || !strings.Contains(d, `"Volk"`) {
+		t.Errorf("desk.json without the import into a list: %s", d)
 	}
 	if _, ok := files["core/inbox.json"]; ok {
 		t.Error("own report has an inbox without a member")

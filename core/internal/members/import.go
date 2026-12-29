@@ -11,6 +11,7 @@ import (
 	"time"
 	"unicode"
 
+	"vereinos.org/vereinos/core/internal/access"
 	"vereinos.org/vereinos/core/internal/audit"
 	"vereinos.org/vereinos/core/internal/store"
 )
@@ -224,6 +225,36 @@ func (s *Service) ImportRegister(ctx context.Context) ([]Member, error) {
 	}
 	return ms, nil
 }
+
+// ActiveIn returns, read in q, the members who have not left and whom sc
+// covers, for finding the members a table of an import names.
+func (s *Service) ActiveIn(ctx context.Context, q Querier, sc access.Scope) ([]Member, error) {
+	all, err := allMembers(ctx, q)
+	if err != nil {
+		return nil, fmt.Errorf("members: active members: %w", err)
+	}
+	out := all[:0]
+	for _, m := range all {
+		if s.Status(m) != StatusActive {
+			continue
+		}
+		if !sc.All {
+			in, _, err := s.scopeOfMember(ctx, q, m.ID, sc.Departments)
+			if err != nil {
+				return nil, err
+			}
+			if !in {
+				continue
+			}
+		}
+		out = append(out, m)
+	}
+	return out, nil
+}
+
+// FoldName is what makes two names the same for an import: case folded and
+// white space collapsed.
+func FoldName(v string) string { return foldName(v) }
 
 // DiffImport compares the member m with the row im of an import (checked
 // with CheckImport) and returns the update that makes m like the row, the

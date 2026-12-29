@@ -85,7 +85,17 @@ const eligibleScoped = `JOIN accounts a ON a.id = s.principal_id
 // never for a right that is not scopable or explicit (access.Explicit).
 // Any error gives an empty scope.
 func (s *Service) Scope(ctx context.Context, principalID string, right access.Right) (access.Scope, error) {
-	all, err := s.HasRight(ctx, principalID, right)
+	return s.scope(ctx, s.st.DB(), principalID, right)
+}
+
+// ScopeTx is Scope in tx, for a decision that must hold with the rest of
+// the transaction (package clubimport).
+func (s *Service) ScopeTx(ctx context.Context, tx *sql.Tx, principalID string, right access.Right) (access.Scope, error) {
+	return s.scope(ctx, tx, principalID, right)
+}
+
+func (s *Service) scope(ctx context.Context, q Querier, principalID string, right access.Right) (access.Scope, error) {
+	all, err := s.hasRight(ctx, q, principalID, right)
 	if err != nil {
 		return access.Scope{}, err
 	}
@@ -95,7 +105,7 @@ func (s *Service) Scope(ctx context.Context, principalID string, right access.Ri
 	if !s.Catalog().Has(right) || !validPrincipal(principalID) || !access.Scopable(right) || access.Explicit(right) {
 		return access.Scope{}, nil
 	}
-	rows, err := s.st.DB().QueryContext(ctx, `WITH RECURSIVE sub(id) AS (
+	rows, err := q.QueryContext(ctx, `WITH RECURSIVE sub(id) AS (
 			SELECT s.department_id FROM scoped_role_assignments s `+eligibleScoped+`
 				AND s.principal_id = ?
 				AND EXISTS (SELECT 1 FROM role_rights r WHERE r.role_id = s.role_id AND r."right" = ?)

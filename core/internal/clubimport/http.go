@@ -30,8 +30,9 @@ const (
 
 // Handler serves the API under Prefix. Every request needs Right, answers
 // that turn on fields access.ClubWrite as well; the
-// import also needs a freshly confirmed session (403 reauth_required). No
-// answer is cached.
+// import also needs a freshly confirmed session (403 reauth_required). The
+// lists of modules under /lists have rights of their own (lists_http.go).
+// No answer is cached.
 type Handler struct {
 	s     *Service
 	authz access.Authorizer
@@ -51,6 +52,9 @@ func NewHandler(s *Service, authz access.Authorizer) (*Handler, error) {
 	h.mux.HandleFunc("GET "+Prefix+"/wizard", h.authorized(false, h.wizard))
 	h.mux.HandleFunc("PUT "+Prefix+"/wizard", h.authorized(false, h.saveWizard))
 	h.mux.HandleFunc("DELETE "+Prefix+"/wizard", h.authorized(false, h.deleteWizard))
+	if s.lists != nil {
+		h.listRoutes()
+	}
 	return h, nil
 }
 
@@ -80,11 +84,13 @@ func (h *Handler) authorized(fresh bool, next action) http.HandlerFunc {
 
 // upload is a read request: the file and the optional fields.
 type upload struct {
-	file            []byte
-	mapping         Mapping
-	answers         Answers
-	sep             rune
-	digest          string
+	file    []byte
+	mapping Mapping
+	answers Answers
+	sep     rune
+	digest  string
+	// state is the state of the module, only for a save into a list.
+	state           string
 	headerConfirmed bool
 	// sheet is the index of the sheet of an XLSX or ODS file, 0 by default.
 	sheet int
@@ -106,8 +112,8 @@ var errUploadTooLarge = errors.New("clubimport: upload too large")
 // so nothing goes to a temporary file as with ParseMultipartForm. Fields:
 // file (required) and those named in allowed, out of mapping (JSON object
 // field → header), options (Answers as JSON), sep, sheet (index from 0 as a decimal number), digest,
-// confirm_names (a decimal number) and header_confirmed ("true" or ""); each at most once.
-func readUpload(w http.ResponseWriter, r *http.Request, allowed []string) (upload, error) {
+// state, confirm_names (a decimal number) and header_confirmed ("true" or ""); each at most once.
+func readUpload(w http.ResponseWriter, r *http.Request, allowed []string, maxMapping int64) (upload, error) {
 	var up upload
 	if mt, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || mt != "multipart/form-data" {
 		return up, errUnsupportedMediaType
@@ -141,6 +147,8 @@ func readUpload(w http.ResponseWriter, r *http.Request, allowed []string) (uploa
 			limit = vostable.MaxFileSize
 		case "options":
 			limit = MaxOptions
+		case "mapping":
+			limit = maxMapping
 		}
 		data, err := io.ReadAll(io.LimitReader(part, limit+1))
 		if err != nil {
@@ -176,6 +184,11 @@ func readUpload(w http.ResponseWriter, r *http.Request, allowed []string) (uploa
 			}
 		case "digest":
 			up.digest = string(data)
+		case "state":
+			if len(data) > 0 && !statePattern.Match(data) {
+				return up, &ValidationError{Fields: map[string]string{name: CodeInvalid}}
+			}
+			up.state = string(data)
 		case "confirm_names":
 			n, err := strconv.ParseUint(string(data), 10, 31)
 			if err != nil {
@@ -241,8 +254,8 @@ func tooLargeOr(err error) error {
 
 // readTable reads the request with the fields of allowed and its file,
 // as CSV, XLSX or ODS.
-func readTable(w http.ResponseWriter, r *http.Request, allowed []string) (upload, *vostable.Table, error) {
-	up, err := readUpload(w, r, allowed)
+func readTable(w http.ResponseWriter, r *http.Request, allowed []string, maxMapping int64) (upload, *vostable.Table, error) {
+	up, err := readUpload(w, r, allowed, maxMapping)
 	if err != nil {
 		return up, nil, err
 	}
@@ -269,7 +282,7 @@ func (h *Handler) input(r *http.Request, up upload) (Input, error) {
 }
 
 func (h *Handler) preview(w http.ResponseWriter, r *http.Request, _ access.Principal) {
-	up, t, err := readTable(w, r, tableFields)
+	up, t, err := readTable(w, r, tableFields, maxPart)
 	if err != nil {
 		h.fail(w, r, err)
 		return
@@ -292,7 +305,7 @@ func (h *Handler) preview(w http.ResponseWriter, r *http.Request, _ access.Princ
 // created, recognized ones changed. A done import also ends the stored
 // wizard state.
 func (h *Handler) importMembers(w http.ResponseWriter, r *http.Request, p access.Principal) {
-	up, t, err := readTable(w, r, importFields)
+	up, t, err := readTable(w, r, importFields, maxPart)
 	if err != nil {
 		h.fail(w, r, err)
 		return
@@ -337,7 +350,7 @@ func (h *Handler) suggestionStatus(w http.ResponseWriter, r *http.Request, _ acc
 // fresh session is not needed: the request is pseudonymized and changes
 // nothing, and the import asks for one anyway.
 func (h *Handler) suggestion(w http.ResponseWriter, r *http.Request, p access.Principal) {
-	up, t, err := readTable(w, r, suggestFields)
+	up, t, err := readTable(w, r, suggestFields, maxPart)
 	if err != nil {
 		h.fail(w, r, err)
 		return
@@ -367,28 +380,8 @@ func (h *Handler) wizard(w http.ResponseWriter, r *http.Request, p access.Princi
 }
 
 func (h *Handler) saveWizard(w http.ResponseWriter, r *http.Request, p access.Principal) {
-	if mt, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || mt != "application/json" {
-		// Also keeps forms of other sites out (CSRF): they cannot send JSON
-		// without a preflight.
-		writeError(w, http.StatusUnsupportedMediaType, "unsupported_media_type", nil)
-		return
-	}
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, MaxWizardState))
-	dec.DisallowUnknownFields()
-	var in WizardState
-	err := dec.Decode(&in)
-	if err == nil {
-		if _, tokErr := dec.Token(); tokErr != io.EOF {
-			err = errors.New("data after the JSON object")
-		}
-	}
-	if mbe := (*http.MaxBytesError)(nil); errors.As(err, &mbe) {
-		h.fail(w, r, ErrTooLarge)
-		return
-	}
-	if err != nil {
-		// The decoder's message may quote the input, so it is not passed on.
-		writeError(w, http.StatusBadRequest, "invalid_body", nil)
+	in, ok := h.readWizard(w, r, MaxWizardState)
+	if !ok {
 		return
 	}
 	st, err := h.s.SaveWizard(r.Context(), p.ID, in)
@@ -397,6 +390,35 @@ func (h *Handler) saveWizard(w http.ResponseWriter, r *http.Request, p access.Pr
 		return
 	}
 	writeJSON(w, http.StatusOK, st)
+}
+
+// readWizard reads a wizard state of at most limit bytes; on false it has
+// answered.
+func (h *Handler) readWizard(w http.ResponseWriter, r *http.Request, limit int64) (in WizardState, ok bool) {
+	if mt, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || mt != "application/json" {
+		// Also keeps forms of other sites out (CSRF): they cannot send JSON
+		// without a preflight.
+		writeError(w, http.StatusUnsupportedMediaType, "unsupported_media_type", nil)
+		return in, false
+	}
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit))
+	dec.DisallowUnknownFields()
+	err := dec.Decode(&in)
+	if err == nil {
+		if _, tokErr := dec.Token(); tokErr != io.EOF {
+			err = errors.New("data after the JSON object")
+		}
+	}
+	if mbe := (*http.MaxBytesError)(nil); errors.As(err, &mbe) {
+		h.fail(w, r, ErrTooLarge)
+		return in, false
+	}
+	if err != nil {
+		// The decoder's message may quote the input, so it is not passed on.
+		writeError(w, http.StatusBadRequest, "invalid_body", nil)
+		return in, false
+	}
+	return in, true
 }
 
 func (h *Handler) deleteWizard(w http.ResponseWriter, r *http.Request, p access.Principal) {
@@ -415,6 +437,9 @@ func (h *Handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 		merr *members.ValidationError
 		derr *departments.ValidationError
 	)
+	if failList(w, err) {
+		return
+	}
 	switch {
 	case errors.Is(err, access.ErrUnauthenticated):
 		writeError(w, http.StatusUnauthorized, "unauthenticated", nil)

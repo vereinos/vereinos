@@ -88,11 +88,13 @@ func originLost(s Status) bool {
 // allowed them saw the calm dialog, not the warning. It records
 // module.capability_revoked and builds the ingress again. Without an
 // answer of the supervisor, and for a module without a stored origin, it
-// takes back nothing. vos-core calls it before it listens, the handler
+// takes back nothing. It also takes back the consents for import lists of a
+// module from another publisher (reconcileImportConsents). vos-core calls it before it listens, the handler
 // after every job; ReconcileOriginsSlow follows every minute.
 func (h *Handler) ReconcileOrigins(ctx context.Context) {
 	if h.opts.Supervisor != nil {
 		h.reconcileOrigins(ctx, h.opts.Supervisor.Modules)
+		h.reconcileImportConsents(ctx, h.opts.Supervisor.Modules)
 	}
 }
 
@@ -101,6 +103,7 @@ func (h *Handler) ReconcileOrigins(ctx context.Context) {
 func (h *Handler) ReconcileOriginsSlow(ctx context.Context) {
 	if h.opts.Supervisor != nil {
 		h.reconcileOrigins(ctx, h.opts.Supervisor.ModulesSlow)
+		h.reconcileImportConsents(ctx, h.opts.Supervisor.ModulesSlow)
 	}
 }
 
