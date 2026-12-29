@@ -69,7 +69,7 @@ type ListRights interface {
 }
 
 // ListOptions configures the import into lists of modules; all are
-// required but Unlocked.
+// required but Publishers and Unlocked.
 type ListOptions struct {
 	// Identifier must refuse guests (auth.Service).
 	Identifier access.Identifier
@@ -77,6 +77,10 @@ type ListOptions struct {
 	Caller     ModuleCaller
 	Subjects   Subjects
 	Audit      importgate.Auditor
+	// Publishers returns the publisher the supervisor binds each installed
+	// module to now. Only it tells whether a consent still belongs to the
+	// module; nil or an error means unknown, and then no consent counts.
+	Publishers func(ctx context.Context) (map[string]string, error)
 	// Unlocked is told when a save ended with a clear result, so erasures
 	// waiting for it go on.
 	Unlocked func()
@@ -155,8 +159,9 @@ type listAccess struct {
 // account that is not locked, the right of the list and, with withData and
 // a member field, core.members.read and the consent of the administration.
 // Every request asks it before it reads the file, and callModule again
-// right before it sends.
-func (s *Service) openList(ctx context.Context, tx *sql.Tx, account, module, kind string, withData bool) (listAccess, error) {
+// right before it sends. publisher is the answer of s.publisher from just
+// before tx.
+func (s *Service) openList(ctx context.Context, tx *sql.Tx, account, module, kind, publisher string, withData bool) (listAccess, error) {
 	var a listAccess
 	if err := activeAccount(ctx, tx, account); err != nil {
 		return a, err
@@ -196,7 +201,7 @@ func (s *Service) openList(ctx context.Context, tx *sql.Tx, account, module, kin
 		return a, access.Forbidden(missing...)
 	}
 	if member {
-		state, _, err := importgate.Read(ctx, tx, module, a.Kind)
+		state, _, err := importgate.Read(ctx, tx, module, a.Kind, publisher)
 		if err != nil {
 			return a, err
 		}
@@ -205,6 +210,28 @@ func (s *Service) openList(ctx context.Context, tx *sql.Tx, account, module, kin
 		}
 	}
 	return a, nil
+}
+
+// publisher returns the publisher of module as far as the consent for its
+// list kind needs it, "" if it is unknown.
+func (s *Service) publisher(ctx context.Context, module, kind string) string {
+	return s.publishers(ctx, func(c importgate.Consent) bool { return c.Module == module && c.Kind == kind })[module]
+}
+
+// publishers asks the supervisor for the publishers of the modules if there
+// is a consent that matches; nil if they are unknown. Never call it in a
+// transaction: the answer may take seconds.
+func (s *Service) publishers(ctx context.Context, matches func(importgate.Consent) bool) map[string]string {
+	all, err := importgate.Consents(ctx, s.st.DB())
+	if err != nil || !slices.ContainsFunc(all, matches) || s.lists.Publishers == nil {
+		return nil // importgate.Read reports the error
+	}
+	out, err := s.lists.Publishers(ctx)
+	if err != nil {
+		s.log.WarnContext(ctx, "clubimport: the publishers of the modules are unavailable; until the supervisor answers no consent for members counts", "err", err)
+		return nil
+	}
+	return out
 }
 
 // activeAccount returns access.ErrUnauthenticated unless account is a
@@ -278,6 +305,7 @@ func (s *Service) Lists(ctx context.Context, account string) ([]ListInfo, error)
 	if err != nil {
 		return nil, err
 	}
+	publishers := s.publishers(ctx, func(importgate.Consent) bool { return true })
 	out := []ListInfo{}
 	err = s.st.ReadTx(ctx, func(tx *sql.Tx) error {
 		if err := activeAccount(ctx, tx, account); err != nil {
@@ -304,7 +332,7 @@ func (s *Service) Lists(ctx context.Context, account string) ([]ListInfo, error)
 					}
 				}
 				m := *common
-				if m.Consent, _, err = importgate.Read(ctx, tx, l.Module, l.Kind); err != nil {
+				if m.Consent, _, err = importgate.Read(ctx, tx, l.Module, l.Kind, publishers[l.Module]); err != nil {
 					return err
 				}
 				if m.Visible == nil {

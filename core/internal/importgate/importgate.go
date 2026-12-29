@@ -32,6 +32,8 @@ const (
 const (
 	ReasonWithdrawn        = "withdrawn"
 	ReasonPublisherChanged = "publisher_changed"
+	// ReasonRemoved: the module was removed.
+	ReasonRemoved = "removed"
 )
 
 // States of the consent for a list.
@@ -117,36 +119,41 @@ func consents(ctx context.Context, q Querier, where string, args ...any) ([]Cons
 // q, and the consent if there is one. Only StateGiven with a nil error
 // allows pseudonyms.
 //
+// publisher is the one the supervisor binds the installed module to now. A
+// consent for another one is none, and so is every consent while publisher
+// is unknown (""): the row alone does not tell that the module was replaced
+// on the server or core.db restored next to another one.
+//
 // While an update or rollback is not settled, the new code may run already
 // though the core still has the old manifest: then the consent counts only
 // if it covers the new version as well. The publisher of a rollback is not
 // known, so none counts until it is settled.
-func Read(ctx context.Context, q Querier, module string, k manifest.ImportKind) (string, *Consent, error) {
+func Read(ctx context.Context, q Querier, module string, k manifest.ImportKind, publisher string) (string, *Consent, error) {
 	list, err := consents(ctx, q, `WHERE module_id = ? AND kind = ?`, module, k.Kind)
 	if err != nil {
 		return StateMissing, nil, err
 	}
-	if len(list) == 0 {
+	if len(list) == 0 || publisher == "" || list[0].Publisher != publisher {
 		return StateMissing, nil, nil
 	}
 	c := &list[0]
 	if c.ShownSHA256 != ShownSHA256(k) {
 		return StateChanged, c, nil
 	}
-	var publisher string
+	var next string
 	var raw []byte
-	err = q.QueryRowContext(ctx, `SELECT publisher, manifest FROM module_update_consents WHERE module_id = ?`, module).Scan(&publisher, &raw)
+	err = q.QueryRowContext(ctx, `SELECT publisher, manifest FROM module_update_consents WHERE module_id = ?`, module).Scan(&next, &raw)
 	if errors.Is(err, sql.ErrNoRows) {
 		return StateGiven, c, nil
 	}
 	if err != nil {
 		return StateMissing, nil, fmt.Errorf("importgate: read pending update: %w", err)
 	}
-	next, _, err := manifest.ParseInstalled(raw)
-	if err != nil || publisher != c.Publisher {
+	m, _, err := manifest.ParseInstalled(raw)
+	if err != nil || next != c.Publisher {
 		return StateChanged, c, nil
 	}
-	if nk, ok := next.ImportKind(k.Kind); !ok || ShownSHA256(nk) != c.ShownSHA256 {
+	if nk, ok := m.ImportKind(k.Kind); !ok || ShownSHA256(nk) != c.ShownSHA256 {
 		return StateChanged, c, nil
 	}
 	return StateGiven, c, nil
@@ -232,12 +239,12 @@ func UnlockTx(ctx context.Context, tx *sql.Tx, module string, lock int64) error 
 	return nil
 }
 
-// Locked returns the modules locked at now. A lock that would last longer
-// than LockFor comes from a clock that was set back and does not count, so
-// it never holds up an erasure for long.
+// Locked returns the modules locked at now. A lock set just before the clock
+// went back still counts, so the limit is twice LockFor; one that would last
+// longer does not, so it never holds up an erasure for long.
 func Locked(ctx context.Context, q Querier, now time.Time) (map[string]bool, error) {
 	rows, err := q.QueryContext(ctx, `SELECT module_id FROM module_import_saves WHERE locked_until > ? AND locked_until <= ?`,
-		now.UnixMilli(), now.Add(LockFor).UnixMilli())
+		now.UnixMilli(), now.Add(2*LockFor).UnixMilli())
 	if err != nil {
 		return nil, fmt.Errorf("importgate: read locks: %w", err)
 	}
@@ -256,10 +263,11 @@ func Locked(ctx context.Context, q Querier, now time.Time) (map[string]bool, err
 	return out, nil
 }
 
-// PurgeLocks deletes the locks that no longer count at now.
+// PurgeLocks deletes the locks that ran out before now. It leaves those
+// further ahead than Locked counts: a save may have set one after now was
+// read, and the next LockTx overwrites a stale one.
 func PurgeLocks(ctx context.Context, db *sql.DB, now time.Time) error {
-	if _, err := db.ExecContext(ctx, `DELETE FROM module_import_saves WHERE locked_until <= ? OR locked_until > ?`,
-		now.UnixMilli(), now.Add(LockFor).UnixMilli()); err != nil {
+	if _, err := db.ExecContext(ctx, `DELETE FROM module_import_saves WHERE locked_until <= ?`, now.UnixMilli()); err != nil {
 		return fmt.Errorf("importgate: purge locks: %w", err)
 	}
 	return nil

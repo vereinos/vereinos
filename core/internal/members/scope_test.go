@@ -42,7 +42,7 @@ func TestListScoped(t *testing.T) {
 	}
 	failure := errors.New("database down")
 	var asked [][]string
-	svc.SetScopeFilter(func(_ context.Context, depts []string) ([]string, error) {
+	svc.SetScopeFilter(func(_ context.Context, _ Querier, depts []string, _ string) ([]string, error) {
 		asked = append(asked, depts)
 		if slices.Contains(depts, "down") {
 			return nil, failure
@@ -65,6 +65,12 @@ func TestListScoped(t *testing.T) {
 	}
 	if len(asked) != 2 {
 		t.Errorf("filter asked %d times: %v", len(asked), asked)
+	}
+	// ActiveIn asks once for all members, not once per member.
+	asked = nil
+	active, err := svc.ActiveIn(ctx, svc.st.DB(), access.Scope{Departments: []string{"d1"}})
+	if err != nil || len(active) != 2 || len(asked) != 1 {
+		t.Errorf("active in scope = %v, %v; asked %d times", active, err, len(asked))
 	}
 }
 
@@ -96,7 +102,7 @@ var fbScope = access.Scope{Departments: []string{"fb", "jugend"}}
 func TestInScopeUsesMemberScope(t *testing.T) {
 	ctx := context.Background()
 	svc, _, _ := newService(t, 3, "2026-10-22")
-	svc.SetScopeFilter(func(context.Context, []string) ([]string, error) {
+	svc.SetScopeFilter(func(context.Context, Querier, []string, string) ([]string, error) {
 		t.Fatal("InScope asked the list filter")
 		return nil, nil
 	})

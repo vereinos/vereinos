@@ -32,7 +32,8 @@ type importConsentJSON struct {
 	Fields []importFieldJSON `json:"fields"`
 	// ShownSHA256 is what PUT wants back.
 	ShownSHA256 string `json:"shown_sha256"`
-	// State is importgate.StateMissing, StateGiven or StateChanged.
+	// State is importgate.StateMissing, StateGiven or StateChanged; missing
+	// also while the supervisor does not tell the publisher.
 	State string `json:"state"`
 	// GrantedAt is when a person agreed, also in StateChanged; "" without.
 	GrantedAt string `json:"granted_at"`
@@ -58,13 +59,9 @@ func (h *Handler) addImportConsents(ctx context.Context, out *listJSON, register
 				if !k.HasMemberField() {
 					continue
 				}
-				state, c, err := importgate.Read(ctx, tx, m.ID, k)
+				state, c, err := importgate.Read(ctx, tx, m.ID, k, m.Publisher)
 				if err != nil {
 					return err
-				}
-				if c != nil && m.Publisher != "" && c.Publisher != m.Publisher {
-					// ReconcileOrigins deletes it.
-					state, c = importgate.StateMissing, nil
 				}
 				j := importConsentJSON{Kind: k.Kind, Name: k.Name, Right: k.Right, ShownSHA256: importgate.ShownSHA256(k), State: state}
 				for _, f := range k.Fields {
@@ -216,23 +213,20 @@ func (h *Handler) dropForeignImportConsents(ctx context.Context, u pendingUpdate
 // reconcileImportConsents takes back the consents of a module that now
 // comes from another publisher, however it got there: replaced by hand on
 // the server, or a core.db restored next to it. Without an answer of the
-// supervisor it takes back nothing. ReconcileOrigins calls it.
-func (h *Handler) reconcileImportConsents(ctx context.Context, modules func(context.Context) ([]Status, error)) {
-	before, err := importgate.Consents(ctx, h.opts.Store.DB())
-	if err != nil {
-		h.log.ErrorContext(ctx, "modules api: comparing the consents for import lists with the publishers failed", "err", err)
-		return
-	}
+// supervisor it takes back nothing, but then no consent counts
+// (importgate.Read). before are the consents read before it was asked.
+func (h *Handler) reconcileImportConsents(ctx context.Context, before []importgate.Consent, modules func() ([]Status, error)) {
 	if len(before) == 0 {
 		return
 	}
-	mods, err := modules(ctx)
+	mods, err := modules()
 	if err != nil {
 		h.originsUnread(ctx, err)
 		return
 	}
 	h.updates.Lock()
 	defer h.updates.Unlock()
+	h.originsFailed = false
 	for _, c := range before {
 		i := slices.IndexFunc(mods, func(s Status) bool { return s.ID == c.Module })
 		if i < 0 || mods[i].Publisher == c.Publisher {

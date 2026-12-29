@@ -18,6 +18,7 @@ import (
 	"unicode/utf8"
 
 	"vereinos.org/vereinos/core/internal/audit"
+	"vereinos.org/vereinos/core/internal/importgate"
 	"vereinos.org/vereinos/core/internal/manifest"
 	"vereinos.org/vereinos/core/internal/store"
 )
@@ -312,9 +313,13 @@ func RemoveClient(ctx context.Context, st *store.Store, log *audit.Log, by audit
 }
 
 // RemoveClientWith is RemoveClient with details for its audit entry, such
-// as who asked for the job when the core cleans up by itself.
+// as who asked for the job when the core cleans up by itself. The consents
+// for its import lists go with an entry each.
 func RemoveClientWith(ctx context.Context, st *store.Store, log *audit.Log, by audit.Actor, id string, details map[string]string) error {
 	err := st.Tx(ctx, func(tx *sql.Tx) error {
+		if err := importgate.RevokeTx(ctx, tx, log, by, importgate.ReasonRemoved, `module_id = ?`, id); err != nil {
+			return err
+		}
 		res, err := tx.ExecContext(ctx, `DELETE FROM oidc_clients WHERE id = ?`, id)
 		if err != nil {
 			return err

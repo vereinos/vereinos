@@ -84,9 +84,10 @@ func TestShownSHA256(t *testing.T) {
 func TestConsent(t *testing.T) {
 	ctx := context.Background()
 	st, log, k := newStore(t), &fakeLog{}, dogs()
+	publisher := "acme"
 	state := func() string {
 		t.Helper()
-		s, _, err := Read(ctx, st.DB(), "hunde", k)
+		s, _, err := Read(ctx, st.DB(), "hunde", k, publisher)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -113,6 +114,14 @@ func TestConsent(t *testing.T) {
 	if len(log.entries) != 1 || log.entries[0].Action != ActionAllowed || log.entries[0].Details["publisher"] != "acme" || log.entries[0].Details["kind"] != "dogs" {
 		t.Fatalf("entries %+v, want one", log.entries)
 	}
+
+	// Only the publisher the supervisor confirms now counts.
+	for _, publisher = range []string{"other", ""} {
+		if s := state(); s != StateMissing {
+			t.Fatalf("publisher %q: %q", publisher, s)
+		}
+	}
+	publisher = "acme"
 
 	// While an update is not settled, only one that keeps publisher and
 	// list leaves the consent as it is.
@@ -163,6 +172,7 @@ func TestConsent(t *testing.T) {
 	if err := allow("other"); err != nil {
 		t.Fatal(err)
 	}
+	publisher = "other"
 	if n := len(log.entries); n != 3 || log.entries[1].Action != ActionRevoked || log.entries[1].Details["reason"] != ReasonPublisherChanged || log.entries[2].Details["publisher"] != "other" {
 		t.Fatalf("entries %+v", log.entries)
 	}
@@ -183,7 +193,7 @@ func TestConsent(t *testing.T) {
 	if _, err := st.DB().Exec(`DROP TABLE module_import_consents`); err != nil {
 		t.Fatal(err)
 	}
-	if s, _, err := Read(ctx, st.DB(), "hunde", k); err == nil || s == StateGiven {
+	if s, _, err := Read(ctx, st.DB(), "hunde", k, publisher); err == nil || s == StateGiven {
 		t.Fatalf("unreadable consent: %q, %v", s, err)
 	}
 }
@@ -211,7 +221,13 @@ func TestLock(t *testing.T) {
 		t.Fatalf("second lock: %v", err)
 	}
 	if !locked(now) || locked(now.Add(LockFor)) || locked(now.Add(-time.Minute)) {
-		t.Fatal("the lock must hold for LockFor and not after the clock was set back")
+		t.Fatal("the lock must hold for LockFor and not after the clock was set far back")
+	}
+	// A clock set back a little, or read just before the lock was taken.
+	for _, d := range []time.Duration{time.Millisecond, time.Second, LockFor} {
+		if err := PurgeLocks(ctx, st.DB(), now.Add(-d)); err != nil || !locked(now.Add(-d)) {
+			t.Fatalf("lock gone %v before it was taken: %v", d, err)
+		}
 	}
 	second, err := lock(now.Add(LockFor))
 	if err != nil {

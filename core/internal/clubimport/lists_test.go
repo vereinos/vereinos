@@ -160,6 +160,9 @@ type listEnv struct {
 	rights   *fakeRights
 	mod      *fakeModule
 	unlocked int
+	// publisher of hunde as the supervisor tells it; supErr fails that.
+	publisher string
+	supErr    error
 	// kinds are the lists of the module hunde.
 	kinds []manifest.ImportKind
 }
@@ -169,11 +172,11 @@ type listEnv struct {
 // reader only core.members.read, other only the right of the lists.
 func newListEnv(t *testing.T) *listEnv {
 	t.Helper()
-	e := &listEnv{env: newEnv(t), mod: &fakeModule{entries: map[string]bool{}, states: map[string]bool{}}}
+	e := &listEnv{env: newEnv(t), mod: &fakeModule{entries: map[string]bool{}, states: map[string]bool{}}, publisher: "acme"}
 	e.auth.rights[admin] = append(e.auth.rights[admin], care, access.ModulesManage)
 	e.auth.rights[other] = []access.Right{care}
-	e.members.SetMemberScope(func(ctx context.Context, q members.Querier, id string, depts []string, day string) (bool, bool, error) {
-		return departments.MemberScope(ctx, q, id, depts, day)
+	e.members.SetScopeFilter(func(ctx context.Context, q members.Querier, depts []string, day string) ([]string, error) {
+		return departments.MembersInScope(ctx, q, depts, day)
 	})
 	e.rights = &fakeRights{testAuth: e.auth, scopes: map[string]access.Scope{}}
 	e.start()
@@ -189,7 +192,10 @@ func newListEnv(t *testing.T) *listEnv {
 func (e *listEnv) start() {
 	e.t.Helper()
 	opts := Options{Store: e.st, Members: e.members, Departments: e.depts, Now: func() time.Time { return e.now }, Logger: e.s.log,
-		Lists: &ListOptions{Identifier: e.rights, Rights: e.rights, Caller: e.mod, Subjects: fakeSubjects{}, Audit: e.log, Unlocked: func() { e.unlocked++ }}}
+		Lists: &ListOptions{Identifier: e.rights, Rights: e.rights, Caller: e.mod, Subjects: fakeSubjects{}, Audit: e.log, Unlocked: func() { e.unlocked++ },
+			Publishers: func(context.Context) (map[string]string, error) {
+				return map[string]string{"hunde": e.publisher}, e.supErr
+			}}}
 	var err error
 	if e.s, err = New(opts); err != nil {
 		e.t.Fatal(err)
@@ -317,6 +323,8 @@ func TestListWithoutConsentSendsNothing(t *testing.T) {
 			k.Fields[0].Name = label("Nummer")
 			e.setKinds(k, stockKind())
 		}, http.StatusConflict, "consent_missing"},
+		{"other publisher", func(e *listEnv) { e.publisher = "other" }, http.StatusConflict, "consent_missing"},
+		{"unknown publisher", func(e *listEnv) { e.supErr = errors.New("down") }, http.StatusConflict, "consent_missing"},
 		{"unreadable", func(e *listEnv) { e.exec(`DROP TABLE module_import_consents`) }, http.StatusInternalServerError, "internal"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -352,6 +360,8 @@ func TestCallModuleChecksAgain(t *testing.T) {
 		want  error
 	}{
 		{"consent taken back", func(e *listEnv, _ string) { e.revoke() }, errConsentMissing},
+		{"other publisher", func(e *listEnv, _ string) { e.publisher = "other" }, errConsentMissing},
+		{"unknown publisher", func(e *listEnv, _ string) { e.supErr = errors.New("down") }, errConsentMissing},
 		{"unreadable consent", func(e *listEnv, _ string) { e.exec(`DROP TABLE module_import_consents`) }, nil},
 		{"right of the list gone", func(e *listEnv, _ string) { e.auth.rights[admin] = []access.Right{access.MembersRead} }, access.ErrForbidden},
 		{"core.members.read gone", func(e *listEnv, _ string) { e.auth.rights[admin] = []access.Right{care} }, access.ErrForbidden},
@@ -384,7 +394,7 @@ func TestCallModuleChecksAgain(t *testing.T) {
 				m := e.erika()
 				var a listAccess
 				if err := e.st.ReadTx(t.Context(), func(tx *sql.Tx) (err error) {
-					a, err = e.s.openList(t.Context(), tx, admin, "hunde", "dogs", true)
+					a, err = e.s.openList(t.Context(), tx, admin, "hunde", "dogs", "acme", true)
 					return err
 				}); err != nil {
 					t.Fatal(err)
@@ -544,6 +554,11 @@ func TestLists(t *testing.T) {
 	if m := get(admin)[0].Members; !m.Numbers || !*m.Visible {
 		t.Fatalf("with a member %+v", m)
 	}
+	e.supErr = errors.New("down")
+	if l := get(admin)[0]; l.Members.Consent != importgate.StateMissing || !slices.Equal(l.Blocked, []Blocked{{BlockedConsent, access.ModulesManage}}) {
+		t.Fatalf("without the supervisor %+v", l)
+	}
+	e.supErr = nil
 	e.revoke()
 	// other lacks both; the answer names the rights of who can help.
 	got := get(other)[0]
@@ -774,6 +789,20 @@ func TestListRowErrors(t *testing.T) {
 	}
 	if p := e.check(dogsPath, dogsMapping, good.String()); len(p.Errors) != MaxListErrors || !p.ErrorsTruncated || p.Failed != MaxListErrors+1 {
 		t.Errorf("module: %d errors, truncated %v, %d failed", len(p.Errors), p.ErrorsTruncated, p.Failed)
+	}
+}
+
+// At most maxListRuns previews wait for a module; one more is refused before
+// its file is read.
+func TestListRunsAtATime(t *testing.T) {
+	e := newListEnv(t)
+	for range maxListRuns {
+		e.h.listRuns <- struct{}{}
+	}
+	e.wantStatus(e.send(admin, true, "POST", stockPath+"/preview", strings.NewReader("x"), "text/plain"), 409, "busy")
+	<-e.h.listRuns
+	for range 2 { // a finished one frees its slot
+		e.check(stockPath, `{"name":"Chip"}`, erikaCSV)
 	}
 }
 

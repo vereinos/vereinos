@@ -37,6 +37,8 @@ type Handler struct {
 	s     *Service
 	authz access.Authorizer
 	mux   *routes.Mux
+	// listRuns holds a slot per running preview or save of a list.
+	listRuns chan struct{}
 }
 
 // NewHandler builds the API on s.
@@ -44,7 +46,7 @@ func NewHandler(s *Service, authz access.Authorizer) (*Handler, error) {
 	if s == nil || authz == nil {
 		return nil, errors.New("clubimport: service and authorizer are required")
 	}
-	h := &Handler{s: s, authz: authz, mux: routes.NewMux()}
+	h := &Handler{s: s, authz: authz, mux: routes.NewMux(), listRuns: make(chan struct{}, maxListRuns)}
 	h.mux.HandleFunc("POST "+Prefix+"/members/preview", h.authorized(false, h.preview))
 	h.mux.HandleFunc("GET "+Prefix+"/suggestion", h.authorized(false, h.suggestionStatus))
 	h.mux.HandleFunc("POST "+Prefix+"/members/suggestion", h.authorized(false, h.suggestion))

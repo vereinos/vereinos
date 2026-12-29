@@ -58,7 +58,8 @@ type listResult struct {
 
 // callModule is the only way to a module for an import: the one place that
 // makes pseudonyms for it and calls ImportCheck and ImportSave
-// (TestOneWayToModule). Right before, it reads in one transaction
+// (TestOneWayToModule). Right before, it asks the supervisor for the
+// publisher the consent must belong to and reads in one transaction
 // whether the account still has its rights, the list its consent, the
 // module this list and the core every member found; any doubt, an error
 // included, sends nothing. A save also takes the lock of the module and its
@@ -68,8 +69,9 @@ func (s *Service) callModule(ctx context.Context, c listCall) (listResult, error
 	call := modcall.ImportCall{Module: module, Upstream: c.access.Upstream}
 	var lock int64
 	var lockedAt time.Time
+	publisher := s.publisher(ctx, module, c.access.Kind.Kind)
 	prepare := func(tx *sql.Tx) error {
-		now, err := s.openList(ctx, tx, c.account, module, c.access.Kind.Kind, true)
+		now, err := s.openList(ctx, tx, c.account, module, c.access.Kind.Kind, publisher, true)
 		if err != nil {
 			if errors.Is(err, errListUnknown) {
 				return errListChanged

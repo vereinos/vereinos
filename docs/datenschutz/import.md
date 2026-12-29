@@ -45,9 +45,11 @@ Der Assistenten-Stand enthält keine Datei, keine Namen und keine Kennungen von 
 | Name und Mitgliedsnummer der Mitglieder im Register | Mitglieder der Tabelle finden, nur im Bereich, den die Person lesen darf | Nur im Speicher der Anfrage |
 | Zustimmung (Tabelle `module_import_consents`): Modul, Liste, Anbieter, Prüfsumme des Gezeigten, Zeitpunkt, Konto | Kennungen von Mitgliedern nur nach einem Ja weitergeben und das nachweisen | Bis zum Zurücknehmen, zum Entfernen des Moduls oder zum Wechsel des Anbieters |
 | Stand für „Später“ (Tabelle `import_list_wizard`): Konto, Modul, Liste, Schritt, Trennzeichen, Nummer des Blatts, Zuordnung | Den Assistenten fortsetzen | **90 Tage** nach der letzten Speicherung; sofort nach dem Import, mit „Jetzt nicht“, mit dem Konto und mit dem Modul |
-| Sperre (Tabelle `module_import_saves`): Modul, Zeitpunkt | Kein zweites Speichern und keine Löschung während eines Speicherns | Höchstens 40 Sekunden gültig, danach mit der nächsten Bereinigung gelöscht; kein Personenbezug |
+| Sperre (Tabelle `module_import_saves`): Modul, Zeitpunkt | Kein zweites Speichern und keine Löschung während eines Speicherns | Höchstens 40 Sekunden gültig (80, wenn die Uhr zurückgestellt wird), danach mit der nächsten Bereinigung gelöscht; kein Personenbezug |
 
 **Empfänger:** das Modul, dem die Liste gehört, und nur nach bestätigter Zuordnung. Es bekommt die zugeordneten Spalten, Zeilennummern, die paarweise Kennung und die Modulrechte der importierenden Person und statt Name und Nummer das Pseudonym des Mitglieds. Andere Module bekommen ein anderes Pseudonym. Freitextspalten können Namen enthalten; sie gehen mit, wenn die Person sie zuordnet. Was das Modul speichert und wie lange, steht in seinem Beitrag zum Verarbeitungsverzeichnis.
+
+**Wiederherstellung:** Ein zurückgespieltes Backup bringt auch Zustimmungen zurück, die seitdem zurückgenommen wurden. Die Verwaltung prüft sie danach und nimmt sie bei Bedarf erneut zurück.
 
 **Rechtsgrundlage:** die des Moduls für seine Daten; für Einlesen, Zustimmung und Stand Art. 6 Abs. 1 lit. f DSGVO.
 

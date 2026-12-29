@@ -20,8 +20,14 @@ const (
 	maxListMapping = 32 << 10
 	// listAnswerTime is how long the answer may take from the end of the
 	// upload on. The server gives a request 30 seconds, less than a module
-	// may need (modcall.ImportTimeout).
-	listAnswerTime = modcall.ImportTimeout + 25*time.Second
+	// (modcall.ImportTimeout) and before it the supervisor may need.
+	listAnswerTime = modcall.ImportTimeout + 40*time.Second
+	// listUploadTime is what the server gives a request, again from the
+	// moment the supervisor has answered.
+	listUploadTime = 30 * time.Second
+	// maxListRuns is how many previews and saves run at a time: each holds
+	// its file and rows in memory while the module answers.
+	maxListRuns = 4
 )
 
 var (
@@ -60,14 +66,19 @@ type listAction func(w http.ResponseWriter, r *http.Request, p access.Principal,
 
 // list runs next for an account that may use the list of the path
 // (openList), before anything of the body is read; with fresh only in a
-// freshly confirmed session.
+// freshly confirmed session, withData at most maxListRuns at a time.
 func (h *Handler) list(withData, fresh bool, next listAction) http.HandlerFunc {
 	return h.identified(func(w http.ResponseWriter, r *http.Request, p access.Principal) {
 		ctx := r.Context()
+		module, kind := r.PathValue("module"), r.PathValue("kind")
+		publisher := ""
+		if withData {
+			publisher = h.s.publisher(ctx, module, kind)
+		}
 		var a listAccess
 		err := h.s.st.ReadTx(ctx, func(tx *sql.Tx) error {
 			var err error
-			a, err = h.s.openList(ctx, tx, p.ID, r.PathValue("module"), r.PathValue("kind"), withData)
+			a, err = h.s.openList(ctx, tx, p.ID, module, kind, publisher, withData)
 			return err
 		})
 		if err != nil {
@@ -77,6 +88,16 @@ func (h *Handler) list(withData, fresh bool, next listAction) http.HandlerFunc {
 		if fresh && !p.Fresh {
 			writeError(w, http.StatusForbidden, "reauth_required", nil)
 			return
+		}
+		if withData {
+			select {
+			case h.listRuns <- struct{}{}:
+				defer func() { <-h.listRuns }()
+			default:
+				h.fail(w, r, importgate.ErrBusy)
+				return
+			}
+			giveTime(w, listUploadTime)
 		}
 		next(w, r, p, a)
 	})
@@ -94,18 +115,24 @@ func (h *Handler) listLists(w http.ResponseWriter, r *http.Request, p access.Pri
 }
 
 // readList reads the upload and then gives the answer the time a module
-// may need. Both deadlines: when the one for reading passes, the server
-// takes the browser for gone and cancels the request.
+// may need.
 func readList(w http.ResponseWriter, r *http.Request, allowed []string) (upload, *vostable.Table, error) {
 	up, t, err := readTable(w, r, allowed, maxListMapping)
 	if err == nil {
-		until := time.Now().Add(listAnswerTime)
-		rc := http.NewResponseController(w)
-		// Without deadlines (tests with a recorder) there is nothing to move.
-		_ = rc.SetReadDeadline(until)
-		_ = rc.SetWriteDeadline(until)
+		giveTime(w, listAnswerTime)
 	}
 	return up, t, err
+}
+
+// giveTime moves both deadlines of the request to d from now: when the one
+// for reading passes, the server takes the browser for gone and cancels the
+// request.
+func giveTime(w http.ResponseWriter, d time.Duration) {
+	until := time.Now().Add(d)
+	rc := http.NewResponseController(w)
+	// Without deadlines (tests with a recorder) there is nothing to move.
+	_ = rc.SetReadDeadline(until)
+	_ = rc.SetWriteDeadline(until)
 }
 
 func (h *Handler) previewList(w http.ResponseWriter, r *http.Request, p access.Principal, a listAccess) {

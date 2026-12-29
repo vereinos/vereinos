@@ -9,6 +9,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -22,6 +23,7 @@ import (
 	"vereinos.org/vereinos/core/internal/manifest"
 	"vereinos.org/vereinos/core/internal/members"
 	"vereinos.org/vereinos/core/internal/modcall"
+	"vereinos.org/vereinos/core/internal/modules"
 	"vereinos.org/vereinos/core/internal/oidc"
 	"vereinos.org/vereinos/core/internal/roles"
 	"vereinos.org/vereinos/core/internal/store/storetest"
@@ -124,7 +126,25 @@ type listFixture struct {
 
 func newListFixture(t *testing.T) *listFixture {
 	t.Helper()
-	c, h, code := newWiredCore(t, storetest.New(t))
+	return newListFixtureOf(t, supervisorSocket(t, supervisedBy("acme")))
+}
+
+// supervisedBy is the answer of the supervisor for hunde from publisher.
+func supervisedBy(publisher string) string {
+	return `{"modules":[{"id":"hunde","name":{"de":"Hunde","en":"Dogs"},"version":"2026.10.0","installed_at":"2026-12-28T10:00:00Z","publisher":"` + publisher + `",
+		"database":"","state":"running","health":"","db_state":"","db_health":"",
+		"resources":{"memory_limit_mb":64,"cpu_limit":0.5,"memory_used_bytes":1048576,"cpu_percent":0.5}}]}`
+}
+
+// newListFixtureOf is newListFixture with the supervisor behind socket.
+func newListFixtureOf(t *testing.T, socket string) *listFixture {
+	t.Helper()
+	c, _, code := newWiredCore(t, storetest.New(t))
+	c.supervisorSocket = socket
+	h, _, err := newHandler(c)
+	if err != nil {
+		t.Fatal(err)
+	}
 	f := &listFixture{t: t, c: c, h: h, admin: newBrowser(t, h), mod: &listModule{entries: map[string]bool{}, states: map[string]bool{}, saving: make(chan struct{}, 1)}}
 	adminID := f.admin.setup(code)
 	rec := httptest.NewRecorder()
@@ -274,6 +294,52 @@ func TestImportIntoModule(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.admin.want(f.admin.do("GET", dogsList+"/wizard", nil), http.StatusOK)
+}
+
+// The row of a consent alone is not enough: while the supervisor names
+// another publisher, before any comparison took the row back, or does not
+// answer, also after the start of the core, nothing goes out, and both
+// overviews say so.
+func TestImportNeedsConfirmedPublisher(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		socket func(t *testing.T) string
+		start  bool
+		want   string
+	}{
+		{"same publisher", func(t *testing.T) string { return supervisorSocket(t, supervisedBy("acme")) }, true, importgate.StateGiven},
+		{"another publisher", func(t *testing.T) string { return supervisorSocket(t, supervisedBy("other")) }, false, importgate.StateMissing},
+		{"not reachable", func(t *testing.T) string { return filepath.Join(t.TempDir(), "gone.sock") }, true, importgate.StateMissing},
+		{"no supervisor", func(*testing.T) string { return "" }, true, importgate.StateMissing},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newListFixtureOf(t, tc.socket(t))
+			f.allow()
+			if tc.start {
+				f.c.modulesAPI.ReconcileOrigins(t.Context())
+			}
+			lists := toJSON(t, f.admin.want(f.admin.do("GET", clubimport.Prefix+"/lists", nil), http.StatusOK).body)
+			mods := toJSON(t, f.admin.want(f.admin.do("GET", modules.Prefix, nil), http.StatusOK).body)
+			if !strings.Contains(lists, `"consent":"`+tc.want+`"`) || !strings.Contains(mods, `"state":"`+tc.want+`"`) {
+				t.Errorf("want %s:\n%s\n%s", tc.want, lists, mods)
+			}
+			r := f.post(dogsList+"/preview", map[string]string{"mapping": dogsColumns})
+			save := f.post(dogsList, map[string]string{"mapping": dogsColumns, "digest": strings.Repeat("0", 64), "state": "state-0123456789"})
+			if tc.want == importgate.StateGiven {
+				if r.status != http.StatusOK || len(f.mod.called()) != 1 {
+					t.Fatalf("preview: %d %v", r.status, r.body)
+				}
+				return
+			}
+			if r.str("error") != "consent_missing" || save.str("error") != "consent_missing" || len(f.mod.called()) != 0 {
+				t.Fatalf("preview %v, save %v, calls %v", r.body, save.body, f.mod.called())
+			}
+			var rows int
+			if err := f.c.st.DB().QueryRow(`SELECT count(*) FROM module_import_consents`).Scan(&rows); err != nil || rows != 1 {
+				t.Fatalf("%d rows, %v; the row must still be there for this test", rows, err)
+			}
+		})
+	}
 }
 
 func toJSON(t *testing.T, v any) string {

@@ -10,6 +10,7 @@ import (
 	"vereinos.org/vereinos/core/internal/ai"
 	"vereinos.org/vereinos/core/internal/audit"
 	"vereinos.org/vereinos/core/internal/clubimport"
+	"vereinos.org/vereinos/core/internal/modules"
 	"vereinos.org/vereinos/core/internal/server"
 )
 
@@ -26,10 +27,29 @@ func newClubImport(c *core) (*clubimport.Service, error) {
 		opts.Departments = c.departments
 	}
 	opts.Lists = &clubimport.ListOptions{Identifier: c.auth, Rights: c.roles, Caller: c.moduleCalls, Subjects: c.oidc, Audit: c.audit}
+	if c.supervisorSocket != "" {
+		opts.Lists.Publishers = modulePublishers(modules.NewClient(c.supervisorSocket, slog.Default()))
+	}
 	if c.erasure != nil {
 		opts.Lists.Unlocked = c.erasure.Kick
 	}
 	return clubimport.New(opts)
+}
+
+// modulePublishers returns the publisher of every installed module, with the
+// longer limit: on a slow server the short one could fail every time.
+func modulePublishers(sup *modules.Client) func(context.Context) (map[string]string, error) {
+	return func(ctx context.Context) (map[string]string, error) {
+		mods, err := sup.ModulesSlow(ctx)
+		if err != nil {
+			return nil, err
+		}
+		out := make(map[string]string, len(mods))
+		for _, m := range mods {
+			out[m.ID] = m.Publisher
+		}
+		return out, nil
+	}
 }
 
 // aiSuggester is the AI gateway as clubimport.Suggester: the task

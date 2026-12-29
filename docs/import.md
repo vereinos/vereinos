@@ -282,6 +282,8 @@ Englisch:
 - **Genau eine Liste** eines Moduls eines Anbieters. `shown_sha256` hält fest, was der Text nennt: Schlüssel, Name und Recht der Liste, dazu Schlüssel, Name und Art aller Felder.
 - **Update:** Ändert es etwas davon, gilt die Zustimmung nicht mehr (`changed`), und der nächste Import wartet auf eine neue. Andere Updates lassen sie bestehen. Das Ja zum Update ersetzt sie nicht. Solange ein Update oder Zurücksetzen nicht abgeschlossen ist, gilt sie nur, wenn sie auch zur neuen Version passt; beim Zurücksetzen gilt sie so lange nicht.
 - **Anderer Anbieter** oder **entferntes Modul:** Die Zustimmung wird gelöscht.
+- **Anbieter jedes Mal bestätigt:** Vor jeder Vorschau und jedem Speichern fragt der Kern den Supervisor, von welchem Anbieter das installierte Modul stammt. Nur wenn er zur Zustimmung passt, geht etwas hinaus. Nennt der Supervisor einen anderen oder antwortet er nicht (Zeitlimit 15 Sekunden), gilt die Zustimmung nicht und erscheint überall als `missing`; antwortet er wieder und passt der Anbieter, gilt sie wieder. Seine Antwort ist höchstens 10 Sekunden alt.
+- **Nach einer Wiederherstellung** aus einem Backup gelten die Zustimmungen von damals wieder, auch solche, die seitdem zurückgenommen wurden: Prüfe sie und nimm sie bei Bedarf erneut zurück.
 - **Zurücknehmen** wirkt ab dem nächsten Aufruf des Moduls. Was schon dort ist, bleibt.
 - **Nur im Browser:** nicht über `vos`, Umzug oder Transport. Ein Modul, das der Supervisor nicht kennt (nur mit `vos-core oidc-client set` eingerichtet), kann keine bekommen, weil sein Anbieter unbekannt ist.
 
@@ -303,7 +305,7 @@ Zeilenfehler des Kerns: `required`, `invalid_date`, `too_long`, `member_not_foun
 
 Ohne `mapping` in der Anfrage ruft der Kern das Modul nie: Erst muss die Person die Zuordnung gesehen und bestätigt haben. Danach gehen nur die zugeordneten Spalten der fehlerfreien Zeilen hinaus, dazu ihre Zeilennummern, die Kennung der importierenden Person bei diesem Modul und ihre Rechte dort. Aus einem Mitgliedsfeld wird das Pseudonym, das das Modul auch bei Löschung und Auskunft bekommt. Eine zugeordnete Freitextspalte geht mit, wie sie ist, auch wenn Namen darin stehen.
 
-Nur eine Funktion im Kern bildet diese Pseudonyme und ruft das Modul (`callModule` in `core/internal/clubimport/modulecall.go`, gesichert durch `TestOneWayToModule`). Unmittelbar davor liest sie die Zustimmung aus der Datenbank; ein Lesefehler heißt nein.
+Nur eine Funktion im Kern bildet diese Pseudonyme und ruft das Modul (`callModule` in `core/internal/clubimport/modulecall.go`, gesichert durch `TestOneWayToModule`). Unmittelbar davor fragt sie den Supervisor nach dem Anbieter und liest die Zustimmung aus der Datenbank; ein Fehler heißt nein.
 
 ### Speichern
 
@@ -313,11 +315,11 @@ Der Kern liest und prüft die Datei neu und vergleicht den `digest` der Vorschau
 | --- | --- |
 | `200 {"created":…,"existing":…}` | gespeichert; der Stand für „Später“ ist gelöscht |
 | `409 changed` | Datei, Liste, Mitglieder oder Modulstand haben sich geändert; nichts gespeichert, neue Vorschau nötig |
-| `409 busy` | in dieses Modul speichert gerade jemand; kurz warten |
+| `409 busy` | in dieses Modul speichert gerade jemand, oder es laufen schon 4 Vorschauen und Speichervorgänge für Listen (dann auch bei der Vorschau); kurz warten |
 | `502 module_unavailable` | Modul nicht erreicht, nichts gespeichert |
 | `504 unclear` | Ausgang unklar. Der Kern sendet nie von selbst noch einmal. Eine neue Vorschau zeigt, was schon da ist |
 
-**Sperre:** Solange ein Speichern läuft, nimmt der Kern kein zweites für dieses Modul an und ruft dessen `/vos/erase` nicht auf; [Löschungen](datenschutz/loeschung.md#ablauf) warten. Nach einem klaren Ergebnis endet sie sofort, sonst 40 Sekunden nach dem Beginn. Sie steht in der Datenbank und hält auch nach einem Neustart.
+**Sperre:** Solange ein Speichern läuft, nimmt der Kern kein zweites für dieses Modul an und ruft dessen `/vos/erase` nicht auf; [Löschungen](datenschutz/loeschung.md#ablauf) warten. Nach einem klaren Ergebnis endet sie sofort, sonst 40 Sekunden nach dem Beginn (höchstens 80, wenn in dieser Zeit die Uhr des Servers zurückgestellt wird). Sie steht in der Datenbank und hält auch nach einem Neustart.
 
 ### API für Listen
 
@@ -325,7 +327,7 @@ Präfix `/api/v1/club-import`, `no-store`.
 
 | Endpunkt | Antwort |
 | --- | --- |
-| `GET /lists` | `{"lists":[…]}`: die Listen laufender Module, deren Recht die Person hat, mit `module`, `module_name`, `kind`, `name`, `description`, `right`, `after`, `unique`, `fields` (je `key`, `name`, `description`, `type`, `required`, `max_length`, `targets` = Schlüssel für `mapping`). `blocked` nennt, was vor dem Hochladen fehlt, und das Recht, mit dem jemand helfen kann, nie eine Person: `members_read_missing` (`core.roles.write`), `consent_missing` (`core.modules.manage`). Bei einem Mitgliedsfeld dazu `members`: `can_consent` (die Person darf selbst zustimmen), `consent` (`missing`, `given`, `changed`), `numbers` (Mitgliedsnummern eingeschaltet), `visible` (sieht mindestens ein Mitglied; `null` ohne `core.members.read`) |
+| `GET /lists` | `{"lists":[…]}`: die Listen laufender Module, deren Recht die Person hat, mit `module`, `module_name`, `kind`, `name`, `description`, `right`, `after`, `unique`, `fields` (je `key`, `name`, `description`, `type`, `required`, `max_length`, `targets` = Schlüssel für `mapping`). `blocked` nennt, was vor dem Hochladen fehlt, und das Recht, mit dem jemand helfen kann, nie eine Person: `members_read_missing` (`core.roles.write`), `consent_missing` (`core.modules.manage`). Bei einem Mitgliedsfeld dazu `members`: `can_consent` (die Person darf selbst zustimmen), `consent` (`missing`, `given`, `changed`; `missing` auch, solange der Supervisor den Anbieter nicht bestätigt), `numbers` (Mitgliedsnummern eingeschaltet), `visible` (sieht mindestens ein Mitglied; `null` ohne `core.members.read`) |
 | `POST /lists/{module}/{kind}/preview` | `multipart/form-data` mit `file`, `sep`, `sheet` wie oben und `mapping` (höchstens 32 KiB). Ohne `mapping` nur Kopfzeile, Vorschlag, `missing` und Muster. Mit `mapping` und ohne fehlende Pflichtfelder `checked: true`, `new`, `existing`, `failed`, `errors` (je `line`, `field`, `code`, `value`, `message`; höchstens 500, sonst `errors_truncated`), `warnings` (höchstens 100) und `sample` (5 Zeilen, in `members` der Name des gefundenen Mitglieds je Feld). Ohne Fehler `state` und `digest`. `422 too_large_for_module`, wenn die Anfrage an das Modul größer als 4 MiB wäre; `502 module_unavailable` |
 | `POST /lists/{module}/{kind}` | Speichern: dasselbe mit `mapping`, `digest` und `state` der Vorschau, alle Pflicht (sonst `400 invalid`) |
 | `GET`, `PUT`, `DELETE /lists/{module}/{kind}/wizard` | Stand für „Später“ je Konto und Liste, wie `/wizard`, `step` 0–2, höchstens 8 KB. Es genügt das Recht der Liste, auch solange die Liste gesperrt ist: Der Stand enthält weder Datei noch Zeilen und erreicht das Modul nicht |

@@ -436,11 +436,11 @@ Bei `remove` löscht der Kern nach `202` den Client (mit Upstream, Codes, Tokens
 
 Bevor ein Modul beim Einlesen einer Liste zum ersten Mal Kennungen von Mitgliedern bekommt, stimmt die Administration zu ([Bedeutung und Text](import.md#zustimmung-für-mitglieder)).
 
-- `GET /api/v1/modules` nennt je Modul `import_consents`, einen Eintrag je Liste mit Mitgliedsfeld: `kind`, `name`, `right`, `fields` (`key`, `name`, `type`), `shown_sha256`, `state` (`missing`, `given`, `changed`), `granted_at`.
+- `GET /api/v1/modules` nennt je Modul `import_consents`, einen Eintrag je Liste mit Mitgliedsfeld: `kind`, `name`, `right`, `fields` (`key`, `name`, `type`), `shown_sha256`, `state` (`missing`, `given`, `changed`), `granted_at`. Antwortet der Supervisor nicht oder nennt er einen anderen Herausgeber, ist es `missing`.
 - `PUT /api/v1/modules/{id}/import-consents/{kind}` mit `{"publisher": "…", "shown_sha256": "…"}`, beides so, wie die Person es gesehen hat. `204`. Abweichungen: `409 publisher_differs`, `409 list_changed`; eine Liste ohne Mitgliedsfeld `409 not_requested`; ein nicht installiertes Modul `404` oder, wenn nur der Supervisor es nicht führt, `409 not_installed`; ohne Supervisor `503`.
 - `DELETE` nimmt sie zurück, `204`, auch ohne Zustimmung. Es braucht keine Angaben und keinen Supervisor, damit das Zurücknehmen immer geht, auch wenn sich die Liste inzwischen geändert hat.
 
-Beides nur mit `core.modules.manage` und frischer Bestätigung. Zustimmung und Eintrag `module.import_members_allowed` bzw. `module.import_members_revoked` stehen in derselben Transaktion. Installieren, Update und Zurücksetzen fragen nicht danach; kommt das Modul danach von einem anderen Herausgeber, nimmt der Kern die Zustimmung zurück, bevor er das neue Manifest übernimmt. Wird es von Hand ersetzt, merkt er es beim [Abgleich der Herkunft](modul-faehigkeiten.md#wechsel-der-herkunft).
+Beides nur mit `core.modules.manage` und frischer Bestätigung. Zustimmung und Eintrag `module.import_members_allowed` bzw. `module.import_members_revoked` stehen in derselben Transaktion. Installieren, Update und Zurücksetzen fragen nicht danach; kommt das Modul danach von einem anderen Herausgeber, nimmt der Kern die Zustimmung zurück, bevor er das neue Manifest übernimmt. Wird es von Hand ersetzt, löscht er sie beim [Abgleich der Herkunft](modul-faehigkeiten.md#wechsel-der-herkunft); schon vorher gilt sie nicht, weil der Kern den Herausgeber vor jedem Aufruf des Moduls beim Supervisor erfragt.
 
 ### Update mit Zustimmung
 

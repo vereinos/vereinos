@@ -233,23 +233,17 @@ func (s *Service) ActiveIn(ctx context.Context, q Querier, sc access.Scope) ([]M
 	if err != nil {
 		return nil, fmt.Errorf("members: active members: %w", err)
 	}
-	out := all[:0]
-	for _, m := range all {
-		if s.Status(m) != StatusActive {
-			continue
+	in := map[string]bool{}
+	if !sc.All {
+		ids, err := s.inScope(ctx, q, sc.Departments)
+		if err != nil {
+			return nil, err
 		}
-		if !sc.All {
-			in, _, err := s.scopeOfMember(ctx, q, m.ID, sc.Departments)
-			if err != nil {
-				return nil, err
-			}
-			if !in {
-				continue
-			}
+		for _, id := range ids {
+			in[id] = true
 		}
-		out = append(out, m)
 	}
-	return out, nil
+	return slices.DeleteFunc(all, func(m Member) bool { return s.Status(m) != StatusActive || !sc.All && !in[m.ID] }), nil
 }
 
 // FoldName is what makes two names the same for an import: case folded and

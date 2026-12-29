@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"vereinos.org/vereinos/core/internal/audit"
+	"vereinos.org/vereinos/core/internal/capability"
 	"vereinos.org/vereinos/core/internal/importgate"
 	"vereinos.org/vereinos/core/internal/manifest"
 )
@@ -262,11 +263,22 @@ func TestReconcileImportConsents(t *testing.T) {
 	if s := e.listed(t).State; s != importgate.StateGiven {
 		t.Fatalf("same publisher: %q", s)
 	}
+	e.sup.err = ErrUnreachable
+	if s := e.listed(t).State; s != importgate.StateMissing {
+		t.Fatalf("shown without the supervisor: %q", s)
+	}
+	e.sup.err = nil
 	e.sup.mods[0].Publisher = "other"
 	if s := e.listed(t).State; s != importgate.StateMissing {
 		t.Fatalf("shown for another publisher: %q", s)
 	}
+	// One answer serves the capabilities and the consents.
+	e.addGrantFor(t, "offline", "acme", capability.SourceConsent, ShownProject)
+	e.sup.calls = 0
 	e.h.ReconcileOrigins(t.Context())
+	if e.sup.calls != 1 {
+		t.Fatalf("the supervisor was asked %d times", e.sup.calls)
+	}
 	e.sup.mods[0].Publisher = "acme"
 	if en := e.importEntries(importgate.ActionRevoked); len(en) != 1 || en[0].Actor.Type != audit.ActorSystem || e.listed(t).State != importgate.StateMissing {
 		t.Fatalf("revoked %+v", en)

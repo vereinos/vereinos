@@ -5,9 +5,11 @@ import (
 	"errors"
 	"maps"
 	"slices"
+	"sync"
 
 	"vereinos.org/vereinos/core/internal/audit"
 	"vereinos.org/vereinos/core/internal/capability"
+	"vereinos.org/vereinos/core/internal/importgate"
 )
 
 // Origins of an installed module as the supervisor stores and reports them
@@ -89,12 +91,12 @@ func originLost(s Status) bool {
 // module.capability_revoked and builds the ingress again. Without an
 // answer of the supervisor, and for a module without a stored origin, it
 // takes back nothing. It also takes back the consents for import lists of a
-// module from another publisher (reconcileImportConsents). vos-core calls it before it listens, the handler
-// after every job; ReconcileOriginsSlow follows every minute.
+// module from another publisher (reconcileImportConsents). vos-core calls it
+// before it listens, the handler after every job; ReconcileOriginsSlow
+// follows every minute.
 func (h *Handler) ReconcileOrigins(ctx context.Context) {
 	if h.opts.Supervisor != nil {
-		h.reconcileOrigins(ctx, h.opts.Supervisor.Modules)
-		h.reconcileImportConsents(ctx, h.opts.Supervisor.Modules)
+		h.reconcile(ctx, h.opts.Supervisor.Modules)
 	}
 }
 
@@ -102,12 +104,24 @@ func (h *Handler) ReconcileOrigins(ctx context.Context) {
 // ModulesSlow: on a slow server the short one could fail every time.
 func (h *Handler) ReconcileOriginsSlow(ctx context.Context) {
 	if h.opts.Supervisor != nil {
-		h.reconcileOrigins(ctx, h.opts.Supervisor.ModulesSlow)
-		h.reconcileImportConsents(ctx, h.opts.Supervisor.ModulesSlow)
+		h.reconcile(ctx, h.opts.Supervisor.ModulesSlow)
 	}
 }
 
-func (h *Handler) reconcileOrigins(ctx context.Context, modules func(context.Context) ([]Status, error)) {
+// reconcile compares capabilities and consents with one answer of the
+// supervisor, asked at most once and only if there is something to compare.
+func (h *Handler) reconcile(ctx context.Context, modules func(context.Context) ([]Status, error)) {
+	// Before the answer, so that no consent compared is newer than it.
+	consents, err := importgate.Consents(ctx, h.opts.Store.DB())
+	if err != nil {
+		h.log.ErrorContext(ctx, "modules api: comparing the consents for import lists with the publishers failed", "err", err)
+	}
+	once := sync.OnceValues(func() ([]Status, error) { return modules(ctx) })
+	h.reconcileOrigins(ctx, once)
+	h.reconcileImportConsents(ctx, consents, once)
+}
+
+func (h *Handler) reconcileOrigins(ctx context.Context, modules func() ([]Status, error)) {
 	// In this order: a grant or a finished job read here is older than the
 	// state of the modules it is compared with. The supervisor is asked
 	// without h.updates, so a slow answer holds up no install or consent.
@@ -122,7 +136,7 @@ func (h *Handler) reconcileOrigins(ctx context.Context, modules func(context.Con
 			return
 		}
 	}
-	mods, err := modules(ctx)
+	mods, err := modules()
 	if err != nil {
 		h.originsUnread(ctx, err)
 		return
