@@ -203,7 +203,7 @@ Jeder Pull Request und jeder Push auf `main` durchläuft auf GitHub die Prüfung
 | Teil | Inhalt |
 |---|---|
 | `go` | gofmt, vet, Tests (Wurzel, `sdk`, `templates/module`); auch `./scripts/check go` |
-| `extras` | Fuzz-Tests, Tests mit Werkzeugen des Rechners (`ssh-keygen`, `git`), `fab scan`, Modul-Manifeste, veröffentlichte Modul-Digests gegen den Git-Verlauf, i18n, Shell-Skripte; auch `./scripts/check extras` |
+| `extras` | Fuzz-Tests, Tests mit Werkzeugen des Rechners (`ssh-keygen`, `git`), `fab scan`, Modul-Manifeste, veröffentlichte Modul-Digests gegen den Git-Verlauf, i18n, Datenbank des Kerns ohne `/tmp` (`./scripts/readonlycheck`), Shell-Skripte; auch `./scripts/check extras` |
 | `windows` | vet und Bau für Windows |
 | `web-app` | `web/ui`, `web/topbar`, `web/app`, `web/e2e`: Typen, Tests, Bau |
 | `web-module` | die Oberflächen der Module: Typen, Tests, Bau |

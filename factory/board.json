@@ -9437,9 +9437,51 @@
       "note": "",
       "backlog": null,
       "created": "2026-12-28T12:48:12Z",
-      "updated": "2026-12-28T15:16:25Z",
+      "updated": "2026-12-28T15:25:39Z",
+      "merge_commit": "1e3b87052",
+      "migration": null
+    },
+    {
+      "id": "datenbankfehler-disk-i-o-error-beheben-33b8",
+      "title": "Datenbankfehler disk I/O error beheben",
+      "status": "merged",
+      "round": 2,
+      "branch": "factory/datenbankfehler-disk-i-o-error-beheben-33b8",
+      "worktree": ".worktrees/datenbankfehler-disk-i-o-error-beheben-33b8",
+      "reviews": {
+        "code": "ok",
+        "security": "ok",
+        "ui": "skip",
+        "ux": "skip"
+      },
+      "decision": "merge",
+      "note": "",
+      "backlog": "- [~] Datenbankfehler „disk I/O error“ beim Browsercheck (Pflicht, Maintainer 2026-12-28): Ursache finden und beheben, nicht nur wiederholen. Paket 3. Bisher: vereinzelt, vos-core läuft dort mit --read-only ohne /tmp (Vermutung); 2026-12-28 beim Browsercheck zu Paket 1a HTTP 500, „audit: append: disk I/O error (6410)“, Wiederholung grün. (job datenbankfehler-disk-i-o-error-beheben-33b8)",
+      "created": "2026-12-28T15:25:47Z",
+      "updated": "2026-12-29T08:10:00Z",
       "merge_commit": null,
       "migration": null
+    },
+    {
+      "id": "import-dienst-1-vertrag-schutz-und-pruef-3ef1",
+      "title": "Import-Dienst 1: Vertrag, Schutz und Pruefwerkzeug",
+      "status": "approve",
+      "round": 3,
+      "branch": "factory/import-dienst-1-vertrag-schutz-und-pruef-3ef1",
+      "worktree": ".worktrees/import-dienst-1-vertrag-schutz-und-pruef-3ef1",
+      "reviews": {
+        "code": "ok",
+        "security": "ok",
+        "ui": "ok",
+        "ux": "ok"
+      },
+      "decision": null,
+      "note": "wartet auf Ja des Maintainers vor dem Merge",
+      "backlog": null,
+      "created": "2026-12-28T19:38:15Z",
+      "updated": "2026-12-28T22:04:55Z",
+      "merge_commit": null,
+      "migration": "0058"
     }
   ]
 }

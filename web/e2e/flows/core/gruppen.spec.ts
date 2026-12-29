@@ -63,7 +63,8 @@ test('Regel-Editor', async ({ page, vos }) => {
 test('Gruppe von Hand', async ({ page, vos }, info) => {
   const group = `Test ${info.project.name}`;
   const renamed = `${group} neu`;
-  const clara = MEMBERS[2]!;
+  // Not the third member: the flow abkuerzungen copies her groups at the same time.
+  const bernd = MEMBERS[1]!;
   await page.goto('/verwaltung/gruppen');
   await page.getByRole('button', { name: t('groups.add') }).click();
   let dialog = page.getByRole('dialog', { name: t('groups.dialog.create') });
@@ -74,11 +75,11 @@ test('Gruppe von Hand', async ({ page, vos }, info) => {
 
   await page.getByRole('button', { name: t('groups.addMember') }).click();
   dialog = page.getByRole('dialog', { name: t('groups.addMemberTitle') });
-  await dialog.getByLabel(t('groups.picker.search')).fill(clara.family_name);
+  await dialog.getByLabel(t('groups.picker.search')).fill(bernd.family_name);
   await vos.check('Mitglied suchen');
-  await dialog.getByRole('button', { name: name(clara) }).click();
+  await dialog.getByRole('button', { name: name(bernd) }).click();
   const members = page.locator('[data-group-members]');
-  await expect(members.getByRole('link', { name: name(clara) })).toBeVisible();
+  await expect(members.getByRole('link', { name: name(bernd) })).toBeVisible();
   await vos.check('Mitglied in der Gruppe');
 
   await page.getByRole('button', { name: t('groups.menuFor', { name: group }) }).click();
