@@ -11,12 +11,13 @@ import (
 	"vereinos.org/vereinos/core/internal/access"
 	"vereinos.org/vereinos/core/internal/importgate"
 	"vereinos.org/vereinos/core/internal/modcall"
+	"vereinos.org/vereinos/core/internal/xlsx"
 	"vereinos.org/vereinos/sdk/vostable"
 )
 
 const (
-	// maxListMapping bounds the mapping of a list: up to 30 fields with two
-	// targets each and headers of any script.
+	// maxListMapping bounds the mapping of a list: a header each for at
+	// most 50 columns, headers of any script.
 	maxListMapping = 32 << 10
 	// listAnswerTime is how long the answer may take from the end of the
 	// upload on. The server gives a request 30 seconds, less than a module
@@ -38,7 +39,9 @@ var (
 
 func (h *Handler) listRoutes() {
 	const list = Prefix + "/lists/{module}/{kind}"
+	h.mux.HandleFunc("GET "+Prefix+"/access", h.identified(h.listsAccess))
 	h.mux.HandleFunc("GET "+Prefix+"/lists", h.identified(h.listLists))
+	h.mux.HandleFunc("GET "+list+"/template", h.list(false, false, h.listTemplate))
 	h.mux.HandleFunc("POST "+list+"/preview", h.list(true, false, h.previewList))
 	h.mux.HandleFunc("POST "+list, h.list(true, true, h.saveList))
 	h.mux.HandleFunc("GET "+list+"/wizard", h.list(false, false, h.listWizard))
@@ -112,6 +115,41 @@ func (h *Handler) listLists(w http.ResponseWriter, r *http.Request, p access.Pri
 	writeJSON(w, http.StatusOK, struct {
 		Lists []ListInfo `json:"lists"`
 	}{lists})
+}
+
+// listsAccess tells whether the account has the right of a list, so the UI
+// knows whether to offer the import. Unlike listLists it never asks the
+// supervisor and answers at once.
+func (h *Handler) listsAccess(w http.ResponseWriter, r *http.Request, p access.Principal) {
+	allowed, err := h.s.allowedLists(r.Context(), p.ID)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, struct {
+		Lists bool `json:"lists"`
+	}{len(allowed) > 0})
+}
+
+// listTemplate answers with the empty table of a list. The file name holds
+// module and list only, both ASCII.
+func (h *Handler) listTemplate(w http.ResponseWriter, r *http.Request, _ access.Principal, a listAccess) {
+	lang := r.URL.Query().Get("lang")
+	name, ok := map[string]string{"de": "vorlage", "en": "template"}[lang]
+	if !ok {
+		h.fail(w, r, &ValidationError{Fields: map[string]string{"lang": CodeUnknown}})
+		return
+	}
+	raw, err := h.s.listTemplate(r.Context(), a.Kind, lang)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	hd := w.Header()
+	hd.Set("Content-Type", xlsx.ContentType)
+	hd.Set("Content-Disposition", `attachment; filename="`+name+`-`+a.Module+`-`+a.Kind.Kind+`.xlsx"`)
+	hd.Set("X-Content-Type-Options", "nosniff")
+	_, _ = w.Write(raw)
 }
 
 // readList reads the upload and then gives the answer the time a module

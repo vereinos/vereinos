@@ -27,6 +27,7 @@ import (
 	"vereinos.org/vereinos/core/internal/jws"
 	"vereinos.org/vereinos/core/internal/manifest"
 	"vereinos.org/vereinos/core/internal/modcall"
+	"vereinos.org/vereinos/core/internal/xlsx"
 )
 
 const testIssuer = "https://verein.test"
@@ -425,7 +426,7 @@ func TestModuleDownload(t *testing.T) {
 				if !strings.Contains(string(parts["xl/workbook.xml"]), `name="imkerei.hives"`) {
 					t.Errorf("workbook = %s", parts["xl/workbook.xml"])
 				}
-				got = cells(t, string(parts[sheetPart]))
+				got = cells(t, string(parts[xlsx.SheetPart]))
 			case "json":
 				var doc struct {
 					Format  string           `json:"format"`
@@ -502,7 +503,7 @@ func TestModuleFormulas(t *testing.T) {
 		t.Fatalf("csv = %q\nwant %q", rec.Body, want)
 	}
 	rec = e.do(admin, true, "GET", Prefix+"/imkerei.hives?format=xlsx&columns=name,count", "")
-	sheet := string(unzip(t, rec.Body.Bytes())[sheetPart])
+	sheet := string(unzip(t, rec.Body.Bytes())[xlsx.SheetPart])
 	if strings.Contains(sheet, "<f>") || strings.Contains(sheet, "<f ") || strings.Contains(sheet, "<v>") || !strings.Contains(sheet, `=HYPERLINK(&#34;https://evil.example&#34;,&#34;x&#34;)`) {
 		t.Fatalf("sheet = %s", sheet)
 	}

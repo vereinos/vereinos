@@ -549,7 +549,7 @@ func TestLists(t *testing.T) {
 	all := get(admin)
 	if len(all) != 2 || all[0].Module != "hunde" || all[0].ModuleName["de"] != "Rettungshunde" || all[0].Kind != "dogs" || all[0].Description["de"] != "Alle Hunde" ||
 		!slices.Equal(all[0].After, []string{"stock"}) || len(all[0].Fields) != 4 || all[0].Fields[0].MaxLength != 10 ||
-		!slices.Equal(all[0].Fields[1].Targets, []string{"holder.number", "holder.name"}) || !slices.Equal(all[1].Fields[0].Targets, []string{"name"}) {
+		!slices.Equal(all[0].Fields[1].Targets, []string{"holder.number", "holder.name", "holder.given_name", "holder.family_name"}) || !slices.Equal(all[1].Fields[0].Targets, []string{"name"}) {
 		t.Fatalf("lists %+v", all)
 	}
 	if m := all[0].Members; m == nil || len(all[0].Blocked) != 0 || !m.CanConsent || m.Consent != importgate.StateGiven || m.Numbers || m.Visible == nil || *m.Visible {
@@ -1075,7 +1075,7 @@ func TestListWizard(t *testing.T) {
 		t.Fatal("the states must stay apart, also from the one of the member list")
 	}
 	for name, body := range map[string]string{
-		"step": `{"step":3,"sep":";","mapping":{}}`, "target of another list": `{"step":1,"sep":";","mapping":{"name":"Name"}}`, "separator": `{"step":1,"sep":"x","mapping":{}}`,
+		"step": `{"step":4,"sep":";","mapping":{}}`, "target of another list": `{"step":1,"sep":";","mapping":{"name":"Name"}}`, "separator": `{"step":1,"sep":"x","mapping":{}}`,
 	} {
 		if rec := put(admin, dogsPath, body); rec.Code != 400 {
 			t.Errorf("%s: %d %s", name, rec.Code, rec.Body)

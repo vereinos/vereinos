@@ -16,6 +16,7 @@ import (
 	"vereinos.org/vereinos/core/internal/departments"
 	"vereinos.org/vereinos/core/internal/members"
 	"vereinos.org/vereinos/core/internal/roles"
+	"vereinos.org/vereinos/core/internal/xlsx"
 )
 
 // maxLine is the most octets of a vCard line before folding (RFC 6350 3.2).
@@ -239,7 +240,7 @@ func (s *Service) newWriter(w *bufio.Writer, req Request, at time.Time) writer {
 			URL:         slices.Contains(req.Columns, "url"),
 		}}
 	case FormatXLSX:
-		return newXLSXWriter(w, sheetName(req.Kind), req.Columns, req.header())
+		return &xlsxWriter{x: xlsx.NewWriter(w, sheetName(req.Kind)), cols: req.Columns, header: req.header()}
 	case FormatJSON:
 		return &jsonWriter{w: w, kind: req.Kind, cols: req.Columns, at: at}
 	case FormatVCard:
@@ -542,6 +543,25 @@ func (w *icsWriter) row(r row) error {
 }
 
 func (w *icsWriter) end() error { return w.ics.End() }
+
+// xlsxWriter writes the rows into the one sheet of a workbook.
+type xlsxWriter struct {
+	x      *xlsx.Writer
+	cols   []string
+	header []string
+}
+
+func (w *xlsxWriter) begin() error { return w.x.Begin(w.header) }
+
+func (w *xlsxWriter) row(r row) error {
+	cells := make([]string, len(w.cols))
+	for i, col := range w.cols {
+		cells[i] = r.text(col)
+	}
+	return w.x.Row(cells)
+}
+
+func (w *xlsxWriter) end() error { return w.x.End() }
 
 // csvWriter writes UTF-8 with a byte order mark (Excel needs it to read
 // UTF-8) and header as first row.

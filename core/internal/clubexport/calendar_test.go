@@ -14,6 +14,7 @@ import (
 	"vereinos.org/vereinos/core/internal/access"
 	"vereinos.org/vereinos/core/internal/calendar"
 	"vereinos.org/vereinos/core/internal/members"
+	"vereinos.org/vereinos/core/internal/xlsx"
 )
 
 const calendarPath = Prefix + "/calendar"
@@ -68,7 +69,7 @@ func TestCalendarAudience(t *testing.T) {
 			e.auth.rights[other] = nil
 			body := e.download(other, "format="+format+"&"+cols)
 			if format == "xlsx" {
-				body = string(unzip(t, []byte(body))[sheetPart])
+				body = string(unzip(t, []byte(body))[xlsx.SheetPart])
 			}
 			for _, want := range []string{"Weihnachtspause", "HYPERLINK"} {
 				if !strings.Contains(body, want) {
@@ -83,7 +84,7 @@ func TestCalendarAudience(t *testing.T) {
 			e.auth.rights[other] = []access.Right{"imkerei.lesen"}
 			body = e.download(other, "format="+format+"&"+cols)
 			if format == "xlsx" {
-				body = string(unzip(t, []byte(body))[sheetPart])
+				body = string(unzip(t, []byte(body))[xlsx.SheetPart])
 			}
 			if !strings.Contains(body, "Imkerstammtisch") || strings.Contains(body, "Geheim") {
 				t.Errorf("with the module right:\n%s", body)
@@ -208,7 +209,7 @@ func TestCalendarTables(t *testing.T) {
 		t.Fatalf("csv:\n%q\nwant\n%q", csv, want)
 	}
 
-	rows := cells(t, string(unzip(t, []byte(e.download(other, "format=xlsx&columns=start,end,title")))[sheetPart]))
+	rows := cells(t, string(unzip(t, []byte(e.download(other, "format=xlsx&columns=start,end,title")))[xlsx.SheetPart]))
 	wantRows := [][]string{{"start", "end", "title"}, {"2026-07-01 18:30", "2026-07-01 22:00", "Sommerfest, Grill; Musik"},
 		{"2026-11-09 18:30", "2026-11-09 20:00", `=HYPERLINK("x")`}, {"2026-12-24", "2026-12-26", "Weihnachtspause"}}
 	if fmt.Sprint(rows) != fmt.Sprint(wantRows) {

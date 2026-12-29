@@ -14,6 +14,7 @@ import (
 	"vereinos.org/vereinos/core/internal/members"
 	"vereinos.org/vereinos/core/internal/roles"
 	"vereinos.org/vereinos/core/internal/store/storetest"
+	"vereinos.org/vereinos/core/internal/xlsx"
 )
 
 // fakeMembers serves a fixed list in its order; a member with LeftOn has
@@ -112,7 +113,7 @@ func export(t *testing.T, s *Service, req Request) string {
 	t.Helper()
 	raw := exportRaw(t, s, req)
 	if req.Format == FormatXLSX {
-		return string(unzip(t, raw)[sheetPart])
+		return string(unzip(t, raw)[xlsx.SheetPart])
 	}
 	return string(raw)
 }
