@@ -35,6 +35,10 @@ VereinOS richtet Adresse und Anmeldung des Moduls selbst ein. Zum Schluss steht 
 
 Manche Module haben eine Seite für jedes Mitglied, etwa „Meine Spenden“. Mitglieder finden sie unter **Apps → Für mich** und in der Kachel **Für mich**, auch ohne Recht im Modul; die Seite zeigt nur die eigenen Daten. Gäste und Zugänge ohne Mitglied sehen sie nicht. Bringt ein Update eine solche Seite neu mit, braucht es deine Zustimmung, denn dann sehen alle Mitglieder, dass das Modul installiert ist.
 
+## Mitglieder beim Einlesen {#einlesen}
+
+Nimmt ein Modul [Listen aus einer Tabelle](/hilfe/import#listen) an, in denen Mitglieder vorkommen, steht auf seiner Seite der Abschnitt **Mitglieder beim Einlesen**. Dort erlaubst du je Liste, dass das Modul eine Kennung für diese Mitglieder bekommt, oder nimmst das zurück. **Erlaubnis zurücknehmen** wirkt sofort für das nächste Einlesen; was schon eingelesen ist, bleibt im Modul. Steht dort „Nicht erlaubt“, obwohl du es erlaubt hast, kann VereinOS gerade nicht prüfen, woher das Modul kommt: Sieh in ein paar Minuten noch einmal nach. Nach dem Zurückspielen eines Backups gelten die Erlaubnisse von damals wieder.
+
 ## Einstellungen des Moduls {#einrichtungs-assistent}
 
 Manche Module brauchen vor dem ersten Einsatz Einstellungen, Beiträge zum Beispiel Gläubiger-ID, Vereinskonto und Beitragssätze. Dann steht auf der Karte „Noch nicht fertig eingerichtet“ und der Knopf **Einstellungen**, auf dem Schreibtisch unter „Offene Assistenten“ die Karte „{Modul} einrichten“. Im Assistenten kannst du jederzeit **Später** wählen und dort weitermachen; **Jetzt nicht** blendet die Schreibtisch-Karte aus. Direkt nach dem Hinzufügen kann es ein paar Sekunden dauern, bis der Assistent bereitsteht.

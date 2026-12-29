@@ -250,7 +250,18 @@ Logs nennen nach einem Import nur die Zahlen, Format und Blattindex, bei Fehlern
 
 ## Import in Module
 
-Ein Modul kann Listen anmelden, die der Verein aus einer Tabelle übernimmt, etwa Hunde oder Nachweise ([Vertrag](../sdk/pflicht-endpunkte.md#import-von-listen-optional)). Der Kern liest die Datei, sucht die Mitglieder, prüft jede Zeile und ruft dann das Modul; das prüft noch einmal und legt alles an oder nichts. Vorhandene Einträge ändert es nie. **Die Oberfläche dafür fehlt noch.** Bis sie da ist, kann niemand im Browser zustimmen, und Listen mit Mitgliedern bleiben gesperrt.
+Ein Modul kann Listen anmelden, die der Verein aus einer Tabelle übernimmt, etwa Hunde oder Nachweise ([Vertrag](../sdk/pflicht-endpunkte.md#import-von-listen-optional)). Der Kern liest die Datei, sucht die Mitglieder, prüft jede Zeile und ruft dann das Modul; das prüft noch einmal und legt alles an oder nichts. Vorhandene Einträge ändert es nie.
+
+### Der Assistent für Listen
+
+**Verwaltung → Import** fragt „Was willst du einlesen?“, sobald es mehr als eine Möglichkeit gibt: die Mitglieder (mit `core.members.write`) oder eine Liste eines Moduls. `?liste=mitglieder` öffnet den Mitgliederimport, `?modul=<id>&liste=<kind>` eine Liste. Kachel und Seite öffnen sich auch mit dem Recht einer einzigen Liste. Fehlt etwas (Leserecht, Erlaubnis, sichtbare Mitglieder), steht es vor der Dateiauswahl, mit dem, wer helfen kann.
+
+1. **Datei** wählen, auf Wunsch vorher die Vorlage mit den passenden Überschriften herunterladen.
+2. **Spalten** zuordnen, ohne KI, mit den Hilfetexten des Moduls.
+3. **Das geht hinaus:** jede zugeordnete Spalte mit ihrem Feld, darunter, was hierbleibt. Textspalten sind markiert, mit dem Hinweis, dass darin keine Angaben zu Einsätzen oder gesuchten Personen stehen dürfen. Er erinnert, sperrt aber nicht. Erst der Knopf „An ‚{Modul}‘ schicken und prüfen“ schickt eine Anfrage mit `mapping`. Andere Datei, anderes Blatt und andere Zuordnung führen wieder hierher.
+4. **Vorschau** mit Zahlen, Fehlern je Zeile und fünf Musterzeilen. „Einlesen“ gibt es nur ohne Fehler und wenn etwas neu ist.
+
+**Später** merkt sich Schritt, Trennzeichen, Blatt und Zuordnung, nie die Datei. Beim Weitermachen setzt der Browser die gemerkten Spalten ein, soweit die Überschriften passen; hinaus geht auch dann nichts vor Schritt 3. Ist nach dem Speichern unklar, ob alles angekommen ist, auch weil die Verbindung des Browsers abriss, wiederholt der Assistent nichts von selbst, sondern bietet „Neu prüfen“ an.
 
 ### Wer darf einlesen
 
@@ -267,7 +278,7 @@ Der Kern prüft das bei jedem Aufruf, bevor er die Datei liest, und noch einmal 
 
 Eine Liste mit einem Feld `type: member` gibt dem Modul für jedes Mitglied in der Tabelle eine Kennung. Bevor das zum ersten Mal geschieht, stimmt eine Person mit `core.modules.manage` in frisch bestätigter Sitzung zu. Das gilt auch für Module, die schon installiert waren, und für solche, die Mitglieder über ein anderes Recht kennen: Die Migration 0059 trägt nichts ein.
 
-Der Text dazu (die Oberfläche zeigt ihn mit dem nächsten Schritt):
+Den Text zeigt derselbe Dialog im Assistenten und auf der Seite des Moduls unter „Mitglieder beim Einlesen“; dort lässt sich die Erlaubnis auch zurücknehmen. Er lautet für ein Modul aus einem Katalog:
 
 > „{Modul}“ von {Anbieter} bekommt beim Einlesen der Liste „{Liste}“ für jedes Mitglied in deiner Tabelle eine Kennung, dazu diese Angaben: {Felder}. Aus dem Feld {Mitgliedsfeld} gehen weder Name noch Mitgliedsnummer an das Modul. An der Kennung erkennt es das Mitglied wieder; andere Module bekommen eine andere. Löschst du ein Mitglied, meldet VereinOS das auch diesem Modul. Du kannst die Erlaubnis zurücknehmen; schon Eingelesenes bleibt im Modul.
 >
@@ -278,6 +289,8 @@ Englisch:
 > When you import the list “{list}”, “{module}” by {publisher} receives an identifier for each member in your table, together with these details: {fields}. From the field {member field}, neither name nor membership number goes to the module. It recognises the member by the identifier; other modules receive a different one. If you delete a member, VereinOS tells this module as well. You can withdraw the permission; what has already been imported stays in the module.
 >
 > Checkbox: “I allow this for this list.”
+
+Bei einem von Hand installierten Modul beginnt er mit „‚{Modul}‘ wurde von Hand am Server installiert. VereinOS kann nicht prüfen, woher es kommt. Es bekommt …“, bei unbekannter Herkunft mit „VereinOS kann nicht prüfen, woher ‚{Modul}‘ stammt. Es bekommt …“. In beiden Fällen steht kein Anbieter da, dafür „Erlaube das nur, wenn du weißt, woher das Modul kommt.“ Ohne Häkchen wird nichts gesendet. Hat sich inzwischen etwas geändert (`409`), zeigt der Dialog den neuen Text und wartet auf ein neues Häkchen.
 
 - **Genau eine Liste** eines Moduls eines Anbieters und einer [Herkunft](modul-faehigkeiten.md#herkunft). `shown_sha256` hält fest, was der Text nennt: Schlüssel, Name und Recht der Liste, dazu Schlüssel, Name und Art aller Felder.
 - **Update:** Ändert es etwas davon, gilt die Zustimmung nicht mehr (`changed`), und der nächste Import wartet auf eine neue. Andere Updates lassen sie bestehen. Das Ja zum Update ersetzt sie nicht. Solange ein Update oder Zurücksetzen nicht abgeschlossen ist, gilt sie nur, wenn sie auch zur neuen Version passt; beim Zurücksetzen gilt sie so lange nicht.
@@ -292,13 +305,15 @@ Die Endpunkte stehen unter [Supervisor, Verwaltung im Kern](supervisor-schnittst
 
 ### Mitglieder finden
 
-Ein Mitgliedsfeld hat zwei Ziele in der Zuordnung, `<feld>.number` und `<feld>.name`. Ist es Pflicht, genügt eines.
+Ein Mitgliedsfeld hat vier Ziele in der Zuordnung: `<feld>.number`, `<feld>.name` (ganzer Name), `<feld>.given_name` und `<feld>.family_name`. Ist es Pflicht, genügt die Nummer, der ganze Name oder beide Namensspalten. Ist nur eine der beiden zugeordnet, nennt `missing` die andere, auch bei freiwilligen Feldern. Ganzer Name und Namensspalten zugleich ergeben `400 invalid`. Das Modul erfährt davon nichts: Es bekommt in jedem Fall nur die Kennung unter `<feld>`.
 
 - Steht eine Mitgliedsnummer in der Zeile, zählt nur sie. Eine unbekannte Nummer ist ein Fehler, auch wenn der Name passt. Passt der Name nicht zur Nummer, gibt es den Hinweis `name_differs`; er sperrt nicht.
 - Ohne Nummer zählt der Name als „Vorname Nachname“ oder „Nachname, Vorname“. Groß- und Kleinschreibung und doppelte Leerzeichen sind egal, ähnliche Namen gelten nie.
+- Bei zwei Namensspalten müssen Vorname und Nachname je für sich passen; der Kern klebt sie nicht zusammen. „Anna Maria | Schmidt“ findet deshalb „Anna | Maria Schmidt“ nicht. Ist in einer Zeile ohne Nummer nur ein Teil gefüllt, ist das `required` am leeren Teil.
 - Ausgetretene Mitglieder findet der Import nicht.
 - Wer Mitglieder nur in seinen Abteilungen lesen darf, findet nur dort welche. Für jemanden in einer anderen Abteilung lautet die Antwort wie für jemanden, den es nicht gibt.
 - Sind Mitgliedsnummern im Verein ausgeschaltet, schlägt der Kern keine Spalte dafür vor.
+- Vorschläge: Zuerst zählen die Namen aus dem Manifest, dann „{Feldname} Vorname“, „{Feldname} Nachname“ und „{Feldname} Mitgliedsnummer“ (de und en). Hat die Liste genau ein Mitgliedsfeld, auch „Vorname“, „Nachname“ und „Mitgliedsnummer“ allein, und „Name“ neben „Vorname“ gilt als Nachname, wenn kein anderes Feld „Name“ beansprucht.
 
 Zeilenfehler des Kerns: `required`, `invalid_date`, `too_long`, `member_not_found`, `member_ambiguous`, `duplicate_row` (gleiches eindeutiges Merkmal weiter oben). Fehler des Moduls haben den Code `module` und seinen Text in `message`.
 
@@ -328,10 +343,12 @@ Präfix `/api/v1/club-import`, `no-store`.
 
 | Endpunkt | Antwort |
 | --- | --- |
+| `GET /access` | `{"lists": true}`, wenn die Person das Recht einer Liste hat; sonst `false`. Fragt den Supervisor nie |
 | `GET /lists` | `{"lists":[…]}`: die Listen laufender Module, deren Recht die Person hat, mit `module`, `module_name`, `kind`, `name`, `description`, `right`, `after`, `unique`, `fields` (je `key`, `name`, `description`, `type`, `required`, `max_length`, `targets` = Schlüssel für `mapping`). `blocked` nennt, was vor dem Hochladen fehlt, und das Recht, mit dem jemand helfen kann, nie eine Person: `members_read_missing` (`core.roles.write`), `consent_missing` (`core.modules.manage`). Bei einem Mitgliedsfeld dazu `members`: `can_consent` (die Person darf selbst zustimmen), `consent` (`missing`, `given`, `changed`; `missing` auch, solange der Supervisor Anbieter und Herkunft nicht bestätigt), `numbers` (Mitgliedsnummern eingeschaltet), `visible` (sieht mindestens ein Mitglied; `null` ohne `core.members.read`) |
 | `POST /lists/{module}/{kind}/preview` | `multipart/form-data` mit `file`, `sep`, `sheet` wie oben und `mapping` (höchstens 32 KiB). Ohne `mapping` nur Kopfzeile, Vorschlag, `missing` und Muster. Mit `mapping` und ohne fehlende Pflichtfelder `checked: true`, `new`, `existing`, `failed`, `errors` (je `line`, `field`, `code`, `value`, `message`; höchstens 500, sonst `errors_truncated`), `warnings` (höchstens 100) und `sample` (5 Zeilen, in `members` der Name des gefundenen Mitglieds je Feld). Ohne Fehler `state` und `digest`. `422 too_large_for_module`, wenn die Anfrage an das Modul größer als 4 MiB wäre; `502 module_unavailable` |
 | `POST /lists/{module}/{kind}` | Speichern: dasselbe mit `mapping`, `digest` und `state` der Vorschau, alle Pflicht (sonst `400 invalid`) |
-| `GET`, `PUT`, `DELETE /lists/{module}/{kind}/wizard` | Stand für „Später“ je Konto und Liste, wie `/wizard`, `step` 0–2, höchstens 8 KB. Es genügt das Recht der Liste, auch solange die Liste gesperrt ist: Der Stand enthält weder Datei noch Zeilen und erreicht das Modul nicht |
+| `GET /lists/{module}/{kind}/template?lang=de` oder `en` | XLSX nur mit Überschriften, alle Spalten als Text, damit führende Nullen bleiben; ein Mitgliedsfeld wird zu Mitgliedsnummer (wenn eingeschaltet), Vorname und Nachname. Es genügt das Recht der Liste |
+| `GET`, `PUT`, `DELETE /lists/{module}/{kind}/wizard` | Stand für „Später“ je Konto und Liste, wie `/wizard`, `step` 0–3, höchstens 8 KB. Es genügt das Recht der Liste, auch solange die Liste gesperrt ist: Der Stand enthält weder Datei noch Zeilen und erreicht das Modul nicht |
 
 Eine Liste, die es nicht gibt oder deren Modul nicht läuft, ergibt `404 not_found`.
 
@@ -339,11 +356,11 @@ Eine Liste, die es nicht gibt oder deren Modul nicht läuft, ergibt `404 not_fou
 
 ## Technik
 
-Datei-Leser `sdk/vostable`, auch für Module (CSV-Leser `csv.go` mit Tabelle für Windows-1252, XLSX-Leser `xlsx.go` und ODS-Leser `ods.go` nur mit `archive/zip` und `encoding/xml` samt Fuzz-Tests `FuzzReadXLSX` und `FuzzReadODS`, die in `./scripts/check` je 10 s laufen, und mit LibreOffice gespeicherten Testdateien mit erfundenen Daten in `testdata/` (`mitglieder-libreoffice.xlsx` und dieselbe Liste mit `soffice --convert-to ods` als `.ods`)). Paket `core/internal/clubimport` (Zielfelder und Vorschlag `targets.go`, Prüfung `clubimport.go`, Antworten und Kontaktdaten `answers.go`, KI-Vorschlag `suggest.go` mit der Schnittstelle `Suggester`, Assistenten-Stand `wizard.go`, API `http.go`, Schreibtisch-Quelle `desk.go`; für Module Prüfung `lists.go`, Aufruf `modulecall.go`, Stand `lists_wizard.go`, API `lists_http.go`), Zustimmung und Sperre in `core/internal/importgate` (Migration `0059_module_imports.sql`), Verdrahtung samt Adapter `aiSuggester` auf das KI-Gateway in `core/cmd/vos-core/clubimport_wiring.go`, `members.Service.Import`, `CheckImport`, `DiffImport`, `ImportRegister`, `NamesIn` in `core/internal/members/import.go`, Tabelle `import_wizard` (Migration `0034_import_wizard.sql`), Oberfläche `web/app/src/pages/admin-import.tsx` mit den Bausteinen in `components/club-import/` (Datei, Zuordnung, Rückfragen, Vorschau) und `lib/club-import.ts`, Kommandozeile `core/cmd/vos/import.go`. Nur Go-Standardbibliothek (`encoding/csv`, `archive/zip`, `encoding/xml`, `mime/multipart`, `crypto/sha256`), kein neues Recht, keine neue Abhängigkeit und keine Migration für das Aktualisieren (die Spalte `id` gibt es, ein neuer Schlüssel ist nicht nötig).
+Datei-Leser `sdk/vostable`, auch für Module (CSV-Leser `csv.go` mit Tabelle für Windows-1252, XLSX-Leser `xlsx.go` und ODS-Leser `ods.go` nur mit `archive/zip` und `encoding/xml` samt Fuzz-Tests `FuzzReadXLSX` und `FuzzReadODS`, die in `./scripts/check` je 10 s laufen, und mit LibreOffice gespeicherten Testdateien mit erfundenen Daten in `testdata/` (`mitglieder-libreoffice.xlsx` und dieselbe Liste mit `soffice --convert-to ods` als `.ods`)). Paket `core/internal/clubimport` (Zielfelder und Vorschlag `targets.go`, Prüfung `clubimport.go`, Antworten und Kontaktdaten `answers.go`, KI-Vorschlag `suggest.go` mit der Schnittstelle `Suggester`, Assistenten-Stand `wizard.go`, API `http.go`, Schreibtisch-Quelle `desk.go`; für Module Prüfung `lists.go`, Vorschläge und Vorlage `lists_columns.go`, Aufruf `modulecall.go`, Stand `lists_wizard.go`, API `lists_http.go`), Zustimmung und Sperre in `core/internal/importgate` (Migration `0059_module_imports.sql`), XLSX-Schreiber für Vorlage und [Export](export.md) in `core/internal/xlsx`, Verdrahtung samt Adapter `aiSuggester` auf das KI-Gateway in `core/cmd/vos-core/clubimport_wiring.go`, `members.Service.Import`, `CheckImport`, `DiffImport`, `ImportRegister`, `NamesIn` in `core/internal/members/import.go`, Tabelle `import_wizard` (Migration `0034_import_wizard.sql`), Oberfläche `web/app/src/pages/admin-import.tsx` mit den Bausteinen in `components/club-import/` (Datei, Zuordnung, Rückfragen, Vorschau) und `lib/club-import.ts`, Auswahl und Listen in `pages/import.tsx`, `components/list-import/` und `lib/list-import.ts`, Kommandozeile `core/cmd/vos/import.go`. Nur Go-Standardbibliothek (`encoding/csv`, `archive/zip`, `encoding/xml`, `mime/multipart`, `crypto/sha256`), kein neues Recht, keine neue Abhängigkeit und keine Migration für das Aktualisieren (die Spalte `id` gibt es, ein neuer Schlüssel ist nicht nötig).
 
 ## Später
 
-- **Oberfläche für den Import in Module** (Issue 37), auch zum Zustimmen und Zurücknehmen; die Bausteine ziehen dann nach `web/ui`. Danach: Vor- und Nachname aus zwei Spalten, führende Nullen bei Mitgliedsnummern, KI-Zuordnung, Kommandozeile.
+- **Import in Module** (Issue 37): Beispielmodul mit einer Liste, führende Nullen bei Mitgliedsnummern ergänzen, KI-Zuordnung, Kommandozeile; Bausteine nach `web/ui`. Die Verwaltung sieht auf dem Schreibtisch nicht, dass jemand auf eine Erlaubnis wartet; die Person muss sie ansprechen.
 - **Kommandozeile:** KI-Vorschlag in `vos import members` (`--suggest` mit Rückfrage zur Kopfzeile) und Zuordnung als Datei speichern und wiederverwenden (`--save-mapping`, `--mapping datei.json`).
 - **Weitere Datenarten** (Rollen, Kontakte, Kalender), je mit Zweck, Löschfrist und Zielmodell; eigenes Recht „KI nutzen“.
 - **Blätter:** Ist das erste Blatt leer oder kaputt, schlägt im Assistenten schon die erste Vorschau fehl und die Blattauswahl erscheint nicht; die Fehlermeldung nennt dann bei XLSX und ODS den Ausweg (`vos import members --sheet` oder das Blatt nach vorn schieben). Eine Blattauswahl ohne gelungene Vorschau fehlt noch. Mehrere Blätter in einem Import zusammenführen und Flat-ODS (`.fods`) sind nicht vorgesehen.

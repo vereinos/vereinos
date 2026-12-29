@@ -32,3 +32,18 @@ Wer schon in der Mitgliederliste steht, bekommt durch eine fremde Liste keine Ko
 3. Lies die Datei unter **Verwaltung → Import** wieder ein.
 
 Leere Zellen ändern nichts; der Import löscht nie etwas. Die Export-Datei enthält Kontaktdaten: Bewahre sie sicher auf und lösche sie, wenn du fertig bist.
+
+## Listen in ein Modul einlesen {#listen}
+
+Manche Module nehmen eigene Listen an, etwa eure Hunde. Dann fragt **Verwaltung → Import** zuerst, was du einlesen willst. Dafür brauchst du das Recht für diese Liste. In der Tabelle stehen oben die Überschriften und darunter je Zeile ein Eintrag. **Vorlage herunterladen** gibt dir eine leere Tabelle mit den passenden Überschriften.
+
+- **Mitglieder in der Tabelle** erkennt VereinOS an der Mitgliedsnummer oder am Namen. Vorname und Nachname dürfen in zwei Spalten stehen. Schreib den Namen genau wie in eurer Mitgliederliste.
+- **Nummer nicht gefunden?** Excel lässt Nullen am Anfang weg und macht aus 0012 eine 12. Trage die Nummer als Text ein oder nimm den Namen. In der Vorlage bleiben die Nullen stehen.
+- **Das geht hinaus** zeigt dir jede Spalte, die das Modul bekommt. Bis du dort auf den Knopf klickst, bekommt es nichts. Freie Texte gehen so hinaus, wie sie in der Tabelle stehen: Darin dürfen keine Angaben zu Einsätzen oder gesuchten Personen stehen.
+- **Unklar, ob gespeichert?** Dann ist die Verbindung abgerissen. Warte eine Minute und klick auf **Neu prüfen**. Doppelt angelegt wird nichts.
+
+Eingelesen wird alles oder nichts. Was schon da ist, ändert der Import nicht.
+
+## Erlaubnis für Mitglieder {#erlaubnis}
+
+Kommen in einer Liste Mitglieder vor, bekommt das Modul für jedes eine Kennung, aber weder Name noch Mitgliedsnummer aus dem Mitgliedsfeld. Das muss vorher jemand erlauben, der bei euch Module verwalten darf, einmal je Liste. Darfst du das selbst, klickst du im Assistenten auf **Lesen und erlauben**. Sonst bitte die Person darum; mit **Später** machst du danach weiter. Ändert ein Update die Liste, fragt VereinOS noch einmal. Zurücknehmen geht auf der [Seite des Moduls](/hilfe/module#einlesen).

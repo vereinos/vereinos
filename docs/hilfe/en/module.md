@@ -35,6 +35,10 @@ VereinOS sets up the address and sign-in of the module by itself. At the end it 
 
 Some modules have a page for each member, such as “My donations”. Members find it under **Apps → For me** and in the tile **For me**, even without a right in the module; the page shows only their own data. Guests and accounts without a member do not see it. If an update brings such a page, it needs your consent, because all members then see that the module is installed.
 
+## Members in imported lists {#einlesen}
+
+If a module accepts [lists from a table](/hilfe/import#listen) in which members occur, its page has the section **Members in imported lists**. There you allow, for each list, that the module receives an identifier for these members, or withdraw that. **Withdraw permission** takes effect with the next import; what has already been imported stays in the module. If it says “Not allowed” although you allowed it, VereinOS cannot check at the moment where the module comes from: look again in a few minutes. After a backup has been restored, the permissions of that time apply again.
+
 ## Settings of the module {#einrichtungs-assistent}
 
 Some modules need settings before their first use, Fees for example the creditor ID, the club account and the fee rates. The card then says “Not fully set up yet” with the button **Settings**, and the desk shows the card “Set up {module}” under “Open assistants”. In the assistant you can choose **Later** at any time and continue there; **Not now** hides the desk card. Right after adding it can take a few seconds until the assistant is ready.

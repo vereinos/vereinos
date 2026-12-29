@@ -32,3 +32,18 @@ People who are in the member list already get no contact data from another list,
 3. Import the file again under **Administration → Import**.
 
 Empty cells change nothing; the import never deletes anything. The exported file holds contact data: keep it safe and delete it when you are done.
+
+## Importing lists into a module {#listen}
+
+Some modules accept lists of their own, such as your dogs. **Administration → Import** then first asks what you want to import. You need the right for that list. The table has the headings at the top and one entry per row below. **Download template** gives you an empty table with the right headings.
+
+- **Members in the table** are recognised by their membership number or name. Given name and family name may be in two columns. Write the name exactly as in your member list.
+- **Number not found?** Excel drops zeros at the start and turns 0012 into 12. Enter the number as text or use the name. The template keeps the zeros.
+- **This goes out** shows every column the module receives. It receives nothing until you click the button there. Free text goes out as it is in the table: it must not contain details about operations or missing persons.
+- **Not sure whether it was saved?** Then the connection broke. Wait a minute and click **Check again**. Nothing is created twice.
+
+Either everything is imported or nothing. The import does not change what is already there.
+
+## Permission for members {#erlaubnis}
+
+If members occur in a list, the module receives an identifier for each of them, but neither name nor membership number from the member field. Somebody who may manage modules has to allow that first, once per list. If you may do so yourself, click **Read and allow** in the wizard. Otherwise ask that person; with **Later** you carry on afterwards. If an update changes the list, VereinOS asks again. You withdraw the permission on the [page of the module](/hilfe/module#einlesen).
