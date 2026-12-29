@@ -351,8 +351,9 @@ export function canSaveList(p: ListPreview): boolean {
 
 /**
  * How long a save the browser lost may still run in the core: 15 seconds
- * for the supervisor and 40 for the module (importgate.LockFor). Until then
- * rows that are still new do not mean that nothing was saved.
+ * for the supervisor and 40 for the module (importgate.LockFor). For those 40
+ * a check ends with busy; before them, rows that are still new do not mean
+ * that nothing was saved.
  */
 export const SETTLE_MS = 60_000;
 

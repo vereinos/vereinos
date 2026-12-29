@@ -130,11 +130,13 @@ export function ListWizard({
   const [checked, setChecked] = useState<ListPreview | null>(null);
   // The page that asks to check again after an unclear save.
   const [unclear, setUnclear] = useState(false);
-  // The save nobody knows the end of, also on the other pages.
-  const [doubt, setDoubt] = useState<{ run: string; since: number } | null>(null);
+  // The save nobody knows the end of, also on the other pages; asked: checking again could not tell.
+  const [doubt, setDoubt] = useState<{ run: string; since: number; asked?: boolean } | null>(null);
   const [recheckNote, setRecheckNote] = useState('');
   const [done, setDone] = useState<Done | null>(null);
   const [message, setMessage] = useState('');
+  // Not an error: the save may still be running.
+  const [waiting, setWaiting] = useState('');
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
@@ -181,6 +183,7 @@ export function ListWizard({
 
   function goToStep(next: number) {
     setMessage('');
+    setWaiting('');
     setNote('');
     setUnclear(false);
     setRecheckNote('');
@@ -193,6 +196,7 @@ export function ListWizard({
     busyRef.current = true;
     setBusy(true);
     setMessage('');
+    setWaiting('');
     setNote('');
     try {
       await action();
@@ -202,11 +206,15 @@ export function ListWizard({
     }
   }
 
-  /** saving: the core refused the save, so nothing was stored by it. */
+  /**
+   * saving: the core refused the save, so nothing was stored by it. Not said
+   * for busy: the save that is running may be an earlier one of this person.
+   */
   function failed(err: unknown, saving = false) {
     if (err instanceof ReauthCancelled) return;
     if (onError(err) === 'unauthenticated') return;
-    const stored = doubt ? t('listImport.unclear.open') : saving ? t('listImport.error.nothing') : '';
+    const running = err instanceof ApiError && err.code === 'busy';
+    const stored = doubt ? t('listImport.unclear.open') : saving && !running ? t('listImport.error.nothing') : '';
     setMessage([stored, errorText(err)].filter(Boolean).join(' '));
   }
 
@@ -234,16 +242,18 @@ export function ListWizard({
     } catch {
       // The message of err stays.
     }
-    const sameFields = now === null || JSON.stringify(now.fields) === JSON.stringify(l.fields);
+    const sameFields = now === null || sameFieldsAs(now);
     if (!(unclear && sameFields && err.code !== 'changed')) {
       setChecked(null);
-      // Without described the file was only being read.
-      const same = described !== null && now !== null && now.blocked.length === 0 && sameFields;
+      // From step 1 the file was only being read, and may be another one by now.
+      const same = step !== 0 && described !== null && now !== null && now.blocked.length === 0 && sameFields;
       if (!same) setDescribed(null);
       goToStep(same ? LIST_OUT : 0);
     }
     failed(err, saving);
   }
+
+  const sameFieldsAs = (now: ListInfo) => JSON.stringify(now.fields) === JSON.stringify(l.fields);
 
   const mustLookAgain = (err: unknown): err is ApiError =>
     err instanceof ApiError && (['changed', 'consent_missing'].includes(err.code) || (err.status === 403 && err.code === 'forbidden'));
@@ -341,7 +351,8 @@ export function ListWizard({
   /** Step 3 → 4, and "Check again": the mapped columns go to the module. */
   const check = () =>
     run(async () => {
-      if (!file) return;
+      // Step 3 has to show what goes out first.
+      if (!file || (step === LIST_OUT && !described)) return;
       try {
         const p = await checkList(l, file, choice);
         if (p.missing.length > 0) {
@@ -362,14 +373,14 @@ export function ListWizard({
         const nothing = again && canSaveList(p);
         if (nothing && Date.now() - doubt.since < SETTLE_MS) {
           setUnclear(true);
-          setMessage(t('listImport.unclear.soon', names));
+          setWaiting(t('listImport.unclear.soon', names));
           return;
         }
         setChecked(p);
         if (nothing) {
           setDoubt(null);
           setRecheckNote(t('listImport.unclear.nothing'));
-        }
+        } else if (again) setDoubt({ ...doubt, asked: true });
       } catch (err) {
         if (mustLookAgain(err)) await lookAgain(err);
         else failed(err);
@@ -429,6 +440,13 @@ export function ListWizard({
     setConsenting(null);
     try {
       const now = await reload(l);
+      if (now && !sameFieldsAs(now)) {
+        // The columns were chosen for other fields.
+        setDescribed(null);
+        setChecked(null);
+        goToStep(0);
+        if (unclear) failed(new ApiError(409, 'changed'));
+      }
       setNote(t(now?.blocked.includes('consent_missing') ? 'listImport.consent.error.origin' : 'listImport.consent.allowed', names));
     } catch (err) {
       failed(err);
@@ -507,7 +525,7 @@ export function ListWizard({
 
         {doubt && !unclear && (
           <p className="text-body-large" data-import-doubt="">
-            {t('listImport.unclear.banner')}
+            {t(doubt.asked ? 'listImport.unclear.asked' : 'listImport.unclear.banner', names)}
           </p>
         )}
 
@@ -611,6 +629,9 @@ export function ListWizard({
         <p role="status" className="text-body-medium empty:hidden" data-import-busy="">
           {busy && step >= LIST_OUT ? t('listImport.busy', names) : ''}
         </p>
+        <p role="status" className="text-body-medium empty:hidden" data-import-waiting-save="">
+          {waiting}
+        </p>
         <div aria-live="assertive" aria-atomic="true" className="text-body-medium text-error empty:hidden" data-import-message="">
           {message}
         </div>
@@ -633,7 +654,7 @@ export function ListWizard({
                 {t('clubImport.next')}
               </Button>
             )}
-            {step === LIST_OUT && (
+            {step === LIST_OUT && described && (
               <Button type="submit" className={wrapButtonClass} aria-disabled={busy || undefined} data-import-send="">
                 {busy ? (
                   <Checking />

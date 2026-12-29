@@ -3958,7 +3958,8 @@
       "nothing": "Nothing was saved, you can import again.",
       "soon": "So far nothing new has arrived in “{{module}}”. Maybe the import is still running. Wait a minute and click “Check again” once more.",
       "open": "Whether it was saved is still open.",
-      "banner": "Whether your last attempt was saved is still open. Check the same file with the same columns again and you will see."
+      "banner": "Whether your last attempt was saved is still open. Check the same file with the same columns again and you will see.",
+      "asked": "This does not tell whether your last attempt was saved. Look in “{{module}}” to see what is there."
     },
     "done": {
       "created_one": "{{count}} entry created in “{{module}}”.",

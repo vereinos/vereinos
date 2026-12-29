@@ -3958,7 +3958,8 @@
       "nothing": "Es wurde nichts gespeichert, du kannst noch einmal einlesen.",
       "soon": "Bisher ist in „{{module}}“ nichts Neues angekommen. Vielleicht läuft das Einlesen noch. Warte eine Minute und klick noch einmal auf „Neu prüfen“.",
       "open": "Ob gespeichert wurde, ist weiter offen.",
-      "banner": "Ob dein letzter Versuch gespeichert wurde, ist weiter offen. Prüfe dieselbe Datei mit denselben Spalten noch einmal, dann siehst du es."
+      "banner": "Ob dein letzter Versuch gespeichert wurde, ist weiter offen. Prüfe dieselbe Datei mit denselben Spalten noch einmal, dann siehst du es.",
+      "asked": "Ob dein letzter Versuch gespeichert wurde, lässt sich so nicht sagen. Sieh in „{{module}}“ nach, was dort steht."
     },
     "done": {
       "created_one": "{{count}} Eintrag in „{{module}}“ angelegt.",

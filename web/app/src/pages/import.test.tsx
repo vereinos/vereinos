@@ -75,6 +75,22 @@ const checkedBody = (over: Json = {}) =>
     ...over,
   });
 
+const module = (over: Json = {}) => ({
+  id: 'hunde',
+  name: names('Rettungshunde'),
+  version: '1',
+  managed: true,
+  installed_at: null,
+  state: 'running',
+  sign_in: true,
+  disturbed: false,
+  resources: null,
+  publisher: 'acme',
+  origin: 'publisher',
+  import_consents: [{ kind: 'dogs', name: names('Hunde'), right: RIGHT, fields: [{ key: 'holder', name: names('Halter'), type: 'member' }], shown_sha256: 'a'.repeat(64), state: 'missing', granted_at: '' }],
+  ...over,
+});
+
 const error = (code: string, status: number) => () => jsonResponse({ error: code }, status);
 
 /** The API with one list; forms are the uploads by route, in their order. */
@@ -329,6 +345,23 @@ describe('list wizard: the file', () => {
 });
 
 describe('list wizard: what goes out', () => {
+  it('does not offer to send another file when reading the first ends with a lost consent', async () => {
+    const api = listApi();
+    const c = await toOut(api);
+    await press(c, 'Zurück');
+    await press(c, 'Zurück');
+    let answer = (_: Response) => {};
+    api.routes[PREVIEW] = () => new Promise((resolve) => (answer = resolve));
+    await press(c, 'Weiter');
+    await chooseFile(c, 'b.csv');
+    await act(async () => answer(jsonResponse({ error: 'consent_missing' }, 409)));
+    await flush();
+    await flush();
+    expect(message(c)).toContain('Die Erlaubnis für diese Liste gilt gerade nicht.');
+    expect(heading(c)).toBe('Datei wählen');
+    expect(has(c, SEND)).toBe(false);
+  });
+
   it('sends no mapping before "send and check", also after another file and going back', async () => {
     const api = listApi();
     const c = await toOut(api);
@@ -606,7 +639,11 @@ describe('list wizard: answers of the save', () => {
     await press(c, 'Einlesen');
     await press(c, 'Neu prüfen');
     expect(heading(c)).toBe('Unklar, ob gespeichert');
-    expect(message(c)).toContain('Vielleicht läuft das Einlesen noch. Warte eine Minute');
+    // News, not an error.
+    expect(message(c)).toBe('');
+    const waiting = c.querySelector('[data-import-waiting-save]')!;
+    expect(waiting.textContent).toContain('Vielleicht läuft das Einlesen noch. Warte eine Minute');
+    expect([waiting.getAttribute('role'), waiting.classList.contains('text-error')]).toEqual(['status', false]);
     expect(has(c, 'Einlesen')).toBe(false);
     expect(saysNothingSaved(c)).toBe(false);
     later();
@@ -658,8 +695,11 @@ describe('list wizard: answers of the save', () => {
     later();
     await press(c, 'Neu prüfen');
     expect(heading(c)).toBe('Vorschau prüfen');
-    expect(c.querySelector('[data-import-doubt]')).toBeTruthy();
+    const asked = 'Ob dein letzter Versuch gespeichert wurde, lässt sich so nicht sagen. Sieh in „Rettungshunde“ nach, was dort steht.';
+    expect(c.querySelector('[data-import-doubt]')?.textContent).toBe(asked);
     expect(saysNothingSaved(c)).toBe(false);
+    await press(c, 'Korrigierte Datei wählen');
+    expect(c.querySelector('[data-import-doubt]')?.textContent).toBe(asked);
     unmountAll();
 
     const gone = listApi({ save: [error('unclear', 504)], check: [() => jsonResponse(checkedBody()), error('forbidden', 403)] });
@@ -686,6 +726,47 @@ describe('list wizard: answers of the save', () => {
     expect(heading(c)).toBe('Datei wählen');
     expect(api.state.uploads).toHaveLength(before + 1);
     expect(c.querySelector('[data-import-doubt]')).toBeTruthy();
+    expect(saysNothingSaved(c)).toBe(false);
+  });
+
+  it('after unclear a consent for other fields leads back to the file and sends nothing', async () => {
+    const blocked = { blocked: [{ reason: 'consent_missing', right: 'core.modules.manage' }], members: { can_consent: true, consent: 'missing', numbers: true, visible: true } };
+    const api = listApi({ save: [error('unclear', 504)], check: [() => jsonResponse(checkedBody()), error('consent_missing', 409)] });
+    api.routes['GET /api/v1/modules'] = () => jsonResponse({ supervisor: 'ok', modules: [module()] });
+    api.routes['PUT /api/v1/modules/hunde/import-consents/dogs'] = () => {
+      api.state.lists = [dogs({ fields: (dogs().fields as Json[]).slice(0, 2) })];
+      return new Response(null, { status: 204 });
+    };
+    const c = await toPreview(api);
+    await press(c, 'Einlesen');
+    api.state.lists = [dogs(blocked)];
+    await press(c, 'Neu prüfen');
+    const before = uploads(api);
+    await press(c, 'Lesen und erlauben');
+    const dialog = document.querySelector('dialog[open]')!;
+    await click(dialog.querySelector('[data-import-consent-check]'));
+    await press(dialog, 'Erlauben');
+    await flush();
+    expect(heading(c)).toBe('Datei wählen');
+    expect(has(c, 'Neu prüfen')).toBe(false);
+    expect(message(c)).toMatch(/^Ob gespeichert wurde, ist weiter offen\. Seit der Prüfung hat sich etwas geändert/);
+    expect(c.querySelector('[data-import-note]')?.textContent).toContain('Erlaubt.');
+    expect(c.querySelector('[data-import-doubt]')).toBeTruthy();
+    expect(uploads(api)).toEqual(before);
+  });
+
+  it('a save into the module that is still running stops the preview, without a word on what is saved', async () => {
+    const api = listApi({ check: [error('busy', 409), () => jsonResponse(checkedBody())], save: [error('busy', 409)] });
+    const c = await toPreview(api);
+    const busy = 'In „Rettungshunde“ wird gerade schon etwas eingelesen. Warte eine Minute und klick noch einmal.';
+    expect(heading(c)).toBe('Das geht hinaus');
+    expect(message(c)).toBe(busy);
+    expect(has(c, SEND)).toBe(true);
+    await press(c, SEND);
+    expect(heading(c)).toBe('Vorschau prüfen');
+    // It may be an earlier save of the same person.
+    await press(c, 'Einlesen');
+    expect(message(c)).toBe(busy);
     expect(saysNothingSaved(c)).toBe(false);
   });
 
@@ -761,22 +842,6 @@ describe('list wizard: answers of the save', () => {
 });
 
 describe('list wizard: consent', () => {
-  const module = (over: Json = {}) => ({
-    id: 'hunde',
-    name: names('Rettungshunde'),
-    version: '1',
-    managed: true,
-    installed_at: null,
-    state: 'running',
-    sign_in: true,
-    disturbed: false,
-    resources: null,
-    publisher: 'acme',
-    origin: 'publisher',
-    import_consents: [{ kind: 'dogs', name: names('Hunde'), right: RIGHT, fields: [{ key: 'holder', name: names('Halter'), type: 'member' }], shown_sha256: 'a'.repeat(64), state: 'missing', granted_at: '' }],
-    ...over,
-  });
-
   it('whoever may consent does it in the wizard and goes on', async () => {
     const api = listApi({ lists: [dogs({ blocked: [{ reason: 'consent_missing', right: 'core.modules.manage' }], members: { can_consent: true, consent: 'missing', numbers: true, visible: true } })] });
     const bodies: Json[] = [];

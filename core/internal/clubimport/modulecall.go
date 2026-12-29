@@ -61,7 +61,8 @@ type listResult struct {
 // publisher and origin the consent must belong to and reads in one
 // transaction whether the account still has its rights, the list its
 // consent, the module this list and the core every member found; any doubt, an error
-// included, sends nothing. A save also takes the lock of the module and its
+// included, sends nothing. A check ends with ErrBusy while the module is
+// locked. A save also takes the lock of the module and its
 // audit entry in that transaction.
 func (s *Service) callModule(ctx context.Context, c listCall) (listResult, error) {
 	module := c.access.Module
@@ -89,6 +90,10 @@ func (s *Service) callModule(ctx context.Context, c listCall) (listResult, error
 			return err
 		}
 		if !c.save {
+			// While a save may be running, rows that are still new prove nothing.
+			if s.lists.Locks.Locked(module) {
+				return importgate.ErrBusy
+			}
 			return nil
 		}
 		if lock, err = s.lists.Locks.LockTx(ctx, tx, module, s.now()); err != nil {
