@@ -8,7 +8,7 @@ The **module management** is the program that starts and stops the modules on th
 
 ## Card and detail page {#zustaende}
 
-Each card names the module, its state and in one sentence what it is for. “Not from VereinOS” appears only for modules of other publishers. At most one hint line says what to do, the most important first: failing, state unknown, sign-in missing, update available, settings open. The icon with the circular arrow at the top reloads the state; after a change the state can take up to 10 seconds. In the card's menu (⋮), **Details** leads to the module's page: what it may do in VereinOS, which roles it suggests, after an update the **Previous version** and, under **Care**, start, stop, back up and remove. **Who works with it?** there names the roles with rights in the module and who has them (see [Who may do what?](/hilfe/wer-darf-was#modul)).
+Each card names the module, its state and in one sentence what it is for. “Not from VereinOS” appears only for modules of other publishers. At most one hint line says what to do, the most important first: failing, state unknown, sign-in missing, update available, settings open. The icon with the circular arrow at the top reloads the state; after a change the state can take up to 10 seconds. In the card's menu (⋮), **Details** leads to the module's page: what it may do in VereinOS, which roles it suggests, after an update the **Previous version** and, under **Care**, start, stop, back up and remove. **Who works with it?** there names the roles with rights in the module and who has them (see [Who may do what?](/hilfe/wer-darf-was#modul)). If the module accepts lists with members, you also find [Members in imported lists](/hilfe/module-faehigkeiten#einlesen) there.
 - **running:** The module works normally. **starting:** It is being started, mostly only seconds. **stopped:** Someone stopped it. It then needs no memory.
 - **failing:** It keeps crashing, its database does not run, or its interface did not answer several times. The other modules keep running.
 - **State unknown:** VereinOS does not know right now, for example because the module management is not connected.
@@ -34,10 +34,6 @@ VereinOS sets up the address and sign-in of the module by itself. At the end it 
 ## For me {#fuer-mich}
 
 Some modules have a page for each member, such as “My donations”. Members find it under **Apps → For me** and in the tile **For me**, even without a right in the module; the page shows only their own data. Guests and accounts without a member do not see it. If an update brings such a page, it needs your consent, because all members then see that the module is installed.
-
-## Members in imported lists {#einlesen}
-
-If a module accepts [lists from a table](/hilfe/import#listen) in which members occur, its page has the section **Members in imported lists**. There you allow, for each list, that the module receives an identifier for these members, or withdraw that. **Withdraw permission** takes effect with the next import; what has already been imported stays in the module. If it says “Not allowed” although you allowed it, VereinOS cannot check at the moment where the module comes from: look again in a few minutes. After a backup has been restored, the permissions of that time apply again.
 
 ## Settings of the module {#einrichtungs-assistent}
 

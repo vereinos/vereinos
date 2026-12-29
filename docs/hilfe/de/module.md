@@ -8,7 +8,7 @@ Die **Modulverwaltung** ist das Programm, das die Module auf dem Server startet 
 
 ## Karte und Detailseite {#zustaende}
 
-Jede Karte nennt Name, Zustand und in einem Satz, wofür das Modul da ist. „Nicht von VereinOS“ steht nur bei Modulen, die nicht von VereinOS kommen. Höchstens eine Hinweiszeile sagt, was zu tun ist, das Wichtigste zuerst: gestört, Zustand unbekannt, Anmeldung fehlt, Update verfügbar, Einstellungen offen. Das Symbol mit dem Kreispfeil oben lädt den Stand neu; der Zustand kann nach einer Änderung bis zu 10 Sekunden brauchen. Im Menü der Karte (⋮) führt **Details** zur Seite des Moduls: was es in VereinOS darf, welche Funktionen es vorschlägt, nach einem Update die **Vorige Version** und unter **Pflege** Starten, Anhalten, Sichern und Entfernen. **Wer arbeitet damit?** nennt dort die Funktionen mit Rechten im Modul und wer sie hat (siehe [Wer darf was?](/hilfe/wer-darf-was#modul)).
+Jede Karte nennt Name, Zustand und in einem Satz, wofür das Modul da ist. „Nicht von VereinOS“ steht nur bei Modulen, die nicht von VereinOS kommen. Höchstens eine Hinweiszeile sagt, was zu tun ist, das Wichtigste zuerst: gestört, Zustand unbekannt, Anmeldung fehlt, Update verfügbar, Einstellungen offen. Das Symbol mit dem Kreispfeil oben lädt den Stand neu; der Zustand kann nach einer Änderung bis zu 10 Sekunden brauchen. Im Menü der Karte (⋮) führt **Details** zur Seite des Moduls: was es in VereinOS darf, welche Funktionen es vorschlägt, nach einem Update die **Vorige Version** und unter **Pflege** Starten, Anhalten, Sichern und Entfernen. **Wer arbeitet damit?** nennt dort die Funktionen mit Rechten im Modul und wer sie hat (siehe [Wer darf was?](/hilfe/wer-darf-was#modul)). Nimmt das Modul Listen mit Mitgliedern an, steht dort auch [Mitglieder beim Einlesen](/hilfe/module-faehigkeiten#einlesen).
 - **läuft:** Das Modul arbeitet normal. **startet:** Es wird gerade gestartet, meist nur Sekunden. **angehalten:** Jemand hat es angehalten. Es braucht dann keinen Speicher.
 - **gestört:** Es stürzt immer wieder ab, seine Datenbank läuft nicht, oder seine Oberfläche hat mehrmals nicht geantwortet. Die anderen Module laufen weiter.
 - **Zustand unbekannt:** VereinOS weiß es gerade nicht, etwa weil die Modulverwaltung nicht verbunden ist.
@@ -34,10 +34,6 @@ VereinOS richtet Adresse und Anmeldung des Moduls selbst ein. Zum Schluss steht 
 ## Für mich {#fuer-mich}
 
 Manche Module haben eine Seite für jedes Mitglied, etwa „Meine Spenden“. Mitglieder finden sie unter **Apps → Für mich** und in der Kachel **Für mich**, auch ohne Recht im Modul; die Seite zeigt nur die eigenen Daten. Gäste und Zugänge ohne Mitglied sehen sie nicht. Bringt ein Update eine solche Seite neu mit, braucht es deine Zustimmung, denn dann sehen alle Mitglieder, dass das Modul installiert ist.
-
-## Mitglieder beim Einlesen {#einlesen}
-
-Nimmt ein Modul [Listen aus einer Tabelle](/hilfe/import#listen) an, in denen Mitglieder vorkommen, steht auf seiner Seite der Abschnitt **Mitglieder beim Einlesen**. Dort erlaubst du je Liste, dass das Modul eine Kennung für diese Mitglieder bekommt, oder nimmst das zurück. **Erlaubnis zurücknehmen** wirkt sofort für das nächste Einlesen; was schon eingelesen ist, bleibt im Modul. Steht dort „Nicht erlaubt“, obwohl du es erlaubt hast, kann VereinOS gerade nicht prüfen, woher das Modul kommt: Sieh in ein paar Minuten noch einmal nach. Nach dem Zurückspielen eines Backups gelten die Erlaubnisse von damals wieder.
 
 ## Einstellungen des Moduls {#einrichtungs-assistent}
 

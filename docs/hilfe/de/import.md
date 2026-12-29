@@ -46,4 +46,4 @@ Eingelesen wird alles oder nichts. Was schon da ist, ändert der Import nicht.
 
 ## Erlaubnis für Mitglieder {#erlaubnis}
 
-Kommen in einer Liste Mitglieder vor, bekommt das Modul für jedes eine Kennung, aber weder Name noch Mitgliedsnummer aus dem Mitgliedsfeld. Das muss vorher jemand erlauben, der bei euch Module verwalten darf, einmal je Liste. Darfst du das selbst, klickst du im Assistenten auf **Lesen und erlauben**. Sonst bitte die Person darum; mit **Später** machst du danach weiter. Ändert ein Update die Liste, fragt VereinOS noch einmal. Zurücknehmen geht auf der [Seite des Moduls](/hilfe/module#einlesen).
+Kommen in einer Liste Mitglieder vor, bekommt das Modul für jedes eine Kennung, aber weder Name noch Mitgliedsnummer aus dem Mitgliedsfeld. Das muss vorher jemand erlauben, der bei euch Module verwalten darf, einmal je Liste. Darfst du das selbst, klickst du im Assistenten auf **Lesen und erlauben**. Sonst bitte die Person darum; mit **Später** machst du danach weiter. Ändert ein Update die Liste, fragt VereinOS noch einmal. Zurücknehmen geht auf der [Seite des Moduls](/hilfe/module-faehigkeiten#einlesen).

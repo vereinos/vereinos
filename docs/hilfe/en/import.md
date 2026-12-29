@@ -46,4 +46,4 @@ Either everything is imported or nothing. The import does not change what is alr
 
 ## Permission for members {#erlaubnis}
 
-If members occur in a list, the module receives an identifier for each of them, but neither name nor membership number from the member field. Somebody who may manage modules has to allow that first, once per list. If you may do so yourself, click **Read and allow** in the wizard. Otherwise ask that person; with **Later** you carry on afterwards. If an update changes the list, VereinOS asks again. You withdraw the permission on the [page of the module](/hilfe/module#einlesen).
+If members occur in a list, the module receives an identifier for each of them, but neither name nor membership number from the member field. Somebody who may manage modules has to allow that first, once per list. If you may do so yourself, click **Read and allow** in the wizard. Otherwise ask that person; with **Later** you carry on afterwards. If an update changes the list, VereinOS asks again. You withdraw the permission on the [page of the module](/hilfe/module-faehigkeiten#einlesen).

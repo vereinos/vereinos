@@ -36,3 +36,7 @@ Du bestätigst mit deinem Passkey. Jede Änderung steht im Prüfprotokoll.
 **Von Hand installiert:** Wurde eines dieser Module nicht aus dem Katalog von VereinOS installiert, sondern von Hand am Server, ist der Offline-Betrieb aus. Er bleibt aus, bis du ihn erlaubst. Dasselbe gilt, wenn VereinOS nicht prüfen kann, woher das Modul stammt. Erlaube ihn nur, wenn du weißt, woher das Modul kommt.
 
 **Zu neue Version:** Braucht ein Modul eine neuere Version von VereinOS, steht das auf seiner Karte. Der Link dort führt zur Anleitung zum [Update von VereinOS](/hilfe/kern-update#einzelner-server).
+
+## Mitglieder beim Einlesen {#einlesen}
+
+Nimmt ein Modul [Listen aus einer Tabelle](/hilfe/import#listen) an, in denen Mitglieder vorkommen, steht auf seiner Seite der Abschnitt **Mitglieder beim Einlesen**. Dort erlaubst du je Liste, dass das Modul eine Kennung für diese Mitglieder bekommt, oder nimmst das zurück. **Erlaubnis zurücknehmen** wirkt sofort für das nächste Einlesen; was schon eingelesen ist, bleibt im Modul. Steht dort „Nicht erlaubt“, obwohl du es erlaubt hast, kann VereinOS gerade nicht prüfen, woher das Modul kommt: Sieh in ein paar Minuten noch einmal nach. Nach dem Zurückspielen eines Backups gelten die Erlaubnisse von damals wieder.
