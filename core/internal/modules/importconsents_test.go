@@ -272,3 +272,21 @@ func TestReconcileImportConsents(t *testing.T) {
 		t.Fatalf("revoked %+v", en)
 	}
 }
+
+// An install from another publisher takes the consent back as soon as its
+// job is accepted, before the new code runs.
+func TestImportConsentAfterInstallFromAnotherPublisher(t *testing.T) {
+	e := newImportEnv(t)
+	if rec := do(t, e.h, "admin", http.MethodPut, dogsConsent, e.body(t, "acme")); rec.Code != http.StatusNoContent {
+		t.Fatalf("allow: %d %s", rec.Code, rec.Body)
+	}
+	raw := listManifest("2026.10.0", dogsList, stockList)
+	e.sup.manifests = map[string]string{"imkerei": raw}
+	if rec := do(t, e.h, "admin", http.MethodPost, Prefix+"/imkerei/install", bindBody("2026.10.0", raw, "")); rec.Code != http.StatusAccepted {
+		t.Fatalf("install: %d %s", rec.Code, rec.Body)
+	}
+	en := e.importEntries(importgate.ActionRevoked)
+	if len(en) != 1 || en[0].Details["reason"] != importgate.ReasonPublisherChanged || e.listed(t).State != importgate.StateMissing {
+		t.Fatalf("revoked %+v, state %q", en, e.listed(t).State)
+	}
+}
