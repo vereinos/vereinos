@@ -22,7 +22,10 @@ import { RECORDS_PATH } from '@/lib/records';
 import { SYSTEM_PATH } from '@/lib/system';
 import { RIGHT_TERMINAL_USE, TERMINAL_PATH } from '@/lib/terminal';
 import { RIGHT_TRANSPORT_APPLY, TRANSPORT_PATH } from '@/lib/transport';
-import { RIGHT_ACCOUNTS_MANAGE, RIGHT_ACCOUNTS_READ, RIGHT_MEMBERS_READ, RIGHT_MEMBERS_WRITE, RIGHT_ROLES_READ, ROLES_PATH } from '@/lib/roles';
+import { RIGHT_ACCOUNTS_MANAGE, RIGHT_ACCOUNTS_READ, RIGHT_MEMBERS_READ, RIGHT_ROLES_READ, ROLES_PATH } from '@/lib/roles';
+
+/** Pages whose access does not follow from core rights alone. */
+export type DestinationAccess = 'export' | 'import';
 
 export interface Destination {
   to: string;
@@ -37,8 +40,8 @@ export interface Destination {
    * the scope.
    */
   somewhere?: true;
-  /** Shown by the export access (useExportAccess) instead of anyOf. */
-  exportAccess?: true;
+  /** Shown by useExportAccess or useImportAccess instead of anyOf. */
+  access?: DestinationAccess;
   /** i18n key of a sentence for the tile on the start page of the administration. */
   hint?: string;
   /** Router state of the link, e.g. to start the setup wizard again. */
@@ -123,9 +126,9 @@ export const ADMIN_TILES: Destination[] = [
   { to: BACKUP_PATH, label: 'nav.backup', icon: DatabaseBackup, anyOf: [RIGHT_SYSTEM_READ, RIGHT_MODULES_MANAGE], hint: 'admin.home.backup' },
   { to: ERASURES_PATH, label: 'nav.erasures', icon: Eraser, anyOf: [RIGHT_ACCOUNTS_MANAGE], hint: 'admin.home.erasures' },
   { to: RECORDS_PATH, label: 'nav.records', icon: ScrollText, anyOf: [RIGHT_PRIVACY_MANAGE], hint: 'admin.home.records' },
-  { to: EXPORT_PATH, label: 'nav.export', icon: FileDown, exportAccess: true, hint: 'admin.home.export' },
+  { to: EXPORT_PATH, label: 'nav.export', icon: FileDown, access: 'export', hint: 'admin.home.export' },
   { to: BROADCAST_PATH, label: 'nav.broadcast', icon: Mails, anyOf: [RIGHT_MAIL_BROADCAST], somewhere: true, hint: 'admin.home.broadcast' },
-  { to: IMPORT_PATH, label: 'nav.import', icon: FileUp, anyOf: [RIGHT_MEMBERS_WRITE], hint: 'admin.home.import' },
+  { to: IMPORT_PATH, label: 'nav.import', icon: FileUp, access: 'import', hint: 'admin.home.import' },
   { to: SYSTEM_PATH, label: 'nav.system', icon: Activity, anyOf: [RIGHT_SYSTEM_READ], hint: 'admin.home.system' },
   { to: TERMINAL_PATH, label: 'nav.terminal', icon: SquareTerminal, anyOf: [RIGHT_TERMINAL_USE], hint: 'admin.terminal.hint' },
   // Until there is a page Administration → System, the transport is a tile of its own.

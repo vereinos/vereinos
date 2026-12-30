@@ -9,17 +9,21 @@ import { cellClass, scrollClass } from './styles';
 /**
  * The sheet of a workbook, a column per field, and the first rows of the
  * file. Which fields there are, their names and hints come from the
- * caller; children stand between sheet and fields.
+ * caller; children stand between sheet and fields. Fields of a group stand
+ * together under its title, where the first of them would be.
  */
 export function MappingStep<F extends string>({
   fields,
   required,
   hints,
+  groups = [],
   label,
   preview,
+  note,
   mapping,
   suggested,
   error,
+  invalid,
   busy,
   onColumn,
   onSheet,
@@ -28,12 +32,17 @@ export function MappingStep<F extends string>({
   fields: readonly F[];
   required: readonly F[];
   hints: Partial<Record<F, string>>;
+  groups?: readonly { key: string; title: string; hint: string; fields: readonly F[] }[];
   label: (field: F) => string;
-  preview: Preview;
+  preview: Pick<Preview, 'sheets' | 'sheet' | 'header' | 'sample'>;
+  /** Below the fields; "" for none. */
+  note: string;
   mapping: Partial<Record<F, string>>;
   /** Fields the AI filled. */
   suggested: ReadonlySet<F>;
   error: string;
+  /** The field the error is about, if it is not simply an empty required one. */
+  invalid?: F;
   busy: boolean;
   onColumn: (field: F, header: string) => void;
   onSheet: (sheet: number) => void;
@@ -42,6 +51,46 @@ export function MappingStep<F extends string>({
   const { t } = useTranslation();
   const ids = { sheet: useId(), sheetHint: useId(), sample: useId(), error: useId() };
   const headers = preview.header.filter((h) => h !== '');
+  const column = (field: F) => {
+    const isRequired = required.includes(field);
+    const id = `vos-import-map-${field}`;
+    const byAI = suggested.has(field);
+    return (
+      <div key={field} className="flex flex-col gap-1">
+        <label htmlFor={id} className="text-body-large">
+          {label(field)}
+          {isRequired && <span className="text-on-surface-variant"> ({t('clubImport.mapping.required')})</span>}
+        </label>
+        <Select
+          id={id}
+          name={id}
+          value={mapping[field] ?? ''}
+          onChange={(e) => onColumn(field, e.target.value)}
+          aria-describedby={[hints[field] && `${id}-hint`, byAI && `${id}-ai`, error && field === invalid && ids.error].filter(Boolean).join(' ') || undefined}
+          aria-required={isRequired || undefined}
+          aria-invalid={(error && (field === invalid || (isRequired && !mapping[field]))) || undefined}
+        >
+          <option value="">{t('clubImport.mapping.none')}</option>
+          {headers.map((h) => (
+            <option key={h} value={h}>
+              {h}
+            </option>
+          ))}
+        </Select>
+        {hints[field] && (
+          <p id={`${id}-hint`} className="text-body-small text-on-surface-variant">
+            {hints[field]}
+          </p>
+        )}
+        {byAI && (
+          <p id={`${id}-ai`} className="flex items-center gap-1 text-body-small text-on-surface-variant" data-import-ai-suggested="">
+            <Sparkles aria-hidden="true" className="size-4 shrink-0" />
+            {t('clubImport.ai.suggested')}
+          </p>
+        )}
+      </div>
+    );
+  };
   return (
     <>
       {preview.sheets.length > 1 && (
@@ -72,46 +121,21 @@ export function MappingStep<F extends string>({
       {children}
       <div className="flex flex-col gap-4">
         {fields.map((field) => {
-          const isRequired = required.includes(field);
-          const id = `vos-import-map-${field}`;
-          const byAI = suggested.has(field);
+          const group = groups.find((g) => g.fields.includes(field));
+          if (!group) return column(field);
+          if (group.fields[0] !== field) return null;
+          const hintId = `vos-import-group-${group.key}-hint`;
           return (
-            <div key={field} className="flex flex-col gap-1">
-              <label htmlFor={id} className="text-body-large">
-                {label(field)}
-                {isRequired && <span className="text-on-surface-variant"> ({t('clubImport.mapping.required')})</span>}
-              </label>
-              <Select
-                id={id}
-                name={id}
-                value={mapping[field] ?? ''}
-                onChange={(e) => onColumn(field, e.target.value)}
-                aria-describedby={[hints[field] && `${id}-hint`, byAI && `${id}-ai`].filter(Boolean).join(' ') || undefined}
-                aria-required={isRequired || undefined}
-                aria-invalid={(error && isRequired && !mapping[field]) || undefined}
-              >
-                <option value="">{t('clubImport.mapping.none')}</option>
-                {headers.map((h) => (
-                  <option key={h} value={h}>
-                    {h}
-                  </option>
-                ))}
-              </Select>
-              {hints[field] && (
-                <p id={`${id}-hint`} className="text-body-small text-on-surface-variant">
-                  {hints[field]}
-                </p>
-              )}
-              {byAI && (
-                <p id={`${id}-ai`} className="flex items-center gap-1 text-body-small text-on-surface-variant" data-import-ai-suggested="">
-                  <Sparkles aria-hidden="true" className="size-4 shrink-0" />
-                  {t('clubImport.ai.suggested')}
-                </p>
-              )}
-            </div>
+            <fieldset key={field} aria-describedby={hintId} className="flex min-w-0 flex-col gap-4 rounded-large border border-outline-variant p-4" data-import-group={group.key}>
+              <legend className="px-1 text-title-medium wrap-anywhere">{group.title}</legend>
+              <p id={hintId} className="text-body-medium text-on-surface-variant">
+                {group.hint}
+              </p>
+              {group.fields.map(column)}
+            </fieldset>
           );
         })}
-        <p className="text-body-medium text-on-surface-variant">{t('clubImport.mapping.dates')}</p>
+        {note && <p className="text-body-medium text-on-surface-variant">{note}</p>}
         {error && (
           <p id={ids.error} className="text-body-small text-error">
             {error}

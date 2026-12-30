@@ -3,8 +3,10 @@ package clubexport
 import (
 	"archive/zip"
 	"bytes"
+	"crypto/sha256"
 	"encoding/xml"
 	"errors"
+	"fmt"
 	"io"
 	"slices"
 	"strconv"
@@ -12,6 +14,7 @@ import (
 	"testing"
 
 	"vereinos.org/vereinos/core/internal/members"
+	"vereinos.org/vereinos/core/internal/xlsx"
 )
 
 // xlsxEntries are the parts of every XLSX file, in their order.
@@ -30,7 +33,7 @@ func unzip(t *testing.T, raw []byte) map[string][]byte {
 	var names []string
 	for _, f := range zr.File {
 		names = append(names, f.Name)
-		if f.Method != zip.Deflate || !f.Modified.Equal(zipTime) {
+		if f.Method != zip.Deflate || !f.Modified.Equal(xlsx.ZipTime) {
 			t.Errorf("%s: method %d, modified %v", f.Name, f.Method, f.Modified)
 		}
 		rc, err := f.Open()
@@ -84,7 +87,7 @@ func cells(t *testing.T, sheet string) [][]string {
 	for i, r := range doc.Rows {
 		var texts []string
 		for j, c := range r.Cells {
-			if c.Type != "inlineStr" || c.Formula != nil || c.Value != nil || c.Ref != columnRef(j)+r.Ref || r.Ref != strconv.Itoa(i+1) {
+			if c.Type != "inlineStr" || c.Formula != nil || c.Value != nil || c.Ref != xlsx.ColumnRef(j)+r.Ref || r.Ref != strconv.Itoa(i+1) {
 				t.Fatalf("row %d cell %d = %+v", i, j, c)
 			}
 			texts = append(texts, c.Text)
@@ -103,7 +106,7 @@ func TestXLSXStructure(t *testing.T) {
 	raw := exportRaw(t, s, Request{Format: FormatXLSX, Columns: []string{"family_name", "left_on", "given_name"}, Status: members.StatusAll})
 	parts := unzip(t, raw)
 
-	got := cells(t, string(parts[sheetPart]))
+	got := cells(t, string(parts[xlsx.SheetPart]))
 	want := [][]string{{"family_name", "left_on", "given_name"}, {"Äbel", "", "Jürgen"}, {"Becker", "2025-12-31", "Bert"}}
 	if !slices.EqualFunc(got, want, slices.Equal) {
 		t.Fatalf("rows = %q, want %q", got, want)
@@ -203,10 +206,13 @@ func TestXLSXFormulasStayText(t *testing.T) {
 	}
 }
 
-func TestColumnRef(t *testing.T) {
-	for i, want := range map[int]string{0: "A", 5: "F", 25: "Z", 26: "AA", 27: "AB", 701: "ZZ", 702: "AAA"} {
-		if got := columnRef(i); got != want {
-			t.Errorf("columnRef(%d) = %s, want %s", i, got, want)
-		}
+// The bytes of an export file, taken before the writer moved to package
+// xlsx: they must not change without a reason.
+func TestXLSXBytesStay(t *testing.T) {
+	s := newFakeService(t, []members.Member{{ID: idA, GivenName: "Jürgen", FamilyName: "=1+1 <Äbel>", JoinedOn: "2020-01-01"}}, 1)
+	raw := exportRaw(t, s, Request{Format: FormatXLSX, Columns: []string{"family_name", "given_name", "joined_on"}, Status: members.StatusAll})
+	const want = "5bb56f08c43cf47813bc900aad01f160cfee331511c6ed3846e3960efb53b468"
+	if got := fmt.Sprintf("%x", sha256.Sum256(raw)); got != want {
+		t.Errorf("sha256 %s, want %s", got, want)
 	}
 }

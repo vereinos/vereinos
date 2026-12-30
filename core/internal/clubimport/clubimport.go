@@ -52,6 +52,9 @@ import (
 const (
 	Prefix   = "/api/v1/club-import"
 	PagePath = "/verwaltung/import"
+	// MembersPagePath opens the member import there, past the question what
+	// to import.
+	MembersPagePath = PagePath + "?liste=mitglieder"
 )
 
 // Right is what every endpoint needs; an import also needs a fresh

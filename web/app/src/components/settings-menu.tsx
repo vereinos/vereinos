@@ -20,6 +20,7 @@ import { COLOR_SCHEMES, RAILS } from '@/lib/settings';
 import { useSettings } from '@/lib/settings-context';
 import { SECURITY_PATH } from '@/pages/security';
 import { useExportAccess } from './export-access';
+import { useImportAccess } from './import-access';
 
 const optionClass =
   'flex min-h-12 cursor-pointer items-center gap-3 rounded-small px-3 text-body-large hover:bg-on-surface/8 has-focus-visible:outline-3 has-focus-visible:outline-solid has-focus-visible:outline-ring';
@@ -56,7 +57,8 @@ export function SettingsMenu({
   // Setup wizard and domain live in the administration now (Verwaltung → Verein).
   const grants = useGrants();
   const exportAccess = useExportAccess();
-  const canAdminister = (grants.state === 'ready' && mayAdminister(grants.grants)) || exportAccess === true;
+  const importAccess = useImportAccess();
+  const canAdminister = (grants.state === 'ready' && mayAdminister(grants.grants)) || exportAccess === true || importAccess === true;
 
   async function leave(everywhere: boolean) {
     if (signingOut) return;

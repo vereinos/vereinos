@@ -44,10 +44,10 @@ Der Assistenten-Stand enthält keine Datei, keine Namen und keine Kennungen von 
 | Die hochgeladene Datei und ihre Zeilen | Prüfen und Weitergeben der zugeordneten Spalten | **Im Kern nicht gespeichert:** nur im Speicher der Anfrage. Der Browser bekommt höchstens 500 Fehler und 100 Hinweise mit dem Inhalt der betroffenen Zelle, 5 Musterzeilen und den Namen der darin gefundenen Mitglieder (`no-store`) |
 | Name und Mitgliedsnummer der Mitglieder im Register | Mitglieder der Tabelle finden, nur im Bereich, den die Person lesen darf | Nur im Speicher der Anfrage |
 | Zustimmung (Tabelle `module_import_consents`): Modul, Liste, Anbieter, Herkunft des Moduls, Prüfsumme des Gezeigten, Zeitpunkt, Konto | Kennungen von Mitgliedern nur nach einem Ja weitergeben und das nachweisen | Bis zum Zurücknehmen, zum Entfernen des Moduls oder zum Wechsel des Anbieters oder der Herkunft |
-| Stand für „Später“ (Tabelle `import_list_wizard`): Konto, Modul, Liste, Schritt, Trennzeichen, Nummer des Blatts, Zuordnung | Den Assistenten fortsetzen | **90 Tage** nach der letzten Speicherung; sofort nach dem Import, mit „Jetzt nicht“, mit dem Konto und mit dem Modul |
+| Stand für „Später“ (Tabelle `import_list_wizard`): Konto, Modul, Liste, Schritt, Trennzeichen, Nummer des Blatts, Zuordnung | Den Assistenten fortsetzen und auf dem eigenen Schreibtisch daran erinnern | **90 Tage** nach der letzten Speicherung; sofort nach dem Import, mit „Jetzt nicht“, mit dem Konto und mit dem Modul |
 | Sperre (Tabelle `module_import_saves`): Modul, Zeitpunkt | Kein zweites Speichern und keine Löschung während eines Speicherns | Höchstens 40 Sekunden gültig, nach einem Neustart höchstens 40 Sekunden ab dem Start, danach mit der nächsten Bereinigung gelöscht; kein Personenbezug |
 
-**Empfänger:** das Modul, dem die Liste gehört, und nur nach bestätigter Zuordnung. Es bekommt die zugeordneten Spalten, Zeilennummern, die paarweise Kennung und die Modulrechte der importierenden Person und statt Name und Nummer das Pseudonym des Mitglieds. Andere Module bekommen ein anderes Pseudonym. Freitextspalten können Namen enthalten; sie gehen mit, wenn die Person sie zuordnet. Was das Modul speichert und wie lange, steht in seinem Beitrag zum Verarbeitungsverzeichnis.
+**Empfänger:** das Modul, dem die Liste gehört, und nur nach bestätigter Zuordnung: Der Assistent nennt im Schritt „Das geht hinaus“ jede Spalte, bevor er sie mit dem Knopf dort zum ersten Mal schickt, auch wenn die Zuordnung von „Später“ stammt. Es bekommt die zugeordneten Spalten, Zeilennummern, die paarweise Kennung und die Modulrechte der importierenden Person und statt Name und Nummer das Pseudonym des Mitglieds. Andere Module bekommen ein anderes Pseudonym. Freitextspalten können Namen enthalten; sie gehen mit, wenn die Person sie zuordnet; der Assistent markiert sie und weist darauf hin, dass darin keine Angaben zu Einsätzen oder gesuchten Personen stehen dürfen. Was das Modul speichert und wie lange, steht in seinem Beitrag zum Verarbeitungsverzeichnis.
 
 **Wiederherstellung:** Ein zurückgespieltes Backup bringt auch Zustimmungen zurück, die seitdem zurückgenommen wurden. Die Verwaltung prüft sie danach und nimmt sie bei Bedarf erneut zurück.
 
@@ -56,6 +56,8 @@ Der Assistenten-Stand enthält keine Datei, keine Namen und keine Kennungen von 
 **Ausforschen:** Ohne `core.members.read` kommt niemand bis zur Suche. Wer nur Abteilungen lesen darf, bekommt für ein Mitglied in einer anderen Abteilung dieselbe Antwort wie für eine unbekannte Person.
 
 **Löschung:** Ein Mitglied, das vor dem Senden gelöscht wurde, geht nicht mehr hinaus. Eine Löschung während des Speicherns erreicht das Modul danach ([Löschung](loeschung.md#ablauf)).
+
+**Im Browser:** Datei, Zellen und Fehler stehen nur im Speicher der Seite, nicht in Adresse, `localStorage` oder Logs.
 
 **Auskunft:** der Stand für „Später“ in `core/desk.json` unter `import_list_wizards`. Die Zustimmung erscheint über den Eintrag im Prüfprotokoll. Verarbeitungsverzeichnis: `import_list_wizard`, `module_import_consents` und `module_import` in `records.Core`.
 

@@ -66,6 +66,7 @@ export function ModuleDetail({
   care,
   previous,
   capabilities,
+  importConsents,
   heading,
   aside,
   stepsList,
@@ -85,6 +86,8 @@ export function ModuleDetail({
   previous?: ReactNode;
   /** The section "What the module may do in addition". */
   capabilities?: ReactNode;
+  /** The section about lists with members it imports. */
+  importConsents?: ReactNode;
   /** The h1 of the page, with the id that names the page. */
   heading: (name: string, id: string) => ReactNode;
   /** Beside the name, at the end of the head row (the refresh button). */
@@ -165,6 +168,12 @@ export function ModuleDetail({
       {capabilities && (
         <Section title={t('modules.capabilities.title')} data="capabilities">
           {capabilities}
+        </Section>
+      )}
+
+      {importConsents && (
+        <Section title={t('listImport.consent.section')} data="import-consents">
+          {importConsents}
         </Section>
       )}
 

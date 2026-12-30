@@ -110,7 +110,7 @@ function countryName(code: string, language: string, local: string): string {
 }
 
 /**
- * The import wizard (/verwaltung/import): 1. a CSV file and its separator,
+ * The import wizard of the member list (pages/import.tsx): 1. a CSV file and its separator,
  *    or an XLSX or ODS file (no separator),
  * 2. the sheet of a workbook with more than one, a column per field
  *    (suggested by the core) with the first rows; with the AI set up, a
@@ -601,6 +601,8 @@ export function AdminImportPage() {
             error={fileError}
             again={resumed && !file}
             sep={choice.sep}
+            notice={t('clubImport.file.erased')}
+            hint={t('clubImport.file.hint')}
             onFile={chooseFile}
             onSep={(sep) => {
               setPreview(null);
@@ -621,6 +623,7 @@ export function AdminImportPage() {
             }}
             label={fieldLabel}
             preview={preview}
+            note={t('clubImport.mapping.dates')}
             mapping={choice.mapping}
             suggested={aiFields}
             error={mappingError}

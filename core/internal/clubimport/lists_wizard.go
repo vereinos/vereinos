@@ -16,8 +16,8 @@ const (
 	// MaxListWizardState is the most bytes a stored state of a list may take.
 	MaxListWizardState = 8 << 10
 	// ListWizardSteps is the number of steps for a list: file, mapping,
-	// preview.
-	ListWizardSteps = 3
+	// what goes out, preview.
+	ListWizardSteps = 4
 )
 
 // ListWizard returns the state account saved for the list k of module, or

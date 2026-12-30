@@ -65,6 +65,22 @@ export interface ModuleInfo {
   capabilities: ModuleCapabilities;
   /** Why offline is not effective although asked for, or runs on the grace period. */
   offlineHint: OfflineHint;
+  /** The lists that give it an identifier of members on an import, with the consent for each. */
+  importConsents: ImportConsent[];
+}
+
+export const CONSENT_STATES = ['missing', 'given', 'changed'] as const;
+/** missing also while VereinOS cannot check where the module comes from. */
+export type ConsentState = (typeof CONSENT_STATES)[number];
+
+/** A list with members and what the text of its consent names. */
+export interface ImportConsent {
+  kind: string;
+  name: Record<string, string>;
+  fields: { name: Record<string, string>; member: boolean }[];
+  /** Goes back with the consent: it is for exactly this text. */
+  shownSha256: string;
+  state: ConsentState;
 }
 
 /**
@@ -285,7 +301,24 @@ export function toModule(v: unknown): ModuleInfo {
     tooNew: m.too_new === true,
     capabilities: toModuleCapabilities(m.capabilities),
     offlineHint: isString(m.offline_hint) && OFFLINE_HINTS.includes(m.offline_hint) ? (m.offline_hint as OfflineHint) : '',
+    importConsents: toImportConsents(m.import_consents),
   };
+}
+
+function toImportConsents(v: unknown): ImportConsent[] {
+  if (v === undefined || v === null) return [];
+  if (!Array.isArray(v)) invalid();
+  return v.map((x) => {
+    const c = (x ?? {}) as Record<string, unknown>;
+    if (!isString(c.kind) || !isString(c.shown_sha256) || !Array.isArray(c.fields)) invalid();
+    return {
+      kind: c.kind,
+      name: (c.name ?? {}) as Record<string, string>,
+      fields: (c.fields as { name?: Record<string, string>; type?: string }[]).map((f) => ({ name: f.name ?? {}, member: f.type === 'member' })),
+      shownSha256: c.shown_sha256,
+      state: CONSENT_STATES.includes(c.state as ConsentState) ? (c.state as ConsentState) : 'missing',
+    };
+  });
 }
 
 export function toOverview(body: unknown): ModuleOverview {
@@ -931,6 +964,24 @@ export function raisesContract(e: Pick<CatalogModule, 'contract' | 'previous'>):
  */
 export async function setCapability(id: string, c: Capability, publisher: string, origin: ModuleOrigin): Promise<void> {
   await apiCall('PUT', `${BASE}/${encodeURIComponent(id)}/capabilities/${c}`, { publisher, origin });
+}
+
+/**
+ * Lets the import of list kind give module m an identifier of members, for
+ * exactly the text shown: 409 if publisher, origin or list are others now,
+ * 503 while the origin cannot be checked, 403 reauth_required.
+ */
+export async function allowImport(m: Pick<ModuleInfo, 'id' | 'publisher' | 'origin'>, c: ImportConsent): Promise<void> {
+  await apiCall('PUT', `${BASE}/${encodeURIComponent(m.id)}/import-consents/${encodeURIComponent(c.kind)}`, {
+    publisher: m.publisher,
+    origin: m.origin,
+    shown_sha256: c.shownSha256,
+  });
+}
+
+/** Takes the consent back, in any state; 403 reauth_required. */
+export async function withdrawImport(id: string, kind: string): Promise<void> {
+  await apiCall('DELETE', `${BASE}/${encodeURIComponent(id)}/import-consents/${encodeURIComponent(kind)}`);
 }
 
 /** Switches capability c of module id off; 403 reauth_required. */

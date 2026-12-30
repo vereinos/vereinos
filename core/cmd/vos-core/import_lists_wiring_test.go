@@ -416,7 +416,8 @@ func TestImportSlowModule(t *testing.T) {
 }
 
 // A module that is too slow leaves the result unclear: the core sends
-// nothing again, and a new preview and save bring every entry once.
+// nothing again, a preview waits for the lock too, and then a new preview and
+// save bring every entry once.
 func TestImportUnclear(t *testing.T) {
 	f := newListFixture(t)
 	f.allow()
@@ -435,14 +436,16 @@ func TestImportUnclear(t *testing.T) {
 		t.Fatalf("unclear: %d %v", r.status, r.body)
 	}
 	f.mod.set(0)
+	for path, fields := range map[string]map[string]string{dogsList + "/preview": {"mapping": dogsColumns}, dogsList: save} {
+		if r := f.post(path, fields); r.status != http.StatusConflict || r.str("error") != "busy" {
+			t.Fatalf("%s while locked: %d %v", path, r.status, r.body)
+		}
+	}
+	f.expireLock()
 	p, save := f.checked()
 	if p.body["new"] != float64(0) || p.body["existing"] != float64(2) {
 		t.Fatalf("preview after unclear %v", p.body)
 	}
-	if r := f.post(dogsList, save); r.status != http.StatusConflict || r.str("error") != "busy" {
-		t.Fatalf("while locked: %d %v", r.status, r.body)
-	}
-	f.expireLock()
 	if r := f.post(dogsList, save); r.status != http.StatusOK || r.body["existing"] != float64(2) {
 		t.Fatalf("again: %d %v", r.status, r.body)
 	}

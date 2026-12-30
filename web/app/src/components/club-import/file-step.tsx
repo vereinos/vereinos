@@ -11,6 +11,8 @@ export function FileStep({
   error,
   again,
   sep,
+  notice,
+  hint,
   onFile,
   onSep,
 }: {
@@ -18,6 +20,10 @@ export function FileStep({
   error: string;
   again: boolean;
   sep: Separator;
+  /** Above the file; null for none. */
+  notice: string | null;
+  /** Limits, and where the file goes. */
+  hint: string;
   onFile: (file: File | null) => void;
   onSep: (sep: Separator) => void;
 }) {
@@ -26,7 +32,7 @@ export function FileStep({
   return (
     <>
       {again && <p className="text-body-large">{t('clubImport.file.again')}</p>}
-      <p className="text-body-medium text-on-surface-variant">{t('clubImport.file.erased')}</p>
+      {notice && <p className="text-body-medium text-on-surface-variant">{notice}</p>}
       <div className="flex flex-col gap-2">
         <label htmlFor={ids.file} className="text-title-small text-on-surface-variant">
           {t('clubImport.file.label')}
@@ -42,7 +48,7 @@ export function FileStep({
           className="min-h-12 max-w-full text-body-large file:mr-3 file:min-h-12 file:rounded-full file:border file:border-outline file:bg-transparent file:px-6 file:text-label-large file:text-primary"
         />
         <p id={ids.fileHint} className="text-body-medium text-on-surface-variant">
-          {t('clubImport.file.hint')}
+          {hint}
         </p>
         {/* Always rendered: a live region inserted together with its text is often not announced. */}
         <p role="status" className="text-body-large wrap-anywhere empty:hidden" data-import-file="">

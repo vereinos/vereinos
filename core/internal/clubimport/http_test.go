@@ -482,7 +482,7 @@ func TestWizard(t *testing.T) {
 	src := e.s.DeskSource(e.auth)
 	e.json(admin, "PUT", path, state)
 	items, err := src.Items(context.Background(), desk.Request{AccountID: admin})
-	if err != nil || len(items) != 1 || items[0].URL != PagePath || items[0].Step.Done != 1 || items[0].Step.Total != WizardSteps || items[0].Title.Key != "import.title" {
+	if err != nil || len(items) != 1 || items[0].URL != MembersPagePath || items[0].Step.Done != 1 || items[0].Step.Total != WizardSteps || items[0].Title.Key != "import.title" {
 		t.Fatalf("desk: %+v %v", items, err)
 	}
 	if src.Key() != DeskSourceKey || src.Section() != desk.SectionWizards {

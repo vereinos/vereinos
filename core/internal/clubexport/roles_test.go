@@ -15,6 +15,7 @@ import (
 	"vereinos.org/vereinos/core/internal/access"
 	"vereinos.org/vereinos/core/internal/members"
 	"vereinos.org/vereinos/core/internal/roles"
+	"vereinos.org/vereinos/core/internal/xlsx"
 )
 
 const (
@@ -187,7 +188,7 @@ func TestAssignmentsExport(t *testing.T) {
 		rec := e.do(admin, true, "GET", assignmentsPath+"?format="+string(f)+"&columns="+cols, "")
 		body := rec.Body.String()
 		if f == FormatXLSX {
-			body = string(unzip(t, rec.Body.Bytes())[sheetPart])
+			body = string(unzip(t, rec.Body.Bytes())[xlsx.SheetPart])
 			if got := cells(t, body); len(got) != 5 || got[3][1] != "Anna" {
 				t.Fatalf("XLSX rows = %q", got)
 			}

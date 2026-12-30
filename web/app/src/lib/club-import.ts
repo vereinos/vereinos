@@ -546,8 +546,8 @@ const UPLOAD_TIMEOUT_MS = 60_000;
 /** The core gives the AI 60 seconds (ai.CallTimeout); reading the file comes on top. */
 const SUGGEST_TIMEOUT_MS = 90_000;
 
-/** One multipart request; throws ApiError like apiCall. */
-async function send(path: string, form: FormData, signal?: AbortSignal, timeoutMs = UPLOAD_TIMEOUT_MS): Promise<unknown> {
+/** One multipart request below /api/v1/club-import; throws ApiError like apiCall. */
+export async function postForm(path: string, form: FormData, signal?: AbortSignal, timeoutMs = UPLOAD_TIMEOUT_MS): Promise<unknown> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   const abort = () => controller.abort();
@@ -589,7 +589,7 @@ async function send(path: string, form: FormData, signal?: AbortSignal, timeoutM
 }
 
 /** The fields that say how to read the file: the separator of a CSV file, the sheet of a workbook. */
-function readFields(form: FormData, file: File, sep: Separator, sheet: number) {
+export function readFields(form: FormData, file: File, sep: Separator, sheet: number) {
   if (isWorkbook(file)) form.append('sheet', String(sheet));
   else if (sep !== '') form.append('sep', sep);
 }
@@ -612,7 +612,7 @@ export async function previewImport(
   mapping: Mapping | null,
   answers: Answers = noAnswers(),
 ): Promise<Preview> {
-  return parsePreview(await send('/members/preview', uploadForm(file, sep, sheet, mapping, answersJson(answers))));
+  return parsePreview(await postForm('/members/preview', uploadForm(file, sep, sheet, mapping, answersJson(answers))));
 }
 
 export interface ImportResult {
@@ -644,7 +644,7 @@ export async function runImport(
 ): Promise<ImportResult> {
   const form = uploadForm(file, sep, sheet, mapping, answersJson(answers), digest);
   if (confirmNames > 0) form.append('confirm_names', String(confirmNames));
-  const data = await send('/members', form);
+  const data = await postForm('/members', form);
   if (!isRecord(data)) throw new ApiError(200, 'invalid_response');
   return { created: count(data.created), updated: count(data.updated), skipped: count(data.skipped), departments: count(data.departments) };
 }
@@ -694,7 +694,7 @@ export async function suggestMapping(
   readFields(form, file, sep, sheet);
   if (headerConfirmed) form.append('header_confirmed', 'true');
   form.append('file', file, file.name);
-  const data = await send('/members/suggestion', form, undefined, SUGGEST_TIMEOUT_MS);
+  const data = await postForm('/members/suggestion', form, undefined, SUGGEST_TIMEOUT_MS);
   if (!isRecord(data) || !isRecord(data.mapping)) throw new ApiError(200, 'invalid_response');
   const out: Mapping = {};
   for (const f of FIELDS) {

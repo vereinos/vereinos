@@ -549,7 +549,7 @@ func TestLists(t *testing.T) {
 	all := get(admin)
 	if len(all) != 2 || all[0].Module != "hunde" || all[0].ModuleName["de"] != "Rettungshunde" || all[0].Kind != "dogs" || all[0].Description["de"] != "Alle Hunde" ||
 		!slices.Equal(all[0].After, []string{"stock"}) || len(all[0].Fields) != 4 || all[0].Fields[0].MaxLength != 10 ||
-		!slices.Equal(all[0].Fields[1].Targets, []string{"holder.number", "holder.name"}) || !slices.Equal(all[1].Fields[0].Targets, []string{"name"}) {
+		!slices.Equal(all[0].Fields[1].Targets, []string{"holder.number", "holder.name", "holder.given_name", "holder.family_name"}) || !slices.Equal(all[1].Fields[0].Targets, []string{"name"}) {
 		t.Fatalf("lists %+v", all)
 	}
 	if m := all[0].Members; m == nil || len(all[0].Blocked) != 0 || !m.CanConsent || m.Consent != importgate.StateGiven || m.Numbers || m.Visible == nil || *m.Visible {
@@ -860,6 +860,7 @@ func TestListSaveResults(t *testing.T) {
 			e.erika()
 			e.mod.entries["1"], e.mod.save = true, tc.save
 			const csv = "Chip;Nr;Halter;Geboren\n1;A-1;;\n2;A-1;;\n"
+			stock := e.stockSave()
 			before := e.snapshot()
 			p := e.check(dogsPath, dogsMapping, csv)
 			if p.New != 1 || p.Existing != 1 || e.snapshot() != before {
@@ -872,7 +873,16 @@ func TestListSaveResults(t *testing.T) {
 				if len(e.entries(ActionModuleStarted)) != 1 || len(e.entries(ActionModule)) != 0 || e.count("module_import_saves") != 1 {
 					t.Error("start and lock must be stored before the request")
 				}
-				e.wantStatus(e.post(stockPath, e.stockSave()), 409, "busy")
+				e.wantStatus(e.post(stockPath, stock), 409, "busy")
+				checks := len(e.mod.checks)
+				e.wantStatus(e.post(dogsPath+"/preview", form{file: csv, mapping: dogsMapping}), 409, "busy")
+				e.wantStatus(e.post(stockPath+"/preview", form{file: stock.file, mapping: stock.mapping}), 409, "busy")
+				if len(e.mod.checks) != checks {
+					t.Error("a preview reached the module during a save")
+				}
+				if rec := e.post(dogsPath+"/preview", form{file: csv}); rec.Code != 200 {
+					t.Errorf("reading the file during a save: %d %s", rec.Code, rec.Body)
+				}
 			}
 			rec := e.post(dogsPath, saveForm(p, dogsMapping, csv))
 			if rec.Code != tc.status || !strings.Contains(rec.Body.String(), tc.body) {
@@ -1036,13 +1046,18 @@ func TestListSaveUnclearThenAgain(t *testing.T) {
 
 	e.mod.save = nil
 	e.start() // the lock holds after a restart
-	p = e.check(dogsPath, dogsMapping, csv)
-	if p.New != 0 || p.Existing != 2 {
-		t.Fatalf("preview after unclear: %+v", p)
+	checks := len(e.mod.checks)
+	e.wantStatus(e.post(dogsPath+"/preview", form{file: csv, mapping: dogsMapping}), 409, "busy")
+	if len(e.mod.checks) != checks {
+		t.Fatal("a preview reached the module while its save may be running")
 	}
 	e.wantStatus(e.post(dogsPath, saveForm(p, dogsMapping, csv)), 409, "busy")
 	e.now = e.now.Add(importgate.LockFor)
 	e.start() // nothing is left of the lock
+	p = e.check(dogsPath, dogsMapping, csv)
+	if p.New != 0 || p.Existing != 2 {
+		t.Fatalf("preview after unclear: %+v", p)
+	}
 	if rec := e.post(dogsPath, saveForm(p, dogsMapping, csv)); rec.Code != 200 || !strings.Contains(rec.Body.String(), `"created":0,"existing":2`) || len(e.mod.entries) != 2 {
 		t.Fatalf("again: %d %s, %v", rec.Code, rec.Body, e.mod.entries)
 	}
@@ -1075,7 +1090,7 @@ func TestListWizard(t *testing.T) {
 		t.Fatal("the states must stay apart, also from the one of the member list")
 	}
 	for name, body := range map[string]string{
-		"step": `{"step":3,"sep":";","mapping":{}}`, "target of another list": `{"step":1,"sep":";","mapping":{"name":"Name"}}`, "separator": `{"step":1,"sep":"x","mapping":{}}`,
+		"step": `{"step":4,"sep":";","mapping":{}}`, "target of another list": `{"step":1,"sep":";","mapping":{"name":"Name"}}`, "separator": `{"step":1,"sep":"x","mapping":{}}`,
 	} {
 		if rec := put(admin, dogsPath, body); rec.Code != 400 {
 			t.Errorf("%s: %d %s", name, rec.Code, rec.Body)

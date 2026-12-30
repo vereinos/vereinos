@@ -3,7 +3,8 @@ import { Navigate, Route, Routes, useLocation } from 'react-router';
 import { useTranslation } from 'react-i18next';
 import { AppShell } from '@/components/app-shell';
 import { AuthGate, SETUP_PATH, SIGN_IN_PATH } from '@/components/auth-gate';
-import { RequireExport } from '@/components/export-access';
+import { RequireExport, RequireOverview } from '@/components/export-access';
+import { RequireImport } from '@/components/import-access';
 import { RequireRight } from '@/components/require-right';
 import { ACCOUNTS_PATH } from '@/lib/accounts';
 import { ADMIN_PATH, CLUB_PATH } from '@/lib/admin';
@@ -49,7 +50,7 @@ import { AdminExportPage } from '@/pages/admin-export';
 import { AdminGroupPage } from '@/pages/admin-group';
 import { AdminGroupPrintPage } from '@/pages/admin-group-print';
 import { AdminGroupsPage } from '@/pages/admin-groups';
-import { AdminImportPage } from '@/pages/admin-import';
+import { ImportPage } from '@/pages/import';
 import { AdminHomePage } from '@/pages/admin-home';
 import { AdminInboxPage } from '@/pages/admin-inbox';
 import { AdminInboxDeliverPage } from '@/pages/admin-inbox-deliver';
@@ -183,8 +184,8 @@ export function App() {
               <Route path={`${INBOX_PATH}/:id`} element={<InboxPage />} />
               <Route path={NOTIFICATIONS_PATH} element={<NotificationsPage />} />
               <Route path={NOTIFICATION_SETTINGS_PATH} element={<NotificationSettingsPage />} />
-              {/* Administration: each route with its right; the APIs check again. A module right of an export kind opens overview and export only. */}
-              <Route element={<RequireExport orAdminister />}>
+              {/* Administration: each route with its right; the APIs check again. A module right of an export kind opens overview and export only, that of an import list overview and import. */}
+              <Route element={<RequireOverview />}>
                 <Route path={ADMIN_PATH} element={<AdminHomePage />} />
               </Route>
               {/* Also within a scope: the core shows the members of its departments only (docs/rollen.md). */}
@@ -216,8 +217,8 @@ export function App() {
               <Route element={<RequireExport />}>
                 <Route path={EXPORT_PATH} element={<AdminExportPage />} />
               </Route>
-              <Route element={<RequireRight anyOf={[RIGHT_MEMBERS_WRITE]} />}>
-                <Route path={IMPORT_PATH} element={<AdminImportPage />} />
+              <Route element={<RequireImport />}>
+                <Route path={IMPORT_PATH} element={<ImportPage />} />
               </Route>
               <Route element={<RequireRight anyOf={[RIGHT_ACCOUNTS_READ]} />}>
                 <Route path={ACCOUNTS_PATH} element={<AccountsPage />} />

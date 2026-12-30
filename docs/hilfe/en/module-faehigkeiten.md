@@ -36,3 +36,7 @@ You confirm with your passkey. Every change is in the audit log.
 **Installed by hand:** if one of these modules was not installed from the VereinOS catalogue but by hand on the server, offline mode is off. It stays off until you allow it. The same applies if VereinOS cannot check where the module comes from. Only allow it if you know where the module comes from.
 
 **Version too new:** if a module needs a newer version of VereinOS, its card says so. The link there leads to the guide for the [update of VereinOS](/hilfe/kern-update#einzelner-server).
+
+## Members in imported lists {#einlesen}
+
+If a module accepts [lists from a table](/hilfe/import#listen) in which members occur, its page has the section **Members in imported lists**. There you allow, for each list, that the module receives an identifier for these members, or withdraw that. **Withdraw permission** takes effect with the next import; what has already been imported stays in the module. If it says “Not allowed” although you allowed it, VereinOS cannot check at the moment where the module comes from: look again in a few minutes. After a backup has been restored, the permissions of that time apply again.
