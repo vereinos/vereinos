@@ -22,7 +22,7 @@ COPY web/e2e/package.json ./e2e/
 RUN pnpm install --frozen-lockfile --filter "@vereinos/e2e..." \
 	&& chmod -R a+rX /opt/corepack
 # File by file, so no node_modules of the host comes along.
-COPY web/e2e/playwright.config.ts web/e2e/allow.ts web/e2e/tsconfig.json ./e2e/
+COPY web/e2e/playwright.config.ts web/e2e/playwright.gesamtlauf.config.ts web/e2e/allow.ts web/e2e/tsconfig.json ./e2e/
 COPY web/e2e/src ./e2e/src
 COPY web/e2e/flows ./e2e/flows
 COPY modules/imkerei/web/src/locales ../modules/imkerei/web/src/locales
