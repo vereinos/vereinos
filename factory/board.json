@@ -9500,9 +9500,30 @@
       "note": "",
       "backlog": null,
       "created": "2026-12-29T10:59:41Z",
-      "updated": "2026-12-29T15:40:00Z",
-      "merge_commit": null,
+      "updated": "2026-12-29T15:50:07Z",
+      "merge_commit": "bbf938672",
       "migration": "0059"
+    },
+    {
+      "id": "import-dienst-3-oberflaeche-zustimmung-v-731f",
+      "title": "Import-Dienst 3: Oberflaeche, Zustimmung, Vorlage, Beispielmodul und Hilfe",
+      "status": "merged",
+      "round": 3,
+      "branch": "factory/import-dienst-3-oberflaeche-zustimmung-v-731f",
+      "worktree": ".worktrees/import-dienst-3-oberflaeche-zustimmung-v-731f",
+      "reviews": {
+        "code": "ok",
+        "security": "ok",
+        "ui": "ok",
+        "ux": "ok"
+      },
+      "decision": "merge",
+      "note": "",
+      "backlog": null,
+      "created": "2026-12-29T15:50:14Z",
+      "updated": "2026-12-30T07:15:36Z",
+      "merge_commit": null,
+      "migration": null
     }
   ]
 }
