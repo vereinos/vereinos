@@ -2,36 +2,38 @@
 
 Die einzige Übergabedatei: Eine neue Sitzung liest zuerst `docs/projektfuehrung.md`, dann diese Seite. Einzelheiten stehen im Backlog, nicht hier.
 
-## Stand 2026-12-23
+## Stand 2026-12-30
 
 ## Wo stehen wir
 
 - **Release 2026.12.5** ist „Latest“ auf GitHub. **2026.12.6** ist signiert und bleibt **Vorabversion** (Entscheidung 2026-12-21).
 - **Nächstes Release: „Umsteigen“.** Die Nummer bekommt es beim Erscheinen. `2026.12.7` bleibt für Sicherheitsupdates (`docs/versionen.md`).
-- Seit dem 18.12. gemergt: Fähigkeiten im Manifest (Baustein 1, `cb0a70b86`), Backup-Schlüssel im Browser, Versionsanzeige, „Öffnen“ auf der Karte gesperrt, Check auf GitHub in fünf Teilen (rund 6 statt 16 Minuten), wacklige Tests behoben (`e5b6768d4`), `parse5` angehoben.
+- **Plan vom 2026-12-28, fünf Pakete:** 1 Aufräumen, 2 Import-Dienst für Module, 3 Betrieb, 4 Für Entwickler, 5 Rettungshunde Etappe 1 und Release.
+- Seit dem letzten Stand gemergt: Mitgliederimport mit Kontaktdaten, Paket 1 (a und b), der Datenbankfehler „disk I/O error“ und Paket 2.
+- **Paket 2 (Import-Dienst, Issue 37):** fertig und gemergt (Jobs 1, 2, 3 und 3b). Beispielmodul in `templates/module`; `scripts/gesamtlauf` belegt den Ablauf mit echtem Kern, Supervisor und Modul.
 
 ## Was läuft
 
-Laufende Jobs stehen in `factory/backlog.md` als `- [~] … (job <id>)` und auf `factory/board.json`. Geparkt: Worker-Sperre (der Zweck ist mit Baustein 1 erreicht, Rest im Backlog).
+Laufende Jobs stehen in `factory/backlog.md` als `- [~] … (job <id>)` und auf `factory/board.json`. Geparkt: Worker-Sperre (Rest im Backlog).
+
+## Erster Schritt danach
+
+Ansage des Maintainers abwarten, dann Paket 3 mit dem ersten Job (Adressen) beginnen. Vorher `git status` und den letzten GitHub-Lauf auf main ansehen.
 
 ## Was ist offen
 
-- **Mitgliederimport (Issue 36):** Kurz-Spec liegt zur Freigabe vor (`dist/kurz-spec-mitgliederimport.md`, nicht in Git). Kein Bau vor dem Ja.
-- Weitere Bausteine „Umsteigen“: Import-Dienst (37), UI-Paket (38, Kurz-Spec vorhanden, nichts veröffentlicht), Modul-Vorlage (39), Doku (40), Probelauf `rettungshunde` (41), Mailversand-Hinweis (42), Update-Hinweis (47), Horst-Probe (48). Je Baustein erst eine Kurz-Spec.
-- Backlog „Pflicht fürs nächste Release“: 19 offene Zeilen, davon 8 teilweise (Stand je Zeile dort).
-- **Abnahme vor dem Release:** `docs/abnahme-debian-vm.md`, Schritte 1–11, 12.1–12.5 und 13. Noch nichts davon für „Umsteigen“ gelaufen. 12.6 erst beim Schnittstellen-Release.
-- Vor dem Veröffentlichen von Modulen mit Vertrag 2: `packaging/catalog-floor` anheben; danach Fingerabdrücke der Module eintragen.
-- Nächster Sammeljob: wacklige Stellen (Nr. 1–4 zuerst), Folgen aus Baustein 1 und Teil 1.
-- „Nachträglich prüfen“ in `factory/backlog.md`: 30 offene Zeilen.
+- **Paket 3 (Betrieb):** seit 2026-12-28 freigegeben, noch nicht begonnen. Start erst auf Ansage des Maintainers. Kurz-Spec `dist/kurz-spec-paket-3-betrieb.md` (nicht in Git). Jobs: Adressen, Backup-Download, Update-Hinweis mit Offline, Mailversand (samt wackligem Test `TestDeliver/closed_port`). **Vor dem Merge von Backup und Update-Hinweis fragen.**
+- **Pflicht vor dem nächsten Release:** eigene Zeilen im Backlog (`Pflicht vor dem nächsten Release`, dazu der Abschnitt „Pflicht fürs nächste Release“).
+- Kein neues SDK-Etikett, keine Veröffentlichung, kein Release ohne Ja des Maintainers. Bis zum nächsten SDK-Etikett braucht die Vorlage außerhalb des Repos für Import-Listen `@main`.
+- **Abnahme vor dem Release:** `docs/abnahme-debian-vm.md`; für „Umsteigen“ noch nicht gelaufen. Issue 33 bleibt bis zur Gesamtabnahme offen.
+- „Nachträglich prüfen“ in `factory/backlog.md`: 38 offene Zeilen.
 - Ideen ohne Beschluss: `factory/ideen.md`; Entscheidungen fürs spätere Release: `factory/entscheidungen-spaeter.md`.
 - Nicht anfassen: die Docker-Anmeldung für ghcr.io auf dem Rechner des Maintainers ist veraltet; der Release-Bau läuft mit leerer `DOCKER_CONFIG` anonym.
 
 ## Was entscheidet der Maintainer
 
-- E10 Kurz-Spec Mitgliederimport freigeben (fünf Fragen darin).
 - E11 Abschlusstexte für die Issues 32 und 33.
 - E12 Hetzner-Testserver für die Abnahme von „Umsteigen“ bereitstellen, wenn es so weit ist.
-- E8 (GitHub-Release `v2026.12.6` zu „Latest“) ist durch die Entscheidung vom 2026-12-21 erledigt, E9 (Server zurücksetzen) durch den bestandenen `get.sh`-Test.
 
 ## So aktualisieren
 

@@ -9542,8 +9542,8 @@
       "note": "",
       "backlog": "- [~] Import-Dienst Job 3b (#37): Beispielmodul mit Import-Liste zum Abschauen, aus Job 3 herausgelöst (zu groß). Direkt nach Job 3; Issue 37 erst danach schließen. Dabei in `sdk/pflicht-endpunkte.md` den Satz „Seine Oberfläche folgt.“ berichtigen und den Assistenten einmal mit dem echten Beispielmodul prüfen. (job import-dienst-3b-beispielmodul-mit-impor-1643)",
       "created": "2026-12-30T07:25:07Z",
-      "updated": "2026-12-30T09:40:36Z",
-      "merge_commit": null,
+      "updated": "2026-12-30T09:52:35Z",
+      "merge_commit": "99f400c73",
       "migration": null
     }
   ]
