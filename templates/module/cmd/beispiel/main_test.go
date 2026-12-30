@@ -22,7 +22,7 @@ const (
 
 // newTestModule starts the module against a fake core that serves only
 // the JWKS of key, as <VOS_CORE_URL>/oidc/jwks.
-func newTestModule(t *testing.T, key vosauthtest.Key) (*httptest.Server, *store) {
+func newTestModule(t *testing.T, key vosauthtest.Key) (*httptest.Server, *server) {
 	t.Helper()
 	core := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/oidc/jwks" {
@@ -38,9 +38,14 @@ func newTestModule(t *testing.T, key vosauthtest.Key) (*httptest.Server, *store)
 	if err != nil {
 		t.Fatal(err)
 	}
-	mod := httptest.NewServer(newServer(cfg, st, core.Client(), time.Now))
+	loans, err := openLoans(cfg.DataDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := newModule(cfg, st, loans, core.Client(), time.Now)
+	mod := httptest.NewServer(s.routes())
 	t.Cleanup(mod.Close)
-	return mod, st
+	return mod, s
 }
 
 // TestConformance puts the module through every check of the contract
@@ -48,9 +53,13 @@ func newTestModule(t *testing.T, key vosauthtest.Key) (*httptest.Server, *store)
 // call token first.
 func TestConformance(t *testing.T) {
 	key := vosauthtest.NewKey(t, "k1")
-	mod, st := newTestModule(t, key)
-	const anna = "subject-anna"
-	if err := st.Remember(anna, time.Date(2026, 12, 17, 9, 0, 0, 0, time.UTC)); err != nil {
+	mod, s := newTestModule(t, key)
+	const (
+		anna = "subject-anna"
+		bert = "pseudonym-bert"
+	)
+	saveLoans(t, s.loans, loanRow("INV-1", "Zelt", bert, "2026-12-17"))
+	if err := s.store.Remember(anna, time.Date(2026, 12, 17, 9, 0, 0, 0, time.UTC)); err != nil {
 		t.Fatal(err)
 	}
 	raw := func(method, target, authorization string) *http.Response {
@@ -72,12 +81,13 @@ func TestConformance(t *testing.T) {
 	}
 	conformtest.Run(t, call, conformtest.Options{
 		ModuleID: testModule, Subject: anna, UnknownSubject: "never-seen",
+		MemberSubject: bert, UnknownMemberSubject: "pseudonym-never-seen",
 		RequireRecordsV2: true,
 		Raw:              raw,
 		Issuer:           testIssuer,
 		Kid:              key.Kid,
 	})
-	if day := st.FirstSeen(anna); day != "" {
+	if day := s.store.FirstSeen(anna); day != "" {
 		t.Errorf("after the run FirstSeen = %q, want it erased", day)
 	}
 }
@@ -153,15 +163,20 @@ func TestStoreFailedSave(t *testing.T) {
 // survive the next start.
 func TestStoreRemovesStaleCopy(t *testing.T) {
 	dir := t.TempDir()
-	stale := filepath.Join(dir, tmpFile)
-	if err := os.WriteFile(stale, []byte(`{"erased":"2026-01-01"}`), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := openStore(dir); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := os.Stat(stale); !errors.Is(err, fs.ErrNotExist) {
-		t.Errorf("stale copy still there: %v", err)
+	for file, open := range map[string]func() error{
+		storeFile: func() error { _, err := openStore(dir); return err },
+		loansFile: func() error { _, err := openLoans(dir); return err },
+	} {
+		stale := filepath.Join(dir, file+tmpSuffix)
+		if err := os.WriteFile(stale, []byte(`{"erased":"2026-01-01"}`), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := open(); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := os.Stat(stale); !errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("stale copy %s still there: %v", stale, err)
+		}
 	}
 }
 

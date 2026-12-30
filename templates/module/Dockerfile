@@ -13,6 +13,7 @@ WORKDIR /src
 ENV CGO_ENABLED=0 GOFLAGS=-buildvcs=false
 COPY go.mod go.sum ./
 RUN go mod download
+COPY manifest.go module.json ./
 COPY cmd ./cmd
 ARG TARGETARCH
 RUN GOOS=linux GOARCH=$TARGETARCH go build -trimpath -ldflags="-s -w -buildid=" -o /out/beispiel ./cmd/beispiel
@@ -24,6 +25,6 @@ COPY --from=build /out/beispiel /beispiel
 # ("database": "sqlite"); 65532 must be able to write there.
 COPY --from=build --chown=65532:65532 /out/data /data
 USER 65532:65532
-ENV GOMEMLIMIT=24MiB
+ENV GOMEMLIMIT=48MiB
 EXPOSE 8080
 ENTRYPOINT ["/beispiel"]

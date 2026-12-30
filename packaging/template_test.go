@@ -16,7 +16,8 @@ import (
 
 // templates/module is the start of a module of one's own. It must show
 // the module boundary: its own Go module that needs only the SDK, and
-// sources that import the standard library and the SDK, nothing else.
+// sources that import the standard library, the SDK and the root package
+// of the template (it embeds module.json), nothing else.
 // It is never published, so no release, catalog or pin names it.
 
 // templateDir is the template, from the repository root.
@@ -24,13 +25,12 @@ const templateDir = "templates/module"
 
 // checkTemplateGoMod: the go.mod of the template is no module of this
 // repository, requires only the SDK and replaces it only by ../../sdk.
-func checkTemplateGoMod(data []byte) error {
+func checkTemplateGoMod(data []byte) (module string, err error) {
 	dirs, err := goModDirectives(data)
 	if err != nil {
-		return err
+		return "", err
 	}
 	var errs []error
-	module := ""
 	for _, d := range dirs {
 		switch {
 		case d[0] == "module" && len(d) >= 2:
@@ -49,12 +49,13 @@ func checkTemplateGoMod(data []byte) error {
 	case module == "vereinos.org/vereinos" || strings.HasPrefix(module, "vereinos.org/vereinos/"):
 		errs = append(errs, fmt.Errorf("module %s is a path of VereinOS; a copy gets a path of its own", module))
 	}
-	return errors.Join(errs...)
+	return module, errors.Join(errs...)
 }
 
 // checkTemplateSource: name imports only the standard library (no dot
-// in the first element of the path) and packages of the SDK.
-func checkTemplateSource(name string, src []byte) error {
+// in the first element of the path), packages of the SDK and own, the
+// module path of the template itself.
+func checkTemplateSource(name, own string, src []byte) error {
 	f, err := parser.ParseFile(token.NewFileSet(), name, src, parser.ImportsOnly)
 	if err != nil {
 		return err
@@ -66,10 +67,10 @@ func checkTemplateSource(name string, src []byte) error {
 			return err
 		}
 		first, _, _ := strings.Cut(p, "/")
-		if !strings.Contains(first, ".") || p == sdkModule || strings.HasPrefix(p, sdkModule+"/") {
+		if !strings.Contains(first, ".") || p == own || p == sdkModule || strings.HasPrefix(p, sdkModule+"/") {
 			continue
 		}
-		errs = append(errs, fmt.Errorf("%s imports %s; the template may use the standard library and the SDK only", name, p))
+		errs = append(errs, fmt.Errorf("%s imports %s; the template may use the standard library, the SDK and its own root package only", name, p))
 	}
 	return errors.Join(errs...)
 }
@@ -81,7 +82,8 @@ func TestTemplateModule(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := checkTemplateGoMod(gomod); err != nil {
+	own, err := checkTemplateGoMod(gomod)
+	if err != nil {
 		t.Errorf("%s/go.mod: %v", templateDir, err)
 	}
 	n := 0
@@ -98,7 +100,7 @@ func TestTemplateModule(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		if err := checkTemplateSource(filepath.ToSlash(rel), src); err != nil {
+		if err := checkTemplateSource(filepath.ToSlash(rel), own, src); err != nil {
 			t.Error(err)
 		}
 		return nil
@@ -141,7 +143,7 @@ func TestCheckTemplateGoMod(t *testing.T) {
 		{"tool", "module example.org/x\n" + req + "tool golang.org/x/tools/cmd/stringer\n", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if err := checkTemplateGoMod([]byte(tc.gomod)); (err == nil) != tc.ok {
+			if _, err := checkTemplateGoMod([]byte(tc.gomod)); (err == nil) != tc.ok {
 				t.Errorf("err = %v, want ok %v", err, tc.ok)
 			}
 		})
@@ -154,6 +156,9 @@ func TestCheckTemplateSource(t *testing.T) {
 		ok        bool
 	}{
 		{"standard library and SDK", "package main\nimport (\n\t\"net/http\"\n\t\"vereinos.org/vereinos/sdk/vosauth\"\n\t\"vereinos.org/vereinos/sdk/vosconform/conformtest\"\n)\n", true},
+		{"own root package", "package main\nimport beispiel \"example.org/vereinos-beispiel\"\n", true},
+		{"look-alike of the own path", "package main\nimport \"example.org/vereinos-beispielx\"\n", false},
+		{"other package below the own path", "package main\nimport \"example.org/vereinos-beispiel/cmd/beispiel\"\n", false},
 		{"core package", "package main\nimport _ \"vereinos.org/vereinos/core/internal/version\"\n", false},
 		{"core command", "package main\nimport \"vereinos.org/vereinos/core/cmd/vos\"\n", false},
 		{"module package", "package main\nimport \"vereinos.org/vereinos/modules/chat/internal/fakecore\"\n", false},
@@ -162,7 +167,7 @@ func TestCheckTemplateSource(t *testing.T) {
 		{"no Go", "packag main\n", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if err := checkTemplateSource("templates/module/cmd/beispiel/a.go", []byte(tc.src)); (err == nil) != tc.ok {
+			if err := checkTemplateSource("templates/module/cmd/beispiel/a.go", "example.org/vereinos-beispiel", []byte(tc.src)); (err == nil) != tc.ok {
 				t.Errorf("err = %v, want ok %v", err, tc.ok)
 			}
 		})

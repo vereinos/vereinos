@@ -1,7 +1,8 @@
 // Command beispiel is the smallest module of VereinOS: the mandatory
 // endpoints /vos/health, /vos/export, /vos/erase and /vos/records
-// (sdk/pflicht-endpunkte.md) over one placeholder kind of data. Copy it
-// as the start of a module of your own (README.md).
+// (sdk/pflicht-endpunkte.md) over one placeholder kind of data, and a list
+// the club can import from a table (loans.go). Copy it as the start of a
+// module of your own (README.md).
 package main
 
 import (
@@ -9,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
@@ -18,10 +20,15 @@ import (
 	"time"
 
 	"vereinos.org/vereinos/sdk/vosauth"
+	"vereinos.org/vereinos/sdk/vosconform"
 )
 
 // shutdownTimeout bounds the shutdown after SIGTERM; Docker kills after 10 s.
 const shutdownTimeout = 8 * time.Second
+
+// callTimeout is how long a call of the core may take
+// (sdk/pflicht-endpunkte.md). An import that is not saved by then never is.
+const callTimeout = 30 * time.Second
 
 // addr is where the module listens: the port of ingress in module.json.
 const addr = ":8080"
@@ -82,14 +89,19 @@ func run(ctx context.Context, cfg config) error {
 	if err != nil {
 		return err
 	}
+	loans, err := openLoans(cfg.DataDir)
+	if err != nil {
+		return err
+	}
 	srv := &http.Server{
-		Handler:           newServer(cfg, st, nil, time.Now),
+		Handler:           newServer(cfg, st, loans, nil, time.Now),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
-		WriteTimeout:      30 * time.Second,
-		IdleTimeout:       90 * time.Second,
-		MaxHeaderBytes:    16 << 10,
-		ErrorLog:          slog.NewLogLogger(slog.Default().Handler(), slog.LevelWarn),
+		// Longer than callTimeout, so an answer at its end still goes out.
+		WriteTimeout:   callTimeout + 5*time.Second,
+		IdleTimeout:    90 * time.Second,
+		MaxHeaderBytes: 16 << 10,
+		ErrorLog:       slog.NewLogLogger(slog.Default().Handler(), slog.LevelWarn),
 	}
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
@@ -115,24 +127,35 @@ func run(ctx context.Context, cfg config) error {
 // server answers the calls of the core.
 type server struct {
 	store    *store
+	loans    *loanStore
 	keys     vosauth.Keys
 	issuer   string
 	moduleID string
 	now      func() time.Time
+	timeout  time.Duration // callTimeout
 }
 
 // newServer returns the handler of the module. client loads the JWKS of
 // the core (nil: one with the time limit of the SDK).
-func newServer(cfg config, st *store, client *http.Client, now func() time.Time) http.Handler {
-	s := &server{
+func newServer(cfg config, st *store, loans *loanStore, client *http.Client, now func() time.Time) http.Handler {
+	return newModule(cfg, st, loans, client, now).routes()
+}
+
+func newModule(cfg config, st *store, loans *loanStore, client *http.Client, now func() time.Time) *server {
+	return &server{
 		store: st,
+		loans: loans,
 		keys: vosauth.NewCache(cfg.CoreURL+"/oidc/jwks", client, now, func(err error) {
 			slog.Warn("loading the JWKS of the core failed", "err", err)
 		}),
 		issuer:   cfg.Issuer,
 		moduleID: cfg.ModuleID,
 		now:      now,
+		timeout:  callTimeout,
 	}
+}
+
+func (s *server) routes() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/vos", s.vos)
 	mux.HandleFunc("/vos/", s.vos)
@@ -146,6 +169,10 @@ func newServer(cfg config, st *store, client *http.Client, now func() time.Time)
 // vos checks the call token before anything else, then serves the
 // endpoint. A refusal is the same for every reason.
 func (s *server) vos(w http.ResponseWriter, r *http.Request) {
+	// From the very start, so the time the body takes counts as well.
+	ctx, cancel := context.WithTimeout(r.Context(), s.timeout)
+	defer cancel()
+	r = r.WithContext(ctx)
 	if _, err := vosauth.VerifyCall(r, s.keys, s.issuer, s.moduleID, s.now()); err != nil {
 		// Only the path: the query holds the subject, and neither the
 		// token nor the reason belongs in a log.
@@ -162,6 +189,10 @@ func (s *server) vos(w http.ResponseWriter, r *http.Request) {
 		method, serve = http.MethodPost, s.erase
 	case "/vos/records":
 		serve = s.records
+	case "/vos/import/" + loansKind + "/check":
+		method, serve = http.MethodPost, s.importCheck
+	case "/vos/import/" + loansKind + "/save":
+		method, serve = http.MethodPost, s.importSave
 	default:
 		writeError(w, http.StatusNotFound, "not_found")
 		return
@@ -194,46 +225,153 @@ func querySubject(w http.ResponseWriter, r *http.Request) (string, bool) {
 	return values[0], true
 }
 
-// exportData is data of vos-export.v1: an unknown subject gets the same
-// form with null.
+// The values of subject_kind: whose pseudonym the subject is.
+const (
+	kindAccount = "account"
+	kindMember  = "member"
+)
+
+// querySubjectKind is querySubject for export and erase, with the kind of
+// the subject (account if it is not given); otherwise it answers 400.
+func querySubjectKind(w http.ResponseWriter, r *http.Request) (subject, kind string, ok bool) {
+	if subject, ok = querySubject(w, r); !ok {
+		return "", "", false
+	}
+	kinds, given := r.URL.Query()["subject_kind"]
+	switch {
+	case !given:
+		return subject, kindAccount, true
+	case len(kinds) == 1 && (kinds[0] == kindAccount || kinds[0] == kindMember):
+		return subject, kinds[0], true
+	}
+	writeError(w, http.StatusBadRequest, "invalid")
+	return "", "", false
+}
+
+// exportData is data of vos-export.v1 for an account: an unknown subject
+// gets the same form with null.
 type exportData struct {
 	FirstSeen *string `json:"first_seen"`
 }
 
+// memberExportData is data of vos-export.v1 for a member; an unknown one
+// has no loans.
+type memberExportData struct {
+	Loans []memberLoan `json:"loans"`
+}
+
 func (s *server) export(w http.ResponseWriter, r *http.Request) {
-	subject, ok := querySubject(w, r)
+	subject, kind, ok := querySubjectKind(w, r)
 	if !ok {
 		return
 	}
-	var data exportData
-	if day := s.store.FirstSeen(subject); day != "" {
-		data.FirstSeen = &day
+	var data any
+	if kind == kindMember {
+		data = memberExportData{Loans: s.loans.Of(subject)}
+	} else {
+		var account exportData
+		if day := s.store.FirstSeen(subject); day != "" {
+			account.FirstSeen = &day
+		}
+		data = account
 	}
 	writeJSON(w, http.StatusOK, struct {
-		Contract string     `json:"contract"`
-		Module   string     `json:"module"`
-		Data     exportData `json:"data"`
-	}{"vos-export.v1", s.moduleID, data})
+		Contract    string `json:"contract"`
+		Module      string `json:"module"`
+		SubjectKind string `json:"subject_kind"`
+		Data        any    `json:"data"`
+	}{"vos-export.v1", s.moduleID, kind, data})
 }
 
 // erase answers the same for every subject, known or not, first time or
 // again; nothing is retained.
 func (s *server) erase(w http.ResponseWriter, r *http.Request) {
-	subject, ok := querySubject(w, r)
+	subject, kind, ok := querySubjectKind(w, r)
 	if !ok {
 		return
 	}
-	if err := s.store.Erase(subject); err != nil {
+	erase := s.store.Erase
+	if kind == kindMember {
+		erase = s.loans.EraseMember
+	}
+	if err := erase(subject); err != nil {
 		slog.ErrorContext(r.Context(), "erase failed", "err", err)
 		writeError(w, http.StatusInternalServerError, "internal")
 		return
 	}
 	writeJSON(w, http.StatusOK, struct {
-		Contract string   `json:"contract"`
-		Module   string   `json:"module"`
-		Status   string   `json:"status"`
-		Retained []string `json:"retained"`
-	}{"vos-erase.v1", s.moduleID, "erased", []string{}})
+		Contract    string   `json:"contract"`
+		Module      string   `json:"module"`
+		SubjectKind string   `json:"subject_kind"`
+		Status      string   `json:"status"`
+		Retained    []string `json:"retained"`
+	}{"vos-erase.v1", s.moduleID, kind, "erased", []string{}})
+}
+
+// importRequest reads the request of an import; otherwise it answers 400.
+// The reason is not logged: only the core sends these calls.
+func (s *server) importRequest(w http.ResponseWriter, r *http.Request, save bool) (*vosconform.ImportRequest, bool) {
+	// The subject is the importing account; the module does not keep it.
+	if _, ok := querySubject(w, r); !ok {
+		return nil, false
+	}
+	// VerifyCall has bounded the body and bound it to the token.
+	body, err := io.ReadAll(r.Body)
+	var req *vosconform.ImportRequest
+	if err == nil {
+		req, err = vosconform.ValidateImportRequest(body, loansKind, save)
+	}
+	if err == nil {
+		err = s.loans.list.CheckColumns(req.Columns)
+	}
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid")
+		return nil, false
+	}
+	return req, true
+}
+
+func (s *server) importCheck(w http.ResponseWriter, r *http.Request) {
+	req, ok := s.importRequest(w, r, false)
+	if !ok {
+		return
+	}
+	answer, err := s.loans.Check(req, s.now())
+	if err != nil {
+		importFailed(w, r, err)
+		return
+	}
+	answer.Module = s.moduleID
+	writeJSON(w, http.StatusOK, answer)
+}
+
+func (s *server) importSave(w http.ResponseWriter, r *http.Request) {
+	req, ok := s.importRequest(w, r, true)
+	if !ok {
+		return
+	}
+	answer, err := s.loans.Save(r.Context(), req, s.now())
+	if err != nil {
+		importFailed(w, r, err)
+		return
+	}
+	answer.Module = s.moduleID
+	writeJSON(w, http.StatusOK, answer)
+}
+
+// importFailed answers an import of which nothing was stored. Rows,
+// subject and state never reach the log; err holds none of them.
+func importFailed(w http.ResponseWriter, r *http.Request, err error) {
+	switch {
+	case errors.Is(err, errForbidden):
+		writeError(w, http.StatusForbidden, "forbidden")
+	case r.Context().Err() != nil:
+		slog.WarnContext(r.Context(), "import given up, nothing stored", "path", r.URL.Path)
+		writeError(w, http.StatusServiceUnavailable, "unavailable")
+	default:
+		slog.ErrorContext(r.Context(), "import failed", "path", r.URL.Path, "err", err)
+		writeError(w, http.StatusInternalServerError, "internal")
+	}
 }
 
 // text is a text in German and English.
@@ -278,6 +416,27 @@ var records = []record{{
 	},
 	RetentionDays:         nil,
 	Recipients:            text{De: "Niemand; die Person selbst über die Auskunft", En: "Nobody; the person through the data access request"},
+	RecipientCategories:   []string{},
+	ThirdCountryTransfers: []any{},
+}, {
+	ID:      "loans",
+	Storage: "loans",
+	Purpose: text{
+		De: "Beispiel: festhalten, welches Mitglied einen Gegenstand des Vereins ausgeliehen hat.",
+		En: "Example: keep track of which member has borrowed an item of the club.",
+	},
+	Categories: text{De: "Pseudonym des Mitglieds, Inventarnummer, Gegenstand, Leihtag", En: "Pseudonym of the member, inventory number, item, day of the loan"},
+	Subjects:   text{De: "Mitglieder, die etwas ausgeliehen haben", En: "Members who have borrowed something"},
+	LegalBasis: text{
+		De: "Art. 6 Abs. 1 lit. b DSGVO (Leihe im Rahmen der Mitgliedschaft)",
+		En: "Art. 6(1)(b) GDPR (loan as part of the membership)",
+	},
+	Retention: text{
+		De: "Bis das Mitglied gelöscht wird; dann ruft der Kern /vos/erase auf und der ganze Eintrag verschwindet.",
+		En: "Until the member is deleted; the core then calls /vos/erase and the whole entry goes.",
+	},
+	RetentionDays:         nil,
+	Recipients:            text{De: "Niemand; das Mitglied selbst über die Auskunft", En: "Nobody; the member through the data access request"},
 	RecipientCategories:   []string{},
 	ThirdCountryTransfers: []any{},
 }}
