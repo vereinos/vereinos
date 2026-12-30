@@ -360,7 +360,7 @@ Datei-Leser `sdk/vostable`, auch für Module (CSV-Leser `csv.go` mit Tabelle fü
 
 ## Später
 
-- **Import in Module** (Issue 37): Beispielmodul mit einer Liste, führende Nullen bei Mitgliedsnummern ergänzen, KI-Zuordnung, Kommandozeile; Bausteine nach `web/ui`. Die Verwaltung sieht auf dem Schreibtisch nicht, dass jemand auf eine Erlaubnis wartet; die Person muss sie ansprechen.
+- **Import in Module** (Issue 37): führende Nullen bei Mitgliedsnummern ergänzen, KI-Zuordnung, Kommandozeile; Bausteine nach `web/ui`. Die Verwaltung sieht auf dem Schreibtisch nicht, dass jemand auf eine Erlaubnis wartet; die Person muss sie ansprechen.
 - **Kommandozeile:** KI-Vorschlag in `vos import members` (`--suggest` mit Rückfrage zur Kopfzeile) und Zuordnung als Datei speichern und wiederverwenden (`--save-mapping`, `--mapping datei.json`).
 - **Weitere Datenarten** (Rollen, Kontakte, Kalender), je mit Zweck, Löschfrist und Zielmodell; eigenes Recht „KI nutzen“.
 - **Blätter:** Ist das erste Blatt leer oder kaputt, schlägt im Assistenten schon die erste Vorschau fehl und die Blattauswahl erscheint nicht; die Fehlermeldung nennt dann bei XLSX und ODS den Ausweg (`vos import members --sheet` oder das Blatt nach vorn schieben). Eine Blattauswahl ohne gelungene Vorschau fehlt noch. Mehrere Blätter in einem Import zusammenführen und Flat-ODS (`.fods`) sind nicht vorgesehen.

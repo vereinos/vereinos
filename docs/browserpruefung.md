@@ -341,6 +341,30 @@ Liegt der Befund in fremdem Code (etwa der Leiste) und nicht im eigenen Job, wir
 
 Ein grüner Lauf ist also eine Mindestprüfung, keine vollständige UI-Abnahme.
 
+## Gesamtlauf
+
+`scripts/gesamtlauf` lässt den Import-Assistenten einmal ganz laufen: mit dem echten `vos-core`, einem echten `vos-supervisor` und der [Modul-Vorlage](../templates/module/README.md) als echtem Modul, bedient in Chromium, ohne `page.route`. `browsercheck --core` hat keinen Supervisor, `browsercheck --module` nur den Testkern, und die Integrationstests des Supervisors haben keinen Kern. Der Lauf braucht Docker unter Linux und gehört nicht zu `./scripts/check`; er ist sinnvoll nach Änderungen an Import, Zustimmung, Löschung, Supervisor oder Vorlage und vor einem Release.
+
+```sh
+./scripts/gesamtlauf    # Bericht in .cache/gesamtlauf/<zeit>/report.md
+```
+
+| Exit | Bedeutung |
+| --- | --- |
+| 0 | alle Schritte belegt |
+| 1 | mindestens ein Schritt nicht belegt |
+| 2 | Lauf kam nicht zustande oder wurde abgebrochen; aufgeräumt ist trotzdem |
+
+**Ablauf:** zustimmen, 3 Zeilen für 2 Mitglieder einlesen (eines nur über die Nummer), dieselbe Datei noch einmal, Zustimmung zurücknehmen, ein Mitglied auf Antrag löschen. Nach jedem Schritt kopiert das Skript das Volume des Moduls; der Test sieht dort nach, nicht in den Antworten des Moduls. Namen, Mitgliedsnummern und die nicht zugeordnete Spalte dürfen nie darin stehen; als Gegenprobe müssen die Gegenstände zu finden sein. Danach durchsucht das Skript die Logs von Kern, Supervisor, Modul und Relay. Ein leeres oder fehlendes Log gilt als nicht belegt.
+
+**Aufbau:** Der Supervisor läuft auf dem PC als aufrufender Benutzer mit `--allow-rootful --no-pull`; Socket, Zustand und Katalog liegen in einem eigenen Temp-Ordner. Der Kern läuft im Container mit derselben Benutzer-ID, in einem Netz ohne Internet. Kein Container bekommt den Docker-Socket. Das Modul-Image entsteht aus dem `Dockerfile` der Vorlage in einer Kopie, in der nur der Weg zum SDK angepasst ist. Der Ablauf steht in `web/e2e/flows/gesamtlauf/`, seine Einstellungen in `web/e2e/playwright.gesamtlauf.config.ts`.
+
+**Schutz des Rechners:** Alles, was der Lauf anlegt, hat feste Namen (`vos-gesamtlauf-…`, `vos-beispiel-…`, `vos-mod-beispiel…`). Gibt es davon schon etwas, läuft ein zweiter Gesamtlauf oder gibt es ein [Web-Terminal](supervisor.md#terminal) auf demselben Docker (der Supervisor würde es beim Start entfernen), endet das Skript mit Exit 2 und ändert nichts. Am Ende, auch nach einem Fehler oder Strg+C, löscht es nur diese Namen. Kern- und Runner-Image bleiben als Cache, wie bei `browsercheck`. „Aufgeräumt“ vergleicht vorher und nachher alle Container, Netze und Volumes; läuft nebenher etwas anderes mit Docker, kann das eine Abweichung ergeben.
+
+**Bericht und Logs:** Der Bericht nennt nur Anzahlen. Rohe Logs und Kopien des Volumes liegen im Temp-Ordner und verschwinden mit ihm. Scheitert ein Schritt, steht die Meldung von Playwright gekürzt und ohne Namen, Nummern und Einmal-Code im Terminal.
+
+**Grenzen:** Das Volume zeigt, was das Modul gespeichert hat; was über die Leitung geht, sichert `TestOneWayToModule`. Oberfläche und Barrierefreiheit prüft `browsercheck --core`.
+
 ## Abläufe
 
 | Ablauf | Inhalt |

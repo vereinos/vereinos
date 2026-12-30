@@ -5,13 +5,16 @@
 # no supervisor, the integration tests of the supervisor have no core.
 # Needs Docker on Linux only. Not part of scripts/check.
 #
-# Exit: 0 green, 1 a step is not proven, 2 the run could not start or was
-# broken off by the set-up. Result: .cache/gesamtlauf/<time>/report.md.
+# Exit: 0 green, 1 a step is not proven, 2 the run did not come about or
+# was broken off. Result: .cache/gesamtlauf/<time>/report.md.
 #
 # The supervisor runs on this computer as the calling user and is the only
 # one with Docker; no container gets the Docker socket. Everything the run
 # starts has a fixed name that must be free before, and only these names
 # are deleted at the end.
+#
+# The functions of the clean-up are called from the trap only.
+# shellcheck disable=SC2329
 set -eu
 
 case ${1:-} in
@@ -48,7 +51,7 @@ project=vos-$module
 module_net=vos-mod-$module
 module_vol=vos-mod-$module-data
 module_ctr=$project-$module-1
-relay_ctr=$project-relay-1
+relay_ctr=$project-vos_relay-1
 core=vos-gesamtlauf-core
 runner=vos-gesamtlauf-runner
 copier=vos-gesamtlauf-copy
@@ -121,11 +124,20 @@ stop_supervisor() {
 }
 
 # keep_logs keeps the logs of the containers before they go, in the temp
-# folder only: core.log holds the one-time code.
+# folder only: core.log holds the one-time code. Without its container a
+# log is missing: the error of Docker must not pass for one.
 keep_logs() {
-	docker logs "$core" >"$tmp/log/core" 2>&1 || true
-	docker logs "$module_ctr" >"$tmp/log/module" 2>&1 || true
-	docker logs "$relay_ctr" >"$tmp/log/relay" 2>&1 || true
+	for pair in "core $core" "module $module_ctr" "relay $relay_ctr"; do
+		file=$tmp/log/${pair%% *}
+		docker logs "${pair#* }" >"$file" 2>&1 || rm -f "$file"
+	done
+}
+
+# imported prints the relay and terminal images that the supervisor of the
+# run imported; it names them in its log. It does not import one that was
+# there before.
+imported() {
+	grep -i 'importing the' "$tmp/log/supervisor" 2>/dev/null | grep -oE 'vos-(relay|terminal):[0-9a-f]+' | sort -u
 }
 
 # tear_down removes everything of the run, in the order that leaves no
@@ -143,16 +155,14 @@ tear_down() {
 	docker rm -f "$module_ctr" "$relay_ctr" >/dev/null 2>&1 || true
 	docker network rm "$module_net" "$net" >/dev/null 2>&1 || true
 	docker volume rm "$module_vol" >/dev/null 2>&1 || true
-	# The supervisor names the images it imported; one that was there
-	# before it does not import again.
-	for image in $(grep -i 'importing the' "$tmp/log/supervisor" 2>/dev/null | grep -oE 'vos-(relay|terminal):[0-9a-f]+' | sort -u); do
+	for image in $(imported); do
 		docker image rm "$image" >/dev/null 2>&1 || true
 	done
 }
 
 # check_logs: no name, number, item or pseudonym in any log, and none is missing.
 check_logs() {
-	[ -s "$tmp/exchange/words" ] || { logs_text="keine Suchwörter, weil „Einlesen“ nicht belegt ist"; return 0; }
+	[ -s "$tmp/exchange/words" ] || { logs_text="keine Suchwörter, weil das Einlesen nicht belegt ist"; return 0; }
 	logs_state="belegt"
 	logs_text=""
 	for log in core supervisor module relay; do
@@ -163,7 +173,7 @@ check_logs() {
 		fi
 		hits=$(grep -ciF -f "$tmp/exchange/words" "$tmp/log/$log" || true)
 		[ "$hits" = 0 ] || logs_state="nicht belegt"
-		logs_text="$logs_text$log: $(wc -l <"$tmp/log/$log" | tr -d ' ') Zeilen, $hits Treffer; "
+		logs_text="$logs_text$log: $(wc -l <"$tmp/log/$log" | tr -d ' ') Zeile(n), $hits Treffer; "
 	done
 	logs_text="$logs_text$(wc -l <"$tmp/exchange/words" | tr -d ' ') Suchwörter"
 }
@@ -173,7 +183,7 @@ check_clean() {
 	state_of | sort >"$tmp/after" || return 0
 	left=$(ours | wc -l | tr -d ' ')
 	images=0
-	for image in $image_module $(grep -i 'importing the' "$tmp/log/supervisor" 2>/dev/null | grep -oE 'vos-(relay|terminal):[0-9a-f]+' | sort -u); do
+	for image in $image_module $(imported); do
 		if docker image inspect "$image" >/dev/null 2>&1; then images=$((images + 1)); fi
 	done
 	changed=$(comm -23 "$tmp/before" "$tmp/after" | wc -l | tr -d ' ')
@@ -202,7 +212,7 @@ finish() {
 	exit "$code"
 }
 trap finish EXIT
-trap 'problem="Abgebrochen."; code=130; finish' INT TERM HUP
+trap 'problem="Abgebrochen."; code=2; finish' INT TERM HUP
 
 # cannot ends a run that did not come about.
 cannot() {
@@ -279,7 +289,10 @@ echo "→ Supervisor und Kern starten"
 serve_pid=$!
 i=0
 while [ ! -S "$tmp/run/supervisor.sock" ]; do
-	[ $i -lt 30 ] && kill -0 "$serve_pid" 2>/dev/null || { tail -n 5 "$tmp/log/supervisor" >&2; cannot "Der Supervisor startet nicht."; }
+	if [ $i -ge 30 ] || ! kill -0 "$serve_pid" 2>/dev/null; then
+		tail -n 5 "$tmp/log/supervisor" >&2
+		cannot "Der Supervisor startet nicht."
+	fi
 	i=$((i + 1))
 	sleep 1
 done
@@ -295,7 +308,10 @@ i=0
 while :; do
 	log=$(docker logs "$core" 2>&1 || true)
 	case $log in *"vos-core listening"*) break ;; esac
-	[ $i -lt 60 ] && [ -n "$(docker ps -q --filter "name=^$core\$")" ] || { printf '%s\n' "$log" | grep -v 'code=' | tail -n 5 >&2; cannot "vos-core ist nicht bereit."; }
+	if [ $i -ge 60 ] || [ -z "$(docker ps -q --filter "name=^$core\$")" ]; then
+		printf '%s\n' "$log" | grep -v 'code=' | tail -n 5 >&2
+		cannot "vos-core ist nicht bereit."
+	fi
 	i=$((i + 1))
 	sleep 1
 done

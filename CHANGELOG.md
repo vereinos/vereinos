@@ -48,6 +48,7 @@ Was sich an Kern (`core/`, `web/`), Paket (`packaging/`) und SDK (`sdk/`) für V
 - Neue optionale Endpunkte `POST /vos/import/{kind}/check` und `/save` mit den Verträgen `vos-import-rows.v1`, `vos-import-check.v1` und `vos-import-save.v1`; `vos-error.v1` kennt `forbidden` ([Import von Listen](sdk/pflicht-endpunkte.md#import-von-listen-optional)). `vosconform` prüft Anfragen und Antworten, `conformtest.Import` ein ganzes Modul.
 - Aufrufe mit Inhalt: Das Aufruf-Token trägt dann `vos_body_sha256`. `vosauth.VerifyCall` und `CallGuard` geben dem Handler nur noch einen so geschützten Inhalt; ohne den Claim ist `Body` leer. Tokens ohne Inhalt sind unverändert, neue Testvektoren `body-cases.json` und `body-jwks.json`. `vosauthtest.Key.CallTokenBody` macht Tokens für Tests.
 - Neues Paket `sdk/vostable`: liest CSV, XLSX und ODS mit festen Grenzen und Schutz vor Zip-Bomben, nur mit der Standardbibliothek.
+- Die [Modul-Vorlage](templates/module/README.md) zeigt eine Import-Liste mit Mitgliedsfeld, eigenen Zeilenfehlern sowie Auskunft und Löschung für Mitglieder ohne Konto. Eine Kopie braucht dafür bis zum nächsten SDK-Etikett `@main`.
 
 ## 2026.12.6
 
