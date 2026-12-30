@@ -104,7 +104,7 @@ else
 fi
 # Shell scripts: local shellcheck, else (or with VOS_PINNED_TOOLS) the pinned
 # image when Docker runs. Older versions report other findings.
-scripts="scripts/check scripts/ci scripts/go-run scripts/release scripts/published-module-digests scripts/check-published-digests scripts/brand-icons scripts/release-sign scripts/catalog-sign scripts/browsercheck scripts/xsdcheck-pain008 scripts/flaky-repeat scripts/readonlycheck scripts/wiki-sync factory/tools/new-job factory/tools/set-status factory/tools/merge-job factory/tools/land factory/tools/lib/pr.sh factory/tools/archive packaging/build-deb packaging/write-catalog packaging/write-pins packaging/check-units packaging/install.sh packaging/get.sh packaging/maintscripts/preinst packaging/maintscripts/postinst packaging/maintscripts/prerm packaging/maintscripts/postrm"
+scripts="scripts/check scripts/ci scripts/go-run scripts/release scripts/published-module-digests scripts/check-published-digests scripts/brand-icons scripts/release-sign scripts/catalog-sign scripts/browsercheck scripts/gesamtlauf scripts/xsdcheck-pain008 scripts/flaky-repeat scripts/readonlycheck scripts/wiki-sync factory/tools/new-job factory/tools/set-status factory/tools/merge-job factory/tools/land factory/tools/lib/pr.sh factory/tools/archive packaging/build-deb packaging/write-catalog packaging/write-pins packaging/check-units packaging/install.sh packaging/get.sh packaging/maintscripts/preinst packaging/maintscripts/postinst packaging/maintscripts/prerm packaging/maintscripts/postrm"
 # get.sh runs piped into sh on the server: at least the syntax, also without shellcheck.
 echo "→ sh -n get.sh"; sh -n packaging/get.sh
 if [ -z "${VOS_PINNED_TOOLS:-}" ] && command -v shellcheck >/dev/null 2>&1; then

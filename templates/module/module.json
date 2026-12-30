@@ -1,12 +1,31 @@
 {
-  "contract": 1,
+  "contract": 3,
   "id": "beispiel",
   "version": "2026.12.0",
   "name": { "de": "Beispiel", "en": "Example" },
   "image": "ghcr.io/example/vereinos-beispiel",
   "ingress": { "port": 8080, "path": "/" },
   "permissions": [],
+  "provides": {
+    "rights": ["beispiel.leihgaben.pflegen"],
+    "right_names": {
+      "beispiel.leihgaben.pflegen": { "de": "Leihgaben pflegen", "en": "Manage loans" }
+    },
+    "imports": [{
+      "kind": "loans",
+      "name": { "de": "Leihgaben", "en": "Loans" },
+      "description": { "de": "Was der Verein verliehen hat und an wen.", "en": "What the club has lent out and to whom." },
+      "right": "beispiel.leihgaben.pflegen",
+      "fields": [
+        { "key": "item_no", "name": { "de": "Inventarnummer", "en": "Inventory number" }, "description": { "de": "Die Nummer auf dem Aufkleber des Gegenstands.", "en": "The number on the sticker of the item." }, "type": "text", "required": true, "max_length": 30, "headers": ["Inventar-Nr.", "Inventarnr."] },
+        { "key": "item", "name": { "de": "Gegenstand", "en": "Item" }, "type": "text", "required": true, "max_length": 100, "headers": ["Bezeichnung"] },
+        { "key": "borrower", "name": { "de": "Ausgeliehen an", "en": "Lent to" }, "description": { "de": "Das Mitglied, das den Gegenstand hat.", "en": "The member who has the item." }, "type": "member", "required": true, "headers": ["Entleiher", "Mitglied"], "number_headers": ["Mitgliedsnummer", "Mitgliedsnr."] },
+        { "key": "lent_on", "name": { "de": "Ausgeliehen am", "en": "Lent on" }, "type": "date", "headers": ["Leihtag"] }
+      ],
+      "unique": ["item_no"]
+    }]
+  },
   "database": "sqlite",
-  "resources": { "memory_mb": 32, "cpu": 0.25 },
+  "resources": { "memory_mb": 64, "cpu": 0.25 },
   "egress": false
 }

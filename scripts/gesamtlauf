@@ -1,0 +1,374 @@
+#!/bin/sh
+# The import assistant once from end to end (docs/browserpruefung.md,
+# "Gesamtlauf"): the real vos-core, the real vos-supervisor and the module
+# template as a real module, driven in Chromium. scripts/browsercheck has
+# no supervisor, the integration tests of the supervisor have no core.
+# Needs Docker on Linux only. Not part of scripts/check.
+#
+# Exit: 0 green, 1 a step is not proven, 2 the run did not come about or
+# was broken off. Result: .cache/gesamtlauf/<time>/report.md.
+#
+# The supervisor runs on this computer as the calling user and is the only
+# one with Docker; no container gets the Docker socket. Everything the run
+# starts has a fixed name that must be free before, and only these names
+# are deleted at the end.
+#
+# The functions of the clean-up are called from the trap only.
+# shellcheck disable=SC2329
+set -eu
+
+case ${1:-} in
+'') ;;
+-h | --help)
+	cat <<'EOF'
+Gesamtlauf des Import-Assistenten mit echtem Kern, echtem Supervisor und dem
+Beispielmodul (docs/browserpruefung.md, „Gesamtlauf“). Braucht nur Docker, unter Linux.
+
+Aufruf: scripts/gesamtlauf
+
+Zustimmen, einlesen, dieselbe Datei noch einmal, zurücknehmen, ein Mitglied löschen,
+nur mit erfundenen Personen. Bericht: .cache/gesamtlauf/<zeit>/report.md.
+Exit 0 alles belegt, 1 etwas nicht belegt, 2 der Lauf kam nicht zustande (auch, wenn es
+schon Container, Netz oder Volume des Beispielmoduls oder ein Web-Terminal gibt).
+Ein warmer Lauf dauert 1-2 min, der erste deutlich länger.
+EOF
+	exit 0
+	;;
+*)
+	echo "gesamtlauf: unbekannte Option $1 (Hilfe: scripts/gesamtlauf --help)" >&2
+	exit 2
+	;;
+esac
+
+cd "$(dirname "$0")/.."
+started=$(date +%s)
+out=.cache/gesamtlauf/$(date -u +%Y%m%dT%H%M%SZ)-$$
+mkdir -p "$out"
+export DOCKER_BUILDKIT=1
+
+module=beispiel
+project=vos-$module
+module_net=vos-mod-$module
+module_vol=vos-mod-$module-data
+module_ctr=$project-$module-1
+relay_ctr=$project-vos_relay-1
+core=vos-gesamtlauf-core
+runner=vos-gesamtlauf-runner
+copier=vos-gesamtlauf-copy
+net=vos-gesamtlauf-net
+# One pair of images per checkout, as scripts/browsercheck names them.
+here=$(pwd -P)
+sum=$(printf '%s' "$here" | cksum | cut -d ' ' -f 1)
+checkout=$(printf '%08x' "$sum")-$(basename "$here" | tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9\n-' '-' | cut -c 1-40)
+image_core=vereinos-browsercheck/core:$checkout
+image_runner=vereinos-browsercheck/runner:$checkout
+
+tmp=""
+serve_pid=""
+image_module=""
+image_built=0
+# 1 once the run owns the fixed names: before that nothing is deleted.
+owner=0
+code=2
+problem=""
+clean_state="nicht belegt"
+clean_text="nicht geprüft"
+logs_state="nicht belegt"
+logs_text="nicht geprüft"
+
+# state_of lists what exists, with IDs and states, to compare it at the end.
+state_of() {
+	docker ps -a --no-trunc --format 'container {{.ID}} {{.Names}} {{.State}}' &&
+		docker network ls --no-trunc --format 'network {{.ID}} {{.Name}}' &&
+		docker volume ls --format 'volume {{.Name}}'
+}
+
+# ours prints the names that belong to the run or to an installed module beispiel.
+ours() {
+	state_of | awk '{print $1 == "volume" ? $2 : $3}' | grep -E "^vos-((mod-)?$module|gesamtlauf)(-|\$)" || true
+}
+
+report() {
+	{
+		echo "# Gesamtlauf Import mit dem Beispielmodul: Exit $code"
+		echo
+		[ -z "$problem" ] || { echo "**$problem**"; echo; }
+		echo "| Schritt | Ergebnis | Belegt durch |"
+		echo "| --- | --- | --- |"
+		row() {
+			detail=""
+			[ ! -f "$out/steps" ] || detail=$(sed -n "s/^$1	//p" "$out/steps" | head -n 1)
+			if [ -n "$detail" ]; then echo "| $2 | belegt | $detail |"; else echo "| $2 | nicht belegt | |"; fi
+		}
+		row zustimmen "Zustimmen"
+		row einlesen "Einlesen"
+		row erneut "Dieselbe Datei noch einmal"
+		row zuruecknehmen "Zustimmung zurücknehmen"
+		row loeschen "Mitglied löschen"
+		row volume "Volume des Moduls ohne Namen und Nummern"
+		echo "| Logs ohne Personenbezug | $logs_state | $logs_text |"
+		echo "| Aufgeräumt | $clean_state | $clean_text |"
+		echo
+		echo "Das Volume zeigt, was das Modul gespeichert hat. Was über die Leitung geht, sichert TestOneWayToModule."
+		echo
+		echo "Dauer: $(($(date +%s) - started)) s"
+	} >"$out/report.md"
+	rm -f "$out/steps"
+}
+
+stop_supervisor() {
+	[ -n "$serve_pid" ] || return 0
+	kill "$serve_pid" 2>/dev/null || true
+	wait "$serve_pid" 2>/dev/null || true
+	serve_pid=""
+}
+
+# keep_logs keeps the logs of the containers before they go, in the temp
+# folder only: core.log holds the one-time code. Without its container a
+# log is missing: the error of Docker must not pass for one.
+keep_logs() {
+	for pair in "core $core" "module $module_ctr" "relay $relay_ctr"; do
+		file=$tmp/log/${pair%% *}
+		docker logs "${pair#* }" >"$file" 2>&1 || rm -f "$file"
+	done
+}
+
+# imported prints the relay and terminal images that the supervisor of the
+# run imported; it names them in its log. It does not import one that was
+# there before.
+imported() {
+	grep -i 'importing the' "$tmp/log/supervisor" 2>/dev/null | grep -oE 'vos-(relay|terminal):[0-9a-f]+' | sort -u
+}
+
+# tear_down removes everything of the run, in the order that leaves no
+# one behind: the supervisor must not restart what goes.
+tear_down() {
+	[ "$owner" = 1 ] || return 0
+	owner=0
+	docker rm -f "$runner" "$copier" >/dev/null 2>&1 || true
+	docker stop "$core" >/dev/null 2>&1 || true
+	stop_supervisor
+	keep_logs
+	docker rm -f "$core" >/dev/null 2>&1 || true
+	"$tmp/bin/vos-supervisor" remove "$module" --purge --yes --dir "$tmp/state" --ingress-dir "$tmp/run/ingress" >>"$tmp/log/supervisor" 2>&1 || true
+	# In case remove could not finish (an installation broken off midway).
+	docker rm -f "$module_ctr" "$relay_ctr" >/dev/null 2>&1 || true
+	docker network rm "$module_net" "$net" >/dev/null 2>&1 || true
+	docker volume rm "$module_vol" >/dev/null 2>&1 || true
+	for image in $(imported); do
+		docker image rm "$image" >/dev/null 2>&1 || true
+	done
+}
+
+# check_logs: no name, number, item or pseudonym in any log, and none is missing.
+check_logs() {
+	[ -s "$tmp/exchange/words" ] || { logs_text="keine Suchwörter, weil das Einlesen nicht belegt ist"; return 0; }
+	logs_state="belegt"
+	logs_text=""
+	for log in core supervisor module relay; do
+		if [ ! -s "$tmp/log/$log" ]; then
+			logs_state="nicht belegt"
+			logs_text="$logs_text$log: leer oder fehlt; "
+			continue
+		fi
+		hits=$(grep -ciF -f "$tmp/exchange/words" "$tmp/log/$log" || true)
+		[ "$hits" = 0 ] || logs_state="nicht belegt"
+		logs_text="$logs_text$log: $(wc -l <"$tmp/log/$log" | tr -d ' ') Zeile(n), $hits Treffer; "
+	done
+	logs_text="$logs_text$(wc -l <"$tmp/exchange/words" | tr -d ' ') Suchwörter"
+}
+
+# check_clean: nothing of the run is left, everything else is as before.
+check_clean() {
+	state_of | sort >"$tmp/after" || return 0
+	left=$(ours | wc -l | tr -d ' ')
+	images=0
+	for image in $image_module $(imported); do
+		if docker image inspect "$image" >/dev/null 2>&1; then images=$((images + 1)); fi
+	done
+	changed=$(comm -23 "$tmp/before" "$tmp/after" | wc -l | tr -d ' ')
+	clean_text="übrig: $left Container, Netze und Volumes, $images Images; vorher vorhanden: $(wc -l <"$tmp/before" | tr -d ' '), davon verändert: $changed"
+	if [ "$left$images$changed" = 000 ]; then
+		clean_state="belegt"
+	elif [ "$changed" != 0 ]; then
+		clean_text="$clean_text (lief nebenher etwas anderes mit Docker?)"
+	fi
+}
+
+finish() {
+	trap - EXIT
+	# A second Ctrl+C must not break off the clean-up.
+	trap '' INT TERM HUP
+	started_run=$owner
+	tear_down
+	[ "$image_built" = 0 ] || docker image rm "$image_module" >/dev/null 2>&1 || true
+	if [ "$started_run" = 1 ]; then
+		[ ! -f "$tmp/exchange/steps" ] || cp "$tmp/exchange/steps" "$out/steps"
+		check_logs
+		check_clean
+		if [ "$code" = 0 ] && { [ "$logs_state" != belegt ] || [ "$clean_state" != belegt ]; }; then code=1; fi
+	fi
+	[ -z "$tmp" ] || rm -rf "$tmp"
+	report
+	echo "gesamtlauf: Exit $code, $out/report.md" >&2
+	exit "$code"
+}
+trap finish EXIT
+trap 'problem="Abgebrochen."; code=2; finish' INT TERM HUP
+
+# cannot ends a run that did not come about.
+cannot() {
+	problem=$1
+	code=2
+	echo "gesamtlauf: $1" >&2
+	exit 2
+}
+
+# free makes sure that nothing the run would create or remove exists.
+free() {
+	docker info >/dev/null 2>&1 || cannot "Docker läuft nicht oder ist nicht erreichbar."
+	taken=$(ours | tr '\n' ' ')
+	[ -z "$taken" ] || cannot "Es gibt schon: $taken- gehört das zu einem anderen Gesamtlauf oder einem installierten Beispielmodul? Nichts wurde verändert."
+	# serve removes every web terminal it does not know when it starts.
+	[ -z "$(docker ps -aq --filter label=org.vereinos.role=terminal)" ] ||
+		cannot "Auf diesem Docker läuft ein Web-Terminal einer VereinOS-Installation; der Supervisor des Laufs würde es beenden. Nichts wurde verändert."
+}
+
+[ "$(uname -s)" = Linux ] || cannot "Der Gesamtlauf braucht Linux: Der Supervisor läuft direkt auf dem Rechner."
+command -v flock >/dev/null 2>&1 || cannot "Das Programm flock fehlt (Paket util-linux)."
+mkdir -p "$HOME/.cache/vereinos"
+exec 9>"$HOME/.cache/vereinos/gesamtlauf.lock"
+flock -n 9 || cannot "Es läuft schon ein Gesamtlauf. Nichts wurde verändert."
+free
+
+manifest=templates/module/module.json
+field() { sed -n "s/^  \"$1\": *\"\([^\"]*\)\".*/\1/p" "$manifest" | head -n 1; }
+image=$(field image):$(field version)
+docker image inspect "$image" >/dev/null 2>&1 && cannot "Das Image $image gibt es schon. Nichts wurde verändert."
+image_module=$image
+
+umask 077
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/vos-gl.XXXXXX")
+mkdir "$tmp/bin" "$tmp/build" "$tmp/catalog" "$tmp/data" "$tmp/exchange" "$tmp/log" "$tmp/run" "$tmp/state"
+
+echo "→ vos-supervisor bauen"
+# The container of go-run sees only the repository, so the program moves afterwards.
+CGO_ENABLED=0 ./scripts/go-run go build -trimpath -o "$out/vos-supervisor" ./core/cmd/vos-supervisor 9>&- ||
+	cannot "vos-supervisor ließ sich nicht bauen."
+mv "$out/vos-supervisor" "$tmp/bin/vos-supervisor"
+
+echo "→ Images bauen (Kern, Browser, Beispielmodul)"
+build() {
+	docker build -q "$@" >>"$tmp/log/build" 2>&1 9>&- || {
+		tail -n 20 "$tmp/log/build" >&2
+		cannot "Ein Image ließ sich nicht bauen (docker build $*)."
+	}
+}
+build -f core/cmd/vos-core/Dockerfile.browsercheck -t "$image_core" .
+build -f web/e2e/Dockerfile -t "$image_runner" .
+# The template as a copy with the SDK beside it: only the path of the SDK
+# and its way into the build differ from what a module of one's own has.
+cp -R templates/module/. "$tmp/build/"
+cp -R sdk "$tmp/build/sdk"
+sed -i 's|=> \.\./\.\./sdk$|=> ./sdk|' "$tmp/build/go.mod"
+sed -i 's|^RUN go mod download$|COPY sdk ./sdk\n&|' "$tmp/build/Dockerfile"
+echo '!sdk' >>"$tmp/build/.dockerignore"
+[ -f "$tmp/build/go.sum" ] || : >"$tmp/build/go.sum"
+image_built=1
+build -t "$image_module" "$tmp/build"
+
+mkdir "$tmp/catalog/$module"
+cp "$manifest" "$tmp/catalog/$module/module.json"
+
+# Again: the builds take minutes.
+free
+state_of | sort >"$tmp/before"
+owner=1
+
+echo "→ Supervisor und Kern starten"
+"$tmp/bin/vos-supervisor" serve --allow-rootful --no-pull --socket "$tmp/run/supervisor.sock" \
+	--dir "$tmp/state" --catalog "$tmp/catalog" >"$tmp/log/supervisor" 2>&1 9>&- &
+serve_pid=$!
+i=0
+while [ ! -S "$tmp/run/supervisor.sock" ]; do
+	if [ $i -ge 30 ] || ! kill -0 "$serve_pid" 2>/dev/null; then
+		tail -n 5 "$tmp/log/supervisor" >&2
+		cannot "Der Supervisor startet nicht."
+	fi
+	i=$((i + 1))
+	sleep 1
+done
+docker network create --internal "$net" >/dev/null || cannot "Das interne Docker-Netz ließ sich nicht anlegen."
+# The unchanged vos-core with the user ID of the supervisor, which is what
+# the supervisor checks at its socket; the folder has the same path inside.
+docker run -d --name "$core" --network "$net" --user "$(id -u):$(id -g)" --read-only --cap-drop ALL \
+	--security-opt no-new-privileges --pids-limit 256 --memory 512m --memory-swap 512m --cpus 2 \
+	-v "$tmp/data:/data" -v "$tmp/run:$tmp/run" \
+	-e VOS_ADDR=127.0.0.1:8300 -e VOS_PUBLIC_URL=http://localhost:8300 -e VOS_BACKUP_DIR=/data/backups \
+	-e VOS_SUPERVISOR_SOCKET="$tmp/run/supervisor.sock" "$image_core" >/dev/null || cannot "vos-core ließ sich nicht starten."
+i=0
+while :; do
+	log=$(docker logs "$core" 2>&1 || true)
+	case $log in *"vos-core listening"*) break ;; esac
+	if [ $i -ge 60 ] || [ -z "$(docker ps -q --filter "name=^$core\$")" ]; then
+		printf '%s\n' "$log" | grep -v 'code=' | tail -n 5 >&2
+		cannot "vos-core ist nicht bereit."
+	fi
+	i=$((i + 1))
+	sleep 1
+done
+# The runner takes the code from the environment, not from the command line.
+VOS_E2E_SETUP_CODE=$(printf '%s\n' "$log" | sed -n 's/.*[ ]code=\([A-Z2-7]\{5\}\(-[A-Z2-7]\{5\}\)\{3\}\).*/\1/p' | head -n 1)
+export VOS_E2E_SETUP_CODE
+log=""
+[ -n "$VOS_E2E_SETUP_CODE" ] || cannot "Der Einmal-Code steht nicht im Log von vos-core."
+
+# copy_volume copies the volume of the module for the test, read-only and
+# without network. The test never asks before the module is installed: a
+# missing volume would be created by Docker.
+copy_volume() {
+	copy=$tmp/exchange/volume-$1
+	mkdir "$copy"
+	if docker volume inspect "$module_vol" >/dev/null 2>&1 &&
+		docker run --rm --name "$copier" --network none --read-only --cap-drop ALL --security-opt no-new-privileges \
+			--user 65532:65532 -v "$module_vol:/data:ro" --entrypoint tar "$image_runner" -C /data -cf - . >"$tmp/copy.tar" 2>>"$tmp/log/copy" &&
+		tar -xf "$tmp/copy.tar" -C "$copy" --no-same-owner --no-same-permissions 2>>"$tmp/log/copy"; then
+		: >"$copy.done"
+	else
+		: >"$copy.failed"
+	fi
+}
+
+echo "→ Gesamtlauf im Browser"
+docker run --rm --name "$runner" --network "container:$core" --shm-size 1g --init --user "$(id -u):$(id -g)" \
+	--cap-drop ALL --security-opt no-new-privileges -v "$tmp/exchange:/exchange" \
+	-e VOS_E2E_MODE=core -e VOS_E2E_CORE_URL=http://localhost:8300 -e VOS_E2E_SETUP_CODE -e VOS_E2E_EXCHANGE=/exchange \
+	"$image_runner" --config playwright.gesamtlauf.config.ts >"$tmp/log/runner" 2>&1 9>&- &
+runner_pid=$!
+while kill -0 "$runner_pid" 2>/dev/null; do
+	if [ -f "$tmp/exchange/ask" ]; then
+		n=$(cat "$tmp/exchange/ask")
+		rm -f "$tmp/exchange/ask"
+		copy_volume "$n"
+	fi
+	sleep 0.2
+done
+runner_exit=0
+wait "$runner_pid" || runner_exit=$?
+case $runner_exit in
+0) code=0 ;;
+125 | 126 | 127)
+	# docker run itself failed, no test has run.
+	tail -n 5 "$tmp/log/runner" >&2
+	cannot "Der Browser-Container ließ sich nicht starten."
+	;;
+*)
+	code=1
+	problem="Ein Schritt ist gescheitert; der erste nicht belegte Schritt steht in der Tabelle, die Meldung im Terminal."
+	# Playwright quotes what it saw: nothing of that reaches the terminal
+	# or the report with a name, number, pseudonym or the code in it.
+	sed 's/\x1b\[[0-9;]*m//g' "$tmp/log/runner" | grep -vF -e "$VOS_E2E_SETUP_CODE" -e Quirinhilde -e Nebelthau -e Ottokarius -e Windbruch -e MGX- |
+		grep -vE '"member"|[A-Za-z0-9_-]{32,}' | head -n 60 >&2 || true
+	;;
+esac
+exit "$code"

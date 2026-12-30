@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -13,12 +14,12 @@ import (
 )
 
 // storeFile is the file of the store in the data directory. A save
-// writes tmpFile first; its fixed name means a save after a crash
-// overwrites what a broken one left, and openStore removes it, so no
+// writes a copy with tmpSuffix first; its fixed name means a save after a
+// crash overwrites what a broken one left, and load removes it, so no
 // stray copy keeps subjects after their erasure.
 const (
 	storeFile = "first-seen.json"
-	tmpFile   = storeFile + ".tmp"
+	tmpSuffix = ".tmp"
 )
 
 // dayLayout keeps only the day: the module needs no more (data
@@ -38,18 +39,8 @@ type store struct {
 // openStore reads the store in dir; a missing file is an empty store.
 func openStore(dir string) (*store, error) {
 	s := &store{path: filepath.Join(dir, storeFile), seen: map[string]string{}}
-	if err := os.Remove(filepath.Join(dir, tmpFile)); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return nil, fmt.Errorf("remove stale store copy: %w", err)
-	}
-	data, err := os.ReadFile(s.path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return s, nil
-	}
-	if err != nil {
-		return nil, fmt.Errorf("read store: %w", err)
-	}
-	if err := json.Unmarshal(data, &s.seen); err != nil {
-		return nil, fmt.Errorf("read store: %w", err)
+	if err := load(s.path, &s.seen); err != nil {
+		return nil, err
 	}
 	return s, nil
 }
@@ -97,21 +88,41 @@ func (s *store) Ready() error {
 // fails, memory keeps what is on disk, and a retry of the core fails
 // again instead of reporting an erasure that never reached the disk.
 func (s *store) commitLocked(next map[string]string) error {
-	if err := save(s.path, next); err != nil {
+	if err := save(context.Background(), s.path, next); err != nil {
 		return err
 	}
 	s.seen = next
 	return nil
 }
 
-// save writes seen to tmpFile and renames it over path, so a crash
-// leaves either the old or the new state, never half.
-func save(path string, seen map[string]string) error {
-	data, err := json.Marshal(seen)
+// load reads the file at path into v and leaves v alone if there is none.
+// It removes the copy a broken save left.
+func load(path string, v any) error {
+	if err := os.Remove(path + tmpSuffix); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("remove stale store copy: %w", err)
+	}
+	data, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("read store: %w", err)
+	}
+	if err := json.Unmarshal(data, v); err != nil {
+		return fmt.Errorf("read store: %w", err)
+	}
+	return nil
+}
+
+// save writes v to a copy and renames it over path, so a crash leaves
+// either the old or the new state, never half. Once ctx is done it no
+// longer renames: the old state stays.
+func save(ctx context.Context, path string, v any) error {
+	data, err := json.Marshal(v)
 	if err != nil {
 		return fmt.Errorf("save store: %w", err)
 	}
-	tmp := filepath.Join(filepath.Dir(path), tmpFile)
+	tmp := path + tmpSuffix
 	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
 	if err != nil {
 		return fmt.Errorf("save store: %w", err)
@@ -122,6 +133,9 @@ func save(path string, seen map[string]string) error {
 	}
 	if cerr := f.Close(); err == nil {
 		err = cerr
+	}
+	if err == nil {
+		err = ctx.Err()
 	}
 	if err == nil {
 		err = os.Rename(tmp, path)

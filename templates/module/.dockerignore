@@ -3,5 +3,7 @@
 *
 !go.mod
 !go.sum
+!manifest.go
+!module.json
 !cmd
 **/*_test.go
