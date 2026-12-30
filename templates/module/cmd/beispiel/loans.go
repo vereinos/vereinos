@@ -190,8 +190,8 @@ func readLoan(columns []string, row vosconform.ImportRow, now time.Time) (no str
 		fail(fieldItemNo, fmt.Sprintf("Die Inventarnummer ist zu lang. Bitte auf %d Zeichen kürzen.", maxItemNoLen),
 			fmt.Sprintf("The inventory number is too long. Please shorten it to %d characters.", maxItemNoLen))
 	case !itemNoPattern.MatchString(no):
-		fail(fieldItemNo, "Die Inventarnummer darf nur Buchstaben ohne Umlaute, Ziffern, Punkt, Schrägstrich und Bindestrich enthalten und beginnt mit einem Buchstaben oder einer Ziffer.",
-			"The inventory number may only have the letters A to Z, digits, dots, slashes and hyphens, and starts with a letter or digit.")
+		fail(fieldItemNo, "Die Inventarnummer darf nur Buchstaben ohne Umlaute, Ziffern, Punkt, Schrägstrich und Bindestrich enthalten, keine Leerzeichen, und beginnt mit einem Buchstaben oder einer Ziffer.",
+			"The inventory number may only have the letters A to Z, digits, dots, slashes and hyphens, no spaces, and starts with a letter or digit.")
 	}
 	switch {
 	case strings.TrimSpace(l.Item) == "":
@@ -201,14 +201,14 @@ func readLoan(columns []string, row vosconform.ImportRow, now time.Time) (no str
 			fmt.Sprintf("The item is too long. Please shorten it to %d characters.", maxItemLen))
 	}
 	if l.Member == "" || len(l.Member) > maxSubjectLen {
-		fail(fieldBorrower, "Unter „Ausgeliehen von“ fehlt das Mitglied. Bitte in der Tabelle ergänzen.", "The member under “Borrowed by” is missing. Please add it to the table.")
+		fail(fieldBorrower, "Unter „Ausgeliehen an“ fehlt das Mitglied. Bitte in der Tabelle ergänzen.", "The member under “Lent to” is missing. Please add it to the table.")
 	}
 	if l.LentOn != "" {
 		// The latest day it is anywhere on earth: the module does not know
 		// the time zone of the club, and today must never count as future.
 		latest := now.UTC().Add(14 * time.Hour).Format(time.DateOnly)
 		if _, err := time.Parse(time.DateOnly, l.LentOn); err != nil {
-			fail(fieldLentOn, "Unter „Ausgeliehen am“ steht kein gültiges Datum. Bitte als Tag.Monat.Jahr angeben.", "“Lent on” is not a valid date. Please correct it in the table.")
+			fail(fieldLentOn, "Unter „Ausgeliehen am“ steht kein gültiges Datum. Bitte als Tag.Monat.Jahr angeben.", "“Lent on” is not a valid date. Please give it as day.month.year.")
 		} else if l.LentOn > latest {
 			fail(fieldLentOn, "Das Datum unter „Ausgeliehen am“ liegt in der Zukunft. Bitte in der Tabelle berichtigen.", "The date under “Lent on” is in the future. Please correct it in the table.")
 		}

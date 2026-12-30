@@ -17,7 +17,13 @@ Was sie nicht hat: Oberfläche und Anmeldung. Ihr einziges Recht `beispiel.leihg
 
 1. Den Ordner `templates/module` an einen eigenen Ort kopieren, etwa in ein neues Git-Repository.
 2. In `go.mod` den Modulpfad `example.org/vereinos-beispiel` durch euren ersetzen, ebenso im Import in `cmd/beispiel/loans.go` und `cmd/beispiel/loans_test.go`.
-3. Die Zeile `replace vereinos.org/vereinos/sdk => ../../sdk` löschen und das SDK als Version beziehen: `go get vereinos.org/vereinos/sdk@v1.202612.0` (`@main` nur für noch nicht veröffentlichte Änderungen), dann `go mod tidy`. **Für Import-Listen braucht ihr bis zum nächsten SDK-Etikett `@main`:** `sdk/v1.202612.0` kennt `ParseImportList`, `conformtest.Import` und das Manifest-Feld `imports` noch nicht. Wer keine Liste anbietet, löscht `loans.go`, `loans_test.go` und was `main.go` davon nutzt.
+3. Die Zeile `replace vereinos.org/vereinos/sdk => ../../sdk` löschen und das SDK als Version beziehen: `go get vereinos.org/vereinos/sdk@v1.202612.0` (`@main` nur für noch nicht veröffentlichte Änderungen), dann `go mod tidy`. **Für Import-Listen braucht ihr bis zum nächsten SDK-Etikett `@main`:** `sdk/v1.202612.0` kennt `ParseImportList`, `conformtest.Import` und das Manifest-Feld `imports` noch nicht.
+
+   Wer keine Liste anbietet, entfernt sie vollständig:
+   - die Dateien `cmd/beispiel/loans.go`, `cmd/beispiel/loans_test.go` und `manifest.go`, dazu die Zeile `COPY manifest.go module.json ./` im `Dockerfile` und `!manifest.go` und `!module.json` in `.dockerignore`,
+   - in `module.json` den Block `provides` mit Recht und Liste; `contract` wird `1`,
+   - in `cmd/beispiel/main.go` alles, was `loans` oder `vosconform` nutzt: `openLoans`, das Feld `loans`, die beiden Import-Pfade mit `importRequest`, `importCheck`, `importSave` und `importFailed`, `memberExportData` mit dem Zweig für `kindMember` in `export` und `erase` und den Eintrag `loans` in `records`,
+   - in `cmd/beispiel/main_test.go` `openLoans`, `saveLoans`, `MemberSubject`, `UnknownMemberSubject` und die Zeile mit `loansFile`.
 4. In `module.json` `id`, `name` und `image` ändern; Rechte beginnen mit der ID. Die ID beginnt am besten mit eurem Kurznamen (siehe [Module anbieten](../../docs/module-anbieten.md#manifest)). Den Ordner `cmd/beispiel` dürft ihr umbenennen; dann auch den Pfad im `Dockerfile`.
 5. `go test ./...` und `go build ./cmd/beispiel` laufen lassen, dann das Manifest prüfen, wie es [Module anbieten](../../docs/module-anbieten.md#manifest) beschreibt.
 6. Den Platzhalter durch eure Daten ersetzen. Jede neue Art personenbezogener Daten bekommt einen Eintrag in `records` (`cmd/beispiel/main.go`) mit Zweck und Löschfrist und gehört in Export und Löschung.

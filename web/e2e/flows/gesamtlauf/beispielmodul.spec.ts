@@ -23,7 +23,7 @@ const ANNA = { given_name: 'Quirinhilde', family_name: 'Nebelthau', joined_on: '
 const BERT = { given_name: 'Ottokarius', family_name: 'Windbruch', joined_on: '2021-09-15', member_number: 'MGX-70977' };
 const ITEMS = { 'LEIH-5501': 'Klappzelt Nordkapwind', 'LEIH-5502': 'Beamer Suedkapwind', 'LEIH-5503': 'Leiter Westkapwind' };
 const STAYS = 'Hagebuttenvermerk';
-const HEADER = ['Inventarnummer', 'Gegenstand', 'Ausgeliehen von', 'Mitgliedsnummer', 'Ausgeliehen am', 'Bemerkung'];
+const HEADER = ['Inventarnummer', 'Gegenstand', 'Ausgeliehen an', 'Mitgliedsnummer', 'Ausgeliehen am', 'Bemerkung'];
 // The second row names its member only by number.
 const ROWS = [
   ['LEIH-5501', ITEMS['LEIH-5501'], `${ANNA.given_name} ${ANNA.family_name}`, '', '01.05.2026', STAYS],
@@ -31,7 +31,7 @@ const ROWS = [
   ['LEIH-5503', ITEMS['LEIH-5503'], `${ANNA.given_name} ${ANNA.family_name}`, '', '', STAYS],
 ];
 const CSV = [HEADER, ...ROWS].map((r) => r.join(';')).join('\r\n');
-const MAPPING = { item_no: 'Inventarnummer', item: 'Gegenstand', 'borrower.name': 'Ausgeliehen von', 'borrower.number': 'Mitgliedsnummer', lent_on: 'Ausgeliehen am' };
+const MAPPING = { item_no: 'Inventarnummer', item: 'Gegenstand', 'borrower.name': 'Ausgeliehen an', 'borrower.number': 'Mitgliedsnummer', lent_on: 'Ausgeliehen am' };
 const file = { name: 'leihgaben.csv', mimeType: 'text/csv', buffer: Buffer.from(CSV) };
 
 /** What must never reach the module: names, numbers and the column that is not mapped. */

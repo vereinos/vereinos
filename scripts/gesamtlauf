@@ -196,7 +196,9 @@ check_clean() {
 }
 
 finish() {
-	trap - EXIT INT TERM HUP
+	trap - EXIT
+	# A second Ctrl+C must not break off the clean-up.
+	trap '' INT TERM HUP
 	started_run=$owner
 	tear_down
 	[ "$image_built" = 0 ] || docker image rm "$image_module" >/dev/null 2>&1 || true
@@ -351,14 +353,22 @@ while kill -0 "$runner_pid" 2>/dev/null; do
 	fi
 	sleep 0.2
 done
-if wait "$runner_pid"; then
-	code=0
-else
+runner_exit=0
+wait "$runner_pid" || runner_exit=$?
+case $runner_exit in
+0) code=0 ;;
+125 | 126 | 127)
+	# docker run itself failed, no test has run.
+	tail -n 5 "$tmp/log/runner" >&2
+	cannot "Der Browser-Container ließ sich nicht starten."
+	;;
+*)
 	code=1
 	problem="Ein Schritt ist gescheitert; der erste nicht belegte Schritt steht in der Tabelle, die Meldung im Terminal."
 	# Playwright quotes what it saw: nothing of that reaches the terminal
 	# or the report with a name, number, pseudonym or the code in it.
 	sed 's/\x1b\[[0-9;]*m//g' "$tmp/log/runner" | grep -vF -e "$VOS_E2E_SETUP_CODE" -e Quirinhilde -e Nebelthau -e Ottokarius -e Windbruch -e MGX- |
 		grep -vE '"member"|[A-Za-z0-9_-]{32,}' | head -n 60 >&2 || true
-fi
+	;;
+esac
 exit "$code"
