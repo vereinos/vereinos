@@ -1,0 +1,16 @@
+# Security-Review Runde 1
+## Befunde
+1. [niedrig] scripts/gesamtlauf:199 – `finish` setzt mit `trap - EXIT INT TERM HUP` die Signale auf Standard zurück. Ein zweites Strg+C während des Aufräumens (allein `docker stop` des Kerns kann bis zu 10 s dauern) beendet das Skript mittendrin. Das Trap-Muster wurde einzeln nachgestellt: Nach dem zweiten Signal läuft der Rest nicht mehr. Dann können Supervisor (Host-Prozess mit Docker-Zugriff), Container, Volume und Temp-Ordner mit rohen Logs samt Einmal-Code stehen bleiben. Folge begrenzt: nur erfundene Daten, Temp-Ordner `0700`, der nächste Lauf meldet übrige Container, Netze oder Volumes mit Exit 2. → In `finish` `trap - EXIT; trap '' INT TERM HUP` setzen, damit das Aufräumen zu Ende läuft. Kein Hindernis für den Merge.
+
+## Ohne Befund geprüft
+- **Zugriff im Beispielmodul:** Jeder Aufruf unter `/vos` geht zuerst durch `VerifyCall` (Aussteller, Modul, Methode, Pfad samt Query, Inhalt gebunden). Das Recht der Liste kommt aus dem eingebetteten Manifest und wird bei `check` und unter der Sperre erneut bei `save` geprüft; ohne Recht `403`.
+- **Eingaben:** Größe (4 MiB, 5000 Zeilen), Schema, Spalten, Längen, Zeichen der Inventarnummer und Datum begrenzt; `subject` und `subject_kind` genau einmal und nur mit bekannten Werten. Keine Pfade, Shell oder SQL aus Eingaben. Zeitlimits gesetzt.
+- **Löschung und Auskunft:** `subject_kind=member` entfernt ganze Einträge, erst auf der Platte, dann im Speicher; ein Fehler wird als `500` gemeldet, nicht als gelöscht. Liegengebliebene `.tmp`-Kopien verschwinden beim Start. Nach Fristablauf wird nicht mehr umbenannt. `records` nennt Zweck und Löschfrist.
+- **Datensparsamkeit und Logs:** Kein Name, keine Mitgliedsnummer, kein importierender Zugang gespeichert. Logs nennen nur Pfad und technische Fehler; `TestImportLogs` deckt auch die Fehlerwege ab. Zeilenfehler nennen kein Pseudonym.
+- **Gesamtlauf, Rechte:** Kein Container bekommt den Docker-Socket. Kern und Runner ohne Capabilities, mit `no-new-privileges`, in einem internen Netz. Supervisor-Socket nur im Temp-Ordner `0700` und nur im Kern eingehängt. `--allow-rootful` steht nur in diesem Skript.
+- **Gesamtlauf, fremde Bestände:** Feste Namen müssen vorher frei sein (zweimal geprüft), gelöscht wird erst ab `owner=1` und nur nach diesen Namen, ohne `prune`. Relay- und Terminal-Image nur, wenn der eigene Supervisor sie importiert hat, ohne `--force`. Die Startaufgaben des Supervisors arbeiten im eigenen `--dir`; die einzige Ausnahme, fremde Web-Terminals, fängt `free` ab. Es bleibt ein Fenster von Sekunden zwischen Prüfung und Start.
+- **Gesamtlauf, Ausgaben:** Bericht nur mit Anzahlen, Playwright ohne Trace, Bild und Video, Terminal-Ausgabe gefiltert, Einmal-Code nicht auf der Befehlszeile.
+- **Lieferkette:** Keine neue Abhängigkeit, keine Änderung an Lockfiles oder `.claude/`. `packaging/template_test.go` erlaubt zusätzlich nur exakt den eigenen Modulpfad. Image weiter ohne Root, `scratch`, Bau-Image per Digest; `.dockerignore` bleibt Allowlist.
+- **Ausgeführt:** Tests und `go vet` der Vorlage sowie die Vorlagen-Tests in `packaging` grün. Den Gesamtlauf habe ich nicht selbst gestartet, sondern Skript und einen Teil der vorhandenen Berichte gelesen (darunter Exit 0 und ein Abbruch, beide aufgeräumt).
+
+Urteil: OK
